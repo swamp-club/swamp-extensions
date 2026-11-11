@@ -372,12 +372,18 @@ prints one ready-to-send prompt per subagent instead of the rendered prompt,
 with result files under `resultDir` (a new temporary directory when omitted).
 Writes are `record_artifact`, `record_evidence`, `dispatch`, `record_usage`,
 `record_outcome`, `record_checkpoint`, `approve`, `decline`, `grant_override`,
-`advance`, `reset` and `retarget`. A refused write fails with its reason and
-writes nothing. A payload that breaks its schema also fails, but is kept on the
-work item as retry feedback. A write that succeeds ends its output with the
-status that follows it, the same block `status` prints, so no separate `status`
-call is needed after one. Run methods without `--log`: swamp prints a method's
-output without it, and twice with it.
+`advance`, `reset` and `retarget`. Pass `--literal-inputs` on every write that
+carries text (a payload, note, reason or title): without it swamp evaluates a
+`${{ }}` in the text. A payload swamp did not store as received (it redacted a
+secret a vault expression resolved to) is refused and not recorded; its stored
+version is left unreferenced. Only evidence declared `recordedBy: person` takes
+`onBehalfOf`; any other product write naming a person is refused. Any other
+refused write fails with its reason and writes nothing. A payload that breaks
+its schema also fails, but is kept on the work item as retry feedback, before
+the stored check, so only swamp's own redaction protects a secret in it. A write
+that succeeds ends its output with the status that follows it, the same block
+`status` prints, so no separate `status` call is needed after one. Run methods
+without `--log`: swamp prints a method's output without it, and twice with it.
 
 ### Dispatches, outcomes and checkpoints
 

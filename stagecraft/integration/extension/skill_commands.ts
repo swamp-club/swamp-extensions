@@ -313,6 +313,8 @@ function checkInputs(
         return `no input '${kv.slice(0, eq)}'`;
       }
       inputs[kv.slice(0, eq)] = sample(kv.slice(eq + 1));
+    } else if (w === "--literal-inputs") {
+      // Values are data: swamp evaluates nothing in them (swamp-club #4596).
     } else if (w === "--log") {
       // swamp prints a method's output without it; with it, twice.
       return "--log prints every method's output twice; leave it off";
@@ -323,6 +325,51 @@ function checkInputs(
   if (fromFile) return null;
   const parsed = method.arguments.safeParse(inputs);
   return parsed.success ? null : `inputs do not fit: ${String(parsed.error)}`;
+}
+
+/** Inputs whose values are text a person, an agent or a ticket wrote. */
+export const TEXT_INPUTS: readonly string[] = [
+  "payload",
+  "reason",
+  "note",
+  "title",
+  "body",
+];
+
+/** Methods whose inputs are a payload, even from an input file. */
+const PAYLOAD_METHODS: readonly string[] = [
+  "record_artifact",
+  "record_evidence",
+  "record_checkpoint",
+];
+
+/**
+ * A swamp behavior run that carries written text must pass --literal-inputs:
+ * without it swamp evaluates a ${{ }} in the text, so a vault expression a
+ * plan mentions reaches the method as the secret (swamp-club #4596). A
+ * payload is never read with @, which --literal-inputs does not read. A
+ * swamp workflow run is not checked: swamp already takes a workflow caller's
+ * inputs as data, and workflow run has no such flag. Returns the problem, or
+ * null.
+ */
+export function literalInputsProblem(words: string[]): string | null {
+  if (words[0] !== "swamp" || words[1] !== "behavior" || words[2] !== "run") {
+    return null;
+  }
+  const inputs = words.flatMap((w, i) =>
+    words[i - 1] === "--input" ? [w.split(/[=:]/)[0]] : []
+  );
+  if (
+    words.some((w, i) => words[i - 1] === "--input" && /^payload=@/.test(w))
+  ) {
+    return "a payload is never read with @: record a result file with " +
+      "--literal-inputs --input-file <result-path>";
+  }
+  const carriesText = inputs.some((name) => TEXT_INPUTS.includes(name)) ||
+    PAYLOAD_METHODS.includes(words[4]);
+  return carriesText && !words.includes("--literal-inputs")
+    ? "a write carrying text must pass --literal-inputs"
+    : null;
 }
 
 /**

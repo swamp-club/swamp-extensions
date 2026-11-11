@@ -236,7 +236,7 @@ swamp workflow run @swamp/stagecraft/create --input tracker=<tracker> \
   --input 'title=<title>' --input 'body=<body>' --input 'type=<type>'
 swamp workflow run @swamp/stagecraft/claim --input tracker=<tracker> \
   --input issue=<ticket> --input factory=<factory>
-swamp behavior run @swamp/stagecraft/work-item start <key> \
+swamp behavior run @swamp/stagecraft/work-item start <key> --literal-inputs \
   --input factory=<factory> --input 'title=<title>' \
   --input 'externalRefs=<external-refs>'
 swamp behavior run @swamp/stagecraft/work-item status <key>

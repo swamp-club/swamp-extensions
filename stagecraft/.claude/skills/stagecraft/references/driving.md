@@ -169,12 +169,13 @@ what the work is, `start` takes the work's `title`: the run record keeps it, and
 work with no ticket:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item start <key> \
+swamp behavior run @swamp/stagecraft/work-item start <key> --literal-inputs \
   --input factory=<factory> --input 'title=<title>'
 ```
 
-swamp reads a value beginning with `@` as a file's path, so pass such a title as
-JSON: `--input 'title:json="<title>"'`, the form `claim` prints.
+With `--literal-inputs` swamp takes the title as text, even one beginning with
+`@` or holding `${{`. `claim` prints the title as JSON
+(`--input 'title:json="<title>"'`), which reads the same.
 
 The code links a work item to a ticket only through `externalRefs`, a JSON
 object mapping tracker to id, which the command `claim` prints sets.
@@ -237,7 +238,8 @@ The type must be one the tracker has (the built-in tracker: its `types`; Linear:
 a type its `types` argument maps to a label). When the person wants the ticket
 to carry an id from a system with no stagecraft tracker (a Jira ticket such as
 `SREMON-2131`), the built-in tracker's own `create` method takes
-`--input id=<id>` (`swamp behavior run <tracker> create --input id=<id> ...`,
+`--input id=<id>`
+(`swamp behavior run <tracker> create --literal-inputs --input id=<id> ...`,
 with the same title, body and type): the ticket shows it as written and its work
 item's key is it lowercased. It is a label only; say that nothing syncs with the
 other system. Never re-run a `create` that may have gone through: check the
@@ -456,7 +458,7 @@ checkpoint for the open dispatch as often as it is useful; only the latest
 dispatch of the stage and cycle takes one:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_checkpoint <key> \
+swamp behavior run @swamp/stagecraft/work-item record_checkpoint <key> --literal-inputs \
   --input dispatchId=<dispatch-id> --input payload='{"session":"<id>","step":4}'
 ```
 
@@ -475,44 +477,52 @@ Record each artifact and each piece of evidence the stage declares (the packet's
 `products`). Give the payload as JSON in single quotes:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input name=<name> --input payload='<json>' \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_evidence <key> \
+swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
   --input name=<name> --input payload='<json>' \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 ```
 
-If the payload contains a single quote, put all the inputs in a YAML file (keys
-`name`, `payload` as a mapping, and the three expectation keys) and pass that
+Always pass `--literal-inputs` on a write that carries text: a payload, a note,
+a reason or a title. A payload is data, and without the flag swamp evaluates any
+`${{ }}` in it. A plan that mentions a vault expression would then reach the
+work item as the secret and be stored redacted, and the write is refused.
+
+If the payload contains a single quote, put all the inputs in a JSON file (keys
+`name`, `payload` as an object, and the three expectation keys) and pass that
 instead:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input-file <path>
 ```
 
-A subagent's product is never typed out again. Record the result file it wrote,
-with `@` and the path from its prompt, so swamp reads the payload from the file:
+A subagent's product is never typed out again. Its prompt has it write a result
+file that is already a swamp input file, `{"name": "<name>", "payload": {...}}`.
+Record that file as written, with the path from its prompt. Name the product and
+the expectation on the command line too: an `--input` there wins over the file,
+so the file supplies only the payload:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
-  --input name=<name> --input payload=@<result-path> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
+  --input-file <result-path> --input name=<name> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 ```
 
 You may read the file to show the person. Never edit it. If it is missing, is
-not JSON, or is refused by its schema, send the subagent back to fix it (with
-SendMessage, or your harness's way of continuing a subagent). Do not repair it
-yourself.
+not JSON, names another product, or is refused by its schema, send the subagent
+back to fix it (with SendMessage, or your harness's way of continuing a
+subagent). Do not repair it yourself.
 
 When several subagents review into one findings artifact, join their files
 mechanically and record the joined file. Each subagent's prompt has it start its
-finding ids with its own number, so the join repeats no id. Fields other than
-`findings` come from the first file:
+finding ids with its own number, so the join repeats no id. The name and the
+payload's other fields come from the first file:
 
 ```text
-jq -s '.[0] + {findings: map(.findings) | add}' <result-path-1> <result-path-2> > <joined-path>
+jq -s '.[0] + {payload: (.[0].payload + {findings: map(.payload.findings) | add})}' <result-path-1> <result-path-2> > <joined-path>
 ```
 
 Recording the same name again makes a new version; gates and let values read the
@@ -535,7 +545,7 @@ yourself, and never record it because a gate asks for it. Record it only when
 the person gives it, in their words, and on their behalf:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_evidence <key> \
+swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
   --input name=plan-feedback --input payload='{"feedback":"<their words>"}' \
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
@@ -661,11 +671,11 @@ new version and a full new review. So when the person wants the non-blocking
 findings folded in, approving is the way to do it.
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item approve <key> \
+swamp behavior run @swamp/stagecraft/work-item approve <key> --literal-inputs \
   --input gateId=<gate-id> --input note="<their words>" \
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item decline <key> \
+swamp behavior run @swamp/stagecraft/work-item decline <key> --literal-inputs \
   --input gateId=<gate-id> --input note="<their words>" \
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
@@ -741,7 +751,7 @@ When the work belongs to another ticket (for example the ticket turned out to
 duplicate another), a person may move the work item there, on their word:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item retarget <key> \
+swamp behavior run @swamp/stagecraft/work-item retarget <key> --literal-inputs \
   --input 'externalRefs={"builtin":"<id>"}' \
   --input reason="<their words>" --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
@@ -850,11 +860,11 @@ A failed write exits non-zero with its reason. Nothing is ever half-written.
 Overrides, on the person's word:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item grant_override <key> \
+swamp behavior run @swamp/stagecraft/work-item grant_override <key> --literal-inputs \
   --input kind=cycle --input stage=<stage> --input note="<their words>" \
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item grant_override <key> \
+swamp behavior run @swamp/stagecraft/work-item grant_override <key> --literal-inputs \
   --input kind=dispatch --input note="<their words>" \
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>

@@ -510,7 +510,16 @@ Deno.test("dispatch: each subagent's prompt starts with the rendered prompt and 
       prompt.includes(
         `- artifact plan-review: write it to /scratch/wi-3-d4-${
           i + 1
-        }-plan-review.json`,
+        }-plan-review.json as\n  {"name": "plan-review", "payload": <payload>}`,
+      ),
+      prompt,
+    );
+    // The file is a swamp input file, recorded as written with
+    // --literal-inputs --input-file (swamp-club #4596).
+    assert(
+      prompt.includes(
+        'an object with\nthe product\'s "name" and its "payload", and ' +
+          "nothing else.",
       ),
       prompt,
     );

@@ -16,7 +16,7 @@
 import { noteAwaiting } from "./awaiting.ts";
 import { digestOf, jsonSafe } from "./canonical.ts";
 import type { Actor, ProductKind } from "./journal.ts";
-import type { FactoryDefinition } from "./definition_schema.ts";
+import { type FactoryDefinition, findStage } from "./definition_schema.ts";
 import {
   acceptProduct,
   checkExpected,
@@ -211,6 +211,60 @@ export function memoryStore(): RunStore & {
 
 // --- operations over a store -------------------------------------------------
 
+/**
+ * Why a product write naming a person (onBehalfOf) is refused, or null. Only
+ * evidence the stage declares recordedBy: person is written on a person's
+ * behalf; anything else is the work's own. A subagent's result file is a whole
+ * swamp input file, so without this it could attribute its product to a
+ * person (swamp-club #4596).
+ */
+function onBehalfRefusal(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  kind: ProductKind,
+  name: string,
+  actor: Actor,
+): string | null {
+  if (actor.asserted === undefined) return null;
+  const byPerson = kind === "evidence" &&
+    (findStage(definition, run.stage)?.evidence ?? []).some((e) =>
+      e.name === name && e.recordedBy === "person"
+    );
+  return byPerson ? null : `onBehalfOf names a person, but ${kind} '${name}' ` +
+    "is the work's own: only evidence the stage declares recordedBy: person " +
+    "is recorded on a person's behalf. Record it without onBehalfOf";
+}
+
+/**
+ * Null when the payload version just written reads back with `digest`, the
+ * digest of what the method received; otherwise why it is refused. swamp
+ * evaluates a plain --input, so a vault expression in payload text reaches the
+ * method as the secret, and swamp redacts that secret when it stores the
+ * payload: the stored version could never match the digest (swamp-club
+ * #4596). The caller refuses before committing the run record, so the version
+ * is left unreferenced, as after a crash, and no digest of the secret is kept.
+ */
+async function storedChange(
+  store: RunStore,
+  kind: PayloadKind,
+  name: string,
+  version: number,
+  digest: string,
+): Promise<string | null> {
+  const stored = await store.readPayload(kind, name, version);
+  if (stored === null) {
+    return `the ${kind} '${name}' payload version ${version} was written but ` +
+      "could not be read back, so it was not recorded. Check the datastore, " +
+      "then record it again";
+  }
+  if (await digestOf(stored) === digest) return null;
+  return `the ${kind} '${name}' payload was not stored as received: swamp ` +
+    "changed it on write, most likely redacting a secret that a vault " +
+    "expression in the input resolved to. Nothing was recorded. Record it " +
+    "again with --literal-inputs, so the text is stored as written, before " +
+    "going on";
+}
+
 /** The committed run record, or null before start. Throws on a record this
  * runtime cannot read. */
 export async function loadRun(store: RunStore): Promise<RunRecord | null> {
@@ -306,6 +360,10 @@ export async function recordProduct(
   if (!check.declared) {
     return { ok: false, rejected: false, reason: check.reason };
   }
+  const onBehalf = onBehalfRefusal(run, definition, kind, name, actor);
+  if (onBehalf !== null) {
+    return { ok: false, rejected: false, reason: onBehalf };
+  }
   if (check.errors !== null) {
     const next = rejectProduct(
       run,
@@ -326,6 +384,8 @@ export async function recordProduct(
     name,
     jsonSafe(payload) as Record<string, unknown>,
   );
+  const changed = await storedChange(store, kind, name, version, digest);
+  if (changed !== null) return { ok: false, rejected: false, reason: changed };
   const next = acceptProduct(
     run,
     kind,
@@ -372,6 +432,14 @@ export async function writeCheckpoint(
     checkpointName(dispatchId),
     jsonSafe(payload) as Record<string, unknown>,
   );
+  const changed = await storedChange(
+    store,
+    "checkpoint",
+    checkpointName(dispatchId),
+    version,
+    digest,
+  );
+  if (changed !== null) return { ok: false, reason: changed };
   const next = recordCheckpoint(
     run,
     dispatchId,

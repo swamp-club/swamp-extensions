@@ -53,10 +53,10 @@ tracker, claim the ticket, and run the `start` command `claim` prints:
 
 ```sh
 swamp behavior run team validate
-swamp behavior run board create --input 'title=Add a list method' \
+swamp behavior run board create --literal-inputs --input 'title=Add a list method' \
   --input 'body=Add a list method to the extension.' --input type=feature
 swamp behavior run board claim --input issue=team-1 --input factory=team
-swamp behavior run @swamp/stagecraft/work-item start <key> \
+swamp behavior run @swamp/stagecraft/work-item start <key> --literal-inputs \
   --input factory=team --input 'title=Add a list method' \
   --input 'externalRefs={"builtin":"team-1","builtin.display":"team-1"}'
 ```
@@ -64,7 +64,7 @@ swamp behavior run @swamp/stagecraft/work-item start <key> \
 ```text
 definition 'build-swamp-extension' in factory 'team' is valid: 8 stages (plan, plan-review, implement, check, code-review, release, done, abandoned)
 created team-1 (team-1): Add a list method [open]
-team-1 (team-1) is claimed as 'team-1'. Start it: swamp behavior run @swamp/stagecraft/work-item start 'team-1' --input 'factory=team' --input 'title:json="Add a list method"' --input 'externalRefs={"builtin":"team-1","builtin.display":"team-1"}'
+team-1 (team-1) is claimed as 'team-1'. Start it: swamp behavior run @swamp/stagecraft/work-item start 'team-1' --literal-inputs --input 'factory=team' --input 'title:json="Add a list method"' --input 'externalRefs={"builtin":"team-1","builtin.display":"team-1"}'
 started 'team-1' at stage 'plan' (definition 'build-swamp-extension' from 'team'; tracker 'board')
 team-1 (Add a list method): active at stage 'plan' cycle 1
   expect: --input expectedStage=plan --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
@@ -118,7 +118,7 @@ feedback:
 
 ```sh
 # fails: the plan schema requires testingStrategy and versionBump
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input name=plan \
   --input payload='{"summary":"Add a list method","steps":[{"description":"Add list to the model","files":["extensions/models/thing.ts"]}]}' \
   --input expectedStage=plan --input expectedCycle=1 --input expectedEra=<era>
@@ -140,7 +140,7 @@ Fix the payload and record it again. `submit` is then the one ready exit, with
 no human gate and not manual, so advance without asking:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input name=plan \
   --input payload='{"summary":"Add a list method","steps":[{"description":"Add list to the model","files":["extensions/models/thing.ts","extensions/models/thing_test.ts"]}],"testingStrategy":"Unit tests for list against a fake client","versionBump":{"needed":true,"reason":"A new method"}}' \
   --input expectedStage=plan --input expectedCycle=1 --input expectedEra=<era>
@@ -221,11 +221,13 @@ with an error (the record is missing or not alone), stop and
 report that; never guess the product.
 - plan: swamp data query 'modelName == "<key>" && name == "artifact-plan"' --select content --single --json
 
-Write your result as JSON, one file per product, holding the
-payload and nothing else. These files are the only thing you may
-write.
-- artifact plan-review: write it to <result-dir>/<key>-d2-1-plan-review.json
-  Its schema:
+Write your result as JSON, one file per product: an object with
+the product's "name" and its "payload", and nothing else. The
+file is recorded as written. These files are the only thing you
+may write.
+- artifact plan-review: write it to <result-dir>/<key>-d2-1-plan-review.json as
+  {"name": "plan-review", "payload": <payload>}
+  The payload's schema:
     {
       "type": "object",
       "required": [
@@ -240,22 +242,24 @@ The reviewer writes its result file:
 
 ```json result
 {
-  "findings": [
-    {
-      "id": "F1",
-      "severity": "medium",
-      "description": "The plan does not update the README for the new method"
-    }
-  ]
+  "name": "plan-review",
+  "payload": {
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "medium",
+        "description": "The plan does not update the README for the new method"
+      }
+    ]
+  }
 }
 ```
 
 Record it from the file, as written:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
-  --input name=plan-review \
-  --input payload=@<result-path> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
+  --input-file <result-path> --input name=plan-review \
   --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=<era>
 swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input dispatchId=2 --input totalTokens=65155 --input toolUses=12 --input durationMs=94000 \
@@ -299,12 +303,12 @@ back." Record the decline with their reason, record their feedback in their
 words, then take the manual exit they asked for, each on their behalf:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item decline <key> \
+swamp behavior run @swamp/stagecraft/work-item decline <key> --literal-inputs \
   --input gateId=plan-approval \
   --input note="The README must be in the plan." \
   --input onBehalfOf=sam \
   --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_evidence <key> \
+swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
   --input name=plan-feedback \
   --input payload='{"feedback":"The README must be in the plan."}' \
   --input onBehalfOf=sam \
@@ -339,7 +343,7 @@ review and the feedback; the new plan answers the feedback and lists it in
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
   --input expectedStage=plan --input expectedCycle=2 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input name=plan \
   --input payload='{"summary":"Add a list method","steps":[{"description":"Add list to the model","files":["extensions/models/thing.ts","extensions/models/thing_test.ts"]},{"description":"Document list","files":["README.md"]}],"testingStrategy":"Unit tests for list against a fake client","versionBump":{"needed":true,"reason":"A new method"},"feedbackIncorporated":["The README must be in the plan."]}' \
   --input expectedStage=plan --input expectedCycle=2 --input expectedEra=<era>
@@ -355,16 +359,18 @@ The reviewer writes its result file:
 
 ```json result
 {
-  "findings": []
+  "name": "plan-review",
+  "payload": {
+    "findings": []
+  }
 }
 ```
 
 Record it from the file, as written:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
-  --input name=plan-review \
-  --input payload=@<result-path> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
+  --input-file <result-path> --input name=plan-review \
   --input expectedStage=plan-review --input expectedCycle=2 --input expectedEra=<era>
 swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input dispatchId=4 --input totalTokens=49659 --input toolUses=8 --input durationMs=61000 \
@@ -378,7 +384,7 @@ The person answers: "Approved, go." Their approval carries their go, so approve
 on their behalf, then advance; the advance is yours and names no one:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item approve <key> \
+swamp behavior run @swamp/stagecraft/work-item approve <key> --literal-inputs \
   --input gateId=plan-approval --input note="Approved, go." \
   --input onBehalfOf=sam \
   --input expectedStage=plan-review --input expectedCycle=2 --input expectedEra=<era>
@@ -403,7 +409,7 @@ Implement and commit, then record `change-summary` with the commit's full SHA.
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
   --input expectedStage=implement --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input name=change-summary \
   --input payload='{"summary":"Add list and document it","commit":"c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd","files":["extensions/models/thing.ts","extensions/models/thing_test.ts","README.md"]}' \
   --input expectedStage=implement --input expectedCycle=1 --input expectedEra=<era>
@@ -437,7 +443,7 @@ no manifest yet, so `swamp extension quality` cannot score it:
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
   --input expectedStage=check --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_evidence <key> \
+swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
   --input name=checks \
   --input payload='{"commit":"c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd","status":"passed","results":[{"name":"fmt","status":"passed"},{"name":"check","status":"passed"},{"name":"lint","status":"passed"},{"name":"test","status":"passed"}]}' \
   --input expectedStage=check --input expectedCycle=1 --input expectedEra=<era>
@@ -460,12 +466,12 @@ The person answers: "Waive it, go on. No manifest yet." Record their reason as
 `quality-waiver`, then their approval:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_evidence <key> \
+swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
   --input name=quality-waiver \
   --input payload='{"commit":"c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd","reason":"No manifest yet."}' \
   --input onBehalfOf=sam \
   --input expectedStage=check --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item approve <key> \
+swamp behavior run @swamp/stagecraft/work-item approve <key> --literal-inputs \
   --input gateId=quality-waiver --input note="No manifest yet; waive it, go on." \
   --input onBehalfOf=sam \
   --input expectedStage=check --input expectedCycle=1 --input expectedEra=<era>
@@ -486,23 +492,25 @@ The reviewer writes its result file:
 
 ```json result
 {
-  "findings": [
-    {
-      "id": "F1",
-      "severity": "low",
-      "description": "list could page lazily",
-      "resolved": false
-    }
-  ]
+  "name": "code-review",
+  "payload": {
+    "findings": [
+      {
+        "id": "F1",
+        "severity": "low",
+        "description": "list could page lazily",
+        "resolved": false
+      }
+    ]
+  }
 }
 ```
 
 Record it from the file, as written:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item record_artifact <key> \
-  --input name=code-review \
-  --input payload=@<result-path> \
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
+  --input-file <result-path> --input name=code-review \
   --input expectedStage=code-review --input expectedCycle=1 --input expectedEra=<era>
 swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input dispatchId=7 --input totalTokens=80523 --input toolUses=15 --input durationMs=122000 \
@@ -516,7 +524,7 @@ swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
 The person answers: "Approve the release."
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item approve <key> \
+swamp behavior run @swamp/stagecraft/work-item approve <key> --literal-inputs \
   --input gateId=release-approval --input note="Approve the release." \
   --input onBehalfOf=sam \
   --input expectedStage=code-review --input expectedCycle=1 --input expectedEra=<era>
@@ -533,7 +541,7 @@ record the release with the merge commit:
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
   --input expectedStage=release --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_evidence <key> \
+swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
   --input name=release \
   --input payload='{"via":"pull-request","commit":"c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd","mergeCommit":"9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f","url":"https://git.example.com/me/thing/pulls/400","pullRequest":"https://git.example.com/me/thing/pulls/400","attestationId":"att-0001"}' \
   --input expectedStage=release --input expectedCycle=1 --input expectedEra=<era>

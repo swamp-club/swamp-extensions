@@ -21,6 +21,7 @@ import { EXTENSION_ROOT, splitWords, withRepo } from "../harness.ts";
 import {
   checkCommand,
   commandsIn,
+  literalInputsProblem,
   README,
   readmeCommands,
   runExample,
@@ -204,12 +205,73 @@ Deno.test("skill: a result block is a subagent's file, and a subagent's product 
     words: [],
     result: '{"findings": []}\n',
   }]);
+  // The result file is a swamp input file, recorded as written with
+  // --literal-inputs --input-file (swamp-club #4596).
   const recordsFromFile = (await skillCommands()).filter((c) =>
     c.file === "references/driving.md" && c.words.includes("record_artifact") &&
-    c.words.includes("payload=@<result-path>")
+    c.words.includes("<result-path>")
   );
   assertEquals(recordsFromFile.length, 1);
-  assertEquals(checkCommand(recordsFromFile[0].words), null);
+  const [words] = recordsFromFile.map((c) => c.words);
+  // The name and the expectation are given on the command line, which wins
+  // over the file, so the subagent's file supplies only the payload.
+  assertEquals(words.slice(words.indexOf("--input-file"), -6), [
+    "--input-file",
+    "<result-path>",
+    "--input",
+    "name=<name>",
+  ]);
+  assert(words.includes("--literal-inputs"), words.join(" "));
+  assertEquals(checkCommand(words), null);
+});
+
+Deno.test("skill: every write carrying text passes --literal-inputs, and no payload is read with @", async () => {
+  const commands = [...await skillCommands(), ...await readmeCommands()]
+    .filter((c) => c.words.length > 0);
+  const problems = commands.flatMap((c) => {
+    const problem = literalInputsProblem(c.words);
+    return problem === null ? [] : [`${c.file}:${c.line}: ${problem}`];
+  });
+  assertEquals(problems, []);
+  // The rule itself: text needs the flag, a payload from a file needs it, and
+  // a payload is never read with @.
+  const run = "swamp behavior run @swamp/stagecraft/work-item".split(" ");
+  assertEquals(literalInputsProblem([...run, "status", "<key>"]), null);
+  assertEquals(
+    literalInputsProblem([...run, "approve", "<key>", "--input", "note=x"]),
+    "a write carrying text must pass --literal-inputs",
+  );
+  assertEquals(
+    literalInputsProblem([
+      ...run,
+      "record_artifact",
+      "<key>",
+      "--input-file",
+      "<path>",
+    ]),
+    "a write carrying text must pass --literal-inputs",
+  );
+  assert(
+    literalInputsProblem([
+      ...run,
+      "record_artifact",
+      "<key>",
+      "--literal-inputs",
+      "--input",
+      "payload=@<path>",
+    ])?.includes("never read with @"),
+  );
+  assertEquals(
+    literalInputsProblem([
+      ...run,
+      "start",
+      "<key>",
+      "--literal-inputs",
+      "--input",
+      'title:json="x"',
+    ]),
+    null,
+  );
 });
 
 Deno.test("skill: the checker refuses an unknown method or input", () => {
@@ -631,12 +693,21 @@ Deno.test("skill: the worked example runs as written, from start to done", async
       const record = commands.slice(i + 1).find((n) =>
         n.words.includes("record_artifact")
       );
+      // A result file is a swamp input file of the product's name and its
+      // payload, recorded with --input-file (swamp-club #4596).
+      const file = JSON.parse(c.result) as {
+        name?: unknown;
+        payload?: unknown;
+      };
       const name = record?.words.find((w) => w.startsWith("name="))?.slice(5);
       assert(
-        name !== undefined && record?.words.includes("payload=@<result-path>"),
+        name !== undefined && file.name === name &&
+          record?.words.includes("--input-file") &&
+          record.words.includes("<result-path>") &&
+          record.words.includes("--literal-inputs"),
         `${c.file}:${c.line}: a result block not recorded from its file`,
       );
-      written.set(name, JSON.parse(c.result));
+      written.set(name, file.payload);
     });
     assertEquals([...written.keys()].sort(), ["code-review", "plan-review"]);
     for (const [name, payload] of written) {

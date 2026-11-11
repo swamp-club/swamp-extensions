@@ -341,9 +341,21 @@ Deno.test("claim: a failed snapshot write leaves the claim standing and logs a w
 Deno.test("claim: the printed start command quotes the key", () => {
   assert(
     startCommand("t-1-ticket-abcd", "team", REFS, "A ticket").includes(
-      "start 't-1-ticket-abcd' --input",
+      "start 't-1-ticket-abcd' --literal-inputs --input",
     ),
   );
+});
+
+// Anyone who can write a ticket writes its title: swamp must take it as data,
+// never evaluate a ${{ }} in it (swamp-club #4596).
+Deno.test("claim: the printed start command passes its inputs as literal", () => {
+  const printed = startCommand(
+    "k",
+    "team",
+    REFS,
+    "Fix ${{ vault.get(v, k) }} handling",
+  );
+  assert(printed.includes(" start 'k' --literal-inputs --input "), printed);
 });
 
 Deno.test("claim: the printed start command carries the ticket's title, quoted, and leaves a blank one out", () => {

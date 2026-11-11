@@ -115,24 +115,26 @@ said. See [references/driving.md](references/driving.md#human-stops).
 
 Work-item methods run by type, with the key as the instance:
 `swamp behavior run @swamp/stagecraft/work-item <method> <key> ...`. "expect"
-means the three `--input expected...=` flags from `status`.
+means the three `--input expected...=` flags from `status`. Pass
+`--literal-inputs` on every write that carries text (a payload, note, reason or
+title), so swamp stores it as written rather than evaluating a `${{ }}` in it.
 
-| Method            | Inputs                                                          | Needs the person |
-| ----------------- | --------------------------------------------------------------- | ---------------- |
-| `start`           | `factory=<factory>` (and `externalRefs`, a JSON object)         |                  |
-| `status`          | none (a read; no lock)                                          |                  |
-| `summary`         | none (a read; the timeline and metrics)                         |                  |
-| `dispatch`        | `resultDir` (optional, for a dispatch stage), expect            |                  |
-| `record_artifact` | `name`, `payload` (JSON, or `@<path>` to a result file), expect |                  |
-| `record_evidence` | `name`, `payload` (JSON), expect                                |                  |
-| `record_usage`    | `dispatchId`, `totalTokens`, `toolUses`, `durationMs`, `model`  |                  |
-| `advance`         | `transition`, expect                                            |                  |
-| `advance`         | `transition`, `confirm=true`, expect (a manual exit)            | yes              |
-| `approve`         | `gateId`, `note`, expect                                        | yes              |
-| `decline`         | `gateId`, `note`, expect                                        | yes              |
-| `grant_override`  | `kind=cycle` with `stage`, or `kind=dispatch`; `note`, expect   | yes              |
-| `reset`           | `confirm=reset`, `repin` (optional), expect                     | yes              |
-| `retarget`        | `externalRefs` (a JSON object), `reason`, expect                | yes              |
+| Method            | Inputs                                                                            | Needs the person |
+| ----------------- | --------------------------------------------------------------------------------- | ---------------- |
+| `start`           | `factory=<factory>` (and `externalRefs`, a JSON object)                           |                  |
+| `status`          | none (a read; no lock)                                                            |                  |
+| `summary`         | none (a read; the timeline and metrics)                                           |                  |
+| `dispatch`        | `resultDir` (optional, for a dispatch stage), expect                              |                  |
+| `record_artifact` | `name`, `payload` (JSON), expect; or `--input-file <result-path>`, `name`, expect |                  |
+| `record_evidence` | `name`, `payload` (JSON), expect                                                  |                  |
+| `record_usage`    | `dispatchId`, `totalTokens`, `toolUses`, `durationMs`, `model`                    |                  |
+| `advance`         | `transition`, expect                                                              |                  |
+| `advance`         | `transition`, `confirm=true`, expect (a manual exit)                              | yes              |
+| `approve`         | `gateId`, `note`, expect                                                          | yes              |
+| `decline`         | `gateId`, `note`, expect                                                          | yes              |
+| `grant_override`  | `kind=cycle` with `stage`, or `kind=dispatch`; `note`, expect                     | yes              |
+| `reset`           | `confirm=reset`, `repin` (optional), expect                                       | yes              |
+| `retarget`        | `externalRefs` (a JSON object), `reason`, expect                                  | yes              |
 
 Factory methods run by instance name: `swamp behavior run <factory> validate`
 checks a factory definition in full and runs its saved scenarios.
@@ -172,6 +174,8 @@ definition's duplicate exit. See
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
 | `stale: ...`                              | Read `status`; act on what it says now.                                                                                              |
 | `... rejected and kept as retry feedback` | Fix the payload from the errors (also in `status`); record again.                                                                    |
+| `... was not stored as received`          | Record it again with `--literal-inputs`, before anything else.                                                                       |
+| `onBehalfOf names a person, but ...`      | Record it without `onBehalfOf`: only evidence a person records takes it.                                                             |
 | `transition ... is not ready`             | Do what the failures name, or ask the person about a human gate.                                                                     |
 | `transition ... is manual`                | Ask the person; `confirm=true` only on their word.                                                                                   |
 | cycle limit, `runaway loop suspected`     | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item: `publish` so the ticket shows it. |

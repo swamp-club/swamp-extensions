@@ -29,6 +29,7 @@ import {
   type RunStore,
   startRun,
   update,
+  writeCheckpoint,
 } from "./run_store.ts";
 import {
   ALICE,
@@ -76,6 +77,163 @@ Deno.test("recordProduct: writes the payload, then commits the run referencing i
   const run = await loadRun(store);
   assertEquals(run?.products.artifacts.summary.version, 1);
   assertEquals(run?.products.artifacts.summary.digest, result.digest);
+});
+
+/** A memory store that stores every payload string holding `secret` with
+ * the secret replaced by ***, as swamp's write redaction does. */
+function redactingStore(secret: string) {
+  const store = memoryStore();
+  const redact = (node: unknown): unknown =>
+    typeof node === "string"
+      ? node.replaceAll(secret, "***")
+      : Array.isArray(node)
+      ? node.map(redact)
+      : node !== null && typeof node === "object"
+      ? Object.fromEntries(
+        Object.entries(node).map(([k, v]) => [k, redact(v)]),
+      )
+      : node;
+  const write = store.writePayload;
+  store.writePayload = (kind, name, payload) =>
+    write(kind, name, redact(payload) as Record<string, unknown>);
+  return store;
+}
+
+Deno.test("recordProduct: a payload swamp changed on write is refused, and the run is not committed (#4596)", async () => {
+  const store = redactingStore("s3cret");
+  const env = testEnv();
+  await startRun(store, DEFINITION, START, ALICE, env);
+  const before = store.runVersions.length;
+  const result = await recordProduct(
+    store,
+    DEFINITION,
+    await expectNow(store),
+    "artifact",
+    "summary",
+    { text: "token s3cret here" },
+    ALICE,
+    env,
+  );
+  assert(!result.ok && !result.rejected);
+  assert(result.reason.includes("--literal-inputs"), result.reason);
+  assert(result.reason.includes("'summary'"), result.reason);
+  assert(!result.reason.includes("s3cret"), result.reason);
+  // The version is written but referenced by nothing, as after a crash.
+  assertEquals(store.payloads.get("artifact-summary"), [{
+    text: "token *** here",
+  }]);
+  assertEquals(store.runVersions.length, before);
+  assertEquals((await loadRun(store))?.products.artifacts.summary, undefined);
+
+  // A payload swamp stores as received still commits.
+  const clean = await recordProduct(
+    store,
+    DEFINITION,
+    await expectNow(store),
+    "artifact",
+    "summary",
+    { text: "no secret" },
+    ALICE,
+    env,
+  );
+  assert(clean.ok);
+  assertEquals(clean.version, 2);
+  assertEquals(
+    (await loadRun(store))?.products.artifacts.summary.digest,
+    await digestOf({ text: "no secret" }),
+  );
+});
+
+Deno.test("writeCheckpoint: a checkpoint swamp changed on write is refused, and the run is not committed (#4596)", async () => {
+  const store = redactingStore("s3cret");
+  const env = testEnv();
+  await startRun(store, DEFINITION, START, ALICE, env);
+  const dispatched = await update(
+    store,
+    (run) =>
+      recordDispatch(
+        run,
+        DEFINITION,
+        expectedOf(run),
+        { inputs: {} },
+        ALICE,
+        env,
+      ),
+  );
+  assert(dispatched.ok);
+  const before = store.runVersions.length;
+  const refused = await writeCheckpoint(
+    store,
+    1,
+    { note: "s3cret" },
+    ALICE,
+    env,
+  );
+  assert(!refused.ok);
+  assert(refused.reason.includes("--literal-inputs"), refused.reason);
+  assertEquals(store.runVersions.length, before);
+  const written = await writeCheckpoint(store, 1, { step: 2 }, ALICE, env);
+  assert(written.ok, written.ok ? "" : written.reason);
+  assertEquals(store.runVersions.length, before + 1);
+});
+
+Deno.test("recordProduct: onBehalfOf is refused on a product the work records, and kept on evidence a person records (#4596)", async () => {
+  const store = memoryStore();
+  const env = testEnv();
+  await startRun(store, DEFINITION, START, ALICE, env);
+  const sam = { ...ALICE, asserted: "sam" };
+  const refused = await recordProduct(
+    store,
+    DEFINITION,
+    await expectNow(store),
+    "artifact",
+    "summary",
+    { text: "hello" },
+    sam,
+    env,
+  );
+  assert(!refused.ok && !refused.rejected);
+  assert(refused.reason.includes("recordedBy: person"), refused.reason);
+  assertEquals(store.payloads.size, 0);
+
+  const byPerson = structuredClone(DEFINITION);
+  for (const stage of byPerson.stages) {
+    for (const e of stage.evidence ?? []) {
+      if (e.name === "pr") e.recordedBy = "person";
+    }
+  }
+  const kept = await recordProduct(
+    store,
+    byPerson,
+    await expectNow(store),
+    "evidence",
+    "pr",
+    { url: "https://example.com/pr/1" },
+    sam,
+    env,
+  );
+  assert(kept.ok, JSON.stringify(kept));
+  assertEquals((await loadRun(store))?.journal.at(-1)?.actor.asserted, "sam");
+});
+
+Deno.test("recordProduct: a payload that cannot be read back is refused, and says so (#4596)", async () => {
+  const store = memoryStore();
+  const env = testEnv();
+  await startRun(store, DEFINITION, START, ALICE, env);
+  store.readPayload = () => Promise.resolve(null);
+  const result = await recordProduct(
+    store,
+    DEFINITION,
+    await expectNow(store),
+    "artifact",
+    "summary",
+    { text: "hello" },
+    ALICE,
+    env,
+  );
+  assert(!result.ok && !result.rejected);
+  assert(result.reason.includes("could not be read back"), result.reason);
+  assert(!result.reason.includes("--literal-inputs"), result.reason);
 });
 
 Deno.test("recordProduct: an invalid payload is returned as a rejection, kept on the run, and not written", async () => {

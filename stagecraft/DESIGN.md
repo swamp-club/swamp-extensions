@@ -1100,11 +1100,32 @@ record held a prompt no subagent saw.
 - **Results are files, recorded as written.** Each result path is
   `<resultDir>/<key>-d<dispatchId>-<n>-<product>.json`. `resultDir` is the
   driver's scratch directory, or a new temporary directory that is removed again
-  if the dispatch is refused. The driver records a result with
-  `payload=@<path>`, which swamp reads from the file, and it never edits the
-  file. Findings from several subagents on one artifact are joined mechanically
-  with `jq`, not by the engine, since no bundled definition runs more than one.
-  Each subagent's findings ids carry its number, so a join cannot repeat an id.
+  if the dispatch is refused. A result file is a swamp input file, `{"name":
+  "<product>", "payload": {...}}`, and the driver records it with
+  `--literal-inputs --input-file <path>`, never editing it, with the name and
+  expectation also given as `--input` flags, which win over the file, so the
+  file supplies only the payload. Payload text is data: with `payload=@<path>`
+  swamp would evaluate any `${{ }}` in it, so a vault expression a subagent
+  mentioned would be recorded as the secret, redacted on write (swamp-club
+  #4596). `--literal-inputs` stops swamp reading `@` as a file, so the file
+  carries the name as well, and the driver records it as written, with no tool
+  to wrap it, locally or over `swamp serve`. Findings from several subagents on
+  one artifact are joined mechanically with `jq`, not by the engine, since no
+  bundled definition runs more than one. Each subagent's findings ids carry its
+  number, so a join cannot repeat an id.
+- **A payload is stored as received, or not recorded.** After writing a
+  payload version, the engine reads it back and compares its digest with the
+  digest of what the method received. swamp redacts any secret it resolved
+  during the run when it stores data, so a payload given without
+  `--literal-inputs` that held a resolvable vault expression comes back changed.
+  The write is refused before the run record is committed, so no digest the
+  stored version could never match is kept, and the version is left
+  unreferenced, as after a crash.
+- **Only a person's evidence is recorded on a person's behalf.** A product
+  write with `onBehalfOf` is refused unless the product is evidence the stage
+  declares `recordedBy: person`. Anything else is the work's own, and a
+  subagent's result file, being a whole input file, could otherwise attribute
+  its product to a person.
 
 ## The dispatch lifecycle
 

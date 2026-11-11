@@ -224,6 +224,112 @@ Deno.test("cli: start, status, a rejected payload and a stale write", async () =
   });
 });
 
+// swamp evaluates a plain --input, so a vault reference in payload text
+// reaches the method as the secret, and swamp redacts the secret when it
+// stores the payload. The engine reads the stored payload back and refuses one
+// that changed, rather than recording a digest the stored version can never
+// match (swamp-club #4596). With --literal-inputs the text is data, stored as
+// written. The value is made up for the test and stored in a throwaway vault.
+Deno.test("cli: a vault reference in a payload is refused unless the inputs are literal, and status stays clean", async () => {
+  await withRepo(async (repo) => {
+    const key = await started(repo);
+    const value = "made-up-4596-value-for-this-test";
+    await repo.swamp(["vault", "create", "local_encryption", "test-vault"]);
+    await repo.swamp(["vault", "put", "test-vault", "TOKEN", value]);
+    const mention = "x ${{ vault.get(test-vault, TOKEN) }} y";
+    const payload = { ...PLAN, summary: mention };
+    const outputs: string[] = [];
+    const literal = async (args: string[]) => {
+      const expected = await repo.expected(key);
+      const result = await repo.swamp([
+        "behavior",
+        "run",
+        WORK_ITEM_TYPE,
+        "record_artifact",
+        key,
+        "--literal-inputs",
+        ...args,
+        ...Object.entries(expected).flatMap((
+          [k, v],
+        ) => ["--input", `${k}=${v}`]),
+      ]);
+      outputs.push(result.output);
+      return result;
+    };
+    const assertClean = async () => {
+      const status = await repo.workItem(key, "status", {}, {
+        allowFailure: true,
+      });
+      outputs.push(status.output);
+      assertEquals(status.code, 0, status.output);
+    };
+
+    // Plain --input: refused, nothing indexed, status clean.
+    const plain = await repo.workItem(key, "record_artifact", {
+      name: "plan",
+      payload: JSON.stringify(payload),
+      ...await repo.expected(key),
+    }, { allowFailure: true });
+    outputs.push(plain.output);
+    await assertClean();
+    assertNotEquals(plain.code, 0, plain.output);
+    assert(plain.output.includes("--literal-inputs"), plain.output);
+    assertEquals((await repo.run(key)).products.artifacts.plan, undefined);
+
+    // --literal-inputs, inline: stored as written.
+    await literal([
+      "--input",
+      "name=plan",
+      "--input",
+      `payload=${JSON.stringify(payload)}`,
+    ]);
+    await assertClean();
+    assertEquals(await repo.data(key, "artifact-plan"), payload);
+    const indexed = (await repo.run(key)).products.artifacts.plan;
+    assertEquals(indexed.digest, await digestOf(payload));
+
+    // A subagent's result file, a swamp input file of name and payload,
+    // recorded as written with --input-file.
+    const file = join(repo.dir, "result.json");
+    const second = { ...payload, testingStrategy: `${mention} again` };
+    await Deno.writeTextFile(
+      file,
+      JSON.stringify({ name: "plan", payload: second }),
+    );
+    await literal(["--input-file", file, "--input", "name=plan"]);
+    await assertClean();
+    assertEquals(await repo.data(key, "artifact-plan"), second);
+
+    // A result file is a whole input file, but it cannot record the work's
+    // product on a person's behalf.
+    const versions = await repo.versions(key);
+    await Deno.writeTextFile(
+      file,
+      JSON.stringify({ name: "plan", payload: PLAN, onBehalfOf: "sam" }),
+    );
+    const expected = await repo.expected(key);
+    const attributed = await repo.swamp([
+      "behavior",
+      "run",
+      WORK_ITEM_TYPE,
+      "record_artifact",
+      key,
+      "--literal-inputs",
+      "--input-file",
+      file,
+      "--input",
+      "name=plan",
+      ...Object.entries(expected).flatMap(([k, v]) => ["--input", `${k}=${v}`]),
+    ], { allowFailure: true });
+    outputs.push(attributed.output);
+    assertNotEquals(attributed.code, 0, attributed.output);
+    assert(attributed.output.includes("recordedBy: person"), attributed.output);
+    assertEquals(await repo.versions(key), versions);
+
+    for (const output of outputs) assert(!output.includes(value));
+  });
+});
+
 Deno.test("cli: status, dispatch and writes print their text once, and a write ends with the status that follows it", async () => {
   await withRepo(async (repo) => {
     const key = await started(repo);

@@ -72,7 +72,9 @@ export function externalRefsOf(
  * The command that starts a claimed key, as claim prints it. It carries the
  * ticket's title, so the run records it; a blank title is left out. The title
  * goes as JSON (title:json=), so swamp takes it as a string whatever it holds:
- * as title=, one beginning with @ would be read as a file's path.
+ * as title=, one beginning with @ would be read as a file's path. Anyone who
+ * can write a ticket writes its title, so the inputs are literal: without
+ * --literal-inputs swamp would evaluate a ${{ }} in it (swamp-club #4596).
  */
 export function startCommand(
   key: string,
@@ -82,6 +84,7 @@ export function startCommand(
 ): string {
   const named = title.trim();
   return `swamp behavior run ${WORK_ITEM_TYPE} start ${shellQuote(key)} ` +
+    "--literal-inputs " +
     `--input ${shellQuote(`factory=${factory}`)} ` +
     (named === ""
       ? ""

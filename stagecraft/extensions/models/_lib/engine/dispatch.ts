@@ -338,7 +338,8 @@ function productsOf(
 export interface SubagentPrompt {
   /** The skill this subagent follows, when the stage lists skills. */
   skill?: string;
-  /** Where the subagent writes each product's payload, by product name. */
+  /** Where the subagent writes each product's result file (its name and
+   * payload, a swamp input file), by product name. */
   resultPaths: Record<string, string>;
   /** The whole prompt, ready to send as it is. */
   prompt: string;
@@ -348,7 +349,8 @@ export interface SubagentPrompt {
  * The prompts for a dispatch stage's subagents, one each: the rendered
  * prompt byte for byte, then a fixed section naming the skill to follow,
  * where to read each injected product, which optional ones were not recorded,
- * and where to write each product's payload with the schema it must meet.
+ * and where to write each product's result file, its name and payload, with
+ * the schema the payload must meet.
  * Empty for other modes.
  */
 export function buildSubagentPrompts(
@@ -380,8 +382,14 @@ export function buildSubagentPrompts(
           "collide.\n"
         : "";
       writes.push(
-        `- ${product.kind} ${product.name}: write it to ${path}\n` + prefix +
-          `  Its schema:\n${indent(JSON.stringify(product.schema, null, 2))}`,
+        `- ${product.kind} ${product.name}: write it to ${path} as\n` +
+          `  {"name": ${
+            JSON.stringify(product.name)
+          }, "payload": <payload>}\n` +
+          prefix +
+          `  The payload's schema:\n${
+            indent(JSON.stringify(product.schema, null, 2))
+          }`,
       );
     }
     const sections = [
@@ -411,9 +419,10 @@ export function buildSubagentPrompts(
         : []),
       ...(writes.length > 0
         ? [
-          "Write your result as JSON, one file per product, holding the\n" +
-          "payload and nothing else. These files are the only thing you may\n" +
-          `write.\n${writes.join("\n")}`,
+          "Write your result as JSON, one file per product: an object with\n" +
+          'the product\'s "name" and its "payload", and nothing else. The\n' +
+          "file is recorded as written. These files are the only thing you\n" +
+          `may write.\n${writes.join("\n")}`,
         ]
         : []),
     ];
