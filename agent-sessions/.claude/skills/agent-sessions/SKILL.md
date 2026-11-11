@@ -33,6 +33,9 @@ Before asking anything, tell the user in a few lines:
   quoted free text (commit messages, PR bodies, `python -c` code, what
   `echo` writes) keeps only its length.
 - Anyone who can read this repo's swamp data can read the records.
+- The import never reads prompts into records. The separate `assess` method
+  (Swampify) does read transcript text, and keeps short, redacted excerpts
+  of repeated prompts in a candidate set; this walkthrough does not run it.
 
 ## 2. Ask which sessions to import
 

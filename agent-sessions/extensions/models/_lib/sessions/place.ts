@@ -95,6 +95,14 @@ export interface PlacerOptions {
   readonly readHead: (transcript: string) => Promise<TranscriptHead>;
 }
 
+/** A transcript that names a working directory but no repo could be found for. */
+export interface UnplacedTranscript {
+  readonly id: string;
+  readonly transcript: string;
+  readonly mtime: number;
+  readonly cwd: string;
+}
+
 /** A transcript placed in a repo. */
 export interface PlacedTranscript {
   readonly id: string;
@@ -178,17 +186,33 @@ export class Placer {
     }
   }
 
-  /** Places every transcript added; those with no repo are counted. */
+  /**
+   * Places every transcript added; those with no repo are counted, and
+   * listed in `unplaced` for a caller that reads sessions without a repo.
+   */
   async place(): Promise<
-    { placed: PlacedTranscript[]; unresolved: number }
+    {
+      placed: PlacedTranscript[];
+      unresolved: number;
+      unplaced: UnplacedTranscript[];
+    }
   > {
     const { resolver } = this.#options;
     const places = new Map<Pending, Resolved>();
     const lost: Pending[] = [];
+    const unplaced: UnplacedTranscript[] = [];
+    const unplace = (p: Pending) =>
+      unplaced.push({
+        id: p.id,
+        transcript: p.transcript,
+        mtime: p.mtime,
+        cwd: p.cwd,
+      });
     for (const p of this.#pending) {
       const r = await resolver.resolveDir(p.cwd);
       if (r === "gone") lost.push(p);
       else if (r !== "unresolved") places.set(p, r);
+      else unplace(p);
     }
     let unresolved = this.#pending.length - places.size - lost.length;
     // A gone worktree is placed only against every repo it could be, so the
@@ -220,7 +244,10 @@ export class Placer {
     for (const p of lost) {
       const r = await resolver.resolveGone(p.cwd, p.gitBranch);
       if (r) places.set(p, r);
-      else unresolved++;
+      else {
+        unresolved++;
+        unplace(p);
+      }
     }
 
     const placed: PlacedTranscript[] = [];
@@ -245,6 +272,6 @@ export class Placer {
         place,
       });
     }
-    return { placed, unresolved };
+    return { placed, unresolved, unplaced };
   }
 }

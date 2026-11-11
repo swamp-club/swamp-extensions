@@ -1,0 +1,256 @@
+/**
+ * Properties of the assessment over generated sessions (swamp-club#4621):
+ * no secret a prompt or call carries survives into an excerpt or a label
+ * unredacted, and every bound of the candidate set holds.
+ *
+ * @module
+ */
+
+import { assert } from "jsr:@std/assert@1.0.19";
+import fc from "npm:fast-check@3.23.2";
+import {
+  SWAMPIFY_LIMITS,
+  SwampifyCandidateSetV1Schema,
+} from "../contract/swampify.ts";
+import type {
+  AgentSessionToolCall,
+  AgentSessionTurn,
+} from "../contract/session_record.ts";
+import { type AssessSettings, mineSession } from "./assess.ts";
+import { CandidateCollector } from "./rank.ts";
+import type { SessionInput } from "./sessions.ts";
+
+const ALNUM = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+const B64 = ALNUM + "+/";
+const B64URL = ALNUM + "-_";
+
+const chars = (alphabet: string, min: number, max: number) =>
+  fc.array(fc.constantFrom(...alphabet.split("")), {
+    minLength: min,
+    maxLength: max,
+  })
+    .map((a) => a.join(""));
+
+// A random-looking token: no character repeats (so it reads as random, as
+// a real key does, however far fast-check shrinks it), with upper and lower
+// case letters and digits in it.
+const mixed = (alphabet: string, length: number) =>
+  fc.uniqueArray(fc.constantFrom(...alphabet.replace(/[Az7]/g, "").split("")), {
+    minLength: length - 3,
+    maxLength: length - 3,
+  }).map((a) => `A${a.slice(0, 2).join("")}z7${a.slice(2).join("")}`);
+
+/** A secret, and the part of it that must never be seen. */
+const secret: fc.Arbitrary<{ text: string; core: string }> = fc.oneof(
+  fc.tuple(chars(B64URL, 10, 20), chars(B64URL, 10, 30), chars(B64URL, 20, 43))
+    .map((
+      [a, b, c],
+    ) => ({ text: `eyJ${a}.${b}.${c}`, core: `${a}.${b}` })),
+  mixed(B64, 40).map((s) => ({ text: s, core: s })),
+  mixed(ALNUM, 36).map((s) => ({ text: `ghp_${s}`, core: s })),
+  mixed(ALNUM, 32).map((s) => ({ text: s, core: s })),
+  chars("abcdefghjkmnpqrstuvwxyz23456789", 8, 14).map((s) => ({
+    text: `the password is ${s}`,
+    core: s,
+  })),
+  fc.tuple(
+    fc.integer({ min: 11, max: 254 }),
+    fc.integer({ min: 0, max: 255 }),
+    fc.integer({ min: 0, max: 255 }),
+    fc.integer({ min: 11, max: 254 }),
+  ).map(([a, b, c, d]) => ({
+    text: `${a}.${b}.${c}.${d}`,
+    core: `${a}.${b}.${c}.${d}`,
+  })),
+  mixed(B64, 64).map((s) => ({
+    text: `-----BEGIN PRIVATE KEY-----\n${s}\n-----END PRIVATE KEY-----`,
+    core: s,
+  })),
+);
+
+const verb = fc.constantFrom("Deploy", "Check", "Rotate", "Use", "Send");
+const program = fc.constantFrom(
+  "gh",
+  "deno",
+  "curl",
+  "make",
+  "docker",
+  "swamp",
+);
+
+function call(
+  id: string,
+  text: string,
+  ok: boolean,
+  at: number,
+): AgentSessionToolCall {
+  return {
+    id,
+    tool: "Bash",
+    toolKind: "shell",
+    start: at,
+    end: at + 5,
+    ok,
+    text,
+    label: "bypass",
+    category: "other CLI",
+    rule: "generated",
+  } as AgentSessionToolCall;
+}
+
+/** A generated session: turns of prompts and calls, some carrying a secret. */
+const session = (index: number) =>
+  fc.record({
+    headless: fc.boolean(),
+    turns: fc.array(
+      fc.record({
+        verb,
+        secret,
+        withSecret: fc.boolean(),
+        goAhead: fc.boolean(),
+        calls: fc.array(
+          fc.record({
+            program,
+            secret,
+            ok: fc.boolean(),
+            sub: fc.constantFrom("run", "push", "list"),
+          }),
+          {
+            maxLength: 6,
+          },
+        ),
+        tokens: fc.nat({ max: 100_000 }),
+      }),
+      { minLength: 1, maxLength: 6 },
+    ),
+  }).map(({ headless, turns }): SessionInput => {
+    const built: AgentSessionTurn[] = turns.map((t, i) => ({
+      n: i + 1,
+      start: i * 10_000,
+      end: i * 10_000 + 5000,
+      tokens: {
+        input: t.tokens,
+        output: t.tokens >> 3,
+        cacheRead: t.tokens * 4,
+        cacheWrite: 0,
+      },
+      calls: t.calls.map((c, k) =>
+        call(
+          `s${index}t${i}c${k}`,
+          `${c.program} ${c.sub} ${c.secret.text}`,
+          c.ok,
+          i * 10_000 + k * 100,
+        )
+      ),
+    }));
+    return {
+      harness: "claude-code",
+      sessionId: `s${index}`,
+      invocation: headless ? "headless" : "interactive",
+      startedAtMs: Date.parse("2026-10-20T00:00:00Z") + index * 3_600_000,
+      cwd: `/home/u/src/r${index % 3}`,
+      turns: built,
+      prompts: turns.map((t) => ({
+        text: t.goAhead && t.withSecret === false
+          ? "yes"
+          : `${t.verb} the service${
+            t.withSecret ? ` with ${t.secret.text}` : ""
+          }`,
+      })),
+      delegated: new Map(),
+    };
+  });
+
+const settings = {
+  projectsDir: "/home/u/.claude/projects",
+  home: "/home/u",
+} as AssessSettings;
+
+Deno.test("property: no secret reaches an excerpt or label, and every bound holds", async () => {
+  // Proof the runs exercised candidates and excerpts, not empty sets.
+  let excerpts = 0;
+  const kinds = new Set<string>();
+  await fc.assert(
+    fc.asyncProperty(
+      fc.integer({ min: 3, max: 12 }).chain((n) =>
+        fc.tuple(...Array.from({ length: n }, (_, i) => session(i)))
+      ),
+      async (sessions) => {
+        const collector = new CandidateCollector();
+        for (const s of sessions) {
+          mineSession(s, settings, 0, (p) => p === "curl", collector);
+        }
+        const candidates = await collector.candidates();
+        const set = SwampifyCandidateSetV1Schema.parse({
+          schemaVersion: 1,
+          generatedAt: "2026-11-10T00:00:00.000Z",
+          importerVersion: "test",
+          window: {
+            since: "2026-10-01T00:00:00.000Z",
+            until: "2026-11-10T00:00:00.000Z",
+          },
+          scope: {
+            harnesses: ["claude-code"],
+            all: true,
+            include: [],
+            exclude: [],
+          },
+          candidates,
+        });
+        assert(set.candidates.length <= SWAMPIFY_LIMITS.candidates);
+        const secrets = sessions.flatMap((s) => [
+          ...s.turns.flatMap((t) => t.calls.map((c) => c.text)),
+          ...s.prompts.map((p) => p?.text ?? ""),
+        ]);
+        for (const c of set.candidates) {
+          assert(c.excerpts.length <= SWAMPIFY_LIMITS.excerpts);
+          assert(c.sessionRefs.length <= SWAMPIFY_LIMITS.sessionRefs);
+          assert(c.label.length <= SWAMPIFY_LIMITS.labelLength);
+          assert(c.sessions <= c.occurrences);
+          excerpts += c.excerpts.length;
+          kinds.add(c.kind);
+          const shown = [c.label, ...c.excerpts.map((e) => e.text)];
+          for (const e of c.excerpts) {
+            assert(e.text.length <= SWAMPIFY_LIMITS.excerptLength);
+          }
+          for (const text of shown) {
+            for (const source of secrets) {
+              for (const core of coresOf(source)) {
+                assert(
+                  !text.toLowerCase().includes(core.toLowerCase()),
+                  `a secret survived in ${JSON.stringify(text)}`,
+                );
+              }
+            }
+          }
+        }
+      },
+    ),
+    { numRuns: 60 },
+  );
+  assert(excerpts > 100, `only ${excerpts} excerpts were checked`);
+  for (
+    const k of ["prompt-repeat", "headless-job", "call-sequence", "covered-cli"]
+  ) {
+    assert(kinds.has(k), `no ${k} candidate was generated`);
+  }
+});
+
+/** The secret parts generated into a text: what follows "with " or a call's words. */
+function coresOf(text: string): string[] {
+  const out: string[] = [];
+  const pw = /password is (\S+)/.exec(text);
+  if (pw) out.push(pw[1]);
+  const pem = /-----BEGIN PRIVATE KEY-----\n(\S+)\n/.exec(text);
+  if (pem) out.push(pem[1]);
+  for (const m of text.matchAll(/eyJ([\w-]+\.[\w-]+)\./g)) out.push(m[1]);
+  for (
+    const m of text.matchAll(
+      /(?<![\w.])\d{2,3}\.\d{1,3}\.\d{1,3}\.\d{2,3}(?![\w.])/g,
+    )
+  ) out.push(m[0]);
+  for (const m of text.matchAll(/(?:ghp_)?([A-Za-z0-9+/]{32,})/g)) {
+    out.push(m[1]);
+  }
+  return out;
+}

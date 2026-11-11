@@ -23,6 +23,8 @@ export interface CodexDiscoverOptions {
   /** Skip sessions whose rollouts all changed before this. */
   readonly since?: Date;
   readonly knownResolved?: ReadonlyMap<string, string>;
+  /** Also list sessions no repo could be found for, in `unplaced`; the import never sets it. */
+  readonly keepUnplaced?: boolean;
 }
 
 /** A subagent's rollout. */
@@ -54,6 +56,16 @@ export interface CodexDiscoveryResult {
   readonly unreadable: Set<string>;
   /** Every top-level session id with a rollout under the root. */
   readonly seen: Set<string>;
+  /** Sessions with no repo, when `keepUnplaced` is set; otherwise empty. */
+  readonly unplaced: CodexUnplacedSession[];
+}
+
+/** A top-level Codex session no repo could be found for. */
+export interface CodexUnplacedSession {
+  readonly sessionId: string;
+  readonly transcript: string;
+  readonly cwd: string;
+  readonly children: readonly CodexChild[];
 }
 
 // session_meta is the first line, about 20 KB with Codex's base
@@ -225,22 +237,31 @@ export async function discoverCodexSessions(
     childrenOf.set(top, list);
   }
 
-  const { placed, unresolved } = await placer.place();
+  const { placed, unresolved, unplaced } = await placer.place();
+  // A session's subagents and files, or undefined when not active since `since`.
+  const sessionFiles = async (
+    p: { id: string; transcript: string },
+  ): Promise<{ children: CodexChild[]; files: string[] } | undefined> => {
+    const children = (childrenOf.get(p.id) ?? []).sort((a, b) =>
+      a.threadId.localeCompare(b.threadId)
+    );
+    const files = [p.transcript, ...children.map((c) => c.transcript)];
+    if (options.since) {
+      let newest = 0;
+      for (const f of files) {
+        newest = Math.max(newest, (await Deno.stat(f)).mtime?.getTime() ?? 0);
+      }
+      if (newest < options.since.getTime()) return undefined;
+    }
+    return { children, files };
+  };
   const found: CodexSession[] = [];
   for (const p of placed) {
     if (!options.selects(p.place)) continue;
     try {
-      const children = (childrenOf.get(p.id) ?? []).sort((a, b) =>
-        a.threadId.localeCompare(b.threadId)
-      );
-      const files = [p.transcript, ...children.map((c) => c.transcript)];
-      if (options.since) {
-        let newest = 0;
-        for (const f of files) {
-          newest = Math.max(newest, (await Deno.stat(f)).mtime?.getTime() ?? 0);
-        }
-        if (newest < options.since.getTime()) continue;
-      }
+      const active = await sessionFiles(p);
+      if (!active) continue;
+      const { children, files } = active;
       found.push({
         sessionId: p.id,
         transcript: p.transcript,
@@ -254,6 +275,21 @@ export async function discoverCodexSessions(
       placer.gone(p.id, error);
     }
   }
+  const kept: CodexUnplacedSession[] = [];
+  for (const p of options.keepUnplaced ? unplaced : []) {
+    try {
+      const active = await sessionFiles(p);
+      if (!active) continue;
+      kept.push({
+        sessionId: p.id,
+        transcript: p.transcript,
+        cwd: p.cwd,
+        children: active.children,
+      });
+    } catch (error) {
+      placer.gone(p.id, error);
+    }
+  }
   for (const id of placer.unreadable) unreadable.add(id);
   return {
     sessions: found.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
@@ -261,5 +297,6 @@ export async function discoverCodexSessions(
     unresolved: unresolved + orphans,
     unreadable,
     seen,
+    unplaced: kept.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
   };
 }

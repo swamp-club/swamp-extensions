@@ -8,6 +8,12 @@ import {
 } from "./discover.ts";
 import { expandHome } from "../sessions/place.ts";
 import { RepoResolver } from "../sessions/resolve.ts";
+import {
+  FOREIGN_ID,
+  GIT_AVAILABLE,
+  OTHER_REPO_ID,
+  writeFixture,
+} from "../testdata/fixtures.ts";
 
 const env = (vars: Record<string, string>) => ({ get: (k: string) => vars[k] });
 
@@ -154,3 +160,35 @@ Deno.test("discoverSessions: a subagent's meta is part of the fingerprint", asyn
     await Deno.remove(root, { recursive: true });
   }
 });
+
+const gitTest = GIT_AVAILABLE ? Deno.test : Deno.test.ignore;
+
+gitTest(
+  "discoverSessions: keepUnplaced lists sessions no repo was found for",
+  async () => {
+    const f = await writeFixture();
+    try {
+      const options: DiscoverOptions = {
+        projectsDir: f.projectsDir,
+        // No worktree globs: the removed worktrees' sessions have no repo.
+        resolver: new RepoResolver(f.home, []),
+        selects: () => true,
+        mayHold: () => true,
+      };
+      const plain = await discoverSessions(options);
+      assertEquals(plain.unplaced, []);
+      const kept = await discoverSessions({ ...options, keepUnplaced: true });
+      assertEquals(kept.unresolved, plain.unresolved);
+      assertEquals(kept.unplaced.length, plain.unresolved);
+      assert(kept.unplaced.some((s) => s.sessionId === FOREIGN_ID));
+      // A session placed in a repo is never also unplaced.
+      assert(!kept.unplaced.some((s) => s.sessionId === OTHER_REPO_ID));
+      assertEquals(
+        kept.sessions.map((s) => s.sessionId),
+        plain.sessions.map((s) => s.sessionId),
+      );
+    } finally {
+      await Deno.remove(f.root, { recursive: true });
+    }
+  },
+);

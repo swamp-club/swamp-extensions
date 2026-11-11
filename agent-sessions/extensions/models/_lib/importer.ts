@@ -471,7 +471,7 @@ export function recordRepo(identity: string): string {
 }
 
 /** What to import: which repos, which to leave out. */
-interface Selection {
+export interface Selection {
   readonly selects: (resolved: Resolved) => boolean;
   readonly mayHold: (identityKey: string, checkoutKey: string) => boolean;
 }
@@ -481,10 +481,13 @@ interface Selection {
  * `exclude` to repo identities. A `repos` path that is not a git repo is
  * reported and left out; excluding the repo the import runs in is an error.
  */
-async function selection(
-  settings: ImportSettings,
+export async function selection(
+  settings: Pick<
+    ImportSettings,
+    "repoDir" | "repos" | "all" | "exclude" | "home"
+  >,
   resolver: RepoResolver,
-  ctx: ImportContext,
+  ctx: Pick<ImportContext, "logger">,
 ): Promise<Selection> {
   const pathOf = (entry: string) =>
     resolve(settings.repoDir, expandHome(entry, settings.home));

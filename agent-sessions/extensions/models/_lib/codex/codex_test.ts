@@ -558,3 +558,55 @@ gitTest(
     });
   },
 );
+
+gitTest(
+  "parseRollout: keeps each turn's UserMessage and cwd only when asked",
+  async () => {
+    await withTree(async (t) => {
+      const text = await Deno.readTextFile(t.files.get(A)!);
+      const options = {
+        redact: { home: t.home, logDirs: [t.codexDir] },
+        root: t.root,
+      };
+      assertEquals("prompts" in parseRollout(text, options), false);
+      const p = parseRollout(text, { ...options, prompts: true });
+      assertEquals(p.prompts?.length, p.turns.length);
+      // Every turn of this rollout opens with the user's (canary) message.
+      for (const prompt of p.prompts ?? []) {
+        assertEquals(prompt?.text, CANARY);
+        assertEquals(prompt?.cwd, t.root);
+      }
+    });
+  },
+);
+
+gitTest(
+  "discoverCodexSessions: keepUnplaced lists sessions whose folder is not a repo",
+  async () => {
+    await withTree(async (t) => {
+      const rollout = t.files.get(A)!;
+      const text = await Deno.readTextFile(rollout);
+      const scratch = join(t.home, "not-a-repo");
+      await Deno.mkdir(scratch);
+      await Deno.writeTextFile(rollout, text.replaceAll(t.root, scratch));
+      const options = {
+        sessionsDir: t.codexDir,
+        resolver: new RepoResolver(t.home, []),
+        selects: () => true,
+        mayHold: () => true,
+      };
+      const plain = await discoverCodexSessions(options);
+      assertEquals(plain.unplaced, []);
+      assert(!plain.sessions.some((s) => s.sessionId === A));
+      const kept = await discoverCodexSessions({
+        ...options,
+        keepUnplaced: true,
+      });
+      assertEquals(
+        kept.unplaced.filter((s) => s.sessionId === A).map((s) => s.cwd),
+        [scratch],
+      );
+      assertEquals(kept.unresolved, plain.unresolved);
+    });
+  },
+);

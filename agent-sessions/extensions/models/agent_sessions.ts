@@ -12,6 +12,12 @@ import {
   importSessions,
 } from "./_lib/importer.ts";
 import { swampWhoami } from "./_lib/whoami.ts";
+import { assessSessions } from "./_lib/assess/assess.ts";
+import { RegistryIndexSchema } from "./_lib/assess/registry.ts";
+import {
+  SWAMPIFY_CANDIDATES_TYPE_TAG,
+  SwampifyCandidateSetV1Schema,
+} from "./_lib/contract/swampify.ts";
 
 /**
  * Import coding-agent sessions (Claude Code transcripts, swamp-club#4156, and
@@ -27,7 +33,7 @@ import { swampWhoami } from "./_lib/whoami.ts";
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.03.1";
+export const VERSION = "2026.11.10.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -57,6 +63,18 @@ export const ImportArgsSchema = z.object({
 
 type ImportArgs = z.infer<typeof ImportArgsSchema>;
 
+/** Arguments of the assess method: the same scope as import, so one scope serves both. */
+export const AssessArgsSchema = ImportArgsSchema.extend({
+  since: z.iso.date().or(z.iso.datetime()).optional().describe(
+    "Assess sessions active on or after this date: YYYY-MM-DD (local midnight) or an ISO 8601 time. Defaults to the last 30 days, Claude Code's usual retention.",
+  ),
+  all: z.boolean().default(false).describe(
+    "Assess every session on this machine, including those whose folder is gone or is not a git repo, not just this repo's. Nothing is written into those folders; the candidate set lands in this repo's data. Use exclude for paths that must stay out.",
+  ),
+});
+
+type AssessArgs = z.infer<typeof AssessArgsSchema>;
+
 /**
  * Reads `since`: a date alone is local midnight, as a person means "since
  * Monday"; a full ISO 8601 time is taken as written.
@@ -75,7 +93,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.03.1",
+  version: "2026.11.10.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -101,6 +119,12 @@ export const model = {
         "Quoted free text in a command line (commit messages, PR bodies, inline scripts, echo) keeps only its length; worktreeGlobs defaults to empty; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.10.1",
+      description:
+        "Add the assess method, which mines transcripts into a Swampify candidate set; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
 
   resources: {
@@ -111,6 +135,21 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 1,
       tags: { type: AGENT_SESSION_TYPE_TAG },
+    },
+    swampifyCandidates: {
+      description:
+        "The repeated chores worth automating, ranked, with counts, per-occurrence costs and short redacted excerpts (Swampify candidate set v1)",
+      schema: SwampifyCandidateSetV1Schema,
+      lifetime: "infinite" as const,
+      garbageCollection: 5,
+      tags: { type: SWAMPIFY_CANDIDATES_TYPE_TAG },
+    },
+    registryIndex: {
+      description:
+        "The registry's public extension names, cached for a day, for matching covered CLIs",
+      schema: RegistryIndexSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 1,
     },
     importIndex: {
       description:
@@ -148,6 +187,38 @@ export const model = {
           ...(home ? { home } : {}),
           importerVersion: VERSION,
           whoami: () => swampWhoami(),
+        });
+        return { dataHandles };
+      },
+    },
+    assess: {
+      description:
+        "Read Claude Code transcripts and Codex rollouts in a window (default 30 days) and scope, prompts and replies included, and write one swampify-candidates item: the repeated chores worth automating, ranked, with counts, per-occurrence costs and short redacted excerpts. No model is called; the only network call fetches the registry's public extension list. Must run on the machine that holds the transcripts.",
+      arguments: AssessArgsSchema,
+      execute: async (args: AssessArgs, ctx: MethodContext) => {
+        const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+        const projectsDir = args.projectsDir ??
+          defaultProjectsDir(Deno.env, home);
+        if (!projectsDir) {
+          throw new Error(
+            "Cannot find Claude Code's transcripts: no HOME or CLAUDE_CONFIG_DIR. Pass projectsDir.",
+          );
+        }
+        const codexDir = args.codexDir ?? defaultCodexDir(Deno.env, home);
+        const { dataHandles } = await assessSessions(ctx, {
+          repoDir: ctx.repoDir,
+          projectsDir,
+          ...(codexDir ? { codexDir } : {}),
+          repos: args.repos,
+          all: args.all,
+          exclude: args.exclude,
+          worktreeGlobs: args.worktreeGlobs.map((g) => expandHome(g, home)),
+          ...(args.since ? { since: sinceDate(args.since) } : {}),
+          ...(home ? { home } : {}),
+          importerVersion: VERSION,
+          now: new Date(),
+          registryUrl: Deno.env.get("SWAMP_CLUB_URL") ?? undefined,
+          fetcher: (url, init) => fetch(url, init),
         });
         return { dataHandles };
       },

@@ -1,0 +1,797 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-10T12:00:00.000Z",
+  "importerVersion": "test",
+  "window": {
+    "since": "2026-10-01T00:00:00.000Z",
+    "until": "2026-10-24T09:00:31.000Z"
+  },
+  "scope": {
+    "harnesses": [
+      "claude-code",
+      "codex"
+    ],
+    "all": true,
+    "include": [],
+    "exclude": []
+  },
+  "candidates": [
+    {
+      "id": "fc18c0498215271901b417414e4c57f1",
+      "kind": "prompt-repeat",
+      "invocation": "interactive",
+      "label": "triage issue <n> and fix it",
+      "occurrences": 5,
+      "sessions": 5,
+      "directories": 2,
+      "firstSeen": "2026-10-20T09:00:05.000Z",
+      "lastSeen": "2026-10-24T09:00:05.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 1150,
+            "median": 1150,
+            "max": 1650
+          },
+          "output": {
+            "min": 470,
+            "median": 470,
+            "max": 670
+          },
+          "cacheRead": {
+            "min": 25000,
+            "median": 25000,
+            "max": 25000
+          },
+          "cacheWrite": {
+            "min": 3000,
+            "median": 3000,
+            "max": 3000
+          }
+        },
+        "toolCalls": {
+          "min": 5,
+          "median": 5,
+          "max": 7
+        },
+        "activeMs": {
+          "min": 5000,
+          "median": 5000,
+          "max": 5000
+        }
+      },
+      "failureRate": 0.2,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000009"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000004"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "excerpts": [
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000009"
+          },
+          "text": "Triage issue #124 and fix it"
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000004"
+          },
+          "text": "Triage issue #123 and fix it"
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000003"
+          },
+          "text": "Triage issue #122 and fix it"
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000002"
+          },
+          "text": "Triage issue #121 and fix it"
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000001"
+          },
+          "text": "Triage issue #120 and fix it"
+        }
+      ]
+    },
+    {
+      "id": "a7e4a95322c04ec8e610ad2c69d54aed",
+      "kind": "call-sequence",
+      "invocation": "interactive",
+      "label": "git commit → deno fmt → deno check → curl → git push",
+      "occurrences": 5,
+      "sessions": 5,
+      "directories": 2,
+      "firstSeen": "2026-10-20T09:00:05.000Z",
+      "lastSeen": "2026-10-24T09:00:05.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 850,
+            "median": 850,
+            "max": 1000
+          },
+          "output": {
+            "min": 350,
+            "median": 350,
+            "max": 410
+          },
+          "cacheRead": {
+            "min": 17000,
+            "median": 20000,
+            "max": 20000
+          },
+          "cacheWrite": {
+            "min": 1800,
+            "median": 2250,
+            "max": 2250
+          }
+        },
+        "toolCalls": {
+          "min": 4,
+          "median": 4,
+          "max": 4
+        },
+        "activeMs": {
+          "min": 16000,
+          "median": 16000,
+          "max": 16000
+        }
+      },
+      "failureRate": 0.2,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000009"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000004"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "steps": [
+        "git commit",
+        "deno fmt",
+        "deno check",
+        "curl",
+        "git push"
+      ],
+      "excerpts": [
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000009"
+          },
+          "text": "git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts ; curl -s https://api.example.com/status ; git push"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000004"
+          },
+          "text": "git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts ; curl -s https://api.example.com/status ; git push"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000003"
+          },
+          "text": "git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts ; curl -s https://api.example.com/status ; git push"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000002"
+          },
+          "text": "git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts ; curl -s https://api.example.com/status ; git push"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000001"
+          },
+          "text": "git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts ; curl -s https://api.example.com/status ; git push"
+        }
+      ]
+    },
+    {
+      "id": "f5d53eee538485c68f1bfb1632093111",
+      "kind": "headless-job",
+      "invocation": "headless",
+      "label": "summarise yesterday's ci failures for acme/demo run <n>",
+      "occurrences": 3,
+      "sessions": 3,
+      "directories": 1,
+      "firstSeen": "2026-10-20T11:00:00.000Z",
+      "lastSeen": "2026-10-22T11:00:00.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 3000,
+            "median": 3000,
+            "max": 3000
+          },
+          "output": {
+            "min": 600,
+            "median": 600,
+            "max": 600
+          },
+          "cacheRead": {
+            "min": 1000,
+            "median": 1000,
+            "max": 1000
+          },
+          "cacheWrite": {
+            "min": 0,
+            "median": 0,
+            "max": 0
+          }
+        },
+        "toolCalls": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "activeMs": {
+          "min": 5000,
+          "median": 5000,
+          "max": 5000
+        }
+      },
+      "failureRate": 0,
+      "sessionRefs": [
+        {
+          "harness": "codex",
+          "sessionId": "01a20000-0000-7000-8000-000000000003"
+        },
+        {
+          "harness": "codex",
+          "sessionId": "01a20000-0000-7000-8000-000000000002"
+        },
+        {
+          "harness": "codex",
+          "sessionId": "01a20000-0000-7000-8000-000000000001"
+        }
+      ],
+      "excerpts": [
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "codex",
+            "sessionId": "01a20000-0000-7000-8000-000000000003"
+          },
+          "text": "Summarise yesterday's CI failures for acme/demo run 2"
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "codex",
+            "sessionId": "01a20000-0000-7000-8000-000000000002"
+          },
+          "text": "Summarise yesterday's CI failures for acme/demo run 1"
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "codex",
+            "sessionId": "01a20000-0000-7000-8000-000000000001"
+          },
+          "text": "Summarise yesterday's CI failures for acme/demo run 0"
+        }
+      ]
+    },
+    {
+      "id": "213ebb490a1c937926df55963ee7f35f",
+      "kind": "call-sequence",
+      "invocation": "interactive",
+      "label": "gh issue → git add → git commit → deno fmt",
+      "occurrences": 5,
+      "sessions": 5,
+      "directories": 2,
+      "firstSeen": "2026-10-20T09:00:05.000Z",
+      "lastSeen": "2026-10-24T09:00:05.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 750,
+            "median": 750,
+            "max": 900
+          },
+          "output": {
+            "min": 300,
+            "median": 300,
+            "max": 360
+          },
+          "cacheRead": {
+            "min": 12000,
+            "median": 15000,
+            "max": 15000
+          },
+          "cacheWrite": {
+            "min": 1800,
+            "median": 2250,
+            "max": 2250
+          }
+        },
+        "toolCalls": {
+          "min": 3,
+          "median": 3,
+          "max": 3
+        },
+        "activeMs": {
+          "min": 1000,
+          "median": 1000,
+          "max": 1000
+        }
+      },
+      "failureRate": 0.2,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000009"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000004"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "steps": [
+        "gh issue",
+        "git add",
+        "git commit",
+        "deno fmt"
+      ],
+      "excerpts": [
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000009"
+          },
+          "text": "gh issue view 124 ; git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000004"
+          },
+          "text": "gh issue view 123 ; git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000003"
+          },
+          "text": "gh issue view 122 ; git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000002"
+          },
+          "text": "gh issue view 121 ; git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000001"
+          },
+          "text": "gh issue view 120 ; git add -A && git commit -m ‹text, 18 chars› ; deno fmt && deno check main.ts"
+        }
+      ]
+    },
+    {
+      "id": "717c155934092a88e1c932255355e5d3",
+      "kind": "covered-cli",
+      "invocation": "interactive",
+      "label": "curl run directly",
+      "occurrences": 5,
+      "sessions": 5,
+      "directories": 2,
+      "firstSeen": "2026-10-20T09:00:05.000Z",
+      "lastSeen": "2026-10-24T09:00:05.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 250,
+            "median": 250,
+            "max": 300
+          },
+          "output": {
+            "min": 100,
+            "median": 100,
+            "max": 120
+          },
+          "cacheRead": {
+            "min": 4000,
+            "median": 5000,
+            "max": 5000
+          },
+          "cacheWrite": {
+            "min": 600,
+            "median": 750,
+            "max": 750
+          }
+        },
+        "toolCalls": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "activeMs": {
+          "min": 1000,
+          "median": 1000,
+          "max": 1000
+        }
+      },
+      "failureRate": 0,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000009"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000004"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "program": "curl",
+      "excerpts": [
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000009"
+          },
+          "text": "curl -s https://api.example.com/status"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000004"
+          },
+          "text": "curl -s https://api.example.com/status"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000003"
+          },
+          "text": "curl -s https://api.example.com/status"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000002"
+          },
+          "text": "curl -s https://api.example.com/status"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000001"
+          },
+          "text": "curl -s https://api.example.com/status"
+        }
+      ]
+    },
+    {
+      "id": "ca97bec3e66346f477061f3db66cb37d",
+      "kind": "headless-job",
+      "invocation": "headless",
+      "label": "review the open pull request for security issues",
+      "occurrences": 3,
+      "sessions": 3,
+      "directories": 1,
+      "firstSeen": "2026-10-20T10:00:00.000Z",
+      "lastSeen": "2026-10-22T10:00:00.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 2000,
+            "median": 2000,
+            "max": 2000
+          },
+          "output": {
+            "min": 300,
+            "median": 300,
+            "max": 300
+          },
+          "cacheRead": {
+            "min": 0,
+            "median": 0,
+            "max": 0
+          },
+          "cacheWrite": {
+            "min": 0,
+            "median": 0,
+            "max": 0
+          }
+        },
+        "toolCalls": {
+          "min": 2,
+          "median": 2,
+          "max": 2
+        },
+        "activeMs": {
+          "min": 2000,
+          "median": 2000,
+          "max": 2000
+        }
+      },
+      "failureRate": 0,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "b0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "b0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "b0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "excerpts": [
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "b0000001-0000-4000-8000-000000000003"
+          },
+          "text": "Review the open pull request for security issues."
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "b0000001-0000-4000-8000-000000000002"
+          },
+          "text": "Review the open pull request for security issues."
+        },
+        {
+          "source": "prompt",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "b0000001-0000-4000-8000-000000000001"
+          },
+          "text": "Review the open pull request for security issues."
+        }
+      ]
+    },
+    {
+      "id": "3fd8bcec7e281c5385688b6fc7b15f84",
+      "kind": "call-sequence",
+      "invocation": "interactive",
+      "label": "git push → deno task",
+      "occurrences": 3,
+      "sessions": 3,
+      "directories": 1,
+      "firstSeen": "2026-10-20T09:00:20.000Z",
+      "lastSeen": "2026-10-22T09:00:20.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 400,
+            "median": 400,
+            "max": 400
+          },
+          "output": {
+            "min": 150,
+            "median": 150,
+            "max": 150
+          },
+          "cacheRead": {
+            "min": 5000,
+            "median": 5000,
+            "max": 5000
+          },
+          "cacheWrite": {
+            "min": 0,
+            "median": 0,
+            "max": 0
+          }
+        },
+        "toolCalls": {
+          "min": 2,
+          "median": 2,
+          "max": 2
+        },
+        "activeMs": {
+          "min": 21000,
+          "median": 21000,
+          "max": 21000
+        }
+      },
+      "failureRate": 0,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "steps": [
+        "git push",
+        "deno task"
+      ],
+      "excerpts": [
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000003"
+          },
+          "text": "git push ; deno task release"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000002"
+          },
+          "text": "git push ; deno task release"
+        },
+        {
+          "source": "call",
+          "session": {
+            "harness": "claude-code",
+            "sessionId": "a0000001-0000-4000-8000-000000000001"
+          },
+          "text": "git push ; deno task release"
+        }
+      ]
+    },
+    {
+      "id": "7d41f869fa123a5be290c35d8a774341",
+      "kind": "prompt-repeat",
+      "invocation": "interactive",
+      "label": "ship the release notes for v<n>",
+      "occurrences": 3,
+      "sessions": 3,
+      "directories": 1,
+      "firstSeen": "2026-10-20T09:00:40.000Z",
+      "lastSeen": "2026-10-22T09:00:40.000Z",
+      "perOccurrence": {
+        "tokens": {
+          "input": {
+            "min": 300,
+            "median": 300,
+            "max": 300
+          },
+          "output": {
+            "min": 100,
+            "median": 100,
+            "max": 100
+          },
+          "cacheRead": {
+            "min": 0,
+            "median": 0,
+            "max": 0
+          },
+          "cacheWrite": {
+            "min": 0,
+            "median": 0,
+            "max": 0
+          }
+        },
+        "toolCalls": {
+          "min": 1,
+          "median": 1,
+          "max": 1
+        },
+        "activeMs": {
+          "min": 2000,
+          "median": 2000,
+          "max": 2000
+        }
+      },
+      "failureRate": 0,
+      "sessionRefs": [
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000003"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000002"
+        },
+        {
+          "harness": "claude-code",
+          "sessionId": "a0000001-0000-4000-8000-000000000001"
+        }
+      ],
+      "excerpts": []
+    }
+  ]
+}

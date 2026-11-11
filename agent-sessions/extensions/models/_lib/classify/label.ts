@@ -36,7 +36,7 @@ export const READ_EXTENSION_SOURCE = "read extension source";
 export const COVERED_BY = " — covered by ";
 
 // Programs that only read, or only shape another program's output.
-const READ_ONLY = new Set([
+export const READ_ONLY = new Set([
   "while",
   "case",
   "esac",
@@ -95,7 +95,7 @@ const READ_ONLY = new Set([
   "seq",
 ]);
 
-const GIT_READ_ONLY = new Set([
+export const GIT_READ_ONLY = new Set([
   "remote",
   "ls-files",
   "blame",
@@ -148,7 +148,7 @@ function relative(path: string, root: string): string {
 }
 
 /** A program by its file name, so `/usr/bin/git` is `git`. */
-function baseName(prog: string): string {
+export function baseName(prog: string): string {
   const p = slashed(prog);
   return p.slice(p.lastIndexOf("/") + 1).replace(/\.exe$/i, "");
 }
@@ -164,7 +164,7 @@ function shownName(prog: string): string {
 }
 
 /** A git segment's subcommand, past global options (-C and -c take a value). */
-function gitSubcommand(segment: string): string {
+export function gitSubcommand(segment: string): string {
   const ws = words(segment).slice(1);
   while (ws.length > 0 && ws[0].startsWith("-")) {
     ws.splice(0, ws[0] === "-C" || ws[0] === "-c" ? 2 : 1);

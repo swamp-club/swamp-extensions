@@ -40,6 +40,11 @@ export interface DiscoverOptions {
    * directory name, so their heads are not read again.
    */
   readonly knownResolved?: ReadonlyMap<string, string>;
+  /**
+   * Also list sessions no repo could be found for, in `unplaced`. The
+   * assessment reads them; the import never sets it.
+   */
+  readonly keepUnplaced?: boolean;
 }
 
 /** What a scan found: the sessions to import, and every transcript resolved. */
@@ -53,6 +58,17 @@ export interface DiscoveryResult {
   readonly unreadable: Set<string>;
   /** Every session id with a transcript under the root, imported or not. */
   readonly seen: Set<string>;
+  /** Sessions with no repo, when `keepUnplaced` is set; otherwise empty. */
+  readonly unplaced: UnplacedSession[];
+}
+
+/** A session no repo could be found for: its folder is gone or is not a repo. */
+export interface UnplacedSession {
+  readonly sessionId: string;
+  readonly transcript: string;
+  readonly sessionDir: string;
+  readonly cwd: string;
+  readonly subagents: readonly SubagentSource[];
 }
 
 /** One session found on disk. */
@@ -209,44 +225,69 @@ export async function discoverSessions(
     }
   }
 
-  const { placed, unresolved } = await placer.place();
+  const { placed, unresolved, unplaced } = await placer.place();
+  // A session's subagents, or undefined when it is not active since `since`.
+  const sessionFiles = async (
+    p: { id: string; transcript: string; mtime: number },
+  ): Promise<
+    { sessionDir: string; subagents: SubagentSource[] } | undefined
+  > => {
+    const sessionDir = join(p.transcript, "..", p.id);
+    // A subagent file deleted mid-scan drops only that subagent.
+    const subagents = [];
+    for (const sub of await listSubagents(sessionDir)) {
+      try {
+        await Deno.stat(sub.transcript);
+        subagents.push(sub);
+      } catch (error) {
+        if (!isFileGone(error)) throw error;
+      }
+    }
+    if (options.since) {
+      // A session is active since `since` if its transcript or any
+      // subagent changed since then.
+      let newest = p.mtime;
+      for (const s of subagents) {
+        newest = Math.max(
+          newest,
+          (await Deno.stat(s.transcript)).mtime?.getTime() ?? 0,
+        );
+      }
+      if (newest < options.since.getTime()) return undefined;
+    }
+    return { sessionDir, subagents };
+  };
   const found: DiscoveredSession[] = [];
   for (const p of placed) {
     if (!options.selects(p.place)) continue;
     try {
-      const sessionId = p.id;
-      const sessionDir = join(p.transcript, "..", sessionId);
-      // A subagent file deleted mid-scan drops only that subagent.
-      const subagents = [];
-      for (const sub of await listSubagents(sessionDir)) {
-        try {
-          await Deno.stat(sub.transcript);
-          subagents.push(sub);
-        } catch (error) {
-          if (!isFileGone(error)) throw error;
-        }
-      }
-      if (options.since) {
-        // A session is active since `since` if its transcript or any
-        // subagent changed since then.
-        let newest = p.mtime;
-        for (const s of subagents) {
-          newest = Math.max(
-            newest,
-            (await Deno.stat(s.transcript)).mtime?.getTime() ?? 0,
-          );
-        }
-        if (newest < options.since.getTime()) continue;
-      }
+      const files = await sessionFiles(p);
+      if (!files) continue;
       found.push({
-        sessionId,
+        sessionId: p.id,
         transcript: p.transcript,
-        sessionDir,
+        sessionDir: files.sessionDir,
         cwd: p.cwd,
         repo: p.place.repo,
         root: p.place.root,
-        subagents,
-        fingerprint: await fingerprintOf(p.transcript, subagents),
+        subagents: files.subagents,
+        fingerprint: await fingerprintOf(p.transcript, files.subagents),
+      });
+    } catch (error) {
+      placer.gone(p.id, error);
+    }
+  }
+  const kept: UnplacedSession[] = [];
+  for (const p of options.keepUnplaced ? unplaced : []) {
+    try {
+      const files = await sessionFiles(p);
+      if (!files) continue;
+      kept.push({
+        sessionId: p.id,
+        transcript: p.transcript,
+        sessionDir: files.sessionDir,
+        cwd: p.cwd,
+        subagents: files.subagents,
       });
     } catch (error) {
       placer.gone(p.id, error);
@@ -258,5 +299,6 @@ export async function discoverSessions(
     unresolved,
     unreadable: placer.unreadable,
     seen,
+    unplaced: kept.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
   };
 }

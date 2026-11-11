@@ -165,8 +165,8 @@ steps for `call-sequence`, the program for `covered-cli`.
 - **What changes an id:** a different kind, invocation or key, or a change to
   how `assess` normalises a key. Such a change orphans the comparisons keyed on
   old ids, so it is called out in the release.
-- **Redaction never changes an id.** The key is hashed before redaction, and
-  only the hash is stored, never the key.
+- **Redaction never changes an id.** The key is hashed before redaction. It
+  is stored only as the candidate's label, after redaction.
 - **The hash can be guessed against.** A key holds raw prompt text. For a known
   prompt template carrying a low-entropy secret (a short password, a PIN),
   someone holding the id can test guesses offline. `assess` therefore normalises
@@ -217,13 +217,68 @@ What is stored differs by item:
 - **Counts, costs and ids** are stored for every candidate. Directory names are
   not, only how many.
 
-The README and the manifest description say records never store prompts. That
-stays true until `assess` ships; that release splits the promise: records stay
-prompt-free, and the candidate set keeps redacted excerpts as evidence, and says
-so.
+The README and the manifest description split the promise: records stay
+prompt-free, and the candidate set keeps redacted excerpts as evidence, and they
+say so.
 
 Where the data then goes is the user's choice, as for any repo data: kept local,
 synced to a datastore, or served with `swamp serve`.
+
+## How `assess` builds a set
+
+`assess` (swamp-club#4621) reuses the importer end to end: its discovery,
+placement and scope selection, and its parsers, which keep each turn's prompt
+text and working directory only when `assess` asks. With `all`, sessions whose
+folder is gone or is not a git repo are read too, placed by their working
+directory; an `exclude` path leaves out the ones below it.
+
+- **Prompts.** Text the harness injects is dropped: built-in commands
+  (`/clear`), messages between agents, notifications, interruptions,
+  continuation summaries, and Codex's instruction and environment blocks. A
+  skill run as a slash command keys as `/name args`. A pasted prompt keys on
+  its inner text; a prompt holding a paste anywhere is never excerpted,
+  though its redacted key can be the label. A go-ahead (at most 5 words, all from
+  a fixed set: "yes", "go ahead", "approve and go") continues the turn before
+  it, as does a prompt whose every line is a numbered answer when the session
+  has a turn before it. A go-ahead that opens a session starts nothing. Any
+  other prompt starts a unit, which runs over the turns that answer it.
+- **Keys.** A prompt's key is its first line with words in it, lower case,
+  with URLs, emails, paths, ids, long tokens, issue refs and numbers as
+  placeholders, at most 100 characters. A sequence's key is its steps joined
+  with newlines; a covered CLI's is the program.
+- **Steps.** A shell segment that does something is `program subcommand`
+  (read-only programs, `cd`, git's read-only subcommands, shell set-up and
+  inline interpreter scripts make none); a skill is `skill <name>`, an MCP
+  tool `mcp <server>.<tool>`. Reads, searches, edits, web fetches and
+  subagents make no step. Equal neighbouring steps fold into one.
+- **Cost.** A prompt unit costs its turns, plus every subagent its calls
+  started (their calls, tokens and failures, not their time). A call-led
+  occurrence costs its calls' share of their turns' tokens (the turn's tokens
+  over its calls), its own calls, and the time from its first call to its
+  last.
+- **Rank.** A candidate needs at least 3 sessions. Its score is occurrences ×
+  the median weighted tokens per occurrence (input + output + cache writes +
+  0.1 × cache reads) × (1 + failure rate) × log2(1 + sessions). Interactive
+  and headless candidates are ranked apart, then interleaved two to one. A
+  call sequence a better-ranked one stands for (all its steps in a row, or
+  all but one overlapping) and seen at least 80% as often is dropped. Ranges
+  use the lower median, so each is a value that occurred.
+- **Window.** `since` is the argument, else 30 days before the run.
+  Occurrences before it are left out. `until` is the newest activity read, so
+  the same transcripts give the same content apart from `generatedAt`.
+- **Evidence.** Session refs and excerpts come from the latest sessions, one
+  excerpt each. A label is the key, or the steps joined with arrows, or
+  `<program> run directly`, passed through the same redaction as excerpts, so
+  a prompt-led label shows the normalised key only as it reads redacted.
+- **Thin.** A set with fewer than 3 candidates is thin; the summary tag's
+  `candidates` count says so, since every candidate clears the minimum. The
+  set is written either way, and the log says when it is thin.
+- **Registry.** The programs extensions cover by name come from installed
+  extensions and from the registry's public list
+  (`/api/v1/extensions/search`, every page, no credentials, 10 seconds at
+  most), cached in repo data as `registry-index` for a day. Offline, a stale
+  cache is used, else installed extensions only, and the log says which; the
+  set has no field for it in v1.
 
 ## How core reads v1
 

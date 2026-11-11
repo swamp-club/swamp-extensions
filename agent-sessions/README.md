@@ -2,7 +2,12 @@
 
 Imports what coding agents did in this repo as agent session records: the
 data the dashboard's Agent sessions page reads. The record is swamp's agent
-session record, version 2.
+session record, version 2. It also assesses those sessions for Swampify: the
+`assess` method mines the transcripts for repeated chores worth automating
+and writes one candidate set (see [Assess](#assess) and `swampify.md`).
+
+Session records never hold prompts. The candidate set does keep short,
+redacted excerpts of the prompts that repeat, as evidence.
 
 **Preview.** The records and the page are new and may change between
 versions. A new version of this extension re-imports every session, so a
@@ -32,7 +37,86 @@ Records stay on this machine, in this repo's swamp data, like any other
 behavior's data. The import sends nothing anywhere. If the repo's data is
 shared (a shared datastore, or `swamp serve` with team members), anyone who
 can read this behavior's data can read every session it imported, whoever's
-agent ran it: access is per behavior, not per person.
+agent ran it: access is per behavior, not per person. The same holds for the
+candidate set `assess` writes, which also holds short, redacted excerpts of
+repeated prompts.
+
+## Assess
+
+The `assess` method reads Claude Code's transcripts and Codex's rollouts on
+this machine, in a window (the last 30 days unless `since` says otherwise)
+and the same scope `import` takes, and writes one data item,
+`swampify-candidates`: the repeated chores worth automating, ranked. It calls
+no model. The same transcripts and registry list give the same set and the
+same candidate ids. The Swampify skill runs `import`, then `assess`, then has
+your agent read a few example sessions for the top candidates and offer three
+to five.
+
+```bash
+swamp behavior run sessions assess --input all=true
+swamp behavior run sessions assess --input since=2026-10-01 \
+  --input 'exclude:json=["~/src/client-repo"]'
+```
+
+**What it reads.** Unlike `import`, it reads transcript text: prompts,
+replies and tool calls, with their output, for the sessions in scope. With
+`all` that is every session on the machine in the window, those whose
+folder is gone or is not a git repo included; nothing is written into those
+folders.
+
+**What it stores.** Per candidate: counts (occurrences, sessions, working
+directories), first and last seen, the cost of one occurrence as ranges
+(tokens, tool calls, active time), the failure rate, up to 50 session ids,
+and up to 5 excerpts of at most 300 characters each: the first line of a
+repeated prompt, or a repeated call's stored text. Directory names are not
+stored, only how many. Excerpts and labels go through the call-text
+redaction below plus rules for prose: JWTs, PEM private keys, cloud keys
+without a keyword, other long high-entropy strings, IP addresses, signed URL
+query strings and secrets written as "password is …". Text the harness
+injects is never excerpted, nor is a prompt holding a paste; a paste's
+normalised first line, redacted, can still be its candidate's label. Session records are unchanged:
+they still hold no prompts.
+
+**Where it goes.** Like any repo data, the candidate set stays in this
+repo's swamp data unless you sync it to a datastore or serve it with
+`swamp serve`; that is your choice.
+
+**The one network call.** To spot a program a registry extension covers by
+name (`git`, `curl`), `assess` fetches the registry's public extension list
+from `https://swamp-club.com/api/v1/extensions/search` (or `SWAMP_CLUB_URL`),
+without credentials: nothing about you or your sessions is sent. The list is
+cached in this repo for a day. When the registry cannot be reached, a cached
+list is used if there is one, else only installed extensions count, and the
+run's log says so.
+
+**What counts.**
+
+| Kind | A repeat of |
+| ---- | ----------- |
+| `prompt-repeat` | The same prompt in interactive sessions, normalised: lower case, with URLs, paths, ids, issue refs and numbers as placeholders, its first 100 characters. An occurrence is the prompt and the turns that answer it. |
+| `headless-job` | The same, in headless sessions (`claude -p`, `codex exec`), ranked in their own list. |
+| `call-sequence` | Two to five consecutive, distinct calls: a shell program and its subcommand, a skill or an MCP tool. Reads, searches, edits, read-only programs and inline scripts make no step. |
+| `covered-cli` | A program run directly that an installed or registry extension covers by name. |
+
+Short go-aheads ("yes", "approve and go") and numbered answers to the
+agent's questions continue the turn before them; they never start a chore.
+Built-in commands (`/clear`), messages between agents, interruptions and
+continuation summaries are left out.
+
+A call's cost is its share of its turn's tokens, since tokens are counted
+per turn, not per call. A candidate needs at least 3 sessions. The score is
+occurrences × the median weighted tokens per occurrence (input, output and
+cache writes, plus a tenth of cache reads) × (1 + failure rate) × log2(1 +
+sessions). Interactive and headless candidates are ranked apart and
+interleaved, two interactive to one headless, up to 100. Fewer than 3
+candidates is a thin set: it is still written, and the log says so. The log
+names counts only, never excerpt text.
+
+| Argument | Default | Meaning |
+| -------- | ------- | ------- |
+| `since` | 30 days ago | Sessions active on or after this date or ISO 8601 time. |
+| `all` | `false` | Every session on the machine, with or without a repo. |
+| `repos`, `exclude`, `worktreeGlobs`, `projectsDir`, `codexDir` | as for `import` | The same scope, so one scope serves both methods. An `exclude` path also leaves out sessions with no repo below it. |
 
 ## What it imports
 
@@ -125,7 +209,7 @@ names where to tune: a skill, a rule or swamp.
 
 ### Never stored
 
-Prompts, replies, reasoning, tool output, file contents, a subagent's brief
+In session records: prompts, replies, reasoning, tool output, file contents, a subagent's brief
 and description, search queries or patterns, Codex's `exec` scripts and the
 messages its agents send each other, and the OpenAI account ids its rollouts
 carry. A call keeps only its target,
@@ -308,8 +392,8 @@ one and attributed by the next import that reaches `whoami`.
 
 ## Where it runs
 
-The import reads files on the machine it runs on. It must run where the
-transcripts are. Under `swamp serve --remote-only` a method runs on a worker,
+The import and the assessment read files on the machine they run on. They
+must run where the transcripts are. Under `swamp serve --remote-only` a method runs on a worker,
 which has no transcripts, and the import fails with an error that names the
 host and the paths it looked in.
 

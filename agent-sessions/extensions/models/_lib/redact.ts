@@ -233,6 +233,101 @@ export function redact(text: string, ctx: RedactContext): string {
   return s;
 }
 
+// Rules for prose: the prompt text the assessment keeps as short excerpts
+// and labels (swamp-club#4621). Call text never goes through them.
+
+// A PEM private key, whole or only its first line.
+// Case-insensitive, like the rest of the prose rules that look for a shape,
+// since a label is made from a lower-cased key.
+const PEM_PRIVATE_KEY =
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|[\s\S]*$)/gi;
+
+// A JSON Web Token: three base64url parts, the first a JSON header.
+const JWT = /\beyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/gi;
+
+// Cloud secret shapes that carry no keyword: Google API keys and OAuth
+// tokens, AWS access and session key ids (lower case too, as in a label), Stripe live keys, Azure account keys (88
+// base64 characters ending in ==).
+const CLOUD_KEY =
+  /\b(?:AIza[0-9A-Za-z_-]{35}|ya29\.[0-9A-Za-z_-]{20,}|A(?:K|S)IA[0-9A-Z]{16}|(?:sk|rk|pk)_live_[0-9A-Za-z]{16,}|[A-Za-z0-9+/]{86}==)/gi;
+
+// A query string that signs or authorises a URL (S3, GCS, Azure SAS, or a
+// token parameter): the whole query goes.
+const SIGNED_QUERY =
+  /\b(https?:\/\/[^\s?#'"]+)\?([^\s#'"]*?(?:x-amz-signature|x-amz-credential|x-goog-signature|x-goog-credential|signature=|sig=|(?:^|[&?])se=|access_token=|token=|key=|auth=)[^\s#'"]*)/gi;
+
+// A secret written out in prose: "the password is hunter2", "pin: 1234".
+const PROSE_SECRET =
+  /\b((?:password|passphrase|passcode|passwd|pwd|pin|secret|token|api[ -]?key|access[ -]?key)(?:\s+is|\s*[:=])\s*)(?:'[^']*'|"[^"]*"|[^\s'",;]+)/gi;
+
+const IPV4 =
+  /\b(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}\b/g;
+const IPV6 =
+  /(?<![\w:])(?:(?:[0-9a-f]{1,4}:){7}[0-9a-f]{1,4}|(?:[0-9a-f]{1,4}:){1,6}:(?:[0-9a-f]{1,4}(?::[0-9a-f]{1,4}){0,5})?|::(?:[0-9a-f]{1,4}:){0,5}[0-9a-f]{1,4})(?![\w:])/gi;
+
+// An AWS secret access key's shape: 40 base64 characters, mixed case.
+const AWS_SECRET = /(?<![A-Za-z0-9/+=])[A-Za-z0-9/+]{40}(?![A-Za-z0-9/+=])/g;
+
+// A long run of key-like characters; kept only if it reads as text.
+const LONG_TOKEN = /[A-Za-z0-9+/_=-]{24,}/g;
+
+/** Shannon entropy in bits per character. */
+function entropy(s: string): number {
+  const counts = new Map<string, number>();
+  for (const ch of s) counts.set(ch, (counts.get(ch) ?? 0) + 1);
+  let bits = 0;
+  for (const n of counts.values()) {
+    const p = n / s.length;
+    bits -= p * Math.log2(p);
+  }
+  return bits;
+}
+
+/**
+ * Whether a long token looks like a secret: upper and lower case letters
+ * and at least two digits, at four or more bits per character. Words,
+ * paths and identifiers fall short of that.
+ */
+export function highEntropy(token: string): boolean {
+  if (!/[A-Z]/.test(token) || !/[a-z]/.test(token)) return false;
+  if ((token.match(/\d/g) ?? []).length < 2) return false;
+  return entropy(token) >= 4;
+}
+
+/** How much prose the rules read; excerpts are far shorter. */
+const PROSE_INPUT_LIMIT = AGENT_SESSION_LIMITS.textLength * 4;
+
+/**
+ * Redacts prose: every call-text rule, then the rules for secrets prose
+ * carries without a flag or a header: PEM private keys, JWTs, keyless cloud
+ * keys, signed URL queries, "password is …", IP addresses and other long
+ * high-entropy strings.
+ */
+export function redactProse(text: string, ctx: RedactContext): string {
+  let s = text.slice(0, PROSE_INPUT_LIMIT);
+  s = s.replace(PEM_PRIVATE_KEY, () => REDACTED);
+  s = s.replace(SIGNED_QUERY, (_m, url) => `${url}?${REDACTED}`);
+  s = redact(s, ctx);
+  s = s.replace(JWT, () => REDACTED);
+  s = s.replace(CLOUD_KEY, () => REDACTED);
+  s = s.replace(
+    AWS_SECRET,
+    (m) =>
+      /[A-Z]/.test(m) && /[a-z]/.test(m) && /[0-9/+]/.test(m) &&
+        entropy(m) >= 3.5
+        ? REDACTED
+        : m,
+  );
+  s = s.replace(PROSE_SECRET, (_m, before) => `${before}${REDACTED}`);
+  s = s.replace(IPV4, "‹ip›");
+  s = s.replace(
+    IPV6,
+    (m) => (m.includes("::") || m.split(":").length >= 4) ? "‹ip›" : m,
+  );
+  s = s.replace(LONG_TOKEN, (m) => highEntropy(m) ? REDACTED : m);
+  return s;
+}
+
 /** A call's stored text, cut to the record's cap. */
 export interface CallText {
   readonly text: string;

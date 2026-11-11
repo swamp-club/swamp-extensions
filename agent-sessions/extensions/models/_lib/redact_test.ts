@@ -3,8 +3,10 @@ import {
   callText,
   capText,
   elideQuotedText,
+  highEntropy,
   redact,
   type RedactContext,
+  redactProse,
   stripHeredocs,
 } from "./redact.ts";
 import { actionTarget } from "./classify/action.ts";
@@ -612,4 +614,60 @@ Deno.test("callText: a Codex argv message with an apostrophe is elided whole", (
   const stored = callText({ kind: "shell", command }, CTX).text;
   assertEquals(stored, "git commit -m ‹text, 13 chars›");
   assertFalse(stored.includes("Acme"));
+});
+
+Deno.test("prose redaction masks secrets prose carries without a flag", () => {
+  const ctx = { cwd: "/home/u/repo", home: "/home/u" };
+  const cases: Array<[string, string]> = [
+    [
+      "use eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U now",
+      "eyJhbGciOiJIUzI1NiJ9",
+    ],
+    [
+      "key -----BEGIN RSA PRIVATE KEY-----\nMIIEpAIBAAKCAQEA\n-----END RSA PRIVATE KEY----- done",
+      "MIIEpAIBAAKCAQEA",
+    ],
+    ["-----BEGIN OPENSSH PRIVATE KEY-----", "BEGIN OPENSSH PRIVATE KEY"],
+    [
+      "the maps key AIzaSyA1234567890abcdefghijklmnopqrstu works",
+      "AIzaSyA1234567890",
+    ],
+    ["stripe sk_live_4eC39HqLyjWDarjtT1zdp7dc", "sk_live_4eC39"],
+    ["the session ASIAIOSFODNN7EXAMPLE", "ASIAIOSFODNN7EXAMPLE"],
+    ["ssh into 10.20.30.40 and fe80::1ff:fe23:4567:890a", "10.20.30.40"],
+    ["ssh into 10.20.30.40 and fe80::1ff:fe23:4567:890a", "fe80::1ff"],
+    [
+      "get https://bucket.s3.amazonaws.com/f.zip?X-Amz-Credential=AKIA%2F&X-Amz-Signature=abc123",
+      "X-Amz-Signature",
+    ],
+    ["my password is hunter2 ok", "hunter2"],
+    ["PIN: 4821", "4821"],
+    ["the api key: zx81-spectrum-qq", "zx81-spectrum-qq"],
+    [
+      "random wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY trailing",
+      "wJalrXUtnFEMI",
+    ],
+    ["ghp_abcdefghijklmnopqrstuvwxyz0123456789 leaked", "ghp_abcdef"],
+    ["read /home/u/repo/src/a.ts and /home/u/notes", "/home/u"],
+  ];
+  for (const [text, secret] of cases) {
+    const out = redactProse(text, ctx);
+    assert(!out.includes(secret), `${secret} survived in ${out}`);
+  }
+});
+
+Deno.test("prose redaction leaves ordinary prose readable", () => {
+  const ctx = { cwd: "/repo" };
+  for (
+    const text of [
+      "Triage issue #4621 and post the attestation",
+      "run deno fmt then deno check on SwampifyCandidateSetSchema",
+      "deploy v1.2.3 at 12:30:45",
+      "use std::vector here",
+    ]
+  ) {
+    assertEquals(redactProse(text, ctx), text);
+  }
+  assertEquals(highEntropy("SwampifyCandidateSetV1Schema"), false);
+  assertEquals(highEntropy("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9"), true);
 });

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.03.1"
+version: "2026.11.10.1"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -12,8 +12,8 @@ description: |
 
   **Preview:** the records and the page may change between versions.
 
-  Prompts, replies, reasoning, tool output and file contents are never
-  stored. A call keeps only its target (a command line, a path, a skill name
+  Session records never store prompts, replies, reasoning, tool output or
+  file contents. A call keeps only its target (a command line, a path, a skill name
   or a URL), redacted: paths become relative, home becomes `~`, known secret
   shapes, bearer tokens and emails are masked, heredoc bodies are dropped,
   quoted free text (commit messages, PR bodies, inline scripts, what `echo`
@@ -25,6 +25,14 @@ description: |
   carries findings that say what to tune: hand-edit loops on a definition,
   failure streaks, covered CLIs run directly, and reads of pulled extension
   source.
+
+  The `assess` method is different: it reads transcript text (prompts,
+  replies and tool calls) to find the repeated chores worth automating, and
+  writes one Swampify candidate set holding counts, per-occurrence costs and
+  up to 5 short, redacted excerpts per candidate. No model is called; its
+  only network call fetches the registry's public extension list, without
+  credentials. Where the set then goes (kept local, a datastore, `swamp
+  serve`) is your choice, as for any repo data.
 
   ## Getting started
 
@@ -45,6 +53,7 @@ description: |
 
   | Method   | What it does |
   | -------- | ------------ |
+  | `assess` | Mine Claude Code transcripts and Codex rollouts (default: the last 30 days) into one ranked `swampify-candidates` item: repeated prompts, headless jobs, call sequences and covered CLIs, each with counts, costs and redacted excerpts. Same scope inputs as `import`; with `all`, sessions in folders that are not repos count too. |
   | `import` | Import this repo's Claude Code and Codex sessions, its worktrees' and every subagent's; other repos' too with `repos`, or every repo on the machine with `all`, which puts every project's commands and paths in this repo's data. Unchanged transcripts are skipped. Optional `since`, `projectsDir`, `codexDir`, `worktreeGlobs`, `repos`, `all` and `exclude`. |
 
   ## More imports
@@ -56,8 +65,9 @@ description: |
     --input 'exclude:json=["~/src/client-repo"]'
   ```
 
-  Run the import on the machine that holds the transcripts. A serve worker
-  (`--remote-only`) has none, and the import fails saying so.
+  Run the import and the assessment on the machine that holds the
+  transcripts. A serve worker (`--remote-only`) has none, and they fail
+  saying so.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - agent_sessions.ts

@@ -305,3 +305,45 @@ Deno.test("parseTranscript: calls are labelled from their unredacted action, unl
   assertEquals(plain.turns[0].calls[0].label, "unlabeled");
   assertEquals(plain.turns[0].calls[0].category, undefined);
 });
+
+Deno.test("parseTranscript: keeps each turn's prompt and cwd only when asked", () => {
+  const text = lines(
+    {
+      ...base,
+      type: "assistant",
+      timestamp: "2026-10-30T09:59:59Z",
+      message: { id: "m0", content: [] },
+    },
+    {
+      ...base,
+      type: "user",
+      timestamp: "2026-10-30T10:00:00Z",
+      message: { content: "Deploy the site" },
+    },
+    {
+      ...base,
+      cwd: "/w/sub",
+      type: "user",
+      timestamp: "2026-10-30T10:00:05Z",
+      message: {
+        content: [{ type: "text", text: "line one" }, { type: "image" }, {
+          type: "text",
+          text: "line two",
+        }],
+      },
+    },
+  );
+  const without = parseTranscript(text, { sidechain: false, redact: {} });
+  assertEquals("prompts" in without, false);
+  const parsed = parseTranscript(text, {
+    sidechain: false,
+    redact: {},
+    prompts: true,
+  });
+  // The reply before any prompt has a turn of its own, with no prompt.
+  assertEquals(parsed.prompts, [
+    undefined,
+    { text: "Deploy the site", cwd: "/w" },
+    { text: "line one\nline two", cwd: "/w/sub" },
+  ]);
+});

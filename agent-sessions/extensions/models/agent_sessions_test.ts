@@ -6,6 +6,11 @@ import {
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import { model, sinceDate, VERSION } from "./agent_sessions.ts";
+import { readSwampifyCandidateSet } from "./_lib/contract/swampify.ts";
+import {
+  fakeRegistry,
+  writeAssessFixture,
+} from "./_lib/testdata/assess_fixtures.ts";
 import {
   agentSessionChildId,
   agentSessionDataName,
@@ -1159,3 +1164,87 @@ gitTest(
     });
   },
 );
+
+gitTest(
+  "assess: the method reads the scope like import and writes the candidate set",
+  async () => {
+    const f = await writeAssessFixture();
+    const saved = {
+      HOME: Deno.env.get("HOME"),
+      CLAUDE_CONFIG_DIR: Deno.env.get("CLAUDE_CONFIG_DIR"),
+      CODEX_HOME: Deno.env.get("CODEX_HOME"),
+      SWAMP_CLUB_URL: Deno.env.get("SWAMP_CLUB_URL"),
+    };
+    const realFetch = globalThis.fetch;
+    const asked: string[] = [];
+    try {
+      Deno.env.set("HOME", f.home);
+      Deno.env.delete("CLAUDE_CONFIG_DIR");
+      Deno.env.delete("CODEX_HOME");
+      Deno.env.set("SWAMP_CLUB_URL", "https://registry.invalid");
+      const registry = fakeRegistry();
+      globalThis.fetch = ((input: string | URL | Request) => {
+        const url = String(input instanceof Request ? input.url : input);
+        asked.push(url);
+        return registry(url);
+      }) as typeof fetch;
+      const writes: Array<
+        { spec: string; name: string; data: Record<string, unknown> }
+      > = [];
+      const ctx = {
+        repoDir: f.repoDir,
+        logger: { info: () => {}, warn: () => {} },
+        writeResource: (
+          spec: string,
+          name: string,
+          data: Record<string, unknown>,
+        ) => {
+          writes.push({ spec, name, data });
+          return Promise.resolve({ name });
+        },
+        readResource: () => Promise.resolve(null),
+      };
+      const args = model.methods.assess.arguments.parse({
+        all: true,
+        since: "2026-10-01",
+      });
+      const { dataHandles } = await model.methods.assess.execute(args, ctx);
+      assertEquals(dataHandles.map((h) => h.name), [
+        "registry-index",
+        "swampify-candidates",
+      ]);
+      assert(
+        asked.every((u) =>
+          u.startsWith("https://registry.invalid/api/v1/extensions/search")
+        ),
+      );
+      const set = writes.find((w) => w.spec === "swampifyCandidates")!.data;
+      assertEquals(readSwampifyCandidateSet(set).kind, "record");
+      assertEquals(
+        (set as { importerVersion: string }).importerVersion,
+        VERSION,
+      );
+    } finally {
+      globalThis.fetch = realFetch;
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+      }
+      await Deno.remove(f.root, { recursive: true });
+    }
+  },
+);
+
+Deno.test("model: the assess method's arguments and resources", () => {
+  const args = model.methods.assess.arguments.parse({});
+  assertEquals(args.all, false);
+  assertEquals(args.since, undefined);
+  assertEquals(args.exclude, []);
+  assertFalse(
+    model.methods.assess.arguments.safeParse({ since: "soon" }).success,
+  );
+  assertEquals(model.resources.swampifyCandidates.tags, {
+    type: "swampify-candidates",
+  });
+  assertEquals(model.resources.registryIndex.lifetime, "infinite");
+});

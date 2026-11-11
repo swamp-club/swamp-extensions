@@ -101,6 +101,17 @@ export interface ParsedTranscript {
   readonly skippedLines: number;
   /** Calls left out to keep the session inside the record's size limits. */
   readonly droppedCalls: number;
+  /**
+   * With `prompts` set, each turn's opening prompt and the working directory
+   * it was typed in, by turn index; never part of a record.
+   */
+  readonly prompts?: ReadonlyArray<TurnPrompt | undefined>;
+}
+
+/** The prompt that opened a turn, kept only for the assessment. */
+export interface TurnPrompt {
+  readonly text: string;
+  readonly cwd?: string;
 }
 
 export interface ParseOptions {
@@ -114,6 +125,11 @@ export interface ParseOptions {
   readonly root?: string;
   /** Labels each call from its tool name and action; without it calls stay unlabeled. */
   readonly label?: (tool: string, action: CallAction) => CallLabel;
+  /**
+   * Keep each turn's prompt text and cwd in `prompts`, for the assessment.
+   * The import never sets it, so no record holds a prompt.
+   */
+  readonly prompts?: boolean;
 }
 
 type Json = Record<string, unknown>;
@@ -176,6 +192,19 @@ function isPrompt(record: Json): boolean {
   return text;
 }
 
+/** A prompt record's text: its string content, or its text blocks joined. */
+function promptText(record: Json): string {
+  const content = obj(record.message)?.content;
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts: string[] = [];
+  for (const block of content) {
+    const b = obj(block);
+    if (b?.type === "text" && typeof b.text === "string") parts.push(b.text);
+  }
+  return parts.join("\n");
+}
+
 const EXIT_CODE = /^Exit code (-?\d+)/m;
 
 function resultText(content: unknown): string {
@@ -235,6 +264,7 @@ export function parseTranscript(
   let turn: AgentSessionTurn | undefined;
   let callCount = 0;
   let droppedCalls = 0;
+  const prompts: Array<TurnPrompt | undefined> = [];
 
   const rel = (ms: number) => Math.max(0, ms - (startedAtMs ?? ms));
   // Past the turn limit, later prompts fold into the last turn, whose calls
@@ -269,7 +299,16 @@ export function parseTranscript(
 
     if (record.type === "user") {
       if (isPrompt(record)) {
+        const before = turns.length;
         turn = openTurn(rel(at ?? startedAtMs ?? 0));
+        // A prompt past the turn limit folds into the last turn, which keeps
+        // its own prompt.
+        if (options.prompts && turns.length > before) {
+          prompts[turns.length - 1] = {
+            text: promptText(record),
+            ...(typeof record.cwd === "string" ? { cwd: record.cwd } : {}),
+          };
+        }
         continue;
       }
       const content = Array.isArray(message.content) ? message.content : [];
@@ -390,5 +429,8 @@ export function parseTranscript(
     agentIdsByCall,
     skippedLines: skipped.count,
     droppedCalls,
+    ...(options.prompts
+      ? { prompts: Array.from({ length: turns.length }, (_, i) => prompts[i]) }
+      : {}),
   };
 }

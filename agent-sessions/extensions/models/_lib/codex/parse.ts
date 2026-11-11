@@ -25,6 +25,7 @@ import {
 import type { CallAction } from "../classify/action.ts";
 import type { CallLabel } from "../classify/label.ts";
 import { callText, type RedactContext } from "../redact.ts";
+import type { TurnPrompt } from "../claude_code/parse.ts";
 
 export const CODEX_HARNESS = "codex";
 
@@ -83,6 +84,8 @@ export interface ParsedRollout {
   readonly spawned: Map<string, string>;
   readonly skippedLines: number;
   readonly droppedCalls: number;
+  /** With `prompts` set, each turn's prompt and cwd by turn index; never part of a record. */
+  readonly prompts?: ReadonlyArray<TurnPrompt | undefined>;
 }
 
 export interface RolloutParseOptions {
@@ -91,6 +94,20 @@ export interface RolloutParseOptions {
   readonly root?: string;
   /** Labels each call from its tool name and action; without it calls stay unlabeled. */
   readonly label?: (tool: string, action: CallAction) => CallLabel;
+  /** Keep each turn's prompt text and cwd in `prompts`; the import never sets it. */
+  readonly prompts?: boolean;
+}
+
+/** A UserMessage item's text: a string, or its text blocks joined. */
+function userText(content: unknown): string {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return "";
+  const parts: string[] = [];
+  for (const block of content) {
+    const b = obj(block);
+    if (b?.type === "text" && typeof b.text === "string") parts.push(b.text);
+  }
+  return parts.join("\n");
 }
 
 function obj(value: unknown): Json | undefined {
@@ -207,6 +224,8 @@ export function parseRollout(
   const answered = new Set<string>();
   const spawned = new Map<string, string>();
   let current: AgentSessionTurn | undefined;
+  const prompts = new Map<AgentSessionTurn, TurnPrompt>();
+  const turnCwd = new Map<string, string>();
 
   const base = () => meta?.startedAtMs;
   const rel = (ms: number) => Math.max(0, ms - (base() ?? ms));
@@ -303,6 +322,9 @@ export function parseRollout(
 
     if (record.type === "turn_context") {
       if (model === undefined) model = str(payload.model);
+      const turnId = str(payload.turn_id);
+      const cwd = str(payload.cwd);
+      if (turnId && cwd) turnCwd.set(turnId, cwd);
       continue;
     }
 
@@ -345,6 +367,18 @@ export function parseRollout(
       const item = obj(payload.item);
       if (!item) continue;
       const turn = turnFor(str(payload.turn_id), rel(at));
+      if (item.type === "UserMessage") {
+        // A turn keeps the first prompt it was opened with.
+        if (options.prompts && !prompts.has(turn)) {
+          const turnId = str(payload.turn_id);
+          const cwd = (turnId ? turnCwd.get(turnId) : undefined) ?? meta?.cwd;
+          prompts.set(turn, {
+            text: userText(item.content),
+            ...(cwd ? { cwd } : {}),
+          });
+        }
+        continue;
+      }
       const end = rel(msOf(payload.completed_at_ms) ?? at);
       const start = rel(msOf(payload.started_at_ms) ?? at);
       if (item.type === "CommandExecution") {
@@ -447,5 +481,8 @@ export function parseRollout(
     spawned,
     skippedLines,
     droppedCalls,
+    ...(options.prompts
+      ? { prompts: turns.map((turn) => prompts.get(turn)) }
+      : {}),
   };
 }
