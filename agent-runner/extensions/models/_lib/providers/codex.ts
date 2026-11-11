@@ -202,6 +202,10 @@ export const codexProvider: AgentProvider = {
       args.push("-o", request.outputPath);
     }
 
+    if (request.outputSchemaPath) {
+      args.push("--output-schema", request.outputSchemaPath);
+    }
+
     if (request.model) {
       args.push("-m", request.model);
     }

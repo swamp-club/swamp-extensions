@@ -27,6 +27,9 @@
       "minimum": 0,
       "maximum": 100
     },
+    "thin": {
+      "type": "boolean"
+    },
     "interactive": {
       "type": "integer",
       "minimum": 0,
@@ -75,6 +78,7 @@
     "until",
     "harnesses",
     "candidates",
+    "thin",
     "interactive",
     "headless",
     "kinds"

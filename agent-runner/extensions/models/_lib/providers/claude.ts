@@ -185,6 +185,14 @@ export const claudeProvider: AgentProvider = {
       args.push("--add-dir", dir);
     }
 
+    if (request.outputSchema) {
+      args.push("--json-schema", JSON.stringify(request.outputSchema));
+    }
+
+    if (request.persistSession === false) {
+      args.push("--no-session-persistence");
+    }
+
     if (config.allowedTools && config.allowedTools.length > 0) {
       args.push("--allowedTools", config.allowedTools.join(","));
     }
@@ -235,7 +243,13 @@ export function parseClaudeOutput(stdout: string): ParsedAgentOutput {
   }
 
   // An error envelope may carry no result text, but its usage was still spent.
-  const text = typeof envelope.result === "string" ? envelope.result : "";
+  const resultText = typeof envelope.result === "string" ? envelope.result : "";
+  // With --json-schema the validated answer is structured_output; result is
+  // then the model's closing text, which need not be that answer.
+  const text = envelope.structured_output !== undefined &&
+      envelope.structured_output !== null
+    ? JSON.stringify(envelope.structured_output)
+    : resultText;
   const usage = claudeUsage(envelope);
   return {
     text,
@@ -243,7 +257,9 @@ export function parseClaudeOutput(stdout: string): ParsedAgentOutput {
       ? { sessionId: envelope.session_id }
       : {}),
     ...(usage ? { usage } : {}),
-    ...(isClaudeCapacityStop(envelope, text) ? { capacityStop: true } : {}),
+    ...(isClaudeCapacityStop(envelope, resultText)
+      ? { capacityStop: true }
+      : {}),
   };
 }
 

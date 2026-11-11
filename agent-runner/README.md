@@ -232,6 +232,22 @@ claude finds a session by the directory it ran in, so resume with the same
 codex provider can't resume (it runs with `--ephemeral` and saves no session),
 so `resumeSessionId` with codex fails before anything runs.
 
+### Structured Answers and Leaving No Session
+
+`run` takes an optional `outputSchema`, a JSON Schema the agent's final answer
+must match. claude gets it as `--json-schema` and codex as `--output-schema`
+(through a temporary file removed after the run), and `runResult.output` is
+then the answer as JSON text. `persistSession: false` adds claude's
+`--no-session-persistence`, so the run leaves no transcript in
+`~/.claude/projects`; codex already runs with `--ephemeral`, so it keeps none
+either way.
+
+```bash
+swamp model method run reader run \
+  --input prompt="Read the session and answer" \
+  --input-file reading.yaml   # outputSchema: {...}, persistSession: false
+```
+
 ### Use in CI (Forgejo / GitHub Actions)
 
 Set `ANTHROPIC_API_KEY` (or `CODEX_API_KEY`) as a CI secret. The extension reads

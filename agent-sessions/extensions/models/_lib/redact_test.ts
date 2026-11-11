@@ -671,3 +671,24 @@ Deno.test("prose redaction leaves ordinary prose readable", () => {
   assertEquals(highEntropy("SwampifyCandidateSetV1Schema"), false);
   assertEquals(highEntropy("aB3dE5fG7hJ9kL1mN3pQ5rS7tU9"), true);
 });
+
+Deno.test("redactProse: a random key with fewer than two digits is masked", () => {
+  const ctx = { cwd: "/repo" };
+  // The shape a property run found leaking through a call excerpt: one
+  // digit, so the two-digit rule alone let it through.
+  const key = "AaBz7rQfVKeEjgWGlyMiwoPdSHvkmhNY";
+  assertEquals(highEntropy(key), true);
+  assertEquals(highEntropy("QfVKeEjgWGlyMiwoPdSHvkmhNYrtXbLu"), true);
+  assertEquals(redactProse(`curl run ${key}`, ctx).includes(key), false);
+  for (
+    const id of [
+      "SwampifyCandidateSetSummaryV2Schema",
+      "AbstractSingletonProxyFactoryBean",
+      "readSwampifyCandidateSetSummary",
+      "MaxSpotPriceAsPercentageOfOptimalOnDemandPrice",
+      "ReplicationConfigurationTemplate",
+    ]
+  ) {
+    assertEquals(highEntropy(id), false, id);
+  }
+});

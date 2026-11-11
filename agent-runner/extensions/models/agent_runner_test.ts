@@ -1357,3 +1357,45 @@ Deno.test({
       assertEquals(writes[0].tags?.highestSeverity, "none");
     }),
 });
+
+stubTest(
+  "run hands codex the output schema in a file and removes it afterwards",
+  async () => {
+    // The stub answers with the schema it was given and notes the file's path.
+    const script = `out=""; schema=""
+while [ $# -gt 0 ]; do
+  if [ "$1" = "-o" ]; then out="$2"; fi
+  if [ "$1" = "--output-schema" ]; then schema="$2"; fi
+  shift
+done
+printf '%s' "$schema" > schema-path.txt
+cat "$schema" > "$out"
+echo '{"type":"thread.started","thread_id":"t"}'`;
+    await withStubAgent("codex/9.9.9/vendor/codex", script, async (dir) => {
+      const h = makeHarness({
+        provider: "codex",
+        version: "9.9.9",
+        auth: "cli",
+      });
+      const schema = { type: "object", required: ["ok"] };
+      await model.methods.run.execute(
+        model.methods.run.arguments.parse({
+          prompt: "answer",
+          outputSchema: schema,
+          persistSession: false,
+        }),
+        h.ctx,
+      );
+      assertEquals(JSON.parse(h.writes[0].data.output as string), schema);
+      const schemaPath = await Deno.readTextFile(`${dir}/schema-path.txt`);
+      assertEquals(schemaPath.endsWith("output-schema.json"), true);
+      await assertRejects(() => Deno.stat(schemaPath), Deno.errors.NotFound);
+    });
+  },
+);
+
+Deno.test("run args: persistSession and outputSchema are optional", () => {
+  const args = model.methods.run.arguments.parse({ prompt: "p" });
+  assertEquals(args.persistSession, undefined);
+  assertEquals(args.outputSchema, undefined);
+});

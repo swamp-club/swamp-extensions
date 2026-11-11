@@ -10,7 +10,7 @@ import { assert } from "jsr:@std/assert@1.0.19";
 import fc from "npm:fast-check@3.23.2";
 import {
   SWAMPIFY_LIMITS,
-  SwampifyCandidateSetV1Schema,
+  SwampifyCandidateSetV2Schema,
 } from "../contract/swampify.ts";
 import type {
   AgentSessionToolCall,
@@ -181,8 +181,8 @@ Deno.test("property: no secret reaches an excerpt or label, and every bound hold
           mineSession(s, settings, 0, (p) => p === "curl", collector);
         }
         const candidates = await collector.candidates();
-        const set = SwampifyCandidateSetV1Schema.parse({
-          schemaVersion: 1,
+        const set = SwampifyCandidateSetV2Schema.parse({
+          schemaVersion: 2,
           generatedAt: "2026-11-10T00:00:00.000Z",
           importerVersion: "test",
           window: {
@@ -226,7 +226,10 @@ Deno.test("property: no secret reaches an excerpt or label, and every bound hold
         }
       },
     ),
-    { numRuns: 60 },
+    // A run makes a call-sequence only when three sessions repeat the same
+    // steps, which is rare: at 60 runs about 1 in 17 test runs saw none and
+    // failed the coverage check below; 200 runs make that negligible.
+    { numRuns: 200 },
   );
   assert(excerpts > 100, `only ${excerpts} excerpts were checked`);
   for (

@@ -834,3 +834,23 @@ Deno.test("codex: a rate-limit retry that later succeeds is not a capacity stop"
   assertEquals(parsed.text, "hi");
   assertEquals(parsed.capacityStop, undefined);
 });
+
+Deno.test("codex: buildArgs reads an output schema from its file", () => {
+  const args = codexProvider.buildArgs(
+    {
+      prompt: "test",
+      model: undefined,
+      workingDir: "/repo",
+      additionalDirs: [],
+      outputPath: "/out/result.json",
+      readOnly: true,
+      outputSchemaPath: "/out/output-schema.json",
+      persistSession: false,
+    },
+    {},
+  );
+  const at = args.indexOf("--output-schema");
+  assertEquals(args[at + 1], "/out/output-schema.json");
+  assertEquals(args.includes("--ephemeral"), true);
+  assertEquals(args[args.length - 1], "test");
+});

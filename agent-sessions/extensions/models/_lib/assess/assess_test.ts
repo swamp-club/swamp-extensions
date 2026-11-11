@@ -136,7 +136,31 @@ gitTest(
       );
       assert(summary, "the summary tag does not read");
       assertEquals(summary.candidates, set.candidates.length);
+      assertEquals(summary.thin, set.candidates.length < 3);
       assertEquals(summary.harnesses, ["claude-code", "codex"]);
+    });
+  },
+);
+
+gitTest(
+  "rank is the stored position and score orders each invocation's list",
+  async () => {
+    await withFixture(async (f) => {
+      const h = harness();
+      await assessSessions(h.ctx, settings(f));
+      const set = written(h.store);
+      assert(set.candidates.length > 3, "the fixture ranks several candidates");
+      set.candidates.forEach((c, i) => assertEquals(c.rank, i + 1));
+      for (const invocation of ["interactive", "headless"]) {
+        const scores = set.candidates.filter((c) => c.invocation === invocation)
+          .map((c) => c.score);
+        assertEquals(scores, [...scores].sort((a, b) => b - a));
+      }
+      for (const c of set.candidates) {
+        const w = c.perOccurrence.weightedTokens;
+        assert(w.min <= w.median && w.median <= w.max);
+        assert(c.score > 0);
+      }
     });
   },
 );

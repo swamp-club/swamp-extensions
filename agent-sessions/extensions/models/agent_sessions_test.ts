@@ -1248,3 +1248,24 @@ Deno.test("model: the assess method's arguments and resources", () => {
   });
   assertEquals(model.resources.registryIndex.lifetime, "infinite");
 });
+
+Deno.test("model: the offer, pick and built methods and the offer resource", () => {
+  assertEquals(model.resources.swampifyOffer.tags, { type: "swampify-offer" });
+  assertFalse(model.methods.pick.arguments.safeParse({}).success);
+  assertEquals(
+    model.methods.pick.arguments.parse({ decline: true }).decline,
+    true,
+  );
+  assertFalse(
+    model.methods.built.arguments.safeParse({ kind: "script", name: "x" })
+      .success,
+  );
+  assertFalse(
+    model.methods.offer.arguments.safeParse({
+      harness: "cursor",
+      model: "m",
+      sessions: 1,
+      options: [],
+    }).success,
+  );
+});

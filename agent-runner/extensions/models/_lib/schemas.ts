@@ -180,6 +180,18 @@ export const RunArgsSchema = z.object({
         "session by the directory it ran in, so use the same workingDir " +
         "as that run",
     ),
+  outputSchema: z.record(z.string(), z.unknown()).optional()
+    .describe(
+      "A JSON Schema the agent's final answer must match (claude " +
+        "--json-schema, codex --output-schema). output is then that answer " +
+        "as JSON text",
+    ),
+  persistSession: z.boolean().optional()
+    .describe(
+      "false: claude keeps no session file (--no-session-persistence), so " +
+        "the run leaves no transcript behind. Absent or true keeps it. " +
+        "codex runs --ephemeral already and keeps none either way",
+    ),
 });
 
 export type RunArgs = z.infer<typeof RunArgsSchema>;

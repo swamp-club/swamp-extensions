@@ -26,6 +26,9 @@ export interface RunAgentOptions {
   readonly outputPath: string;
   readonly readOnly: boolean;
   readonly resumeSessionId?: string;
+  readonly outputSchema?: Record<string, unknown>;
+  readonly outputSchemaPath?: string;
+  readonly persistSession?: boolean;
   readonly providerConfig: Record<string, unknown>;
   readonly logger: AgentRunnerLogger;
   readonly signal: AbortSignal;
@@ -92,6 +95,11 @@ export async function runAgent(opts: RunAgentOptions): Promise<AgentOutput> {
         ...(opts.resumeSessionId
           ? { resumeSessionId: opts.resumeSessionId }
           : {}),
+        ...(opts.outputSchema ? { outputSchema: opts.outputSchema } : {}),
+        ...(opts.outputSchemaPath
+          ? { outputSchemaPath: opts.outputSchemaPath }
+          : {}),
+        ...(opts.persistSession === false ? { persistSession: false } : {}),
       };
 
       // Arguments are built first so a bad provider config fails before the

@@ -18,75 +18,65 @@
 // along with Swamp.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * The Swampify contracts (swamp-club#4606): a candidate set, the chores an
- * assessment of past coding-agent sessions found worth automating, and a
- * comparison, what one chore cost raw against what it costs with swamp.
- * `assess` writes candidate sets, `compare` writes comparisons, and the
- * dashboard's Swampify panel reads both.
- *
- * The extension owns these contracts, the reverse of the session record:
- * core keeps a copy of this module and its JSON Schemas, unchanged except
- * the zod import specifier, with a test that fails when they drift. So the
- * module imports nothing but zod and uses no Deno or Node APIs.
- *
- * Every object is strict and every string and list is bounded. A new field,
- * even an optional one, is a new version. See swampify.md.
+ * experimental: core owns these contracts and @swamp/agent-sessions copies
+ * them verbatim, so this module imports nothing but zod and uses no Deno or
+ * Node APIs; a new field, even an optional one, is a new version
  */
 
 import { z } from "npm:zod@4.6.7";
 
-/** The candidate set version this module writes and reads. */
-export const SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSION = 1;
+export const SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSION = 2;
 
-/** Every candidate set version this module reads. */
 export const SUPPORTED_SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSIONS:
-  readonly number[] = [1];
+  readonly number[] = [2];
 
-/** The comparison version this module writes and reads. */
-export const SWAMPIFY_COMPARISON_SCHEMA_VERSION = 1;
+export const SWAMPIFY_OFFER_SCHEMA_VERSION = 1;
 
-/** Every comparison version this module reads. */
+export const SUPPORTED_SWAMPIFY_OFFER_SCHEMA_VERSIONS: readonly number[] = [1];
+
+export const SWAMPIFY_COMPARISON_SCHEMA_VERSION = 2;
+
 export const SUPPORTED_SWAMPIFY_COMPARISON_SCHEMA_VERSIONS: readonly number[] =
-  [1];
+  [2];
 
-/** Value of the `type` tag that marks a data item as a candidate set. */
+/** writers use this behavior by convention; readers never filter on it */
+export const SWAMPIFY_BEHAVIOR_NAME = "swampify";
+
 export const SWAMPIFY_CANDIDATES_TYPE_TAG = "swampify-candidates";
 
-/** Value of the `type` tag that marks a data item as a comparison. */
+export const SWAMPIFY_OFFER_TYPE_TAG = "swampify-offer";
+
 export const SWAMPIFY_COMPARISON_TYPE_TAG = "swampify-comparison";
 
-/** The data name of the candidate set; a re-run writes a new version of it. */
 export const SWAMPIFY_CANDIDATES_DATA_NAME = "swampify-candidates";
 
-/** Tag key that carries when the item was written, as `toISOString()` writes it. */
+export const SWAMPIFY_OFFER_DATA_NAME = "swampify-offer";
+
 export const SWAMPIFY_GENERATED_AT_TAG = "generatedAt";
 
-/** Tag key that carries the item's list summary as compact JSON. */
+export const SWAMPIFY_UPDATED_AT_TAG = "updatedAt";
+
 export const SWAMPIFY_SUMMARY_TAG = "summary";
 
-/** Tag key that carries a comparison's candidate id. */
-export const SWAMPIFY_CANDIDATE_ID_TAG = "candidateId";
+export const SWAMPIFY_OPTION_ID_TAG = "optionId";
 
-/** The predicate that lists candidate sets through `data.query`. */
 export const SWAMPIFY_CANDIDATES_QUERY_PREDICATE =
   `tags.type == "${SWAMPIFY_CANDIDATES_TYPE_TAG}"`;
 
-/** The predicate that lists comparisons through `data.query`. */
+export const SWAMPIFY_OFFER_QUERY_PREDICATE =
+  `tags.type == "${SWAMPIFY_OFFER_TYPE_TAG}"`;
+
 export const SWAMPIFY_COMPARISON_QUERY_PREDICATE =
   `tags.type == "${SWAMPIFY_COMPARISON_TYPE_TAG}"`;
 
 /**
- * The `data.query` select for a list. It reads only the data name and tags,
- * so with a predicate over tags the query never loads a body.
+ * reads only name, owning behavior and tags, so with a tag predicate the
+ * query never loads a body
  */
-export const SWAMPIFY_LIST_SELECT = `{"name": name, "tags": tags}`;
+export const SWAMPIFY_LIST_SELECT =
+  `{"name": name, "modelName": modelName, "tags": tags}`;
 
-/**
- * Size bounds, sized on a heavy machine: 368 interactive and 20,759 headless
- * Claude Code sessions in 30 days, whose largest repeat spanned 585 sessions
- * and 182 directories. Counts always carry the true totals; only lists are
- * capped.
- */
+/** counts carry true totals; only lists are capped */
 export const SWAMPIFY_LIMITS = {
   harnessLength: 32,
   sessionIdLength: 128,
@@ -97,36 +87,58 @@ export const SWAMPIFY_LIMITS = {
   candidates: 100,
   sessionRefs: 50,
   excerpts: 5,
-  // Interactive prompts' first lines: median 40 characters, p99 465.
   excerptLength: 300,
   minSteps: 2,
   steps: 8,
   stepLength: 200,
   labelLength: 200,
   programLength: 200,
-  // The normalised key a candidate id hashes; only the hash is stored.
+  // the normalised key a candidate id hashes; only the hash is stored
   keyLength: 4000,
+  whyLength: 300,
+  options: 5,
+  candidatesPerOption: 10,
   summaryTagLength: 4096,
 } as const;
 
 const L = SWAMPIFY_LIMITS;
 
-// The session record's harness and session id shapes, so a reference names a
-// record the way the importer stores it.
+/** cache reads cost about a tenth of fresh input */
+export const SWAMPIFY_CACHE_READ_WEIGHT = 0.1;
+
+/** a set with fewer candidates than this is thin */
+export const SWAMPIFY_THIN_BELOW = 3;
+
+/** the figure assess ranks by, so the stored range is exactly that figure */
+export function swampifyWeightedTokens(tokens: {
+  readonly input: number;
+  readonly output: number;
+  readonly cacheRead: number;
+  readonly cacheWrite: number;
+}): number {
+  return tokens.input + tokens.output + tokens.cacheWrite +
+    SWAMPIFY_CACHE_READ_WEIGHT * tokens.cacheRead;
+}
+
+// the session record's harness and session id shapes, so a reference names a
+// record the way the importer stores it
 const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 const SESSION_ID = /^[a-z0-9][a-z0-9_-]*$/;
 const CANDIDATE_ID = /^[0-9a-f]{32}$/;
+const OPTION_ID = /^[0-9a-f]{16}$/;
 
 const HarnessSchema = z.string().max(L.harnessLength).regex(SLUG);
 const SessionIdSchema = z.string().max(L.sessionIdLength).regex(SESSION_ID);
 const NameSchema = z.string().min(1).max(L.nameLength);
 const CountSchema = z.number().int().nonnegative();
 const AmountSchema = z.number().nonnegative();
+const StepSchema = z.string().min(1).max(L.stepLength);
 
-/** A candidate's id: 32 hex digits from `swampifyCandidateId`. */
 export const SwampifyCandidateIdSchema = z.string().regex(CANDIDATE_ID);
 
-/** What kind of repetition a candidate is. */
+/** writer-derived with swampifyOptionId; readers check only the shape */
+export const SwampifyOptionIdSchema = z.string().regex(OPTION_ID);
+
 export const SwampifyCandidateKindSchema = z.enum([
   "prompt-repeat",
   "call-sequence",
@@ -134,10 +146,13 @@ export const SwampifyCandidateKindSchema = z.enum([
   "headless-job",
 ]);
 
-/** Whether a person steered the sessions a candidate was seen in. */
 export const SwampifyInvocationSchema = z.enum(["interactive", "headless"]);
 
-/** A spread of per-occurrence values; `min <= median <= max`. */
+export const SwampifyTargetSchema = z.strictObject({
+  kind: z.enum(["behavior", "workflow"]),
+  name: NameSchema,
+});
+
 export const SwampifyRangeSchema = z.strictObject({
   min: AmountSchema,
   median: AmountSchema,
@@ -152,14 +167,26 @@ export const SwampifyRangeSchema = z.strictObject({
   }
 });
 
-/** What one occurrence cost, as ranges over the occurrences. */
+const TokenRangesSchema = z.strictObject({
+  input: SwampifyRangeSchema,
+  output: SwampifyRangeSchema,
+  cacheRead: SwampifyRangeSchema,
+  cacheWrite: SwampifyRangeSchema,
+});
+
 export const SwampifyCostRangeSchema = z.strictObject({
-  tokens: z.strictObject({
-    input: SwampifyRangeSchema,
-    output: SwampifyRangeSchema,
-    cacheRead: SwampifyRangeSchema,
-    cacheWrite: SwampifyRangeSchema,
-  }),
+  tokens: TokenRangesSchema,
+  toolCalls: SwampifyRangeSchema,
+  activeMs: SwampifyRangeSchema,
+});
+
+/**
+ * weightedTokens is the range of swampifyWeightedTokens per occurrence; it is
+ * not derivable from the token ranges, since medians do not add
+ */
+export const SwampifyCandidateCostRangeSchema = z.strictObject({
+  tokens: TokenRangesSchema,
+  weightedTokens: SwampifyRangeSchema,
   toolCalls: SwampifyRangeSchema,
   activeMs: SwampifyRangeSchema,
 });
@@ -172,16 +199,12 @@ const TokenTotalsSchema = z.strictObject({
   cacheWrite: CountSchema,
 });
 
-/** A session, named as its agent session record is (harness and id). */
 export const SwampifySessionRefSchema = z.strictObject({
   harness: HarnessSchema,
   sessionId: SessionIdSchema,
 });
 
-/**
- * A short piece of evidence: a prompt that repeats, or a call's text from the
- * session record. The writer redacts it; `truncated` marks one cut to fit.
- */
+/** the writer redacts text; truncated marks one cut to fit */
 export const SwampifyExcerptSchema = z.strictObject({
   source: z.enum(["prompt", "call"]),
   session: SwampifySessionRefSchema,
@@ -189,8 +212,8 @@ export const SwampifyExcerptSchema = z.strictObject({
   truncated: z.literal(true).optional(),
 });
 
-// A repeated headless prompt is a headless-job, so a prompt-repeat is always
-// interactive; call sequences and covered CLIs can be either.
+// a repeated headless prompt is a headless-job, so a prompt-repeat is always
+// interactive; call sequences and covered CLIs can be either
 const KIND_INVOCATION: Readonly<
   Record<SwampifyCandidateKind, SwampifyInvocation | undefined>
 > = {
@@ -201,28 +224,26 @@ const KIND_INVOCATION: Readonly<
 };
 
 /**
- * One chore worth automating. Counts are totals; `directories` counts the
- * distinct working directories its occurrences ran in, which can exceed
- * `sessions`, since a session can change directory. `sessionRefs` and
- * `excerpts` are a bounded sample. `steps` belong to a `call-sequence` and
- * `program` to a `covered-cli`, and to nothing else.
+ * directories can exceed sessions, since a session can change directory;
+ * rank is the 1-based position in the stored list, and score is what assess
+ * ranked by, which need not fall with rank across invocations
  */
 export const SwampifyCandidateSchema = z.strictObject({
   id: SwampifyCandidateIdSchema,
   kind: SwampifyCandidateKindSchema,
   invocation: SwampifyInvocationSchema,
   label: z.string().min(1).max(L.labelLength),
+  score: AmountSchema,
+  rank: CountSchema.min(1),
   occurrences: CountSchema.min(1),
   sessions: CountSchema.min(1),
   directories: CountSchema,
   firstSeen: z.iso.datetime(),
   lastSeen: z.iso.datetime(),
-  perOccurrence: SwampifyCostRangeSchema,
+  perOccurrence: SwampifyCandidateCostRangeSchema,
   failureRate: z.number().min(0).max(1),
   sessionRefs: z.array(SwampifySessionRefSchema).max(L.sessionRefs),
-  steps: z.array(z.string().min(1).max(L.stepLength)).min(L.minSteps).max(
-    L.steps,
-  ).optional(),
+  steps: z.array(StepSchema).min(L.minSteps).max(L.steps).optional(),
   program: z.string().min(1).max(L.programLength).optional(),
   excerpts: z.array(SwampifyExcerptSchema).max(L.excerpts),
 }).superRefine((candidate, ctx) => {
@@ -277,10 +298,7 @@ export const SwampifyCandidateSchema = z.strictObject({
   }
 });
 
-/**
- * What an assessment read: which harnesses, and every repo (`all`) or only
- * the `include` list, less `exclude`. Paths show the home directory as `~`.
- */
+/** paths show the home directory as ~ */
 export const SwampifyScopeSchema = z.strictObject({
   harnesses: z.array(HarnessSchema).min(1).max(L.harnesses),
   all: z.boolean(),
@@ -303,9 +321,8 @@ export const SwampifyScopeSchema = z.strictObject({
   }
 });
 
-/** Version 1 of the candidate set: one assessment run. */
-export const SwampifyCandidateSetV1Schema = z.strictObject({
-  schemaVersion: z.literal(1),
+export const SwampifyCandidateSetV2Schema = z.strictObject({
+  schemaVersion: z.literal(2),
   generatedAt: z.iso.datetime(),
   importerVersion: NameSchema,
   window: z.strictObject({
@@ -332,25 +349,210 @@ export const SwampifyCandidateSetV1Schema = z.strictObject({
       });
     }
     ids.add(candidate.id);
+    if (candidate.rank !== i + 1) {
+      ctx.addIssue({
+        code: "custom",
+        message: "rank is not the candidate's position",
+        path: ["candidates", i, "rank"],
+      });
+    }
   });
 });
 
-/** Raw occurrences before and after onboarding; `perOccurrence` only with some. */
+/** the harness that read the example sessions, as session records name it */
+export const SwampifyReadingHarnessSchema = z.enum(["claude-code", "codex"]);
+
+export const SwampifyOfferOptionSchema = z.strictObject({
+  id: SwampifyOptionIdSchema,
+  name: z.string().min(1).max(L.labelLength),
+  why: z.string().min(1).max(L.whyLength),
+  becomes: z.enum(["behavior", "workflow"]),
+  registryType: NameSchema.optional(),
+  outline: z.array(StepSchema).min(1).max(L.steps).optional(),
+  candidateIds: z.array(SwampifyCandidateIdSchema).min(1).max(
+    L.candidatesPerOption,
+  ),
+});
+
+/** into names the candidate a merged one was folded into, never a merged one */
+export const SwampifyConsideredSchema = z.strictObject({
+  candidateId: SwampifyCandidateIdSchema,
+  reason: z.enum(["not-a-chore", "merged", "low-value"]),
+  into: SwampifyCandidateIdSchema.optional(),
+}).superRefine((considered, ctx) => {
+  const merged = considered.reason === "merged";
+  if ((considered.into !== undefined) !== merged) {
+    ctx.addIssue({
+      code: "custom",
+      message: merged
+        ? "a merged candidate needs into"
+        : "only merged has into",
+      path: ["into"],
+    });
+  }
+  if (considered.into === considered.candidateId) {
+    ctx.addIssue({
+      code: "custom",
+      message: "a candidate is not merged into itself",
+      path: ["into"],
+    });
+  }
+});
+
+export const SwampifyOfferStateSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("offered") }),
+  z.strictObject({
+    kind: z.literal("picked"),
+    optionId: SwampifyOptionIdSchema,
+    pickedAt: z.iso.datetime(),
+  }),
+  z.strictObject({
+    kind: z.literal("built"),
+    optionId: SwampifyOptionIdSchema,
+    pickedAt: z.iso.datetime(),
+    target: SwampifyTargetSchema,
+    builtAt: z.iso.datetime(),
+  }),
+  z.strictObject({
+    kind: z.literal("declined"),
+    declinedAt: z.iso.datetime(),
+  }),
+]);
+
+/**
+ * the candidate set it was built from lives on the same behavior and is named
+ * by its generatedAt; Zod cannot see that set, so the writer checks it
+ */
+export const SwampifyOfferV1Schema = z.strictObject({
+  schemaVersion: z.literal(1),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  writerVersion: NameSchema,
+  candidateSet: z.strictObject({ generatedAt: z.iso.datetime() }),
+  reading: z.strictObject({
+    harness: SwampifyReadingHarnessSchema,
+    model: NameSchema.regex(/^\S+$/),
+    candidates: CountSchema.max(L.candidates),
+    sessions: CountSchema,
+  }),
+  options: z.array(SwampifyOfferOptionSchema).min(1).max(L.options),
+  considered: z.array(SwampifyConsideredSchema).max(L.candidates),
+  state: SwampifyOfferStateSchema,
+}).superRefine((offer, ctx) => {
+  const optionIds = new Set<string>();
+  const candidateIds = new Set<string>();
+  const claim = (id: string, path: (string | number)[]) => {
+    if (candidateIds.has(id)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "a candidate appears more than once in the offer",
+        path,
+      });
+    }
+    candidateIds.add(id);
+  };
+  offer.options.forEach((option, i) => {
+    if (optionIds.has(option.id)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "duplicate option id",
+        path: ["options", i, "id"],
+      });
+    }
+    optionIds.add(option.id);
+    option.candidateIds.forEach((id, j) =>
+      claim(id, ["options", i, "candidateIds", j])
+    );
+  });
+  offer.considered.forEach((considered, i) =>
+    claim(considered.candidateId, ["considered", i, "candidateId"])
+  );
+  // into never names a merged candidate, so merges cannot form a cycle
+  const merged = new Set(
+    offer.considered.filter((c) => c.reason === "merged").map((c) =>
+      c.candidateId
+    ),
+  );
+  offer.considered.forEach((considered, i) => {
+    if (considered.into === undefined) return;
+    if (!candidateIds.has(considered.into) || merged.has(considered.into)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "merged into a candidate the offer does not hold unmerged",
+        path: ["considered", i, "into"],
+      });
+    }
+  });
+  if (candidateIds.size !== offer.reading.candidates) {
+    ctx.addIssue({
+      code: "custom",
+      message: "offered and considered candidates do not add up to those read",
+      path: ["reading", "candidates"],
+    });
+  }
+  const at = (value: string) => Date.parse(value);
+  const order = (
+    earlier: string,
+    later: string,
+    path: (string | number)[],
+    message: string,
+  ) => {
+    if (at(earlier) > at(later)) {
+      ctx.addIssue({ code: "custom", message, path });
+    }
+  };
+  order(
+    offer.candidateSet.generatedAt,
+    offer.createdAt,
+    ["createdAt"],
+    "created before its candidate set",
+  );
+  order(
+    offer.createdAt,
+    offer.updatedAt,
+    ["updatedAt"],
+    "updatedAt is before createdAt",
+  );
+  const state = offer.state;
+  const within = (value: string, key: string) => {
+    order(offer.createdAt, value, ["state", key], `${key} is before createdAt`);
+    order(value, offer.updatedAt, ["state", key], `${key} is after updatedAt`);
+  };
+  if (state.kind === "picked" || state.kind === "built") {
+    if (!optionIds.has(state.optionId)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "picks an option the offer does not hold",
+        path: ["state", "optionId"],
+      });
+    }
+    within(state.pickedAt, "pickedAt");
+  }
+  if (state.kind === "built") {
+    within(state.builtAt, "builtAt");
+    order(
+      state.pickedAt,
+      state.builtAt,
+      ["state", "builtAt"],
+      "built before it was picked",
+    );
+  }
+  if (state.kind === "declined") within(state.declinedAt, "declinedAt");
+});
+
 const SwampifyOccurrencesSchema = z.strictObject({
   occurrences: CountSchema,
   perOccurrence: SwampifyCostRangeSchema.optional(),
 });
 
-/** History's cost per occurrence: the chore's own calls, up to its whole turns. */
 const SwampifyHistoryCostSchema = z.strictObject({
   chore: SwampifyCostRangeSchema,
   wholeTurns: SwampifyCostRangeSchema,
 });
 
 /**
- * Occurrences that recover the build cost: `low` against whole turns, `high`
- * against the chore's own calls, so `low <= high`; `null` when the swamp side
- * never recovers it, and `high` is `null` whenever `low` is.
+ * low is against whole turns and high against the chore's own calls, so low
+ * <= high; null when the swamp side never recovers the build cost
  */
 export const SwampifyBreakEvenSchema = z.strictObject({
   low: CountSchema.nullable(),
@@ -365,9 +567,8 @@ export const SwampifyBreakEvenSchema = z.strictObject({
   }
 });
 
-// Whether every statistic of `inner` is at most the same one of `outer`. A
-// chore's calls are part of their turns, so per occurrence the chore never
-// costs more than its whole turns, and neither do its min, median or max.
+// a chore's calls are part of their turns, so per occurrence the chore never
+// costs more than its whole turns, nor do its min, median or max
 function rangeWithin(inner: SwampifyRange, outer: SwampifyRange): boolean {
   return inner.min <= outer.min && inner.median <= outer.median &&
     inner.max <= outer.max;
@@ -387,21 +588,18 @@ function costMetrics(
 }
 
 /**
- * Version 1 of the comparison: one candidate that was swamped. Tokens are
- * the unit; `estimatedUsd` is an estimate from a price table the writer
- * supplies. `breakEven` is the occurrences that recover the build cost,
- * `low` against whole turns and `high` against the chore's own calls; `null`
- * when the swamp side never recovers it.
+ * one offer option that was swamped; history is summed over all its
+ * candidates, and estimatedUsd comes from a price table the writer supplies
  */
-export const SwampifyComparisonV1Schema = z.strictObject({
-  schemaVersion: z.literal(1),
+export const SwampifyComparisonV2Schema = z.strictObject({
+  schemaVersion: z.literal(2),
   generatedAt: z.iso.datetime(),
   importerVersion: NameSchema,
-  candidateId: SwampifyCandidateIdSchema,
-  target: z.strictObject({
-    kind: z.enum(["behavior", "workflow"]),
-    name: NameSchema,
-  }),
+  optionId: SwampifyOptionIdSchema,
+  candidateIds: z.array(SwampifyCandidateIdSchema).min(1).max(
+    L.candidatesPerOption,
+  ),
+  target: SwampifyTargetSchema,
   build: z.strictObject({
     tokens: TokenTotalsSchema,
     activeMs: AmountSchema,
@@ -430,6 +628,17 @@ export const SwampifyComparisonV1Schema = z.strictObject({
     swampRun: AmountSchema.optional(),
   }).optional(),
 }).superRefine((comparison, ctx) => {
+  const seen = new Set<string>();
+  comparison.candidateIds.forEach((id, i) => {
+    if (seen.has(id)) {
+      ctx.addIssue({
+        code: "custom",
+        message: "duplicate candidate id",
+        path: ["candidateIds", i],
+      });
+    }
+    seen.add(id);
+  });
   const sides = [
     ["history", comparison.history],
     ["forward.raw", comparison.forward.raw],
@@ -467,10 +676,7 @@ export const SwampifyComparisonV1Schema = z.strictObject({
       path: ["estimatedUsd", "historyPerOccurrence", "chore"],
     });
   }
-  if (
-    comparison.estimatedUsd?.historyPerOccurrence !== undefined &&
-    comparison.history.perOccurrence === undefined
-  ) {
+  if (usd !== undefined && comparison.history.perOccurrence === undefined) {
     ctx.addIssue({
       code: "custom",
       message: "an estimate per occurrence needs history occurrences",
@@ -484,13 +690,14 @@ export type SwampifyInvocation = z.infer<typeof SwampifyInvocationSchema>;
 export type SwampifyRange = z.infer<typeof SwampifyRangeSchema>;
 export type SwampifyCostRange = z.infer<typeof SwampifyCostRangeSchema>;
 export type SwampifyCandidate = z.infer<typeof SwampifyCandidateSchema>;
-export type SwampifyCandidateSet = z.infer<typeof SwampifyCandidateSetV1Schema>;
-export type SwampifyComparison = z.infer<typeof SwampifyComparisonV1Schema>;
+export type SwampifyCandidateSet = z.infer<typeof SwampifyCandidateSetV2Schema>;
+export type SwampifyOfferOption = z.infer<typeof SwampifyOfferOptionSchema>;
+export type SwampifyOfferState = z.infer<typeof SwampifyOfferStateSchema>;
+export type SwampifyOffer = z.infer<typeof SwampifyOfferV1Schema>;
+export type SwampifyComparison = z.infer<typeof SwampifyComparisonV2Schema>;
 
-/** Why a stored item was not read. */
 export type SwampifySkipReason = "newer" | "older" | "invalid";
 
-/** A stored item that was not read, with a note for the viewer. */
 export interface SwampifySkipped {
   readonly kind: "skipped";
   readonly reason: SwampifySkipReason;
@@ -498,33 +705,35 @@ export interface SwampifySkipped {
   readonly note: string;
 }
 
-/** The outcome of reading one stored candidate set. */
 export type SwampifyCandidateSetReading =
   | { readonly kind: "record"; readonly record: SwampifyCandidateSet }
   | SwampifySkipped;
 
-/** The outcome of reading one stored comparison. */
+export type SwampifyOfferReading =
+  | { readonly kind: "record"; readonly record: SwampifyOffer }
+  | SwampifySkipped;
+
 export type SwampifyComparisonReading =
   | { readonly kind: "record"; readonly record: SwampifyComparison }
   | SwampifySkipped;
 
-/** The version gate's outcome: a version this reader parses, or a skip. */
-export type SwampifyVersionGate =
-  | { readonly kind: "version"; readonly version: number }
-  | SwampifySkipped;
+interface ItemSpec<T> {
+  readonly newest: number;
+  readonly supported: readonly number[];
+  readonly rerun: string;
+  readonly schema: z.ZodType<T>;
+  readonly oversized: (content: Record<string, unknown>) => string | undefined;
+}
 
 /**
- * Reads `schemaVersion` off raw content and decides whether a reader parses
- * it: `invalid` with no integer version of 1 or more, `newer` above
- * `newest`, `older` when `supported` leaves it out. Never throws. `rerun`
- * says how to rewrite an older item.
+ * never throws; a note names field paths, never values, except the integer
+ * schemaVersion, and lists are counted before parsing so an oversized item
+ * costs only those counts
  */
-export function readVersionedGate(
+function readItem<T>(
   content: unknown,
-  newest: number,
-  supported: readonly number[],
-  rerun: string,
-): SwampifyVersionGate {
+  spec: ItemSpec<T>,
+): { readonly kind: "record"; readonly record: T } | SwampifySkipped {
   const version = isObject(content) ? content.schemaVersion : undefined;
   if (
     typeof version !== "number" || !Number.isInteger(version) || version < 1
@@ -535,114 +744,31 @@ export function readVersionedGate(
       "no integer schemaVersion of 1 or more",
     );
   }
-  if (version > newest) {
+  if (version > spec.newest) {
     return skipped(
       "newer",
       version,
-      `written as version ${version}; this reader reads up to version ${newest}. Upgrade swamp and @swamp/agent-sessions to read it.`,
+      `written as version ${version}; this reader reads up to version ${spec.newest}. Upgrade swamp and @swamp/agent-sessions to read it.`,
     );
   }
-  if (!supported.includes(version)) {
+  if (!spec.supported.includes(version)) {
     return skipped(
       "older",
       version,
-      `written as version ${version}, which this reader no longer reads. ${rerun}`,
+      `written as version ${version}, which this reader no longer reads. ${spec.rerun}`,
     );
   }
-  return { kind: "version", version };
-}
-
-/**
- * Reads one stored candidate set. Never throws: one this module cannot read
- * comes back `skipped` with a note naming field paths, never values, except
- * the integer `schemaVersion`. Every list is counted before parsing, so an
- * oversized set costs only those counts.
- */
-export function readSwampifyCandidateSet(
-  content: unknown,
-): SwampifyCandidateSetReading {
-  const gate = readVersionedGate(
-    content,
-    SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSION,
-    SUPPORTED_SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSIONS,
-    "Run the assessment again.",
-  );
-  if (gate.kind === "skipped") return gate;
-  const oversized = oversizedList(content as Record<string, unknown>);
+  const oversized = spec.oversized(content as Record<string, unknown>);
   if (oversized !== undefined) {
     return skipped(
       "invalid",
-      gate.version,
-      `does not match version ${gate.version}: too_big at ${oversized}`,
+      version,
+      `does not match version ${version}: too_big at ${oversized}`,
     );
   }
-  const parsed = SwampifyCandidateSetV1Schema.safeParse(content);
-  return parsed.success
-    ? { kind: "record", record: parsed.data }
-    : invalid(gate.version, parsed.error);
-}
-
-/**
- * The path of the first list on raw candidate-set content that is over its
- * cap, read from array lengths alone, so an oversized list is refused before
- * the parser walks its elements. `undefined` when every list fits.
- */
-function oversizedList(content: Record<string, unknown>): string | undefined {
-  const over = (value: unknown, max: number) =>
-    Array.isArray(value) && value.length > max;
-  const scope = isObject(content.scope) ? content.scope : {};
-  const scopeLists = [
-    ["harnesses", L.harnesses],
-    ["include", L.scopePaths],
-    ["exclude", L.scopePaths],
-  ] as const;
-  for (const [key, max] of scopeLists) {
-    if (over(scope[key], max)) return `scope.${key}`;
-  }
-  const candidates = content.candidates;
-  if (!Array.isArray(candidates)) return undefined;
-  if (candidates.length > L.candidates) return "candidates";
-  const candidateLists = [
-    ["sessionRefs", L.sessionRefs],
-    ["excerpts", L.excerpts],
-    ["steps", L.steps],
-  ] as const;
-  for (let i = 0; i < candidates.length; i++) {
-    const candidate = candidates[i];
-    if (!isObject(candidate)) continue;
-    for (const [key, max] of candidateLists) {
-      if (over(candidate[key], max)) return `candidates.${i}.${key}`;
-    }
-  }
-  return undefined;
-}
-
-/**
- * Reads one stored comparison. Never throws, and notes name field paths,
- * never values, as `readSwampifyCandidateSet` does.
- */
-export function readSwampifyComparison(
-  content: unknown,
-): SwampifyComparisonReading {
-  const gate = readVersionedGate(
-    content,
-    SWAMPIFY_COMPARISON_SCHEMA_VERSION,
-    SUPPORTED_SWAMPIFY_COMPARISON_SCHEMA_VERSIONS,
-    "Run the comparison again.",
-  );
-  if (gate.kind === "skipped") return gate;
-  const parsed = SwampifyComparisonV1Schema.safeParse(content);
-  return parsed.success
-    ? { kind: "record", record: parsed.data }
-    : invalid(gate.version, parsed.error);
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function invalid(version: number, error: z.ZodError): SwampifySkipped {
-  const first = error.issues[0];
+  const parsed = spec.schema.safeParse(content);
+  if (parsed.success) return { kind: "record", record: parsed.data };
+  const first = parsed.error.issues[0];
   const where = first && first.path.length > 0
     ? first.path.map(String).join(".")
     : "the record";
@@ -655,6 +781,101 @@ function invalid(version: number, error: z.ZodError): SwampifySkipped {
   );
 }
 
+function over(value: unknown, max: number): boolean {
+  return Array.isArray(value) && value.length > max;
+}
+
+function oversizedInList(
+  list: unknown,
+  path: string,
+  lists: ReadonlyArray<readonly [string, number]>,
+): string | undefined {
+  if (!Array.isArray(list)) return undefined;
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (!isObject(item)) continue;
+    for (const [key, max] of lists) {
+      if (over(item[key], max)) return `${path}.${i}.${key}`;
+    }
+  }
+  return undefined;
+}
+
+function oversizedCandidateSet(
+  content: Record<string, unknown>,
+): string | undefined {
+  const scope = isObject(content.scope) ? content.scope : {};
+  const scopeLists = [
+    ["harnesses", L.harnesses],
+    ["include", L.scopePaths],
+    ["exclude", L.scopePaths],
+  ] as const;
+  for (const [key, max] of scopeLists) {
+    if (over(scope[key], max)) return `scope.${key}`;
+  }
+  if (over(content.candidates, L.candidates)) return "candidates";
+  return oversizedInList(content.candidates, "candidates", [
+    ["sessionRefs", L.sessionRefs],
+    ["excerpts", L.excerpts],
+    ["steps", L.steps],
+  ]);
+}
+
+function oversizedOffer(content: Record<string, unknown>): string | undefined {
+  if (over(content.options, L.options)) return "options";
+  if (over(content.considered, L.candidates)) return "considered";
+  return oversizedInList(content.options, "options", [
+    ["outline", L.steps],
+    ["candidateIds", L.candidatesPerOption],
+  ]);
+}
+
+function oversizedComparison(
+  content: Record<string, unknown>,
+): string | undefined {
+  return over(content.candidateIds, L.candidatesPerOption)
+    ? "candidateIds"
+    : undefined;
+}
+
+export function readSwampifyCandidateSet(
+  content: unknown,
+): SwampifyCandidateSetReading {
+  return readItem(content, {
+    newest: SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSION,
+    supported: SUPPORTED_SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSIONS,
+    rerun: "Run the assessment again.",
+    schema: SwampifyCandidateSetV2Schema,
+    oversized: oversizedCandidateSet,
+  });
+}
+
+export function readSwampifyOffer(content: unknown): SwampifyOfferReading {
+  return readItem(content, {
+    newest: SWAMPIFY_OFFER_SCHEMA_VERSION,
+    supported: SUPPORTED_SWAMPIFY_OFFER_SCHEMA_VERSIONS,
+    rerun: "Ask the agent to offer again.",
+    schema: SwampifyOfferV1Schema,
+    oversized: oversizedOffer,
+  });
+}
+
+export function readSwampifyComparison(
+  content: unknown,
+): SwampifyComparisonReading {
+  return readItem(content, {
+    newest: SWAMPIFY_COMPARISON_SCHEMA_VERSION,
+    supported: SUPPORTED_SWAMPIFY_COMPARISON_SCHEMA_VERSIONS,
+    rerun: "Run the comparison again.",
+    schema: SwampifyComparisonV2Schema,
+    oversized: oversizedComparison,
+  });
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
 function skipped(
   reason: SwampifySkipReason,
   schemaVersion: number | undefined,
@@ -665,13 +886,61 @@ function skipped(
     : { kind: "skipped", reason, schemaVersion, note };
 }
 
+/** a list row as SWAMPIFY_LIST_SELECT returns it */
+export interface SwampifyListRow {
+  readonly name: unknown;
+  readonly modelName: unknown;
+  readonly tags: unknown;
+}
+
 /**
- * A candidate's id: the first 32 hex digits of SHA-256 over
- * `[kind, invocation, key]` as JSON. `key` is the candidate's normalised key
- * before redaction, so a change to the redaction rules never changes an id;
- * only the hash is stored. A re-run with the same key keeps the id. Throws
- * when `kind` or `invocation` is not one the schema accepts, or `key` is
- * empty or longer than `SWAMPIFY_LIMITS.keyLength`.
+ * newest by time tag, compared as instants; ties go to the swampify behavior,
+ * then modelName, then name; unopenable or undated rows are passed over
+ */
+export function newestSwampifyItem<T extends SwampifyListRow>(
+  rows: readonly T[],
+  timeTag: typeof SWAMPIFY_GENERATED_AT_TAG | typeof SWAMPIFY_UPDATED_AT_TAG,
+): T | undefined {
+  let best: { row: T; at: number; owner: string; name: string } | undefined;
+  for (const row of rows) {
+    if (typeof row.name !== "string" || typeof row.modelName !== "string") {
+      continue;
+    }
+    const tag = isObject(row.tags) ? row.tags[timeTag] : undefined;
+    const at = typeof tag === "string" ? Date.parse(tag) : NaN;
+    if (Number.isNaN(at)) continue;
+    const candidate = { row, at, owner: row.modelName, name: row.name };
+    if (best === undefined || beats(candidate, best)) best = candidate;
+  }
+  return best?.row;
+}
+
+function beats(
+  a: { at: number; owner: string; name: string },
+  b: { at: number; owner: string; name: string },
+): boolean {
+  if (a.at !== b.at) return a.at > b.at;
+  const aOwned = a.owner === SWAMPIFY_BEHAVIOR_NAME;
+  const bOwned = b.owner === SWAMPIFY_BEHAVIOR_NAME;
+  if (aOwned !== bOwned) return aOwned;
+  if (a.owner !== b.owner) return a.owner < b.owner;
+  return a.name < b.name;
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return Array.from(
+    new Uint8Array(digest),
+    (byte) => byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+/**
+ * 32 hex digits of SHA-256 over [kind, invocation, key]; key is normalised
+ * before redaction so a change to the redaction rules never changes an id
  */
 export async function swampifyCandidateId(
   kind: SwampifyCandidateKind,
@@ -687,47 +956,63 @@ export async function swampifyCandidateId(
   if (key.length === 0 || key.length > L.keyLength) {
     throw new Error(`candidate key must be 1 to ${L.keyLength} characters`);
   }
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(JSON.stringify([kind, invocation, key])),
+  return (await sha256Hex(JSON.stringify([kind, invocation, key]))).slice(
+    0,
+    32,
   );
-  return Array.from(
-    new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("").slice(0, 32);
 }
 
 /**
- * The data name of a candidate's comparison. Throws on anything but a
- * candidate id, so nothing else reaches a name.
+ * 16 hex digits of SHA-256 over the sorted candidate ids, so the same chore
+ * keeps its id, and its comparison, across offers and re-assessments
  */
-export function swampifyComparisonDataName(candidateId: string): string {
-  if (!SwampifyCandidateIdSchema.safeParse(candidateId).success) {
-    throw new Error("candidate id must be 32 lowercase hex digits");
+export async function swampifyOptionId(
+  candidateIds: readonly string[],
+): Promise<string> {
+  if (
+    candidateIds.length === 0 || candidateIds.length > L.candidatesPerOption
+  ) {
+    throw new Error(
+      `an option needs 1 to ${L.candidatesPerOption} candidate ids`,
+    );
   }
-  return `swampify-comparison-${candidateId}`;
-}
-
-/**
- * The predicate that lists one candidate's comparison. Throws on anything
- * but a candidate id, so nothing else reaches the predicate.
- */
-export function swampifyComparisonPredicate(candidateId: string): string {
-  if (!SwampifyCandidateIdSchema.safeParse(candidateId).success) {
-    throw new Error("candidate id must be 32 lowercase hex digits");
+  for (const id of candidateIds) {
+    if (!SwampifyCandidateIdSchema.safeParse(id).success) {
+      throw new Error("candidate id must be 32 lowercase hex digits");
+    }
   }
-  return `${SWAMPIFY_COMPARISON_QUERY_PREDICATE} && tags.${SWAMPIFY_CANDIDATE_ID_TAG} == "${candidateId}"`;
+  const sorted = [...candidateIds].sort();
+  if (new Set(sorted).size !== sorted.length) {
+    throw new Error("an option's candidate ids must be distinct");
+  }
+  return (await sha256Hex(JSON.stringify(sorted))).slice(0, 16);
 }
 
-/**
- * Version 1 of a candidate set's list summary, stored as compact JSON in its
- * `summary` tag. It holds counts only: no labels or excerpts.
- */
-export const SwampifyCandidateSetSummaryV1Schema = z.strictObject({
+function assertOptionId(optionId: string): void {
+  if (!SwampifyOptionIdSchema.safeParse(optionId).success) {
+    throw new Error("option id must be 16 lowercase hex digits");
+  }
+}
+
+/** throws on anything but an option id, so nothing else reaches a name */
+export function swampifyComparisonDataName(optionId: string): string {
+  assertOptionId(optionId);
+  return `swampify-comparison-${optionId}`;
+}
+
+/** throws on anything but an option id, so nothing else reaches a predicate */
+export function swampifyComparisonPredicate(optionId: string): string {
+  assertOptionId(optionId);
+  return `${SWAMPIFY_COMPARISON_QUERY_PREDICATE} && tags.${SWAMPIFY_OPTION_ID_TAG} == "${optionId}"`;
+}
+
+/** counts only: no labels or excerpts */
+export const SwampifyCandidateSetSummaryV2Schema = z.strictObject({
   since: z.iso.datetime(),
   until: z.iso.datetime(),
   harnesses: z.array(HarnessSchema).min(1).max(L.harnesses),
   candidates: CountSchema.max(L.candidates),
+  thin: z.boolean(),
   interactive: CountSchema,
   headless: CountSchema,
   kinds: z.strictObject({
@@ -737,6 +1022,14 @@ export const SwampifyCandidateSetSummaryV1Schema = z.strictObject({
     "headless-job": CountSchema,
   }),
 }).superRefine((summary, ctx) => {
+  if (summary.thin !== summary.candidates < SWAMPIFY_THIN_BELOW) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        `thin is set exactly when there are fewer than ${SWAMPIFY_THIN_BELOW} candidates`,
+      path: ["thin"],
+    });
+  }
   if (summary.interactive + summary.headless !== summary.candidates) {
     ctx.addIssue({
       code: "custom",
@@ -744,7 +1037,6 @@ export const SwampifyCandidateSetSummaryV1Schema = z.strictObject({
       path: ["headless"],
     });
   }
-  // A prompt-repeat is interactive and a headless-job headless.
   if (summary.kinds["prompt-repeat"] > summary.interactive) {
     ctx.addIssue({
       code: "custom",
@@ -776,13 +1068,36 @@ export const SwampifyCandidateSetSummaryV1Schema = z.strictObject({
   }
 });
 
-/** Version 1 of a comparison's list summary. */
-export const SwampifyComparisonSummaryV1Schema = z.strictObject({
-  candidateId: SwampifyCandidateIdSchema,
-  target: z.strictObject({
-    kind: z.enum(["behavior", "workflow"]),
-    name: NameSchema,
-  }),
+export const SwampifyOfferSummaryV1Schema = z.strictObject({
+  state: z.enum(["offered", "picked", "built", "declined"]),
+  options: CountSchema.min(1).max(L.options),
+  pickedOptionId: SwampifyOptionIdSchema.optional(),
+  target: SwampifyTargetSchema.optional(),
+}).superRefine((summary, ctx) => {
+  const picked = summary.state === "picked" || summary.state === "built";
+  if ((summary.pickedOptionId !== undefined) !== picked) {
+    ctx.addIssue({
+      code: "custom",
+      message: picked
+        ? "a picked or built offer names its option"
+        : "only a picked or built offer names an option",
+      path: ["pickedOptionId"],
+    });
+  }
+  if ((summary.target !== undefined) !== (summary.state === "built")) {
+    ctx.addIssue({
+      code: "custom",
+      message: summary.state === "built"
+        ? "a built offer names its target"
+        : "only a built offer names a target",
+      path: ["target"],
+    });
+  }
+});
+
+export const SwampifyComparisonSummaryV2Schema = z.strictObject({
+  optionId: SwampifyOptionIdSchema,
+  target: SwampifyTargetSchema,
   outcome: z.enum(["succeeded", "failed"]),
   historyOccurrences: CountSchema,
   forwardRaw: CountSchema,
@@ -791,13 +1106,13 @@ export const SwampifyComparisonSummaryV1Schema = z.strictObject({
 });
 
 export type SwampifyCandidateSetSummary = z.infer<
-  typeof SwampifyCandidateSetSummaryV1Schema
+  typeof SwampifyCandidateSetSummaryV2Schema
 >;
+export type SwampifyOfferSummary = z.infer<typeof SwampifyOfferSummaryV1Schema>;
 export type SwampifyComparisonSummary = z.infer<
-  typeof SwampifyComparisonSummaryV1Schema
+  typeof SwampifyComparisonSummaryV2Schema
 >;
 
-/** Derives a candidate set's list summary from the set. */
 export function swampifyCandidateSetSummary(
   set: SwampifyCandidateSet,
 ): SwampifyCandidateSetSummary {
@@ -817,18 +1132,32 @@ export function swampifyCandidateSetSummary(
     until: set.window.until,
     harnesses: [...set.scope.harnesses],
     candidates: set.candidates.length,
+    thin: set.candidates.length < SWAMPIFY_THIN_BELOW,
     interactive,
     headless: set.candidates.length - interactive,
     kinds,
   };
 }
 
-/** Derives a comparison's list summary from the comparison. */
+export function swampifyOfferSummary(
+  offer: SwampifyOffer,
+): SwampifyOfferSummary {
+  const state = offer.state;
+  return {
+    state: state.kind,
+    options: offer.options.length,
+    ...(state.kind === "picked" || state.kind === "built"
+      ? { pickedOptionId: state.optionId }
+      : {}),
+    ...(state.kind === "built" ? { target: { ...state.target } } : {}),
+  };
+}
+
 export function swampifyComparisonSummary(
   comparison: SwampifyComparison,
 ): SwampifyComparisonSummary {
   return {
-    candidateId: comparison.candidateId,
+    optionId: comparison.optionId,
     target: { ...comparison.target },
     outcome: comparison.swampRun.outcome,
     historyOccurrences: comparison.history.occurrences,
@@ -838,10 +1167,7 @@ export function swampifyComparisonSummary(
   };
 }
 
-/**
- * The list tags a candidate set is written with, next to the output spec's
- * `type` tag. Derived from the set so they cannot drift from it.
- */
+/** derived from the set so the tags cannot drift from it */
 export function swampifyCandidateSetTags(
   set: SwampifyCandidateSet,
 ): Record<string, string> {
@@ -851,17 +1177,24 @@ export function swampifyCandidateSetTags(
   };
 }
 
-/**
- * The list tags a comparison is written with, next to the output spec's
- * `type` tag. Derived from the comparison so they cannot drift from it.
- */
+/** derived from the offer so the tags cannot drift from it */
+export function swampifyOfferTags(
+  offer: SwampifyOffer,
+): Record<string, string> {
+  return {
+    [SWAMPIFY_UPDATED_AT_TAG]: new Date(offer.updatedAt).toISOString(),
+    [SWAMPIFY_SUMMARY_TAG]: JSON.stringify(swampifyOfferSummary(offer)),
+  };
+}
+
+/** derived from the comparison so the tags cannot drift from it */
 export function swampifyComparisonTags(
   comparison: SwampifyComparison,
 ): Record<string, string> {
   return {
     [SWAMPIFY_GENERATED_AT_TAG]: new Date(comparison.generatedAt)
       .toISOString(),
-    [SWAMPIFY_CANDIDATE_ID_TAG]: comparison.candidateId,
+    [SWAMPIFY_OPTION_ID_TAG]: comparison.optionId,
     [SWAMPIFY_SUMMARY_TAG]: JSON.stringify(
       swampifyComparisonSummary(comparison),
     ),
@@ -886,22 +1219,25 @@ function readSummaryTag<T>(
 }
 
 /**
- * Reads a candidate set's `summary` tag. Never throws: a value that is too
- * long, is not JSON, or does not match comes back `undefined`, and the
- * reader opens the set instead. Tags are self-reported, so a reader always
- * validates the body with `readSwampifyCandidateSet` when it opens it.
+ * never throws; tags are self-reported, so a reader shows a summary but
+ * always validates the body with the item's reader when it opens it
  */
 export function readSwampifyCandidateSetSummary(
   value: unknown,
 ): SwampifyCandidateSetSummary | undefined {
-  return readSummaryTag(value, SwampifyCandidateSetSummaryV1Schema);
+  return readSummaryTag(value, SwampifyCandidateSetSummaryV2Schema);
 }
 
-/** Reads a comparison's `summary` tag, as `readSwampifyCandidateSetSummary` does. */
+export function readSwampifyOfferSummary(
+  value: unknown,
+): SwampifyOfferSummary | undefined {
+  return readSummaryTag(value, SwampifyOfferSummaryV1Schema);
+}
+
 export function readSwampifyComparisonSummary(
   value: unknown,
 ): SwampifyComparisonSummary | undefined {
-  return readSummaryTag(value, SwampifyComparisonSummaryV1Schema);
+  return readSummaryTag(value, SwampifyComparisonSummaryV2Schema);
 }
 
 function jsonSchema(schema: z.ZodType): Record<string, unknown> {
@@ -911,36 +1247,37 @@ function jsonSchema(schema: z.ZodType): Record<string, unknown> {
   >;
 }
 
-/** The JSON Schema of the current candidate set version. */
 export function swampifyCandidateSetJsonSchema(): Record<string, unknown> {
-  return jsonSchema(SwampifyCandidateSetV1Schema);
+  return jsonSchema(SwampifyCandidateSetV2Schema);
 }
 
-/** The JSON Schema of the candidate set's list summary. */
 export function swampifyCandidateSetSummaryJsonSchema(): Record<
   string,
   unknown
 > {
-  return jsonSchema(SwampifyCandidateSetSummaryV1Schema);
+  return jsonSchema(SwampifyCandidateSetSummaryV2Schema);
 }
 
-/** The JSON Schema of the current comparison version. */
+export function swampifyOfferJsonSchema(): Record<string, unknown> {
+  return jsonSchema(SwampifyOfferV1Schema);
+}
+
+export function swampifyOfferSummaryJsonSchema(): Record<string, unknown> {
+  return jsonSchema(SwampifyOfferSummaryV1Schema);
+}
+
 export function swampifyComparisonJsonSchema(): Record<string, unknown> {
-  return jsonSchema(SwampifyComparisonV1Schema);
+  return jsonSchema(SwampifyComparisonV2Schema);
 }
 
-/** The JSON Schema of the comparison's list summary. */
 export function swampifyComparisonSummaryJsonSchema(): Record<
   string,
   unknown
 > {
-  return jsonSchema(SwampifyComparisonSummaryV1Schema);
+  return jsonSchema(SwampifyComparisonSummaryV2Schema);
 }
 
-/**
- * Every checked-in JSON Schema file beside this module and the function
- * that generates it; the generator writes them and a test checks them.
- */
+/** the checked-in files under design/surfaces/ and what generates each */
 export const SWAMPIFY_JSON_SCHEMA_FILES: ReadonlyArray<
   readonly [string, () => Record<string, unknown>]
 > = [
@@ -949,6 +1286,8 @@ export const SWAMPIFY_JSON_SCHEMA_FILES: ReadonlyArray<
     "swampify-candidate-set-summary.schema.json",
     swampifyCandidateSetSummaryJsonSchema,
   ],
+  ["swampify-offer.schema.json", swampifyOfferJsonSchema],
+  ["swampify-offer-summary.schema.json", swampifyOfferSummaryJsonSchema],
   ["swampify-comparison.schema.json", swampifyComparisonJsonSchema],
   [
     "swampify-comparison-summary.schema.json",

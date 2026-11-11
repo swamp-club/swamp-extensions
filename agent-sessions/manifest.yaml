@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.10.1"
+version: "2026.11.11.1"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -34,6 +34,16 @@ description: |
   credentials. Where the set then goes (kept local, a datastore, `swamp
   serve`) is your choice, as for any repo data.
 
+  The bundled `swampify` skill turns that set into one automated chore: ask
+  your agent "what should I automate?". It runs `import` and `assess`, has a
+  cheaper model you pick (Claude Code or Codex, through `@swamp/agent-runner`
+  and your own login) read up to 3 example sessions for each of the top 10
+  candidates, and offers three to five. The readers are read-only (a claude
+  reader is limited to Read, Grep and Glob; a codex reader to codex's
+  read-only sandbox), leave no session file behind and return short verdicts
+  in their own words, never transcript text. The `offer`, `pick` and `built` methods record the offer,
+  your pick and what it became; getting-started then builds and runs it once.
+
   ## Getting started
 
   The bundled `agent-sessions` skill walks an agent through the first
@@ -53,6 +63,9 @@ description: |
 
   | Method   | What it does |
   | -------- | ------------ |
+  | `offer`  | Record the Swampify offer from the latest candidate set: one to five options your agent wrote, and the candidates it set aside with a reason. |
+  | `pick`   | Record which option you picked, or that you declined. |
+  | `built`  | Record the behavior or workflow the pick became. |
   | `assess` | Mine Claude Code transcripts and Codex rollouts (default: the last 30 days) into one ranked `swampify-candidates` item: repeated prompts, headless jobs, call sequences and covered CLIs, each with counts, costs and redacted excerpts. Same scope inputs as `import`; with `all`, sessions in folders that are not repos count too. |
   | `import` | Import this repo's Claude Code and Codex sessions, its worktrees' and every subagent's; other repos' too with `repos`, or every repo on the machine with `all`, which puts every project's commands and paths in this repo's data. Unchanged transcripts are skipped. Optional `since`, `projectsDir`, `codexDir`, `worktreeGlobs`, `repos`, `all` and `exclude`. |
 
@@ -73,6 +86,11 @@ models:
   - agent_sessions.ts
 skills:
   - agent-sessions
+  - swampify
+workflows:
+  - swampify_understand.yaml
+dependencies:
+  - "@swamp/agent-runner"
 additionalFiles:
   - LICENSE.txt
   - README.md

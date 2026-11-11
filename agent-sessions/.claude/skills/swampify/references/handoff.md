@@ -1,0 +1,68 @@
+# Handing the pick to the build
+
+The picked option is built by swamp's existing flows, not by this skill. Pick
+the flow by what the option `becomes`.
+
+## A behavior: getting-started through a task brief
+
+`swamp-getting-started` stops early in a repo that already has behaviors, and
+this one does. Its brief entry point skips that check and its goal question, so
+hand off through a brief.
+
+1. Write `tasks/<YYYY-MM-DD>-swampify-<slug>.md`, where `<slug>` is the option's
+   name in lower case with hyphens. Its first line must be exactly the brief
+   header. Put in the option's name, why, outline and counts. Leave out
+   excerpts, labels and ids: no transcript text goes in a file.
+
+   ```markdown
+   <!-- swamp start brief v1 -->
+
+   # Task
+
+   Automate this repeated chore as a swamp behavior: <name>. <why>
+
+   # Context
+
+   - Found by Swampify in the user's past sessions: <occurrences> times in
+     <sessions> sessions, <firstSeen> to <lastSeen>.
+   - Each time: about <weightedTokens> tokens and <toolCalls> tool calls (medians).
+   - Steps it takes: <outline, one per line>.
+   - A registry type that may fit: <registryType, or "none found">.
+
+   # How to work on this
+
+   1. Before you run anything that touches a real system, confirm the target with
+      the user: which account, cluster, project or repository.
+   2. Use the swamp-getting-started skill from its brief entry point.
+   3. Prefer a method that reads (get, list, describe) for the first run.
+   4. Show the user the result in this conversation.
+   5. After the output is inspected, return to the swampify skill for its graduated
+      state instead of getting-started's own.
+   ```
+
+2. Load `swamp-getting-started` and follow it from its brief entry point with
+   that file. It finds or creates the type, creates and validates the behavior,
+   runs it once and inspects the output.
+3. Come back here when its `output_inspected` state passes. Skip its `graduated`
+   state: this skill's graduated state replaces it.
+
+## A workflow: the swamp skill's workflow guide
+
+getting-started builds behaviors only. For a workflow, use the `swamp` skill's
+workflow guide, with the option's outline as the steps, and keep the same gates:
+
+1. Find or create a behavior for each step; prefer registry types.
+2. `swamp workflow create <name>`, then edit its steps from the outline.
+3. `swamp workflow validate <name> --json` passes. Show the user any warnings.
+4. Confirm any real-system target, then `swamp workflow run <name> --json`; it
+   must succeed.
+5. Show the output: `swamp data query 'workflowRunId == "<run id>"' --json`.
+
+Then go to the graduated state with `--input kind=workflow`.
+
+## If the build fails
+
+Use the failing flow's own recovery (getting-started's On Failure steps, or the
+swamp skill's troubleshooting). Leave the offer `picked`; run `built` only after
+a successful first run. If the user gives up on this option, offer the next one
+with `pick`, or stop.

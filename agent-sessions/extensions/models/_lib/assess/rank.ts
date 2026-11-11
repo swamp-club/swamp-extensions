@@ -21,18 +21,13 @@ import {
   swampifyCandidateId,
   type SwampifyCandidateKind,
   type SwampifyInvocation,
+  swampifyWeightedTokens,
 } from "../contract/swampify.ts";
 import { type RedactContext, redactProse } from "../redact.ts";
 import type { Cost } from "./sessions.ts";
 
 /** A candidate needs at least this many distinct sessions (and so occurrences). */
 export const MIN_SESSIONS = 3;
-
-/** Fewer candidates than this make a thin set. */
-export const THIN_BELOW = 3;
-
-/** Cache reads cost about a tenth of fresh input. */
-export const CACHE_READ_WEIGHT = 0.1;
 
 /** Interactive candidates placed before each headless one. */
 const INTERACTIVE_PER_HEADLESS = 2;
@@ -43,10 +38,9 @@ const INTERACTIVE_PER_HEADLESS = 2;
  */
 const SUBSEQUENCE_SHARE = 0.8;
 
-/** Tokens weighted by what they cost. */
+/** Tokens weighted by what they cost: the contract's figure, so a stored range is exactly what ranked. */
 export function weightedTokens(cost: Cost): number {
-  return cost.input + cost.output + cost.cacheWrite +
-    CACHE_READ_WEIGHT * cost.cacheRead;
+  return swampifyWeightedTokens(cost);
 }
 
 /** A session, as candidates refer to it. */
@@ -235,7 +229,10 @@ export class CandidateCollector {
     const scored = await Promise.all(
       [...this.#groups.values()]
         .filter((g) => g.sessions.size >= MIN_SESSIONS)
-        .map(async (g) => ({ g, score: score(g), candidate: await build(g) })),
+        .map(async (g) => {
+          const s = score(g);
+          return { g, score: s, candidate: await build(g, s) };
+        }),
     );
     type Scored = typeof scored[number];
     const order = (a: Scored, b: Scored) =>
@@ -251,10 +248,11 @@ export class CandidateCollector {
     ).map((c) => c.candidate);
     const headless = ranked.filter((c) => c.candidate.invocation === "headless")
       .map((c) => c.candidate);
+    // rank is the stored position, after pruning and interleaving
     return interleave(interactive, headless).slice(
       0,
       SWAMPIFY_LIMITS.candidates,
-    );
+    ).map((candidate, i) => ({ ...candidate, rank: i + 1 }));
   }
 }
 
@@ -326,7 +324,10 @@ function pruneSequences<T extends { g: Group }>(ranked: readonly T[]): T[] {
   return kept;
 }
 
-async function build(g: Group): Promise<SwampifyCandidate> {
+async function build(
+  g: Group,
+  score: number,
+): Promise<Omit<SwampifyCandidate, "rank">> {
   const latest = [...g.latest.values()].sort((a, b) =>
     b.atMs - a.atMs ||
     (sessionKeyOf(a.session) < sessionKeyOf(b.session) ? -1 : 1)
@@ -345,6 +346,7 @@ async function build(g: Group): Promise<SwampifyCandidate> {
     kind: g.kind,
     invocation: g.invocation,
     label: labelOf(g.kind, g.key, g.steps, g.program),
+    score,
     occurrences,
     sessions: g.sessions.size,
     directories: g.directories.size,
@@ -357,6 +359,7 @@ async function build(g: Group): Promise<SwampifyCandidate> {
         cacheRead: range(g.cacheRead),
         cacheWrite: range(g.cacheWrite),
       },
+      weightedTokens: range(g.weighted),
       toolCalls: range(g.toolCalls),
       activeMs: range(g.activeMs),
     },

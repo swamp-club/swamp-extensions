@@ -1,0 +1,48 @@
+[
+  { "query": "what should I automate?", "should_trigger": true },
+  { "query": "what should I swamp?", "should_trigger": true },
+  { "query": "swampify my sessions", "should_trigger": true },
+  {
+    "query": "find repeated work in my Claude sessions",
+    "should_trigger": true
+  },
+  {
+    "query": "look through my Codex history and tell me what I keep doing by hand",
+    "should_trigger": true
+  },
+  {
+    "query": "which of my repeated chores are worth turning into a workflow?",
+    "should_trigger": true
+  },
+  { "query": "start from my past sessions", "should_trigger": true },
+  {
+    "query": "Read the brief at tasks/2026-11-12-swampify.md (kind: assess) and start",
+    "should_trigger": true
+  },
+  {
+    "query": "import my sessions",
+    "should_trigger": false,
+    "note": "first import belongs to agent-sessions"
+  },
+  {
+    "query": "what did my agents do in this repo?",
+    "should_trigger": false,
+    "note": "agent-sessions"
+  },
+  {
+    "query": "getting started",
+    "should_trigger": false,
+    "note": "core's getting-started"
+  },
+  {
+    "query": "I'm new to swamp, show me how it works",
+    "should_trigger": false,
+    "note": "core's getting-started"
+  },
+  {
+    "query": "create a workflow that runs deno fmt and deno check",
+    "should_trigger": false,
+    "note": "the swamp skill"
+  },
+  { "query": "store a secret in the vault", "should_trigger": false }
+]

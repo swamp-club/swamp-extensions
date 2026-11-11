@@ -15,10 +15,11 @@ import {
   SWAMPIFY_CANDIDATES_DATA_NAME,
   SWAMPIFY_CANDIDATES_TYPE_TAG,
   SWAMPIFY_LIMITS,
+  SWAMPIFY_THIN_BELOW,
   type SwampifyCandidateKind,
   type SwampifyCandidateSet,
   swampifyCandidateSetTags,
-  SwampifyCandidateSetV1Schema,
+  SwampifyCandidateSetV2Schema,
 } from "../contract/swampify.ts";
 import {
   CLAUDE_CODE_HARNESS,
@@ -56,7 +57,7 @@ import {
   registryNames,
   type RegistrySource,
 } from "./registry.ts";
-import { CandidateCollector, type SessionRef, THIN_BELOW } from "./rank.ts";
+import { CandidateCollector, type SessionRef } from "./rank.ts";
 import { priceMatches, sequenceMatches, sessionSteps } from "./sequences.ts";
 import {
   addCost,
@@ -592,7 +593,7 @@ export async function assessSessions(
         )
         : p.slice(0, SWAMPIFY_LIMITS.pathLength)
     );
-  const set = SwampifyCandidateSetV1Schema.parse({
+  const set = SwampifyCandidateSetV2Schema.parse({
     schemaVersion: SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSION,
     generatedAt: settings.now.toISOString(),
     importerVersion: settings.importerVersion,
@@ -627,7 +628,7 @@ export async function assessSessions(
   for (const c of set.candidates) {
     kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
   }
-  const thin = set.candidates.length < THIN_BELOW;
+  const thin = set.candidates.length < SWAMPIFY_THIN_BELOW;
   logger.info(
     `Assessed ${
       sources.length - unreadable

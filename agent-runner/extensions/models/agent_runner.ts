@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.11.04.1",
+  version: "2026.11.11.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -63,6 +63,12 @@ export const model = {
       toVersion: "2026.11.04.1",
       description:
         "Add optional workingDir and additionalDirs to run and review (the CLI cache stays in the swamp repo), optional resumeSessionId to run (claude --resume), and record workingDir and a capacityStop flag and tag for usage-limit, rate-limit and overload stops",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.11.1",
+      description:
+        "Add optional outputSchema (claude --json-schema, codex --output-schema) and persistSession (false: claude --no-session-persistence) to run (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -123,11 +129,19 @@ export const model = {
             const providerConfig = args.providerConfig ?? {};
 
             // Codex writes its final message to a file (-o), since its
-            // stdout is JSON events.
+            // stdout is JSON events, and reads an output schema from one.
             if (provider.writesFinalMessage) {
               outputDir = await Deno.makeTempDir({ prefix: "agent-runner-" });
             }
             const outputPath = outputDir ? `${outputDir}/output.txt` : "";
+            let outputSchemaPath: string | undefined;
+            if (args.outputSchema && outputDir) {
+              outputSchemaPath = `${outputDir}/output-schema.json`;
+              await Deno.writeTextFile(
+                outputSchemaPath,
+                JSON.stringify(args.outputSchema),
+              );
+            }
 
             const repoDir = Deno.cwd();
             const output = await runAgent({
@@ -141,6 +155,9 @@ export const model = {
               outputPath,
               readOnly: args.readOnly,
               resumeSessionId: args.resumeSessionId,
+              ...(args.outputSchema ? { outputSchema: args.outputSchema } : {}),
+              ...(outputSchemaPath ? { outputSchemaPath } : {}),
+              persistSession: args.persistSession,
               providerConfig,
               logger: ctx.logger,
               signal: ctx.signal,

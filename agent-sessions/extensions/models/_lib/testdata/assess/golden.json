@@ -1,5 +1,5 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "generatedAt": "2026-11-10T12:00:00.000Z",
   "importerVersion": "test",
   "window": {
@@ -21,6 +21,8 @@
       "kind": "prompt-repeat",
       "invocation": "interactive",
       "label": "triage issue <n> and fix it",
+      "score": 110429.59803080779,
+      "rank": 1,
       "occurrences": 5,
       "sessions": 5,
       "directories": 2,
@@ -48,6 +50,11 @@
             "median": 3000,
             "max": 3000
           }
+        },
+        "weightedTokens": {
+          "min": 7120,
+          "median": 7120,
+          "max": 7820
         },
         "toolCalls": {
           "min": 5,
@@ -131,6 +138,8 @@
       "kind": "call-sequence",
       "invocation": "interactive",
       "label": "git commit → deno fmt → deno check → curl → git push",
+      "score": 84528.27377358181,
+      "rank": 2,
       "occurrences": 5,
       "sessions": 5,
       "directories": 2,
@@ -158,6 +167,11 @@
             "median": 2250,
             "max": 2250
           }
+        },
+        "weightedTokens": {
+          "min": 4910,
+          "median": 5450,
+          "max": 5450
         },
         "toolCalls": {
           "min": 4,
@@ -248,6 +262,8 @@
       "kind": "headless-job",
       "invocation": "headless",
       "label": "summarise yesterday's ci failures for acme/demo run <n>",
+      "score": 22200,
+      "rank": 3,
       "occurrences": 3,
       "sessions": 3,
       "directories": 1,
@@ -275,6 +291,11 @@
             "median": 0,
             "max": 0
           }
+        },
+        "weightedTokens": {
+          "min": 3700,
+          "median": 3700,
+          "max": 3700
         },
         "toolCalls": {
           "min": 1,
@@ -334,6 +355,8 @@
       "kind": "call-sequence",
       "invocation": "interactive",
       "label": "gh issue → git add → git commit → deno fmt",
+      "score": 74446.92002076929,
+      "rank": 4,
       "occurrences": 5,
       "sessions": 5,
       "directories": 2,
@@ -361,6 +384,11 @@
             "median": 2250,
             "max": 2250
           }
+        },
+        "weightedTokens": {
+          "min": 4260,
+          "median": 4800,
+          "max": 4800
         },
         "toolCalls": {
           "min": 3,
@@ -450,6 +478,8 @@
       "kind": "covered-cli",
       "invocation": "interactive",
       "label": "curl run directly",
+      "score": 20679.70000576925,
+      "rank": 5,
       "occurrences": 5,
       "sessions": 5,
       "directories": 2,
@@ -477,6 +507,11 @@
             "median": 750,
             "max": 750
           }
+        },
+        "weightedTokens": {
+          "min": 1420,
+          "median": 1600,
+          "max": 1600
         },
         "toolCalls": {
           "min": 1,
@@ -561,6 +596,8 @@
       "kind": "headless-job",
       "invocation": "headless",
       "label": "review the open pull request for security issues",
+      "score": 13800,
+      "rank": 6,
       "occurrences": 3,
       "sessions": 3,
       "directories": 1,
@@ -588,6 +625,11 @@
             "median": 0,
             "max": 0
           }
+        },
+        "weightedTokens": {
+          "min": 2300,
+          "median": 2300,
+          "max": 2300
         },
         "toolCalls": {
           "min": 2,
@@ -647,6 +689,8 @@
       "kind": "call-sequence",
       "invocation": "interactive",
       "label": "git push → deno task",
+      "score": 6300,
+      "rank": 7,
       "occurrences": 3,
       "sessions": 3,
       "directories": 1,
@@ -674,6 +718,11 @@
             "median": 0,
             "max": 0
           }
+        },
+        "weightedTokens": {
+          "min": 1050,
+          "median": 1050,
+          "max": 1050
         },
         "toolCalls": {
           "min": 2,
@@ -737,6 +786,8 @@
       "kind": "prompt-repeat",
       "invocation": "interactive",
       "label": "ship the release notes for v<n>",
+      "score": 2400,
+      "rank": 8,
       "occurrences": 3,
       "sessions": 3,
       "directories": 1,
@@ -764,6 +815,11 @@
             "median": 0,
             "max": 0
           }
+        },
+        "weightedTokens": {
+          "min": 400,
+          "median": 400,
+          "max": 400
         },
         "toolCalls": {
           "min": 1,

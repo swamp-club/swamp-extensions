@@ -4,7 +4,7 @@
   "properties": {
     "schemaVersion": {
       "type": "number",
-      "const": 1
+      "const": 2
     },
     "generatedAt": {
       "type": "string",
@@ -16,9 +16,18 @@
       "minLength": 1,
       "maxLength": 200
     },
-    "candidateId": {
+    "optionId": {
       "type": "string",
-      "pattern": "^[0-9a-f]{32}$"
+      "pattern": "^[0-9a-f]{16}$"
+    },
+    "candidateIds": {
+      "minItems": 1,
+      "maxItems": 10,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{32}$"
+      }
     },
     "target": {
       "type": "object",
@@ -963,7 +972,8 @@
     "schemaVersion",
     "generatedAt",
     "importerVersion",
-    "candidateId",
+    "optionId",
+    "candidateIds",
     "target",
     "build",
     "history",

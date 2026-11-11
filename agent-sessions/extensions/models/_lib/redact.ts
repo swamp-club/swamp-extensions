@@ -284,14 +284,29 @@ function entropy(s: string): number {
 }
 
 /**
+ * The share of a token's letter runs, split before each capital, that are
+ * one or two letters long. CamelCase words run long ("Candidate", "Set");
+ * a random mix of cases breaks into short runs ("Qf", "V", "Ke").
+ */
+function shortRunShare(token: string): number {
+  const runs = token.replace(/[^A-Za-z]/g, "").match(/[A-Z][a-z]*|^[a-z]+/g) ??
+    [];
+  if (runs.length === 0) return 0;
+  return runs.filter((r) => r.length <= 2).length / runs.length;
+}
+
+/**
  * Whether a long token looks like a secret: upper and lower case letters
- * and at least two digits, at four or more bits per character. Words,
- * paths and identifiers fall short of that.
+ * and at least two digits, at four or more bits per character; or, with
+ * fewer digits, at 3.5 or more bits per character in mostly short case runs,
+ * as a random key without digits is. Words, paths and CamelCase identifiers
+ * fall short of that; a long run of acronyms ("VPCDHCPOptions") may not, and
+ * then shows redacted, which costs only readability in an excerpt or label.
  */
 export function highEntropy(token: string): boolean {
   if (!/[A-Z]/.test(token) || !/[a-z]/.test(token)) return false;
-  if ((token.match(/\d/g) ?? []).length < 2) return false;
-  return entropy(token) >= 4;
+  if ((token.match(/\d/g) ?? []).length >= 2) return entropy(token) >= 4;
+  return entropy(token) >= 3.5 && shortRunShare(token) >= 0.4;
 }
 
 /** How much prose the rules read; excerpts are far shorter. */

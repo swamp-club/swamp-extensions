@@ -16,8 +16,21 @@ import { assessSessions } from "./_lib/assess/assess.ts";
 import { RegistryIndexSchema } from "./_lib/assess/registry.ts";
 import {
   SWAMPIFY_CANDIDATES_TYPE_TAG,
-  SwampifyCandidateSetV1Schema,
+  SWAMPIFY_OFFER_TYPE_TAG,
+  SwampifyCandidateSetV2Schema,
+  SwampifyOfferV1Schema,
 } from "./_lib/contract/swampify.ts";
+import {
+  type BuiltArgs,
+  BuiltArgsSchema,
+  markBuilt,
+  type OfferArgs,
+  OfferArgsSchema,
+  type PickArgs,
+  PickArgsSchema,
+  pickOption,
+  writeOffer,
+} from "./_lib/swampify/offer.ts";
 
 /**
  * Import coding-agent sessions (Claude Code transcripts, swamp-club#4156, and
@@ -33,7 +46,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.10.1";
+export const VERSION = "2026.11.11.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -93,7 +106,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.10.1",
+  version: "2026.11.11.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -125,6 +138,12 @@ export const model = {
         "Add the assess method, which mines transcripts into a Swampify candidate set; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.11.1",
+      description:
+        "Swampify follows core's contract: assess writes candidate set v2, and offer, pick and built write the Swampify offer; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
 
   resources: {
@@ -138,11 +157,19 @@ export const model = {
     },
     swampifyCandidates: {
       description:
-        "The repeated chores worth automating, ranked, with counts, per-occurrence costs and short redacted excerpts (Swampify candidate set v1)",
-      schema: SwampifyCandidateSetV1Schema,
+        "The repeated chores worth automating, ranked, with counts, per-occurrence costs and short redacted excerpts (Swampify candidate set v2)",
+      schema: SwampifyCandidateSetV2Schema,
       lifetime: "infinite" as const,
       garbageCollection: 5,
       tags: { type: SWAMPIFY_CANDIDATES_TYPE_TAG },
+    },
+    swampifyOffer: {
+      description:
+        "What the user's agent offered from the candidate set: one to five options in its own words, the candidates it set aside and why, and the user's pick and what it became (Swampify offer v1)",
+      schema: SwampifyOfferV1Schema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+      tags: { type: SWAMPIFY_OFFER_TYPE_TAG },
     },
     registryIndex: {
       description:
@@ -219,6 +246,42 @@ export const model = {
           now: new Date(),
           registryUrl: Deno.env.get("SWAMP_CLUB_URL") ?? undefined,
           fetcher: (url, init) => fetch(url, init),
+        });
+        return { dataHandles };
+      },
+    },
+    offer: {
+      description:
+        "Write the Swampify offer from the latest candidate set on this behavior: one to five options the user's agent made of the candidates it read, and those it set aside. Refuses candidate ids the set does not hold.",
+      arguments: OfferArgsSchema,
+      execute: async (args: OfferArgs, ctx: MethodContext) => {
+        const { dataHandles } = await writeOffer(ctx, args, {
+          now: new Date(),
+          writerVersion: VERSION,
+        });
+        return { dataHandles };
+      },
+    },
+    pick: {
+      description:
+        "Record which option of the Swampify offer the user picked, or decline=true when they picked none.",
+      arguments: PickArgsSchema,
+      execute: async (args: PickArgs, ctx: MethodContext) => {
+        const { dataHandles } = await pickOption(ctx, args, {
+          now: new Date(),
+          writerVersion: VERSION,
+        });
+        return { dataHandles };
+      },
+    },
+    built: {
+      description:
+        "Record the behavior or workflow the picked option became, once it has been built and run.",
+      arguments: BuiltArgsSchema,
+      execute: async (args: BuiltArgs, ctx: MethodContext) => {
+        const { dataHandles } = await markBuilt(ctx, args, {
+          now: new Date(),
+          writerVersion: VERSION,
         });
         return { dataHandles };
       },

@@ -709,3 +709,57 @@ Deno.test("claude: a successful reply about rate limits is not a capacity stop",
 
   assertEquals(parsed.capacityStop, undefined);
 });
+
+Deno.test("claude: buildArgs passes an output schema inline and can keep no session", () => {
+  const schema = { type: "object", properties: { ok: { type: "boolean" } } };
+  const args = claudeProvider.buildArgs(
+    {
+      prompt: "test",
+      model: "sonnet",
+      workingDir: "/repo",
+      additionalDirs: [],
+      outputPath: "",
+      readOnly: true,
+      outputSchema: schema,
+      persistSession: false,
+    },
+    {},
+  );
+  const at = args.indexOf("--json-schema");
+  assertEquals(JSON.parse(args[at + 1]), schema);
+  assertEquals(args.includes("--no-session-persistence"), true);
+});
+
+Deno.test("claude: buildArgs keeps the session and adds no schema by default", () => {
+  const args = claudeProvider.buildArgs(
+    {
+      prompt: "test",
+      model: undefined,
+      workingDir: "/repo",
+      additionalDirs: [],
+      outputPath: "",
+      readOnly: true,
+    },
+    {},
+  );
+  assertEquals(args.includes("--json-schema"), false);
+  assertEquals(args.includes("--no-session-persistence"), false);
+});
+
+Deno.test("claude: parseClaudeOutput takes a --json-schema answer from structured_output", () => {
+  const parsed = parseClaudeOutput(JSON.stringify({
+    ...SUCCESS_ENVELOPE,
+    result: "I read the sessions and submitted the verdict.",
+    structured_output: { ok: true, n: 3 },
+  }));
+  assertEquals(JSON.parse(parsed.text), { ok: true, n: 3 });
+});
+
+Deno.test("claude: parseClaudeOutput keeps result when structured_output is absent or null", () => {
+  const parsed = parseClaudeOutput(JSON.stringify({
+    ...SUCCESS_ENVELOPE,
+    result: "plain answer",
+    structured_output: null,
+  }));
+  assertEquals(parsed.text, "plain answer");
+});

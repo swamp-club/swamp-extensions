@@ -1,0 +1,161 @@
+# Written from verdict.ts: verdict_test.ts fails when outputSchema drifts
+# from the verdict schema there.
+id: a7ae967d-fb95-4497-956f-dfeb42b292dd
+name: "@swamp/agent-sessions/swampify-understand"
+description: >-
+  Read a few example sessions of each top Swampify candidate on a cheaper model through
+  @swamp/agent-runner, one reader per candidate, each returning a short structured verdict and never
+  transcript text.
+version: 1
+inputs:
+  properties:
+    reader:
+      type: string
+      description: >-
+        The @swamp/agent-runner behavior that reads, set to the provider the user chose (claude or
+        codex) with auth cli
+    model:
+      type: string
+      description: The model the user chose for the reading
+    transcriptDirs:
+      type: array
+      items:
+        type: string
+      description: >-
+        Where the transcripts are, such as ~/.claude/projects and ~/.codex/sessions, as absolute
+        paths; the reader may only read there
+    readings:
+      type: array
+      description: "One entry per candidate, at most 10: its id and the reader prompt the skill built"
+      items:
+        type: object
+        properties:
+          candidateId:
+            type: string
+          prompt:
+            type: string
+        required:
+          - candidateId
+          - prompt
+  required:
+    - reader
+    - model
+    - transcriptDirs
+    - readings
+jobs:
+  - name: read
+    description: 'Read each candidate''s example sessions, one reader after another'
+    steps:
+      - name: verdict
+        forEach:
+          item: reading
+          in: "${{ inputs.readings }}"
+        # One at a time: every reader runs on the same agent-runner behavior,
+        # which swamp locks while a method runs, so parallel readers would
+        # only queue on that lock and time out behind a long read.
+        concurrency: 1
+        task:
+          type: model_method
+          modelIdOrName: "${{ inputs.reader }}"
+          methodName: run
+          inputs:
+            prompt: "${{ self.reading.prompt }}"
+            model: "${{ inputs.model }}"
+            readOnly: true
+            persistSession: false
+            additionalDirs: "${{ inputs.transcriptDirs }}"
+            providerConfig:
+              claude:
+                allowedTools:
+                  - Read
+                  - Grep
+                  - Glob
+            outputSchema:
+              type: object
+              properties:
+                candidateId:
+                  type: string
+                  pattern: "^[0-9a-f]{32}$"
+                  description: "The candidate id this verdict is for, exactly as given"
+                isChore:
+                  type: boolean
+                  description: >-
+                    true when the user repeats a task worth automating; false for a conversational
+                    reply that happens to repeat
+                lowValue:
+                  type: boolean
+                  description: true when it is a chore but too small or rare to be worth a behavior or workflow
+                mergeInto:
+                  anyOf:
+                    - type: string
+                      pattern: "^[0-9a-f]{32}$"
+                    - type: "null"
+                  description: "Another candidate id from the list that is the same chore, or null"
+                name:
+                  anyOf:
+                    - type: string
+                      minLength: 1
+                      maxLength: 200
+                    - type: "null"
+                  description: "A plain-language name for the chore, in your own words; null when not a chore"
+                why:
+                  anyOf:
+                    - type: string
+                      minLength: 1
+                      maxLength: 300
+                    - type: "null"
+                  description: >-
+                    One line on why it is worth automating, in your own words, never quoting a
+                    prompt; null when not a chore
+                becomes:
+                  anyOf:
+                    - type: string
+                      enum:
+                        - behavior
+                        - workflow
+                    - type: "null"
+                  description: >-
+                    behavior for one action, workflow for several steps in order; null when not a
+                    chore
+                registryType:
+                  anyOf:
+                    - type: string
+                      minLength: 1
+                      maxLength: 200
+                    - type: "null"
+                  description: "A registry extension type that fits, such as @swamp/git, or null"
+                outline:
+                  anyOf:
+                    - minItems: 1
+                      maxItems: 8
+                      type: array
+                      items:
+                        type: string
+                        minLength: 1
+                        maxLength: 200
+                    - type: "null"
+                  description: "The steps the swamp version would run, in your own words, or null"
+                confidence:
+                  type: string
+                  enum:
+                    - low
+                    - medium
+                    - high
+                sessionsRead:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
+                  description: How many example sessions you actually read
+              required:
+                - candidateId
+                - isChore
+                - lowValue
+                - mergeInto
+                - name
+                - why
+                - becomes
+                - registryType
+                - outline
+                - confidence
+                - sessionsRead
+              additionalProperties: false

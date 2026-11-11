@@ -4,7 +4,7 @@
   "properties": {
     "schemaVersion": {
       "type": "number",
-      "const": 1
+      "const": 2
     },
     "generatedAt": {
       "type": "string",
@@ -109,6 +109,15 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 200
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
           },
           "occurrences": {
             "type": "integer",
@@ -242,6 +251,29 @@
                 ],
                 "additionalProperties": false
               },
+              "weightedTokens": {
+                "type": "object",
+                "properties": {
+                  "min": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "median": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "max": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "min",
+                  "median",
+                  "max"
+                ],
+                "additionalProperties": false
+              },
               "toolCalls": {
                 "type": "object",
                 "properties": {
@@ -291,6 +323,7 @@
             },
             "required": [
               "tokens",
+              "weightedTokens",
               "toolCalls",
               "activeMs"
             ],
@@ -397,6 +430,8 @@
           "kind",
           "invocation",
           "label",
+          "score",
+          "rank",
           "occurrences",
           "sessions",
           "directories",

@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "properties": {
-    "candidateId": {
+    "optionId": {
       "type": "string",
-      "pattern": "^[0-9a-f]{32}$"
+      "pattern": "^[0-9a-f]{16}$"
     },
     "target": {
       "type": "object",
@@ -86,7 +86,7 @@
     }
   },
   "required": [
-    "candidateId",
+    "optionId",
     "target",
     "outcome",
     "historyOccurrences",

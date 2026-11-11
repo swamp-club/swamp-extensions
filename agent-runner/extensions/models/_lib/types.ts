@@ -63,6 +63,12 @@ export interface AgentRunRequest {
   readonly readOnly: boolean;
   /** Session to continue; only for providers with supportsResume. */
   readonly resumeSessionId?: string;
+  /** JSON Schema the final answer must match; claude takes it inline. */
+  readonly outputSchema?: Record<string, unknown>;
+  /** The same schema written to a file, for providers that read one (codex). */
+  readonly outputSchemaPath?: string;
+  /** false: keep no session file; absent means the CLI's default. */
+  readonly persistSession?: boolean;
 }
 
 export interface ReviewResult {

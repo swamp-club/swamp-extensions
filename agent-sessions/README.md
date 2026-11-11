@@ -4,7 +4,9 @@ Imports what coding agents did in this repo as agent session records: the
 data the dashboard's Agent sessions page reads. The record is swamp's agent
 session record, version 2. It also assesses those sessions for Swampify: the
 `assess` method mines the transcripts for repeated chores worth automating
-and writes one candidate set (see [Assess](#assess) and `swampify.md`).
+and writes one candidate set, and the `swampify` skill turns one of them into
+a behavior or workflow (see [Assess](#assess), [Swampify](#swampify) and
+`swampify.md`).
 
 Session records never hold prompts. The candidate set does keep short,
 redacted excerpts of the prompts that repeat, as evidence.
@@ -31,6 +33,10 @@ swamp dashboard
 sessions** appears in its sidebar once the repo has session records you can
 read. The page is marked Preview.
 
+To find what is worth automating instead, ask your agent "what should I
+automate?": the second skill, `swampify`, takes it from there (see
+[Swampify](#swampify)).
+
 ## Who can see the records
 
 Records stay on this machine, in this repo's swamp data, like any other
@@ -39,7 +45,8 @@ shared (a shared datastore, or `swamp serve` with team members), anyone who
 can read this behavior's data can read every session it imported, whoever's
 agent ran it: access is per behavior, not per person. The same holds for the
 candidate set `assess` writes, which also holds short, redacted excerpts of
-repeated prompts.
+repeated prompts, and for the Swampify offer, which holds names, reasons and
+outlines your agent wrote.
 
 ## Assess
 
@@ -66,7 +73,8 @@ folders.
 
 **What it stores.** Per candidate: counts (occurrences, sessions, working
 directories), first and last seen, the cost of one occurrence as ranges
-(tokens, tool calls, active time), the failure rate, up to 50 session ids,
+(tokens, weighted tokens, tool calls, active time), its score and rank, the
+failure rate, up to 50 session ids,
 and up to 5 excerpts of at most 300 characters each: the first line of a
 repeated prompt, or a repeated call's stored text. Directory names are not
 stored, only how many. Excerpts and labels go through the call-text
@@ -117,6 +125,46 @@ names counts only, never excerpt text.
 | `since` | 30 days ago | Sessions active on or after this date or ISO 8601 time. |
 | `all` | `false` | Every session on the machine, with or without a repo. |
 | `repos`, `exclude`, `worktreeGlobs`, `projectsDir`, `codexDir` | as for `import` | The same scope, so one scope serves both methods. An `exclude` path also leaves out sessions with no repo below it. |
+
+## Swampify
+
+Ask your agent "what should I automate?" (or "swampify my sessions") in a
+swamp repo that has this extension. The `swampify` skill:
+
+1. says what is read and stored, and asks for the window (30 days) and the
+   scope (every session, minus any you name);
+2. runs `import` and `assess`;
+3. asks which harness (Claude Code or Codex) and which model read example
+   sessions, says how many (at most 3 for each of the top 10 candidates), and
+   runs the `@swamp/agent-sessions/swampify-understand` workflow;
+4. offers three to five chores with their measured cost, and records your
+   pick;
+5. hands the pick to the getting-started flow (a behavior) or the workflow
+   guide (a workflow), which builds it, validates it and runs it once;
+6. records what was built and offers the next option.
+
+**The reading.** The workflow runs one reader per candidate, one after another,
+through `@swamp/agent-runner` (a dependency of this extension) on the CLI and
+model you chose, signed in with your own login. A reader is read-only and
+leaves no session file behind. A claude reader may only use Read, Grep and
+Glob, with the transcript folders as its extra directories; a codex reader
+runs in codex's read-only sandbox, which can read any file you can. Each
+answers with a short structured verdict in its own words,
+never transcript text. The first run downloads that CLI version into the
+repo's `.swamp/` once.
+
+**The offer.** Three methods write one `swampify-offer` item, core's Swampify
+offer contract:
+
+| Method | What it records |
+| ------ | --------------- |
+| `offer` | One to five options (name, why, what it becomes, an optional registry type and outline, the candidate ids it stands for) and the candidates set aside with a reason. It refuses candidate ids the stored candidate set does not hold. |
+| `pick` | The option you picked (`optionId`), or `decline=true`. |
+| `built` | The behavior or workflow the pick became (`kind`, `name`). |
+
+The offer stores what your agent wrote about the candidates, bounded, never
+transcript text, plus which harness and model read them and how many
+sessions.
 
 ## What it imports
 
@@ -408,9 +456,16 @@ The import runs two programs, each with fixed arguments and no shell:
 - swamp itself, `swamp auth whoami --json --no-telemetry`, once per import,
   for the identity records carry.
 
-## The contract copy
+## The contract copies
 
-`extensions/models/_lib/contract/` holds a copy of swamp's
+`extensions/models/_lib/contract/swampify.ts` is a copy of swamp's
+`src/domain/agent_sessions/swampify.ts` (candidate set v2, offer v1,
+comparison v2) and its six generated JSON Schemas, from swamp commit
+15bad34fd. It differs only in its zod import specifier. `swampify_test.ts`
+fails when the copy and the JSON Schemas disagree; copy all seven again when
+swamp's contract changes.
+
+`extensions/models/_lib/contract/` also holds a copy of swamp's
 `src/domain/agent_sessions/session_record.ts` and its two generated JSON
 Schemas, from swamp commit f40c05e37. Swamp owns the contract. When it
 changes, copy all three again; `session_record_test.ts` fails when the copy
