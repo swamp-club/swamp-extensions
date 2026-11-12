@@ -389,6 +389,22 @@ Deno.test("state: a selected factory removed for real says so, and the page move
   }
 });
 
+/**
+ * Waits until `done` holds, for a reload the page started without awaiting
+ * it. Under load its reads can be far apart, so there is no quiet period to
+ * wait for: only the reads themselves, or a deadline that fails saying what
+ * never came.
+ */
+async function until(what: string, done: () => boolean, seen: () => unknown) {
+  const deadline = Date.now() + 10_000;
+  while (!done()) {
+    if (Date.now() > deadline) {
+      throw new Error(`gave up waiting for ${what}: ${JSON.stringify(seen())}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 Deno.test("state: after its event stream reconnects, the page reads the list and the definition again", async () => {
   const text = await exampleText(NAME);
   const asked: string[] = [];
@@ -413,33 +429,32 @@ Deno.test("state: after its event stream reconnects, the page reads the list and
       stream = this;
     }
   } as unknown as typeof EventSource;
-  // Until no request has come for a while: a reload may read twice.
-  const settled = async () => {
-    let seen = -1;
-    while (seen !== asked.length) {
-      seen = asked.length;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  };
+  // A reload asks for the list as the open is dispatched, so a reload that
+  // should not happen shows by the next task; one more yield covers a
+  // reload that would start a little later.
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
   try {
     await selectFactory(NAME);
     listen();
     asked.length = 0;
     // The first connection reads nothing again.
     stream!.dispatchEvent(new Event("open"));
-    await settled();
+    await nextTask();
     assertEquals(asked, []);
 
     stream!.dispatchEvent(new Event("error"));
     stream!.dispatchEvent(new Event("open"));
-    await settled();
-    assertEquals(asked[0], "/api/factories");
-    assert(asked.includes(api(NAME)), JSON.stringify(asked));
+    await until(
+      "the list and the definition",
+      () => asked.includes(api(NAME)),
+      () => asked,
+    );
+    assertEquals(asked, ["/api/factories", api(NAME)]);
 
     // An open with no error before it does not.
     asked.length = 0;
     stream!.dispatchEvent(new Event("open"));
-    await settled();
+    await nextTask();
     assertEquals(asked, []);
   } finally {
     globalThis.fetch = realFetch;
@@ -453,8 +468,10 @@ Deno.test("state: a board whose read failed is read again when the remote serve 
   const realEventSource = globalThis.EventSource;
   let stream: EventTarget | undefined;
   let limited = true;
+  const asked: string[] = [];
   globalThis.fetch = (input) => {
     const url = String(input);
+    asked.push(url);
     const [status, body] = url.startsWith("/api/work-items?")
       ? limited
         ? [422, { error: "wss://swamp.example.com is rate-limiting" }]
@@ -482,14 +499,20 @@ Deno.test("state: a board whose read failed is read again when the remote serve 
     await loadBoard();
     assertMatch(boardError.value ?? "", /rate-limiting/);
     limited = false;
+    asked.length = 0;
     stream!.dispatchEvent(
       new MessageEvent("message", {
         data: JSON.stringify({ kind: "readable" }),
       }),
     );
-    for (let i = 0; i < 100 && boardError.value !== null; i++) {
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
+    await until("the board", () => boardError.value === null, () => asked);
+    // The list and the definition are read again too; wait for both, so no
+    // read outlives this test's fetch.
+    await until(
+      "the list and the definition",
+      () => asked.includes(api(NAME)),
+      () => asked,
+    );
     assertEquals(boardError.value, null);
     assertEquals(board.value?.items, []);
   } finally {
