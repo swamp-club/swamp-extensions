@@ -144,7 +144,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   displayName: z.string().describe(
-    "Required. The user-visible display name of the CTA.",
+    "Optional. The user-visible display name of the CTA (up to 40 characters). Defaults to a server-specified name based on the CTA type when omitted on creation.",
   ).optional(),
   name: z.string().describe(
     "Identifier. The resource name of the Cta. Format: organizations/{organization}/publications/{publication}/ctas/{cta}",
@@ -184,7 +184,7 @@ const GlobalArgsSchema = z.object({
           "Optional. Reporting category label sent to Google Analytics (up to 100 characters).",
         ).optional(),
         displayText: z.string().describe(
-          "Optional. The question prompt displayed to readers (up to 140 characters).",
+          "Required. The question prompt displayed to readers (up to 140 characters).",
         ).optional(),
         id: z.string().describe(
           "Output only. Server-assigned unique identifier for the custom question.",
@@ -263,7 +263,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   displayName: z.string().describe(
-    "Required. The user-visible display name of the CTA.",
+    "Optional. The user-visible display name of the CTA (up to 40 characters). Defaults to a server-specified name based on the CTA type when omitted on creation.",
   ).optional(),
   name: z.string().describe(
     "Identifier. The resource name of the Cta. Format: organizations/{organization}/publications/{publication}/ctas/{cta}",
@@ -303,7 +303,7 @@ const InputsSchema = z.object({
           "Optional. Reporting category label sent to Google Analytics (up to 100 characters).",
         ).optional(),
         displayText: z.string().describe(
-          "Optional. The question prompt displayed to readers (up to 140 characters).",
+          "Required. The question prompt displayed to readers (up to 140 characters).",
         ).optional(),
         id: z.string().describe(
           "Output only. Server-assigned unique identifier for the custom question.",
@@ -366,7 +366,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Web Content Publisher Publications.Ctas. Registered at `@swamp/gcp/webcontentpublisher/publications-ctas`. */
 export const model = {
   type: "@swamp/gcp/webcontentpublisher/publications-ctas",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.07.17.1",
@@ -450,6 +450,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

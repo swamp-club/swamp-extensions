@@ -445,7 +445,8 @@ const GlobalArgsSchema = z.object({
     username: z.string().describe(
       "Required. Username for the PostgreSQL connection.",
     ).optional(),
-  }).describe("Profile for connecting to a PostgreSQL source.").optional(),
+  }).describe("Profile for connecting to a PostgreSQL source or destination.")
+    .optional(),
   privateConnectivity: z.object({
     privateConnection: z.string().describe(
       "Required. A reference to a private connection resource. Format: `projects/{project}/locations/{location}/privateConnections/{name}`",
@@ -1116,7 +1117,8 @@ const InputsSchema = z.object({
     username: z.string().describe(
       "Required. Username for the PostgreSQL connection.",
     ).optional(),
-  }).describe("Profile for connecting to a PostgreSQL source.").optional(),
+  }).describe("Profile for connecting to a PostgreSQL source or destination.")
+    .optional(),
   privateConnectivity: z.object({
     privateConnection: z.string().describe(
       "Required. A reference to a private connection resource. Format: `projects/{project}/locations/{location}/privateConnections/{name}`",
@@ -1337,7 +1339,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Datastream ConnectionProfiles. Registered at `@swamp/gcp/datastream/connectionprofiles`. */
 export const model = {
   type: "@swamp/gcp/datastream/connectionprofiles",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1499,6 +1501,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

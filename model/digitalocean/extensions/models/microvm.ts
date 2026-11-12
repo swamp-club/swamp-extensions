@@ -36,12 +36,15 @@ import {
   subResourceUpdate,
   tryFindByField,
   tryRead,
+  update,
 } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().regex(new RegExp("^[a-z0-9-]{1,63}$")).describe(
     "The name of the MicroVM. Must be unique in the region and contain 1 to 63 lowercase letters, digits, and hyphens.",
   ),
+  tags: z.array(z.string()).describe("Tags to apply to the MicroVM.")
+    .optional(),
   source: z.object({
     oci_ref: z.string().optional(),
     checkpoint_id: z.string().optional(),
@@ -78,7 +81,22 @@ const GlobalArgsSchema = z.object({
     "`public` sends outbound traffic through a shared NAT gateway. `vpc` places the MicroVM in the VPC network set by `vpc_uuid`.",
   ).optional(),
   vpc_uuid: z.string().describe(
-    "The ID of a VPC network in the same region that belongs to your team. Required when `networking` is `vpc`.",
+    "The ID of a VPC network in the same region that belongs to your team. When `networking` is `vpc` and this is omitted, the team's default VPC is used.",
+  ).optional(),
+  egress_policy: z.object({
+    default_action: z.enum(["deny", "allow"]).optional(),
+    rules: z.array(z.object({
+      domain: z.string().optional(),
+      ip: z.string().optional(),
+    })).optional(),
+  }).describe(
+    "An outbound allow list. A destination that matches any rule is allowed; `default_action` decides every other destination. Only valid with `public` networking, and fixed at create: there is no way to change it later. With a policy set, direct connections out of the MicroVM are dropped; only HTTP and HTTPS through the platform proxy to the allowed destinations works, so clients must honor the injected `HTTP_PROXY` / `HTTPS_PROXY` environment. The registries needed to pull the workload image are allowed automatically. On a MicroVM this is the policy set at create, exactly as supplied. On a checkpoint it is the policy a restored MicroVM inherits; a restore cannot change it. Omitted when egress is unrestricted.",
+  ).optional(),
+  project_id: z.string().describe(
+    "The project to place the MicroVM in. Omit to use the team's default project. A project that does not belong to the team is rejected.",
+  ).optional(),
+  ingress: z.boolean().describe(
+    "Whether to create the MicroVM with a default public URL. Defaults to `true`. Set to `false` to create the MicroVM without one; URLs can be added later with POST `/v2/microvms/{microvm_id}/urls`.",
   ).optional(),
   auto_pause: z.object({
     enabled: z.boolean().optional(),
@@ -101,8 +119,6 @@ const GlobalArgsSchema = z.object({
   environment: z.record(z.string(), z.unknown()).describe(
     "Environment variables passed into the MicroVM at boot, as key and value pairs. Not returned in responses.",
   ).optional(),
-  tags: z.array(z.string()).describe("Tags to apply to the MicroVM.")
-    .optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -124,7 +140,13 @@ const ResourceSchema = z.object({
   state: z.string().optional(),
   failure_reason: z.string().optional(),
   networking: z.string().optional(),
-  vpc_uuid: z.string().optional(),
+  egress_policy: z.object({
+    default_action: z.string().optional(),
+    rules: z.array(z.object({
+      domain: z.string().optional(),
+      ip: z.string().optional(),
+    })).optional(),
+  }).optional(),
   auto_pause: z.object({
     enabled: z.boolean().optional(),
     idle_timeout: z.string().optional(),
@@ -132,20 +154,23 @@ const ResourceSchema = z.object({
   auto_resume: z.boolean().optional(),
   http_protocol: z.string().nullable().optional(),
   ports: z.array(z.number()).optional(),
-  tags: z.array(z.string()).optional(),
   urls: z.array(z.object({
+    id: z.string().optional(),
     hostname: z.string().optional(),
     port: z.number().optional(),
     default: z.boolean().optional(),
     status: z.string().optional(),
   })).optional(),
   created_at: z.string().optional(),
+  tags: z.array(z.string()).optional(),
+  project_id: z.string().optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
 
 const InputsSchema = z.object({
   name: z.string().regex(new RegExp("^[a-z0-9-]{1,63}$")).optional(),
+  tags: z.array(z.string()).optional(),
   source: z.object({
     oci_ref: z.string().optional(),
     checkpoint_id: z.string().optional(),
@@ -174,6 +199,15 @@ const InputsSchema = z.object({
   }).optional(),
   networking: z.enum(["public", "vpc"]).optional(),
   vpc_uuid: z.string().optional(),
+  egress_policy: z.object({
+    default_action: z.enum(["deny", "allow"]).optional(),
+    rules: z.array(z.object({
+      domain: z.string().optional(),
+      ip: z.string().optional(),
+    })).optional(),
+  }).optional(),
+  project_id: z.string().optional(),
+  ingress: z.boolean().optional(),
   auto_pause: z.object({
     enabled: z.boolean().optional(),
     idle_timeout: z.string().optional(),
@@ -183,14 +217,13 @@ const InputsSchema = z.object({
   http_protocol: z.enum(["http", "http2"]).optional(),
   ports: z.array(z.number().int()).optional(),
   environment: z.record(z.string(), z.unknown()).optional(),
-  tags: z.array(z.string()).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.11.03.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -205,6 +238,11 @@ export const model = {
     {
       toVersion: "2026.11.03.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: egress_policy, project_id, ingress",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -256,6 +294,9 @@ export const model = {
         if (g.size !== undefined) body.size = g.size;
         if (g.networking !== undefined) body.networking = g.networking;
         if (g.vpc_uuid !== undefined) body.vpc_uuid = g.vpc_uuid;
+        if (g.egress_policy !== undefined) body.egress_policy = g.egress_policy;
+        if (g.project_id !== undefined) body.project_id = g.project_id;
+        if (g.ingress !== undefined) body.ingress = g.ingress;
         if (g.auto_pause !== undefined) body.auto_pause = g.auto_pause;
         if (g.auto_resume !== undefined) body.auto_resume = g.auto_resume;
         if (g.http_port !== undefined) body.http_port = g.http_port;
@@ -291,6 +332,48 @@ export const model = {
         ) as ResourceData;
         const instanceName = (result.name?.toString() ?? args.id.toString())
           .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    update: {
+      description: "Update microvm attributes",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          instanceName,
+        );
+        if (!content) throw new Error("No data found - run create first");
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        const storedId = existing.id;
+        if (storedId === undefined || storedId === null) {
+          throw new Error(
+            "Stored state for " + instanceName +
+              " has no id; run get with the resource ID first",
+          );
+        }
+        const body: Record<string, unknown> = {};
+        if (g.name !== undefined) body.name = g.name;
+        if (g.tags !== undefined) body.tags = g.tags;
+        const result = await update(
+          "/v2/microvms",
+          storedId,
+          body,
+          "PATCH",
+          undefined,
+          g.token,
+        ) as ResourceData;
         const handle = await context.writeResource(
           "state",
           instanceName,

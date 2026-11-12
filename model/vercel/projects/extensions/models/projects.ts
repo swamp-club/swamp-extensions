@@ -1104,7 +1104,9 @@ const ResourceSchema = z.object({
     openTelemetryEndpoint: z.array(z.string()).optional(),
     optionsAllowlist: z.array(z.string()).optional(),
     organization: z.array(z.string()).optional(),
+    organizationAdmin: z.array(z.string()).optional(),
     organizationDomain: z.array(z.string()).optional(),
+    organizationMember: z.array(z.string()).optional(),
     organizationTeam: z.array(z.string()).optional(),
     ownEvent: z.array(z.string()).optional(),
     pageIntegrity: z.array(z.string()).optional(),
@@ -1784,7 +1786,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Projects. Registered at `@swamp/vercel/projects/projects`. */
 export const model = {
   type: "@swamp/vercel/projects/projects",
-  version: "2026.11.11.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -2068,6 +2070,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -376,9 +376,6 @@ const GlobalArgsSchema = z.object({
           emptyDir: z.unknown().describe(
             "Ephemeral storage used as a shared volume.",
           ).optional(),
-          filestore: z.unknown().describe(
-            "Represents a volume backed by a Filestore instance.",
-          ).optional(),
           name: z.unknown().describe(
             "Volume's name. In Cloud Run Fully Managed, the name 'cloudsql' is reserved.",
           ).optional(),
@@ -558,7 +555,6 @@ const StateSchema = z.object({
             configMap: z.unknown(),
             csi: z.unknown(),
             emptyDir: z.unknown(),
-            filestore: z.unknown(),
             name: z.unknown(),
             nfs: z.unknown(),
             secret: z.unknown(),
@@ -833,9 +829,6 @@ const InputsSchema = z.object({
           emptyDir: z.unknown().describe(
             "Ephemeral storage used as a shared volume.",
           ).optional(),
-          filestore: z.unknown().describe(
-            "Represents a volume backed by a Filestore instance.",
-          ).optional(),
           name: z.unknown().describe(
             "Volume's name. In Cloud Run Fully Managed, the name 'cloudsql' is reserved.",
           ).optional(),
@@ -935,7 +928,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Run Admin Namespaces.Workerpools. Registered at `@swamp/gcp/run/namespaces-workerpools`. */
 export const model = {
   type: "@swamp/gcp/run/namespaces-workerpools",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -994,6 +987,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

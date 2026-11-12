@@ -131,8 +131,15 @@ const GlobalArgsSchema = z.object({
   score_threshold: z.number().min(0).max(1).describe(
     "Minimum similarity score a chunk must reach to be returned. Defaults to 0.4.",
   ).optional(),
-  source: z.string().optional(),
+  source: z.string().describe(
+    "The R2 bucket name for r2, the website URL for web-crawler, or the D1 database ID (UUID) for d1. A d1 instance also requires token_id, and the token needs D1 Read permission. The d1 database cannot be changed after creation.",
+  ).optional(),
   source_params: z.object({
+    d1: z.object({
+      query: z.string().min(1).max(10000),
+      template: z.enum(["labelled", "content_only", "key_value", "json"])
+        .optional(),
+    }).optional(),
     exclude_items: z.array(
       z.string().max(500).regex(new RegExp("^[*/\\\\]?[\\w\\-/.\\\\?*:=&%]+$")),
     ).optional(),
@@ -187,8 +194,8 @@ const GlobalArgsSchema = z.object({
   ).describe(
     "AI Search instance ID. Lowercase alphanumeric, hyphens, and underscores.",
   ).optional(),
-  type: z.enum(["r2", "web-crawler"]).describe(
-    "Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage.",
+  type: z.enum(["r2", "web-crawler", "d1"]).describe(
+    "Source type. When omitted or null with a non-blank source, HTTP(S) URLs infer web-crawler and existing R2 bucket names infer r2. A missing or blank source without a type uses managed upload-only storage. d1 is never inferred; it indexes the rows returned by source_params.d1.query.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -279,6 +286,10 @@ const ResourceSchema = z.object({
   score_threshold: z.number().optional(),
   source: z.string().optional(),
   source_params: z.object({
+    d1: z.object({
+      query: z.string().optional(),
+      template: z.string().optional(),
+    }).optional(),
     exclude_items: z.array(z.string()).optional(),
     include_items: z.array(z.string()).optional(),
     prefix: z.string().optional(),
@@ -399,6 +410,11 @@ const InputsSchema = z.object({
   score_threshold: z.number().min(0).max(1).optional(),
   source: z.string().optional(),
   source_params: z.object({
+    d1: z.object({
+      query: z.string().min(1).max(10000),
+      template: z.enum(["labelled", "content_only", "key_value", "json"])
+        .optional(),
+    }).optional(),
     exclude_items: z.array(
       z.string().max(500).regex(new RegExp("^[*/\\\\]?[\\w\\-/.\\\\?*:=&%]+$")),
     ).optional(),
@@ -449,7 +465,7 @@ const InputsSchema = z.object({
   id: z.string().min(1).max(64).regex(
     new RegExp("^[a-z0-9_]+(?:-[a-z0-9_]+)*$"),
   ).optional(),
-  type: z.enum(["r2", "web-crawler"]).optional(),
+  type: z.enum(["r2", "web-crawler", "d1"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -458,7 +474,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Instances. Registered at `@swamp/cloudflare/ai-search/instances`. */
 export const model = {
   type: "@swamp/cloudflare/ai-search/instances",
-  version: "2026.11.05.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -572,6 +588,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

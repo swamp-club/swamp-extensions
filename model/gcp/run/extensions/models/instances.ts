@@ -204,12 +204,23 @@ const GlobalArgsSchema = z.object({
         cacheImageUri: z.string().describe("Optional. Cache image URI.")
           .optional(),
         environmentVariables: z.record(z.string(), z.unknown()).describe(
-          "Optional. Environment variables for the build.",
+          "Optional. Deprecated: Use environment_variables in BuildConfiguration instead.",
         ).optional(),
       }).describe("Optional. Builds the source using Buildpacks.").optional(),
       dockerBuild: z.object({}).describe(
         "Optional. Builds the source using Docker.",
       ).optional(),
+      environmentVariables: z.array(z.object({
+        name: z.unknown().describe(
+          "Required. Name of the environment variable. Must not exceed 32768 characters.",
+        ).optional(),
+        value: z.unknown().describe(
+          'Literal value of the environment variable. Defaults to "", and the maximum length is 32768 bytes. Variable references are not supported in Cloud Run.',
+        ).optional(),
+        valueSource: z.unknown().describe(
+          "Source for the environment variable's value.",
+        ).optional(),
+      })).describe("Optional. Environment variables for the build.").optional(),
       imageRepositoryUri: z.string().describe(
         "Required. Artifact Registry URI to store the built image.",
       ).optional(),
@@ -584,18 +595,12 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     emptyDir: z.object({
       medium: z.enum(["MEDIUM_UNSPECIFIED", "MEMORY", "DISK"]).describe(
-        "The medium on which the data is stored. Acceptable values today is only MEMORY or none. When none, the default will currently be backed by memory but could change over time. +optional",
+        "The medium on which the data is stored. Acceptable values are `MEMORY`, `DISK`, or unset (`MEDIUM_UNSPECIFIED`). When unset, the default is currently memory-backed but could change over time.",
       ).optional(),
       sizeLimit: z.string().describe(
-        "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. More info: https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume. Info in Kubernetes: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+        "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. For more information, see [Configure in-memory volume mounts](https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume) and the [Kubernetes `emptyDir` volume documentation](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir).",
       ).optional(),
     }).describe("Ephemeral storage used as a shared volume.").optional(),
-    filestore: z.object({
-      volume: z.string().describe(
-        "Required. The resource name of the Filestore volume. Format: `projects/{project}/locations/{location}/volumePools/{volume_pool}/volumes/{volume}`",
-      ).optional(),
-    }).describe("Optional. Represents a volume backed by a Filestore instance.")
-      .optional(),
     gcs: z.object({
       bucket: z.string().describe("Cloud Storage Bucket name.").optional(),
       mountOptions: z.array(z.string()).describe(
@@ -722,6 +727,13 @@ const StateSchema = z.object({
           environmentVariables: z.record(z.string(), z.unknown()),
         }).partial(),
         dockerBuild: z.object({}).partial(),
+        environmentVariables: z.array(
+          z.object({
+            name: z.unknown(),
+            value: z.unknown(),
+            valueSource: z.unknown(),
+          }).partial(),
+        ),
         imageRepositoryUri: z.string(),
         serviceAccount: z.string(),
         tags: z.array(z.string()),
@@ -912,9 +924,6 @@ const StateSchema = z.object({
         medium: z.string(),
         sizeLimit: z.string(),
       }).partial(),
-      filestore: z.object({
-        volume: z.string(),
-      }).partial(),
       gcs: z.object({
         bucket: z.string(),
         mountOptions: z.array(z.string()),
@@ -993,12 +1002,23 @@ const InputsSchema = z.object({
         cacheImageUri: z.string().describe("Optional. Cache image URI.")
           .optional(),
         environmentVariables: z.record(z.string(), z.unknown()).describe(
-          "Optional. Environment variables for the build.",
+          "Optional. Deprecated: Use environment_variables in BuildConfiguration instead.",
         ).optional(),
       }).describe("Optional. Builds the source using Buildpacks.").optional(),
       dockerBuild: z.object({}).describe(
         "Optional. Builds the source using Docker.",
       ).optional(),
+      environmentVariables: z.array(z.object({
+        name: z.unknown().describe(
+          "Required. Name of the environment variable. Must not exceed 32768 characters.",
+        ).optional(),
+        value: z.unknown().describe(
+          'Literal value of the environment variable. Defaults to "", and the maximum length is 32768 bytes. Variable references are not supported in Cloud Run.',
+        ).optional(),
+        valueSource: z.unknown().describe(
+          "Source for the environment variable's value.",
+        ).optional(),
+      })).describe("Optional. Environment variables for the build.").optional(),
       imageRepositoryUri: z.string().describe(
         "Required. Artifact Registry URI to store the built image.",
       ).optional(),
@@ -1373,18 +1393,12 @@ const InputsSchema = z.object({
     ).optional(),
     emptyDir: z.object({
       medium: z.enum(["MEDIUM_UNSPECIFIED", "MEMORY", "DISK"]).describe(
-        "The medium on which the data is stored. Acceptable values today is only MEMORY or none. When none, the default will currently be backed by memory but could change over time. +optional",
+        "The medium on which the data is stored. Acceptable values are `MEMORY`, `DISK`, or unset (`MEDIUM_UNSPECIFIED`). When unset, the default is currently memory-backed but could change over time.",
       ).optional(),
       sizeLimit: z.string().describe(
-        "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. More info: https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume. Info in Kubernetes: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+        "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. For more information, see [Configure in-memory volume mounts](https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume) and the [Kubernetes `emptyDir` volume documentation](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir).",
       ).optional(),
     }).describe("Ephemeral storage used as a shared volume.").optional(),
-    filestore: z.object({
-      volume: z.string().describe(
-        "Required. The resource name of the Filestore volume. Format: `projects/{project}/locations/{location}/volumePools/{volume_pool}/volumes/{volume}`",
-      ).optional(),
-    }).describe("Optional. Represents a volume backed by a Filestore instance.")
-      .optional(),
     gcs: z.object({
       bucket: z.string().describe("Cloud Storage Bucket name.").optional(),
       mountOptions: z.array(z.string()).describe(
@@ -1493,7 +1507,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Run Admin Instances. Registered at `@swamp/gcp/run/instances`. */
 export const model = {
   type: "@swamp/gcp/run/instances",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1804,6 +1818,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

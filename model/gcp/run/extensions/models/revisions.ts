@@ -346,9 +346,6 @@ const StateSchema = z.object({
           medium: z.string(),
           sizeLimit: z.string(),
         }).partial(),
-        filestore: z.object({
-          volume: z.string(),
-        }).partial(),
         name: z.string(),
         nfs: z.object({
           path: z.string(),
@@ -435,7 +432,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Run Admin Revisions. Registered at `@swamp/gcp/run/revisions`. */
 export const model = {
   type: "@swamp/gcp/run/revisions",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -469,6 +466,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

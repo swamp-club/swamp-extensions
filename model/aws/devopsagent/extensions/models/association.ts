@@ -16,7 +16,7 @@
 // Auto-generated extension model for @swamp/aws/devopsagent/association
 // Do not edit manually. Re-generate with: deno task generate:aws
 
-// deno-lint-ignore-file no-explicit-any
+// deno-lint-ignore-file no-explicit-any no-control-regex
 
 /**
  * Swamp extension model for DevOpsAgent Association (AWS::DevOpsAgent::Association).
@@ -37,6 +37,59 @@ import {
   updateResource,
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
+
+const PatternFilterSchema = z.object({
+  Patterns: z.array(
+    z.string().min(1).max(256).regex(
+      new RegExp("^[^\\x00-\\x1F\\x7F-\\x9F]+$"),
+    ),
+  ).describe(
+    "Anchored full-match regex patterns, for example 'main' or 'release/.*'",
+  ),
+});
+
+const TriggerFilterGroupSchema = z.object({
+  Events: z.array(
+    z.enum(["PULL_REQUEST_READY_FOR_REVIEW", "PULL_REQUEST_DRAFT"]),
+  ).describe("Passes when the webhook event is one of the listed events")
+    .optional(),
+  TargetBranches: PatternFilterSchema.describe(
+    "Passes when the change request target branch matches",
+  ).optional(),
+});
+
+const CapabilityConfigurationSchema = z.object({
+  Enabled: z.boolean().describe(
+    "Whether the capability is enabled for this association",
+  ).optional(),
+  TriggerFilterGroups: z.array(TriggerFilterGroupSchema).describe(
+    "Filter groups controlling when the capability triggers automatically. The capability triggers when any group matches. When omitted, all applicable events trigger the capability. Retained while the capability is disabled.",
+  ).optional(),
+});
+
+const AutomatedTestingCapabilityConfigurationSchema = z.object({
+  Enabled: z.boolean().describe(
+    "Whether the capability is enabled for this association",
+  ).optional(),
+});
+
+const PatternFilterStateSchema = z.object({
+  Patterns: z.array(z.string()),
+}).partial();
+
+const TriggerFilterGroupStateSchema = z.object({
+  Events: z.array(z.string()),
+  TargetBranches: PatternFilterStateSchema,
+}).partial();
+
+const CapabilityConfigurationStateSchema = z.object({
+  Enabled: z.boolean(),
+  TriggerFilterGroups: z.array(TriggerFilterGroupStateSchema),
+}).partial();
+
+const AutomatedTestingCapabilityConfigurationStateSchema = z.object({
+  Enabled: z.boolean(),
+}).partial();
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
@@ -63,6 +116,17 @@ const GlobalArgsSchema = z.object({
   Configuration: z.record(z.string(), z.unknown()).describe(
     "The configuration that directs how AgentSpace interacts with the given service",
   ).optional(),
+  Capabilities: z.object({
+    CodeChangeRiskAnalysis: CapabilityConfigurationSchema.describe(
+      "Configuration for code change risk analysis, in which AWS DevOps Agent automatically analyzes pull requests and merge requests for deployment risk.",
+    ).optional(),
+    CodeChangeRiskAnalysisAutomatedTesting:
+      AutomatedTestingCapabilityConfigurationSchema.describe(
+        "Configuration for code change risk analysis automated testing, in which AWS DevOps Agent also runs tests against the change during the analysis.",
+      ).optional(),
+  }).describe(
+    "Automated AWS DevOps Agent capabilities enabled for this association, such as code change risk analysis",
+  ).optional(),
   LinkedAssociationIds: z.array(z.string().min(1).max(255)).describe(
     "Set of linked association IDs for parent-child relationships",
   ).optional(),
@@ -73,6 +137,11 @@ const StateSchema = z.object({
   AssociationId: z.string(),
   ServiceId: z.string().optional(),
   Configuration: z.record(z.string(), z.unknown()).optional(),
+  Capabilities: z.object({
+    CodeChangeRiskAnalysis: CapabilityConfigurationStateSchema,
+    CodeChangeRiskAnalysisAutomatedTesting:
+      AutomatedTestingCapabilityConfigurationStateSchema,
+  }).partial().optional(),
   CreatedAt: z.string().optional(),
   UpdatedAt: z.string().optional(),
   LinkedAssociationIds: z.array(z.string()).optional(),
@@ -94,6 +163,17 @@ const InputsSchema = z.object({
   ).optional(),
   Configuration: z.record(z.string(), z.unknown()).describe(
     "The configuration that directs how AgentSpace interacts with the given service",
+  ).optional(),
+  Capabilities: z.object({
+    CodeChangeRiskAnalysis: CapabilityConfigurationSchema.describe(
+      "Configuration for code change risk analysis, in which AWS DevOps Agent automatically analyzes pull requests and merge requests for deployment risk.",
+    ).optional(),
+    CodeChangeRiskAnalysisAutomatedTesting:
+      AutomatedTestingCapabilityConfigurationSchema.describe(
+        "Configuration for code change risk analysis automated testing, in which AWS DevOps Agent also runs tests against the change during the analysis.",
+      ).optional(),
+  }).describe(
+    "Automated AWS DevOps Agent capabilities enabled for this association, such as code change risk analysis",
   ).optional(),
   LinkedAssociationIds: z.array(z.string().min(1).max(255)).describe(
     "Set of linked association IDs for parent-child relationships",
@@ -119,7 +199,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DevOpsAgent Association. Registered at `@swamp/aws/devopsagent/association`. */
 export const model = {
   type: "@swamp/aws/devopsagent/association",
-  version: "2026.11.08.2",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -194,6 +274,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: Capabilities",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

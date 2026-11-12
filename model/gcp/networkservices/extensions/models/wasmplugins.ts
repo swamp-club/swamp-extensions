@@ -160,6 +160,9 @@ const GlobalArgsSchema = z.object({
   description: z.string().describe(
     "Optional. A human-readable description of the resource.",
   ).optional(),
+  kmsKeyName: z.string().describe(
+    "Optional. The name of the customer-managed [CryptoKey](https://cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys) to be used to encrypt the `WasmPlugin` image (provided by image_uri) and configuration (provided by plugin_config_data or plugin_config_uri) that are stored by the `Service Extensions` product at rest. Format: `projects/{project}/locations/{location}/keyRings/{keyring}/cryptoKeys/{key}` By default, Google Cloud automatically encrypts all data at rest using Google-owned and Google-managed encryption keys. If you need ownership and control of the keys that protect your data at rest, you can specify a customer-managed encryption key (CMEK) to encrypt your `WasmPlugin` data. For more information, see [Using customer-managed encryption keys](https://cloud.google.com/service-extensions/docs/cmek).",
+  ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Set of labels associated with the `WasmPlugin` resource. The format must comply with [the following requirements](/compute/docs/labeling-resources#requirements).",
   ).optional(),
@@ -235,6 +238,8 @@ const GlobalArgsSchema = z.object({
 const StateSchema = z.object({
   createTime: z.string().optional(),
   description: z.string().optional(),
+  kmsKeyName: z.string().optional(),
+  kmsKeyVersion: z.string().optional(),
   labels: z.record(z.string(), z.unknown()).optional(),
   logConfig: z.object({
     enable: z.boolean(),
@@ -263,6 +268,9 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   description: z.string().describe(
     "Optional. A human-readable description of the resource.",
+  ).optional(),
+  kmsKeyName: z.string().describe(
+    "Optional. The name of the customer-managed [CryptoKey](https://cloud.google.com/kms/docs/reference/rest/v1/projects.locations.keyRings.cryptoKeys) to be used to encrypt the `WasmPlugin` image (provided by image_uri) and configuration (provided by plugin_config_data or plugin_config_uri) that are stored by the `Service Extensions` product at rest. Format: `projects/{project}/locations/{location}/keyRings/{keyring}/cryptoKeys/{key}` By default, Google Cloud automatically encrypts all data at rest using Google-owned and Google-managed encryption keys. If you need ownership and control of the keys that protect your data at rest, you can specify a customer-managed encryption key (CMEK) to encrypt your `WasmPlugin` data. For more information, see [Using customer-managed encryption keys](https://cloud.google.com/service-extensions/docs/cmek).",
   ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Set of labels associated with the `WasmPlugin` resource. The format must comply with [the following requirements](/compute/docs/labeling-resources#requirements).",
@@ -362,7 +370,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Services WasmPlugins. Registered at `@swamp/gcp/networkservices/wasmplugins`. */
 export const model = {
   type: "@swamp/gcp/networkservices/wasmplugins",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -514,6 +522,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: kmsKeyName",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -544,6 +557,7 @@ export const model = {
         if (g["description"] !== undefined) {
           body["description"] = g["description"];
         }
+        if (g["kmsKeyName"] !== undefined) body["kmsKeyName"] = g["kmsKeyName"];
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["logConfig"] !== undefined) body["logConfig"] = g["logConfig"];
         if (g["mainVersionId"] !== undefined) {
@@ -667,6 +681,7 @@ export const model = {
         if (g["description"] !== undefined) {
           body["description"] = g["description"];
         }
+        if (g["kmsKeyName"] !== undefined) body["kmsKeyName"] = g["kmsKeyName"];
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["logConfig"] !== undefined) body["logConfig"] = g["logConfig"];
         if (g["mainVersionId"] !== undefined) {
@@ -806,7 +821,7 @@ export const model = {
       description: "List wasmPlugins resources",
       arguments: z.object({
         pageSize: z.number().describe(
-          "Maximum number of `WasmPlugin` resources to return per call. If not specified, at most 50 `WasmPlugin` resources are returned. The maximum value is 1000; values above 1000 are coerced to 1000.",
+          "Optional. Maximum number of `WasmPlugin` resources to return per call. If not specified, at most 50 `WasmPlugin` resources are returned. The maximum value is 1000; values above 1000 are coerced to 1000.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

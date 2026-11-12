@@ -227,7 +227,7 @@ const GlobalArgsSchema = z.object({
       "NO_REBALANCE",
       "AUTO_REBALANCE_ON_SCALE_UP",
     ]).describe(
-      "Optional. The rebalance behavior for the cluster. When not specified, defaults to `NO_REBALANCE`.",
+      "Optional. The rebalance behavior for the cluster. When not specified, defaults to `AUTO_REBALANCE_ON_SCALE_UP`. Clusters created before July 2026 defaulted to `NO_REBALANCE` if created without a gcloud, Terraform, or Cloud Console client.",
     ).optional(),
   }).describe("Optional. Rebalance configuration for the Kafka cluster.")
     .optional(),
@@ -392,7 +392,7 @@ const InputsSchema = z.object({
       "NO_REBALANCE",
       "AUTO_REBALANCE_ON_SCALE_UP",
     ]).describe(
-      "Optional. The rebalance behavior for the cluster. When not specified, defaults to `NO_REBALANCE`.",
+      "Optional. The rebalance behavior for the cluster. When not specified, defaults to `AUTO_REBALANCE_ON_SCALE_UP`. Clusters created before July 2026 defaulted to `NO_REBALANCE` if created without a gcloud, Terraform, or Cloud Console client.",
     ).optional(),
   }).describe("Optional. Rebalance configuration for the Kafka cluster.")
     .optional(),
@@ -456,7 +456,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Managed Service for Apache Kafka Clusters. Registered at `@swamp/gcp/managedkafka/clusters`. */
 export const model = {
   type: "@swamp/gcp/managedkafka/clusters",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -620,6 +620,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

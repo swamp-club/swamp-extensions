@@ -154,6 +154,9 @@ const GlobalArgsSchema = z.object({
   apiEndpoint: z.string().describe(
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
+  isDisabled: z.boolean().describe(
+    "Optional. Whether the merchant disabled this link. Defaults to `false`, which means the link is enabled. If `provider_type` is `AGGREGATOR_3P`, the merchant can disable or enable this link through `UpdatePlaceActionLink`. If `provider_type` is `MERCHANT`, this field is always `false` and `UpdatePlaceActionLink` rejects updates to it.",
+  ).optional(),
   isPreferred: z.boolean().describe(
     "Optional. Whether this link is preferred by the merchant. Only one link can be marked as preferred per place action type at a location. If a future request marks a different link as preferred for the same place action type, then the current preferred link (if any exists) will lose its preference.",
   ).optional(),
@@ -183,6 +186,7 @@ const GlobalArgsSchema = z.object({
 
 const StateSchema = z.object({
   createTime: z.string().optional(),
+  isDisabled: z.boolean().optional(),
   isEditable: z.boolean().optional(),
   isPreferred: z.boolean().optional(),
   name: z.string(),
@@ -201,6 +205,9 @@ const InputsSchema = z.object({
   scopes: z.string().optional(),
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
+  isDisabled: z.boolean().describe(
+    "Optional. Whether the merchant disabled this link. Defaults to `false`, which means the link is enabled. If `provider_type` is `AGGREGATOR_3P`, the merchant can disable or enable this link through `UpdatePlaceActionLink`. If `provider_type` is `MERCHANT`, this field is always `false` and `UpdatePlaceActionLink` rejects updates to it.",
+  ).optional(),
   isPreferred: z.boolean().describe(
     "Optional. Whether this link is preferred by the merchant. Only one link can be marked as preferred per place action type at a location. If a future request marks a different link as preferred for the same place action type, then the current preferred link (if any exists) will lose its preference.",
   ).optional(),
@@ -254,7 +261,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud My Business Place Actions PlaceActionLinks. Registered at `@swamp/gcp/mybusinessplaceactions/placeactionlinks`. */
 export const model = {
   type: "@swamp/gcp/mybusinessplaceactions/placeactionlinks",
-  version: "2026.10.23.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -386,6 +393,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: isDisabled",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -410,6 +422,7 @@ export const model = {
         const params: Record<string, string> = { project: projectId };
         if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
         const body: Record<string, unknown> = {};
+        if (g["isDisabled"] !== undefined) body["isDisabled"] = g["isDisabled"];
         if (g["isPreferred"] !== undefined) {
           body["isPreferred"] = g["isPreferred"];
         }
@@ -526,6 +539,7 @@ export const model = {
           );
         }
         const body: Record<string, unknown> = {};
+        if (g["isDisabled"] !== undefined) body["isDisabled"] = g["isDisabled"];
         if (g["isPreferred"] !== undefined) {
           body["isPreferred"] = g["isPreferred"];
         }

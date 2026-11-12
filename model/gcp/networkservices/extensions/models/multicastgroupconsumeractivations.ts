@@ -214,7 +214,6 @@ const StateSchema = z.object({
     enabled: z.boolean(),
   }).partial().optional(),
   multicastConsumerAssociation: z.string().optional(),
-  multicastGroup: z.string().optional(),
   multicastGroupRangeActivation: z.string().optional(),
   name: z.string(),
   resourceState: z.string().optional(),
@@ -292,7 +291,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Services MulticastGroupConsumerActivations. Registered at `@swamp/gcp/networkservices/multicastgroupconsumeractivations`. */
 export const model = {
   type: "@swamp/gcp/networkservices/multicastgroupconsumeractivations",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -321,6 +320,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

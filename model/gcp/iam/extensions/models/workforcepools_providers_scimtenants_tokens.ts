@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Identity and Access Management (IAM) WorkforcePools.Providers.ScimTenants.Tokens.
  *
- * Gemini Enterprise only. Represents a token for the WorkforcePoolProviderScimTenant. Used for authenticating SCIM provisioning requests.
+ * Gemini Enterprise and Looker only. Represents a token for the WorkforcePoolProviderScimTenant. Used for authenticating SCIM provisioning requests.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -158,13 +158,13 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   displayName: z.string().describe(
-    "Optional. Gemini Enterprise only. The display name of the SCIM token. Cannot exceed 32 characters.",
+    "Optional. Gemini Enterprise and Looker only. The display name of the SCIM token. Cannot exceed 32 characters.",
   ).optional(),
   name: z.string().describe(
-    "Identifier. Gemini Enterprise only. The resource name of the SCIM Token. Format: `locations/{location}/workforcePools/{workforce_pool}/providers/ {workforce_pool_provider}/scimTenants/{scim_tenant}/tokens/{token}`",
+    "Identifier. Gemini Enterprise and Looker only. The resource name of the SCIM Token. Format: `locations/{location}/workforcePools/{workforce_pool}/providers/ {workforce_pool_provider}/scimTenants/{scim_tenant}/tokens/{token}`",
   ).optional(),
   workforcePoolProviderScimTokenId: z.string().describe(
-    "Required. Gemini Enterprise only. The ID to use for the SCIM token, which becomes the final component of the resource name. This value should be 4-32 characters and follow the pattern: `([a-z]([a-z0-9\\\\-]{2,30}[a-z0-9]))`",
+    "Required. Gemini Enterprise and Looker only. The ID to use for the SCIM token, which becomes the final component of the resource name. This value should be 4-32 characters and follow the pattern: `([a-z]([a-z0-9\\\\-]{2,30}[a-z0-9]))`",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -188,13 +188,13 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   displayName: z.string().describe(
-    "Optional. Gemini Enterprise only. The display name of the SCIM token. Cannot exceed 32 characters.",
+    "Optional. Gemini Enterprise and Looker only. The display name of the SCIM token. Cannot exceed 32 characters.",
   ).optional(),
   name: z.string().describe(
-    "Identifier. Gemini Enterprise only. The resource name of the SCIM Token. Format: `locations/{location}/workforcePools/{workforce_pool}/providers/ {workforce_pool_provider}/scimTenants/{scim_tenant}/tokens/{token}`",
+    "Identifier. Gemini Enterprise and Looker only. The resource name of the SCIM Token. Format: `locations/{location}/workforcePools/{workforce_pool}/providers/ {workforce_pool_provider}/scimTenants/{scim_tenant}/tokens/{token}`",
   ).optional(),
   workforcePoolProviderScimTokenId: z.string().describe(
-    "Required. Gemini Enterprise only. The ID to use for the SCIM token, which becomes the final component of the resource name. This value should be 4-32 characters and follow the pattern: `([a-z]([a-z0-9\\\\-]{2,30}[a-z0-9]))`",
+    "Required. Gemini Enterprise and Looker only. The ID to use for the SCIM token, which becomes the final component of the resource name. This value should be 4-32 characters and follow the pattern: `([a-z]([a-z0-9\\\\-]{2,30}[a-z0-9]))`",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -227,7 +227,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity and Access Management (IAM) WorkforcePools.Providers.ScimTenants.Tokens. Registered at `@swamp/gcp/iam/workforcepools-providers-scimtenants-tokens`. */
 export const model = {
   type: "@swamp/gcp/iam/workforcepools-providers-scimtenants-tokens",
-  version: "2026.10.23.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -249,13 +249,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "Gemini Enterprise only. Represents a token for the WorkforcePoolProviderScimT...",
+        "Gemini Enterprise and Looker only. Represents a token for the WorkforcePoolPr...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -550,10 +555,10 @@ export const model = {
       description: "List tokens resources",
       arguments: z.object({
         pageSize: z.number().describe(
-          "Optional. Gemini Enterprise only. The maximum number of SCIM tokens to return. If unspecified, at most 2 SCIM tokens will be returned.",
+          "Optional. Gemini Enterprise and Looker only. The maximum number of SCIM tokens to return. If unspecified, at most 2 SCIM tokens will be returned.",
         ).optional(),
         showDeleted: z.boolean().describe(
-          "Optional. Gemini Enterprise only. Whether to return soft-deleted SCIM tokens.",
+          "Optional. Gemini Enterprise and Looker only. Whether to return soft-deleted SCIM tokens.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

@@ -55,6 +55,9 @@ const GET_CONFIG = {
     "name",
   ],
   "parameters": {
+    "adCategoryTaxonomyOverride": {
+      "location": "query",
+    },
     "name": {
       "location": "path",
       "required": true,
@@ -106,6 +109,9 @@ const LIST_CONFIG = {
     "parent",
   ],
   "parameters": {
+    "adCategoryTaxonomyOverride": {
+      "location": "query",
+    },
     "filter": {
       "location": "query",
     },
@@ -698,7 +704,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Real-time Bidding Buyers.Creatives. Registered at `@swamp/gcp/realtimebidding/buyers-creatives`. */
 export const model = {
   type: "@swamp/gcp/realtimebidding/buyers-creatives",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -899,6 +905,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1172,6 +1183,9 @@ export const model = {
     list: {
       description: "List creatives resources",
       arguments: z.object({
+        adCategoryTaxonomyOverride: z.string().describe(
+          "Optional. The category taxonomy to use for the response. Overrides the default category taxonomy for the bidder.",
+        ).optional(),
         filter: z.string().describe(
           "Query string to filter creatives. If no filter is specified, all active creatives will be returned. Example: 'accountId=12345 AND (dealsStatus:DISAPPROVED AND disapprovalReason:UNACCEPTABLE_CONTENT) OR declaredAttributes:IS_COOKIE_TARGETED'",
         ).optional(),
@@ -1193,6 +1207,11 @@ export const model = {
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        if (args["adCategoryTaxonomyOverride"] !== undefined) {
+          params["adCategoryTaxonomyOverride"] = String(
+            args["adCategoryTaxonomyOverride"],
+          );
+        }
         if (args["filter"] !== undefined) {
           params["filter"] = String(args["filter"]);
         }

@@ -86,6 +86,8 @@ const GlobalArgsSchema = z.object({
       "notapplicable",
       "ingraceperiod",
       "error",
+      "conflict",
+      "configmanager",
     ]).optional(),
     connection_id: z.string().optional(),
     last_seen: z.string().optional(),
@@ -275,6 +277,8 @@ const InputsSchema = z.object({
       "notapplicable",
       "ingraceperiod",
       "error",
+      "conflict",
+      "configmanager",
     ]).optional(),
     connection_id: z.string().optional(),
     last_seen: z.string().optional(),
@@ -350,7 +354,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Posture. Registered at `@swamp/cloudflare/devices/posture`. */
 export const model = {
   type: "@swamp/cloudflare/devices/posture",
-  version: "2026.10.23.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -414,6 +418,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Backup and DR Service RestoreVerificationPlans.
  *
- * A `RestoreVerificationPlan` specifies the scheduling and clean-up template for automated restore verification. It contains a `RestoreVerificationSchedule` to dictate when the verifications should run, and a `CleanupConfig` for post-verification resource deletion.
+ * A `RestoreVerificationPlan` specifies the scheduling and clean-up template for automated restore verification. It contains a `schedule` to dictate when the verifications should run, and a `RestoreVerificationCleanupRule` for post-verification resource deletion.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -294,10 +294,15 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Backup and DR Service RestoreVerificationPlans. Registered at `@swamp/gcp/backupdr/restoreverificationplans`. */
 export const model = {
   type: "@swamp/gcp/backupdr/restoreverificationplans",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

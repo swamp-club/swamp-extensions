@@ -241,7 +241,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Services WasmPlugins.Versions. Registered at `@swamp/gcp/networkservices/wasmplugins-versions`. */
 export const model = {
   type: "@swamp/gcp/networkservices/wasmplugins-versions",
-  version: "2026.10.23.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -375,6 +375,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -591,7 +596,7 @@ export const model = {
       description: "List versions resources",
       arguments: z.object({
         pageSize: z.number().describe(
-          "Maximum number of `WasmPluginVersion` resources to return per call. If not specified, at most 50 `WasmPluginVersion` resources are returned. The maximum value is 1000; values above 1000 are coerced to 1000.",
+          "Optional. Maximum number of `WasmPluginVersion` resources to return per call. If not specified, at most 50 `WasmPluginVersion` resources are returned. The maximum value is 1000; values above 1000 are coerced to 1000.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

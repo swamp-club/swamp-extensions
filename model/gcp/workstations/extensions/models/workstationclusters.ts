@@ -178,6 +178,9 @@ const GlobalArgsSchema = z.object({
   annotations: z.record(z.string(), z.string()).describe(
     "Optional. Client-specified annotations.",
   ).optional(),
+  consoleBaseUrl: z.string().describe(
+    "Optional. Specifies a custom base URL for the Google Cloud Console. This field is intended to be user-configurable to support data residency for Cloud Workstations users. This will be used generally for user journeys where users need to go to the Cloud Console from Code OSS. When the Auth and Launch URLs are unset, this will be used as the base URL for those endpoints if set.",
+  ).optional(),
   displayName: z.string().describe(
     "Optional. Human-readable name for this workstation cluster.",
   ).optional(),
@@ -249,6 +252,7 @@ const StateSchema = z.object({
       message: z.string(),
     }).partial(),
   ).optional(),
+  consoleBaseUrl: z.string().optional(),
   controlPlaneIp: z.string().optional(),
   createTime: z.string().optional(),
   degraded: z.boolean().optional(),
@@ -290,6 +294,9 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   annotations: z.record(z.string(), z.string()).describe(
     "Optional. Client-specified annotations.",
+  ).optional(),
+  consoleBaseUrl: z.string().describe(
+    "Optional. Specifies a custom base URL for the Google Cloud Console. This field is intended to be user-configurable to support data residency for Cloud Workstations users. This will be used generally for user journeys where users need to go to the Cloud Console from Code OSS. When the Auth and Launch URLs are unset, this will be used as the base URL for those endpoints if set.",
   ).optional(),
   displayName: z.string().describe(
     "Optional. Human-readable name for this workstation cluster.",
@@ -379,7 +386,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Workstations WorkstationClusters. Registered at `@swamp/gcp/workstations/workstationclusters`. */
 export const model = {
   type: "@swamp/gcp/workstations/workstationclusters",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -541,6 +548,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: consoleBaseUrl",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -570,6 +582,9 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g["annotations"] !== undefined) {
           body["annotations"] = g["annotations"];
+        }
+        if (g["consoleBaseUrl"] !== undefined) {
+          body["consoleBaseUrl"] = g["consoleBaseUrl"];
         }
         if (g["displayName"] !== undefined) {
           body["displayName"] = g["displayName"];
@@ -710,6 +725,9 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g["annotations"] !== undefined) {
           body["annotations"] = g["annotations"];
+        }
+        if (g["consoleBaseUrl"] !== undefined) {
+          body["consoleBaseUrl"] = g["consoleBaseUrl"];
         }
         if (g["displayName"] !== undefined) {
           body["displayName"] = g["displayName"];

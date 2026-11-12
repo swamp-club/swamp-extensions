@@ -85,6 +85,22 @@ const IPSetSchema = z.object({
   Definition: z.array(z.string().min(1).regex(new RegExp("^.*$"))).optional(),
 });
 
+const AddressSchema = z.object({
+  AddressDefinition: z.string().min(1).max(255).regex(
+    new RegExp("^([a-fA-F\\d:\\.]+/\\d{1,3})$"),
+  ),
+});
+
+const Route53ResolvedIPValidationSchema = z.object({
+  Action: z.enum(["REJECT", "DROP", "ALERT"]),
+  DNSFirewallRuleGroupId: z.string().min(1).max(256).regex(
+    new RegExp("^rslvr-frg-[0-9a-f]+$"),
+  ),
+  DNSExpiryExceptionPolicy: z.enum(["REJECT", "DROP", "CONTINUE"]),
+  BypassDestinationValidationIPRanges: z.array(AddressSchema).optional(),
+  SourceIPRanges: z.array(AddressSchema).optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128).regex(new RegExp("^.*$")),
   Value: z.string().min(0).max(255).regex(new RegExp("^.*$")),
@@ -131,6 +147,18 @@ const StatefulEngineOptionsStateSchema = z.object({
   }).partial(),
 }).partial();
 
+const AddressStateSchema = z.object({
+  AddressDefinition: z.string(),
+}).partial();
+
+const Route53ResolvedIPValidationStateSchema = z.object({
+  Action: z.string(),
+  DNSFirewallRuleGroupId: z.string(),
+  DNSExpiryExceptionPolicy: z.string(),
+  BypassDestinationValidationIPRanges: z.array(AddressStateSchema),
+  SourceIPRanges: z.array(AddressStateSchema),
+}).partial();
+
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
@@ -172,6 +200,7 @@ const GlobalArgsSchema = z.object({
       new RegExp("^(arn:aws.*)$"),
     ).describe("A resource ARN.").optional(),
     EnableTLSSessionHolding: z.boolean().optional(),
+    Route53ResolvedIPValidation: Route53ResolvedIPValidationSchema.optional(),
   }).optional(),
   Description: z.string().min(1).max(512).regex(new RegExp("^.*$")).optional(),
   Tags: z.array(TagSchema).optional(),
@@ -195,6 +224,7 @@ const StateSchema = z.object({
     }).partial(),
     TLSInspectionConfigurationArn: z.string(),
     EnableTLSSessionHolding: z.boolean(),
+    Route53ResolvedIPValidation: Route53ResolvedIPValidationStateSchema,
   }).partial().optional(),
   FirewallPolicyId: z.string().optional(),
   Description: z.string().optional(),
@@ -229,6 +259,7 @@ const InputsSchema = z.object({
       new RegExp("^(arn:aws.*)$"),
     ).describe("A resource ARN.").optional(),
     EnableTLSSessionHolding: z.boolean().optional(),
+    Route53ResolvedIPValidation: Route53ResolvedIPValidationSchema.optional(),
   }).optional(),
   Description: z.string().min(1).max(512).regex(new RegExp("^.*$")).optional(),
   Tags: z.array(TagSchema).optional(),
@@ -253,7 +284,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkFirewall FirewallPolicy. Registered at `@swamp/aws/networkfirewall/firewall-policy`. */
 export const model = {
   type: "@swamp/aws/networkfirewall/firewall-policy",
-  version: "2026.11.08.2",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -322,6 +353,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

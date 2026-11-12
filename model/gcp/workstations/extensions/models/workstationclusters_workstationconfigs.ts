@@ -378,6 +378,12 @@ const GlobalArgsSchema = z.object({
       maxSizeGb: z.number().int().describe(
         "Optional. Maximum size in GB to which this persistent directory can be resized. Defaults to `0`, which indicates no maximum limit is enforced by this configuration. Resizing is still subject to the quotas and limits of the underlying disk type.",
       ).optional(),
+      provisionedIops: z.string().describe(
+        "Optional. Indicates how many IOPS to provision for the disk. This sets the number of I/O operations per second that the disk can handle. Values must be between 3,000 and 100,000.",
+      ).optional(),
+      provisionedThroughput: z.string().describe(
+        "Optional. Indicates how much throughput to provision for the disk. This sets the number of throughput MB per second that the disk can handle. Values must be between 1 and 2,400.",
+      ).optional(),
       reclaimPolicy: z.enum(["RECLAIM_POLICY_UNSPECIFIED", "DELETE", "RETAIN"])
         .describe(
           "Optional. Whether the persistent disk should be deleted when the workstation is deleted. Valid values are `DELETE` and `RETAIN`. Defaults to `DELETE`.",
@@ -549,6 +555,8 @@ const StateSchema = z.object({
       gceHd: z.object({
         archiveTimeout: z.string(),
         maxSizeGb: z.number(),
+        provisionedIops: z.string(),
+        provisionedThroughput: z.string(),
         reclaimPolicy: z.string(),
         sizeGb: z.number(),
         sourceSnapshot: z.string(),
@@ -785,6 +793,12 @@ const InputsSchema = z.object({
       maxSizeGb: z.number().int().describe(
         "Optional. Maximum size in GB to which this persistent directory can be resized. Defaults to `0`, which indicates no maximum limit is enforced by this configuration. Resizing is still subject to the quotas and limits of the underlying disk type.",
       ).optional(),
+      provisionedIops: z.string().describe(
+        "Optional. Indicates how many IOPS to provision for the disk. This sets the number of I/O operations per second that the disk can handle. Values must be between 3,000 and 100,000.",
+      ).optional(),
+      provisionedThroughput: z.string().describe(
+        "Optional. Indicates how much throughput to provision for the disk. This sets the number of throughput MB per second that the disk can handle. Values must be between 1 and 2,400.",
+      ).optional(),
       reclaimPolicy: z.enum(["RECLAIM_POLICY_UNSPECIFIED", "DELETE", "RETAIN"])
         .describe(
           "Optional. Whether the persistent disk should be deleted when the workstation is deleted. Valid values are `DELETE` and `RETAIN`. Defaults to `DELETE`.",
@@ -885,7 +899,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Workstations WorkstationClusters.WorkstationConfigs. Registered at `@swamp/gcp/workstations/workstationclusters-workstationconfigs`. */
 export const model = {
   type: "@swamp/gcp/workstations/workstationclusters-workstationconfigs",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1159,6 +1173,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

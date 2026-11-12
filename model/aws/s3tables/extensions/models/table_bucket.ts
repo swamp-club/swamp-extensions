@@ -50,6 +50,18 @@ const ReplicationRuleSchema = z.object({
   ),
 });
 
+const PartitionedPrefixSchema = z.object({
+  PartitionDateSource: z.enum(["EventTime", "DeliveryTime"]).describe(
+    "The date to use for the log object key partitions. Valid values are EventTime, the time that the requests in the log were made, and DeliveryTime, the time that the log was delivered.",
+  ),
+});
+
+const TargetObjectKeyFormatSchema = z.object({
+  PartitionedPrefix: PartitionedPrefixSchema.describe(
+    "Amazon S3 keys for log objects are partitioned in the following format: [TargetPrefix][SourceAccountId]/[SourceRegion]/[SourceTableBucket]/[YYYY]/[MM]/[DD]/[YYYY]-[MM]-[DD]-[hh]-[mm]-[ss]-[UniqueString]",
+  ),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128).describe(
     "Tag key must be between 1 to 128 characters in length. Tag key cannot start with 'aws:' and can only contain alphanumeric characters, spaces, _,., /, =, +, -, and @.",
@@ -65,6 +77,14 @@ const ReplicationDestinationStateSchema = z.object({
 
 const ReplicationRuleStateSchema = z.object({
   Destinations: z.array(ReplicationDestinationStateSchema),
+}).partial();
+
+const PartitionedPrefixStateSchema = z.object({
+  PartitionDateSource: z.string(),
+}).partial();
+
+const TargetObjectKeyFormatStateSchema = z.object({
+  PartitionedPrefix: PartitionedPrefixStateSchema,
 }).partial();
 
 const TagStateSchema = z.object({
@@ -129,6 +149,19 @@ const GlobalArgsSchema = z.object({
     Rules: z.array(ReplicationRuleSchema).describe("List of replication rules"),
   }).describe("Specifies replication configuration for the table bucket")
     .optional(),
+  LoggingConfiguration: z.object({
+    TargetBucket: z.string().min(3).max(63).describe(
+      "The name of the general purpose bucket that logs are delivered to. The bucket must be in the same AWS Region and owned by the same AWS account as the table bucket. The bucket can't use SSE-KMS or DSSE-KMS default encryption, can't have S3 Object Lock enabled, and can't have Requester Pays enabled. You can deliver logs from multiple table buckets to the same target bucket. In this case, choose a different TargetPrefix for each table bucket so that you can tell their log objects apart.",
+    ),
+    TargetPrefix: z.string().max(1024).describe(
+      "The prefix for the keys of the log objects that are delivered to the target bucket.",
+    ),
+    TargetObjectKeyFormat: TargetObjectKeyFormatSchema.describe(
+      "The key format of the log objects. Only PartitionedPrefix is supported.",
+    ),
+  }).describe(
+    "Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a table bucket.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "User tags (key-value pairs) to associate with the table bucket.",
   ).optional(),
@@ -155,6 +188,11 @@ const StateSchema = z.object({
   ReplicationConfiguration: z.object({
     Role: z.string(),
     Rules: z.array(ReplicationRuleStateSchema),
+  }).partial().optional(),
+  LoggingConfiguration: z.object({
+    TargetBucket: z.string(),
+    TargetPrefix: z.string(),
+    TargetObjectKeyFormat: TargetObjectKeyFormatStateSchema,
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -210,6 +248,19 @@ const InputsSchema = z.object({
       .optional(),
   }).describe("Specifies replication configuration for the table bucket")
     .optional(),
+  LoggingConfiguration: z.object({
+    TargetBucket: z.string().min(3).max(63).describe(
+      "The name of the general purpose bucket that logs are delivered to. The bucket must be in the same AWS Region and owned by the same AWS account as the table bucket. The bucket can't use SSE-KMS or DSSE-KMS default encryption, can't have S3 Object Lock enabled, and can't have Requester Pays enabled. You can deliver logs from multiple table buckets to the same target bucket. In this case, choose a different TargetPrefix for each table bucket so that you can tell their log objects apart.",
+    ).optional(),
+    TargetPrefix: z.string().max(1024).describe(
+      "The prefix for the keys of the log objects that are delivered to the target bucket.",
+    ).optional(),
+    TargetObjectKeyFormat: TargetObjectKeyFormatSchema.describe(
+      "The key format of the log objects. Only PartitionedPrefix is supported.",
+    ).optional(),
+  }).describe(
+    "Describes where logs are stored and the prefix that Amazon S3 assigns to all log object keys for a table bucket.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "User tags (key-value pairs) to associate with the table bucket.",
   ).optional(),
@@ -234,7 +285,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for S3Tables TableBucket. Registered at `@swamp/aws/s3tables/table-bucket`. */
 export const model = {
   type: "@swamp/aws/s3tables/table-bucket",
-  version: "2026.11.08.2",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -309,6 +360,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: LoggingConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

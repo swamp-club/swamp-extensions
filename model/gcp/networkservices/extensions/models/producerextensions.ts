@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Network Services ProducerExtensions.
  *
- * `ProducerExtension` is a resource representing producer defined configuration for their service extension.
+ * `ProducerExtension` is a resource that represents a producer-defined configuration for its service extension.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -148,8 +148,9 @@ const GlobalArgsSchema = z.object({
     observabilityMode: z.boolean().describe(
       "Optional. This field is not supported.",
     ).optional(),
-    service: z.string().describe("Required. URI of the PSC attachment.")
-      .optional(),
+    service: z.string().describe(
+      "Required. The URI of the Private Service Connect (PSC) attachment.",
+    ).optional(),
     supportedEvents: z.array(
       z.enum([
         "EVENT_TYPE_UNSPECIFIED",
@@ -172,10 +173,10 @@ const GlobalArgsSchema = z.object({
     "Identifier. Name of the `ProducerExtension` resource in the following format: `projects/{project}/locations/{location}/producerExtensions/{producer_extension}`.",
   ).optional(),
   phase: z.enum(["PHASE_UNSPECIFIED", "TRAFFIC", "AUTHZ"]).describe(
-    "Required. The phase in which this `ProducerExtension` should execute.",
+    "Required. The phase in which this `ProducerExtension` runs.",
   ).optional(),
   producerExtensionId: z.string().describe(
-    "Required. Short name of the `ProducerExtension` resource to be created.",
+    "Required. The short name of the `ProducerExtension` resource to be created.",
   ).optional(),
   location: z.string().describe(
     "The location for this resource (e.g., 'us', 'us-central1', 'europe-west1')",
@@ -217,8 +218,9 @@ const InputsSchema = z.object({
     observabilityMode: z.boolean().describe(
       "Optional. This field is not supported.",
     ).optional(),
-    service: z.string().describe("Required. URI of the PSC attachment.")
-      .optional(),
+    service: z.string().describe(
+      "Required. The URI of the Private Service Connect (PSC) attachment.",
+    ).optional(),
     supportedEvents: z.array(
       z.enum([
         "EVENT_TYPE_UNSPECIFIED",
@@ -241,10 +243,10 @@ const InputsSchema = z.object({
     "Identifier. Name of the `ProducerExtension` resource in the following format: `projects/{project}/locations/{location}/producerExtensions/{producer_extension}`.",
   ).optional(),
   phase: z.enum(["PHASE_UNSPECIFIED", "TRAFFIC", "AUTHZ"]).describe(
-    "Required. The phase in which this `ProducerExtension` should execute.",
+    "Required. The phase in which this `ProducerExtension` runs.",
   ).optional(),
   producerExtensionId: z.string().describe(
-    "Required. Short name of the `ProducerExtension` resource to be created.",
+    "Required. The short name of the `ProducerExtension` resource to be created.",
   ).optional(),
   location: z.string().describe(
     "The location for this resource (e.g., 'us', 'us-central1', 'europe-west1')",
@@ -277,7 +279,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Services ProducerExtensions. Registered at `@swamp/gcp/networkservices/producerextensions`. */
 export const model = {
   type: "@swamp/gcp/networkservices/producerextensions",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.08.22.1",
@@ -304,13 +306,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "`ProducerExtension` is a resource representing producer defined configuration...",
+        "`ProducerExtension` is a resource that represents a producer-defined configur...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,

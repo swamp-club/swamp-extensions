@@ -42,12 +42,191 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
   ),
+  based_on: z.object({
+    profile_revision: z.number().int().min(0),
+    topic_fingerprint: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  }).describe(
+    "`resolved.based_on` from the resolution the user reviewed. Required with `definition`; if the organization profile or topic has changed since, the save fails with 409 and must be resolved again.",
+  ).optional(),
   confirm_query: z.boolean().describe(
     "Write-only. `true` confirms the query still fits the requirement, clearing `query_stale` without changing the query or its version. Requires a query.",
   ).optional(),
   dataset_scope: z.object({
     type: z.enum(["default", "datasets"]),
     dataset_ids: z.array(z.string()).optional(),
+  }).optional(),
+  definition: z.object({
+    additional_criteria: z.array(z.object({
+      band: z.enum(["highly", "somewhat", "not"]),
+      id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")),
+      text: z.string().min(1).max(300),
+    })).optional(),
+    criterion_selections: z.object({
+      add: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")))
+        .optional(),
+      remove: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")))
+        .optional(),
+    }).optional(),
+    mode: z.enum(["managed", "custom"]),
+    question: z.union([
+      z.strictObject({
+        mode: z.enum(["inherit"]),
+      }),
+      z.strictObject({
+        mode: z.enum(["replace"]),
+        value: z.string().min(1).max(1000),
+      }),
+      z.string().min(1).max(1000),
+    ]).optional(),
+    schema_version: z.union([z.literal(1)]),
+    selections: z.object({
+      actor_notes: z.string().min(1).max(500).optional(),
+      actor_types: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "nation-state",
+            "crime-syndicate",
+            "criminal",
+            "activist",
+            "hacker",
+            "insider-disgruntled",
+            "insider-accidental",
+            "spy",
+            "terrorist",
+            "competitor",
+            "sensationalist",
+          ]),
+        ).optional(),
+      }).optional(),
+      actors: z.object({
+        add: z.array(z.string()).optional(),
+        remove: z.array(z.string()).optional(),
+      }).optional(),
+      attributed_countries: z.array(z.string()).optional(),
+      countries: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.string()).optional(),
+      }).optional(),
+      cves: z.array(z.string().regex(new RegExp("^CVE-\\d{4}-\\d{4,}$")))
+        .optional(),
+      excluded_actors: z.array(z.string()).optional(),
+      key_suppliers: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.object({
+          domains: z.array(
+            z.string().max(253).regex(
+              new RegExp(
+                "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,62}$",
+              ),
+            ),
+          ).optional(),
+          name: z.string().min(1).max(200),
+        })).optional(),
+      }).optional(),
+      malware_tools: z.array(z.string().min(1).max(100)).optional(),
+      motivations: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "personal-gain",
+            "organizational-gain",
+            "ideology",
+            "dominance",
+            "notoriety",
+            "coercion",
+            "revenge",
+          ]),
+        ).optional(),
+      }).optional(),
+      peers: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.object({
+          domains: z.array(
+            z.string().max(253).regex(
+              new RegExp(
+                "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,62}$",
+              ),
+            ),
+          ).optional(),
+          name: z.string().min(1).max(200),
+        })).optional(),
+      }).optional(),
+      sectors: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "aerospace",
+            "agriculture",
+            "automotive",
+            "chemical",
+            "commercial",
+            "communications",
+            "construction",
+            "defense",
+            "education",
+            "energy",
+            "entertainment",
+            "financial-services",
+            "government-local",
+            "government-national",
+            "government-public-services",
+            "government-regional",
+            "healthcare",
+            "hospitality-leisure",
+            "infrastructure",
+            "insurance",
+            "manufacturing",
+            "mining",
+            "non-profit",
+            "pharmaceuticals",
+            "professional-services",
+            "retail",
+            "technology",
+            "telecommunications",
+            "transportation",
+            "utilities",
+          ]),
+        ).optional(),
+      }).optional(),
+      targets: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "organization",
+            "customers",
+            "employees",
+            "executives",
+            "partners",
+            "events",
+            "products-infrastructure",
+          ]),
+        ).optional(),
+      }).optional(),
+      technique_ids: z.array(
+        z.string().regex(new RegExp("^T\\d{4}(?:\\.\\d{3})?$")),
+      ).optional(),
+      technologies: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.string().min(1).max(100)).optional(),
+      }).optional(),
+    }).optional(),
+    title: z.union([
+      z.strictObject({
+        mode: z.enum(["inherit"]),
+      }),
+      z.strictObject({
+        mode: z.enum(["replace"]),
+        value: z.string().min(1).max(200),
+      }),
+      z.string().min(1).max(200),
+    ]).optional(),
+    topic_id: z.string().min(1).max(100).optional(),
+    relevance_criteria: z.array(z.object({
+      band: z.enum(["highly", "somewhat", "not"]),
+      id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")),
+      text: z.string().min(1).max(300),
+    })).optional(),
   }).optional(),
   digest_interval_hours: z.union([z.literal(6), z.literal(12), z.literal(24)])
     .describe(
@@ -141,7 +320,12 @@ const GlobalArgsSchema = z.object({
     version: z.number().int().optional(),
   }).optional(),
   query_source: z.enum(["generated", "edited"]).optional(),
-  requirement: z.string().min(1).max(4000).optional(),
+  requirement: z.string().min(1).max(4000).describe(
+    "Free-form requirement. Required unless `definition` is sent.",
+  ).optional(),
+  revision: z.number().int().min(1).describe(
+    "The `revision` the change is based on. Required for structured PIRs; a different stored revision returns 409.",
+  ).optional(),
   status: z.enum(["draft", "active"]).describe(
     "`draft`: not monitored. `active`: monitored, unless `pause_reason` is set. Setting `active` on a PIR with a `pause_reason` resumes it. Moving a PIR back to `draft` and activating it again starts matching afresh with a 30-day backfill.",
   ).optional(),
@@ -167,10 +351,187 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   name: z.string().optional(),
+  based_on: z.object({
+    profile_revision: z.number().int().min(0),
+    topic_fingerprint: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  }).optional(),
   confirm_query: z.boolean().optional(),
   dataset_scope: z.object({
     type: z.enum(["default", "datasets"]),
     dataset_ids: z.array(z.string()).optional(),
+  }).optional(),
+  definition: z.object({
+    additional_criteria: z.array(z.object({
+      band: z.enum(["highly", "somewhat", "not"]),
+      id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")),
+      text: z.string().min(1).max(300),
+    })).optional(),
+    criterion_selections: z.object({
+      add: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")))
+        .optional(),
+      remove: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")))
+        .optional(),
+    }).optional(),
+    mode: z.enum(["managed", "custom"]),
+    question: z.union([
+      z.strictObject({
+        mode: z.enum(["inherit"]),
+      }),
+      z.strictObject({
+        mode: z.enum(["replace"]),
+        value: z.string().min(1).max(1000),
+      }),
+      z.string().min(1).max(1000),
+    ]).optional(),
+    schema_version: z.union([z.literal(1)]),
+    selections: z.object({
+      actor_notes: z.string().min(1).max(500).optional(),
+      actor_types: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "nation-state",
+            "crime-syndicate",
+            "criminal",
+            "activist",
+            "hacker",
+            "insider-disgruntled",
+            "insider-accidental",
+            "spy",
+            "terrorist",
+            "competitor",
+            "sensationalist",
+          ]),
+        ).optional(),
+      }).optional(),
+      actors: z.object({
+        add: z.array(z.string()).optional(),
+        remove: z.array(z.string()).optional(),
+      }).optional(),
+      attributed_countries: z.array(z.string()).optional(),
+      countries: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.string()).optional(),
+      }).optional(),
+      cves: z.array(z.string().regex(new RegExp("^CVE-\\d{4}-\\d{4,}$")))
+        .optional(),
+      excluded_actors: z.array(z.string()).optional(),
+      key_suppliers: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.object({
+          domains: z.array(
+            z.string().max(253).regex(
+              new RegExp(
+                "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,62}$",
+              ),
+            ),
+          ).optional(),
+          name: z.string().min(1).max(200),
+        })).optional(),
+      }).optional(),
+      malware_tools: z.array(z.string().min(1).max(100)).optional(),
+      motivations: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "personal-gain",
+            "organizational-gain",
+            "ideology",
+            "dominance",
+            "notoriety",
+            "coercion",
+            "revenge",
+          ]),
+        ).optional(),
+      }).optional(),
+      peers: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.object({
+          domains: z.array(
+            z.string().max(253).regex(
+              new RegExp(
+                "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z][a-z0-9-]{0,62}$",
+              ),
+            ),
+          ).optional(),
+          name: z.string().min(1).max(200),
+        })).optional(),
+      }).optional(),
+      sectors: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "aerospace",
+            "agriculture",
+            "automotive",
+            "chemical",
+            "commercial",
+            "communications",
+            "construction",
+            "defense",
+            "education",
+            "energy",
+            "entertainment",
+            "financial-services",
+            "government-local",
+            "government-national",
+            "government-public-services",
+            "government-regional",
+            "healthcare",
+            "hospitality-leisure",
+            "infrastructure",
+            "insurance",
+            "manufacturing",
+            "mining",
+            "non-profit",
+            "pharmaceuticals",
+            "professional-services",
+            "retail",
+            "technology",
+            "telecommunications",
+            "transportation",
+            "utilities",
+          ]),
+        ).optional(),
+      }).optional(),
+      targets: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(
+          z.enum([
+            "organization",
+            "customers",
+            "employees",
+            "executives",
+            "partners",
+            "events",
+            "products-infrastructure",
+          ]),
+        ).optional(),
+      }).optional(),
+      technique_ids: z.array(
+        z.string().regex(new RegExp("^T\\d{4}(?:\\.\\d{3})?$")),
+      ).optional(),
+      technologies: z.object({
+        mode: z.enum(["inherit", "replace"]),
+        value: z.array(z.string().min(1).max(100)).optional(),
+      }).optional(),
+    }).optional(),
+    title: z.union([
+      z.strictObject({
+        mode: z.enum(["inherit"]),
+      }),
+      z.strictObject({
+        mode: z.enum(["replace"]),
+        value: z.string().min(1).max(200),
+      }),
+      z.string().min(1).max(200),
+    ]).optional(),
+    topic_id: z.string().min(1).max(100).optional(),
+    relevance_criteria: z.array(z.object({
+      band: z.enum(["highly", "somewhat", "not"]),
+      id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")),
+      text: z.string().min(1).max(300),
+    })).optional(),
   }).optional(),
   digest_interval_hours: z.union([z.literal(6), z.literal(12), z.literal(24)])
     .optional(),
@@ -261,6 +622,7 @@ const InputsSchema = z.object({
   }).optional(),
   query_source: z.enum(["generated", "edited"]).optional(),
   requirement: z.string().min(1).max(4000).optional(),
+  revision: z.number().int().min(1).optional(),
   status: z.enum(["draft", "active"]).optional(),
   title: z.string().min(1).max(200).optional(),
   tlp: z.string().optional(),
@@ -272,7 +634,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Priority-intelligence. Registered at `@swamp/cloudflare/cloudforce-one/priority-intelligence`. */
 export const model = {
   type: "@swamp/cloudflare/cloudforce-one/priority-intelligence",
-  version: "2026.11.05.2",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -320,6 +682,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: based_on, definition, revision",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -347,16 +714,12 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
-        const missing = ["requirement"].filter((k) => g[k] === undefined);
-        if (missing.length > 0) {
-          throw new Error(
-            "create requires global arguments: " + missing.join(", "),
-          );
-        }
         const endpoint = "/accounts/" + g.account_id +
           "/cloudforce-one/v2/priority-intelligence";
         const body: Record<string, unknown> = {};
+        if (g.based_on !== undefined) body.based_on = g.based_on;
         if (g.dataset_scope !== undefined) body.dataset_scope = g.dataset_scope;
+        if (g.definition !== undefined) body.definition = g.definition;
         if (g.digest_interval_hours !== undefined) {
           body.digest_interval_hours = g.digest_interval_hours;
         }
@@ -450,6 +813,9 @@ export const model = {
         }
         if (g.requirement !== undefined) {
           filters.push(["requirement", String(g.requirement)]);
+        }
+        if (g.revision !== undefined) {
+          filters.push(["revision", String(g.revision)]);
         }
         if (g.status !== undefined) filters.push(["status", String(g.status)]);
         if (g.title !== undefined) filters.push(["title", String(g.title)]);
@@ -581,8 +947,10 @@ export const model = {
         }
         const existing = JSON.parse(new TextDecoder().decode(content));
         const body: Record<string, unknown> = {};
+        if (g.based_on !== undefined) body.based_on = g.based_on;
         if (g.confirm_query !== undefined) body.confirm_query = g.confirm_query;
         if (g.dataset_scope !== undefined) body.dataset_scope = g.dataset_scope;
+        if (g.definition !== undefined) body.definition = g.definition;
         if (g.digest_interval_hours !== undefined) {
           body.digest_interval_hours = g.digest_interval_hours;
         }
@@ -596,28 +964,10 @@ export const model = {
         if (g.query !== undefined) body.query = g.query;
         if (g.query_source !== undefined) body.query_source = g.query_source;
         if (g.requirement !== undefined) body.requirement = g.requirement;
+        if (g.revision !== undefined) body.revision = g.revision;
         if (g.status !== undefined) body.status = g.status;
         if (g.title !== undefined) body.title = g.title;
         if (g.tlp !== undefined) body.tlp = g.tlp;
-        const unset = ["requirement"].filter((k) => body[k] === undefined);
-        if (unset.length > 0) {
-          const live = await read(endpoint, existing.id, {
-            apiToken: g.apiToken,
-            apiKey: g.apiKey,
-            email: g.email,
-          });
-          for (const k of unset) {
-            if (live[k] !== undefined && live[k] !== null) body[k] = live[k];
-          }
-        }
-        const missingForUpdate = ["requirement"].filter((k) =>
-          body[k] === undefined
-        );
-        if (missingForUpdate.length > 0) {
-          throw new Error(
-            "update requires global arguments: " + missingForUpdate.join(", "),
-          );
-        }
         const result = await update(endpoint, existing.id, body, "PUT", {
           apiToken: g.apiToken,
           apiKey: g.apiKey,

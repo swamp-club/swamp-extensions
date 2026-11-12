@@ -1366,7 +1366,7 @@ const GlobalArgsSchema = z.object({
       showLastUpdateTime: z.boolean().optional(),
     }).describe("Deprecated. Use textModulesData instead.").optional(),
     issuerName: z.string().describe(
-      "Required. The issuer name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens.",
+      "Required. The issuer name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens. Ignored if `localizedIssuerName` is set, including when a patch request sets only this field. To change the issuer name of a class that has `localizedIssuerName`, update `localizedIssuerName` instead.",
     ).optional(),
     kind: z.string().describe(
       'Identifies what kind of resource this is. Value: the fixed string `"walletobjects#offerClass"`.',
@@ -1483,7 +1483,7 @@ const GlobalArgsSchema = z.object({
           .optional(),
       })).describe("Contains the translations for the string.").optional(),
     }).describe(
-      "Translated strings for the issuer_name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens.",
+      "Translated strings for the issuer_name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens. If set, this field takes precedence over `issuerName`.",
     ).optional(),
     localizedProvider: z.object({
       defaultValue: z.object({
@@ -5334,7 +5334,7 @@ const InputsSchema = z.object({
       showLastUpdateTime: z.boolean().optional(),
     }).describe("Deprecated. Use textModulesData instead.").optional(),
     issuerName: z.string().describe(
-      "Required. The issuer name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens.",
+      "Required. The issuer name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens. Ignored if `localizedIssuerName` is set, including when a patch request sets only this field. To change the issuer name of a class that has `localizedIssuerName`, update `localizedIssuerName` instead.",
     ).optional(),
     kind: z.string().describe(
       'Identifies what kind of resource this is. Value: the fixed string `"walletobjects#offerClass"`.',
@@ -5451,7 +5451,7 @@ const InputsSchema = z.object({
           .optional(),
       })).describe("Contains the translations for the string.").optional(),
     }).describe(
-      "Translated strings for the issuer_name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens.",
+      "Translated strings for the issuer_name. Recommended maximum length is 20 characters to ensure full string is displayed on smaller screens. If set, this field takes precedence over `issuerName`.",
     ).optional(),
     localizedProvider: z.object({
       defaultValue: z.object({
@@ -6845,7 +6845,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Wallet Offerobject. Registered at `@swamp/gcp/walletobjects/offerobject`. */
 export const model = {
   type: "@swamp/gcp/walletobjects/offerobject",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -6994,6 +6994,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

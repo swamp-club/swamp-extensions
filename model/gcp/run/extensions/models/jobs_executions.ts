@@ -189,6 +189,7 @@ const StateSchema = z.object({
             environmentVariables: z.unknown(),
           }).partial(),
           dockerBuild: z.object({}).partial(),
+          environmentVariables: z.array(z.unknown()),
           imageRepositoryUri: z.string(),
           serviceAccount: z.string(),
           tags: z.array(z.unknown()),
@@ -328,9 +329,6 @@ const StateSchema = z.object({
           medium: z.string(),
           sizeLimit: z.string(),
         }).partial(),
-        filestore: z.object({
-          volume: z.string(),
-        }).partial(),
         gcs: z.object({
           bucket: z.string(),
           mountOptions: z.array(z.unknown()),
@@ -414,7 +412,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Run Admin Jobs.Executions. Registered at `@swamp/gcp/run/jobs-executions`. */
 export const model = {
   type: "@swamp/gcp/run/jobs-executions",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -588,6 +586,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

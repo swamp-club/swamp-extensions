@@ -111,12 +111,12 @@ const GlobalArgsSchema = z.object({
     "List of routes included in the WARP client's tunnel. Both 'exclude' and 'include' cannot be set in the same request.",
   ).optional(),
   lan_allow_minutes: z.number().describe(
-    "The amount of time in minutes a user is allowed access to their LAN. A value of 0 will allow LAN access until the next WARP reconnection, such as a reboot or a laptop waking from sleep. Note that this field is omitted from the response if null or unset.",
+    "The amount of time in minutes a user is allowed access to their LAN. A value of 0 will allow LAN access until the next WARP reconnection, such as a reboot or a laptop waking from sleep. Set to null to unset.",
   ).optional(),
   lan_allow_subnet_size: z.number().describe(
-    "The size of the subnet for the local access network. Note that this field is omitted from the response if null or unset.",
+    "The size of the subnet for the local access network. Set to null to unset.",
   ).optional(),
-  match: z.string().max(500).describe(
+  match: z.string().max(10000).describe(
     'The wirefilter expression to match devices. Available values: "identity.email", "identity.groups.id", "identity.groups.name", "identity.groups.email", "identity.service_token_uuid", "identity.saml_attributes", "network", "os.name", "os.version", "device.tags".',
   ).optional(),
   name: z.string().max(100).describe("The name of the device settings profile.")
@@ -150,6 +150,11 @@ const GlobalArgsSchema = z.object({
     allowed: z.array(z.string()),
     default: z.string(),
   }).describe("Virtual network access settings for the device.").optional(),
+  fallback_domains: z.array(z.object({
+    description: z.string().max(100).optional(),
+    dns_server: z.array(z.string()).optional(),
+    suffix: z.string(),
+  })).optional(),
   profile_type: z.enum(["warp", "browser_extension"]).describe(
     "The client type to which the device settings profile applies. This field is set when the profile is created and cannot be changed.",
   ).optional(),
@@ -281,7 +286,7 @@ const InputsSchema = z.object({
   })).optional(),
   lan_allow_minutes: z.number().optional(),
   lan_allow_subnet_size: z.number().optional(),
-  match: z.string().max(500).optional(),
+  match: z.string().max(10000).optional(),
   name: z.string().max(100).optional(),
   precedence: z.number().optional(),
   register_interface_ip_with_dns: z.boolean().optional(),
@@ -298,6 +303,11 @@ const InputsSchema = z.object({
     allowed: z.array(z.string()),
     default: z.string(),
   }).optional(),
+  fallback_domains: z.array(z.object({
+    description: z.string().max(100).optional(),
+    dns_server: z.array(z.string()).optional(),
+    suffix: z.string(),
+  })).optional(),
   profile_type: z.enum(["warp", "browser_extension"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -307,7 +317,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Policy. Registered at `@swamp/cloudflare/devices/policy`. */
 export const model = {
   type: "@swamp/cloudflare/devices/policy",
-  version: "2026.11.10.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -404,6 +414,11 @@ export const model = {
       description: "Added: enable_netbt",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Added: fallback_domains",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -470,6 +485,9 @@ export const model = {
         if (g.exclude !== undefined) body.exclude = g.exclude;
         if (g.exclude_office_ips !== undefined) {
           body.exclude_office_ips = g.exclude_office_ips;
+        }
+        if (g.fallback_domains !== undefined) {
+          body.fallback_domains = g.fallback_domains;
         }
         if (g.global_acceleration !== undefined) {
           body.global_acceleration = g.global_acceleration;

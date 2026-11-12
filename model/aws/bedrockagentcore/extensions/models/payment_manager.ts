@@ -38,7 +38,7 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const AuthorizingClaimMatchValueSchema = z.object({
+const AuthorizingClaimMatchValueTypeSchema = z.object({
   ClaimMatchValue: z.object({
     MatchValueString: z.string().min(1).max(255).regex(
       new RegExp("^[A-Za-z0-9_.:/-]+$"),
@@ -55,10 +55,10 @@ const CustomClaimValidationTypeSchema = z.object({
     new RegExp("^[A-Za-z0-9_.-:]+$"),
   ),
   InboundTokenClaimValueType: z.enum(["STRING", "STRING_ARRAY"]),
-  AuthorizingClaimMatchValue: AuthorizingClaimMatchValueSchema,
+  AuthorizingClaimMatchValue: AuthorizingClaimMatchValueTypeSchema,
 });
 
-const CustomJWTAuthorizerSchema = z.object({
+const CustomJWTAuthorizerConfigurationSchema = z.object({
   DiscoveryUrl: z.string().regex(
     new RegExp(
       "^[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?$",
@@ -79,7 +79,7 @@ const TagSchema = z.object({
   Value: z.string().min(0).max(256).describe("The value for the tag."),
 });
 
-const AuthorizingClaimMatchValueStateSchema = z.object({
+const AuthorizingClaimMatchValueTypeStateSchema = z.object({
   ClaimMatchValue: z.object({
     MatchValueString: z.string(),
     MatchValueStringList: z.array(z.string()),
@@ -90,10 +90,10 @@ const AuthorizingClaimMatchValueStateSchema = z.object({
 const CustomClaimValidationTypeStateSchema = z.object({
   InboundTokenClaimName: z.string(),
   InboundTokenClaimValueType: z.string(),
-  AuthorizingClaimMatchValue: AuthorizingClaimMatchValueStateSchema,
+  AuthorizingClaimMatchValue: AuthorizingClaimMatchValueTypeStateSchema,
 }).partial();
 
-const CustomJWTAuthorizerStateSchema = z.object({
+const CustomJWTAuthorizerConfigurationStateSchema = z.object({
   DiscoveryUrl: z.string(),
   AllowedAudience: z.array(z.string()),
   AllowedClients: z.array(z.string()),
@@ -132,7 +132,7 @@ const GlobalArgsSchema = z.object({
     "The type of authorizer for the payment manager",
   ).optional(),
   AuthorizerConfiguration: z.object({
-    CustomJWTAuthorizer: CustomJWTAuthorizerSchema.optional(),
+    CustomJWTAuthorizer: CustomJWTAuthorizerConfigurationSchema.optional(),
   }).describe("The authorizer configuration for the payment manager")
     .optional(),
   RoleArn: z.string().min(1).max(2048).regex(
@@ -152,7 +152,7 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   AuthorizerType: z.string().optional(),
   AuthorizerConfiguration: z.object({
-    CustomJWTAuthorizer: CustomJWTAuthorizerStateSchema,
+    CustomJWTAuthorizer: CustomJWTAuthorizerConfigurationStateSchema,
   }).partial().optional(),
   RoleArn: z.string().optional(),
   PaymentManagerId: z.string().optional(),
@@ -184,7 +184,7 @@ const InputsSchema = z.object({
     "The type of authorizer for the payment manager",
   ).optional(),
   AuthorizerConfiguration: z.object({
-    CustomJWTAuthorizer: CustomJWTAuthorizerSchema.optional(),
+    CustomJWTAuthorizer: CustomJWTAuthorizerConfigurationSchema.optional(),
   }).describe("The authorizer configuration for the payment manager")
     .optional(),
   RoleArn: z.string().min(1).max(2048).regex(
@@ -218,7 +218,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore PaymentManager. Registered at `@swamp/aws/bedrockagentcore/payment-manager`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/payment-manager",
-  version: "2026.11.08.2",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.06.06.1",
@@ -267,6 +267,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

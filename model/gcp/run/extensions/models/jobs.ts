@@ -254,6 +254,9 @@ const GlobalArgsSchema = z.object({
           dockerBuild: z.unknown().describe(
             "Optional. Builds the source using Docker.",
           ).optional(),
+          environmentVariables: z.unknown().describe(
+            "Optional. Environment variables for the build.",
+          ).optional(),
           imageRepositoryUri: z.unknown().describe(
             "Required. Artifact Registry URI to store the built image.",
           ).optional(),
@@ -467,19 +470,12 @@ const GlobalArgsSchema = z.object({
         ).optional(),
         emptyDir: z.object({
           medium: z.unknown().describe(
-            "The medium on which the data is stored. Acceptable values today is only MEMORY or none. When none, the default will currently be backed by memory but could change over time. +optional",
+            "The medium on which the data is stored. Acceptable values are `MEMORY`, `DISK`, or unset (`MEDIUM_UNSPECIFIED`). When unset, the default is currently memory-backed but could change over time.",
           ).optional(),
           sizeLimit: z.unknown().describe(
-            "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. More info: https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume. Info in Kubernetes: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+            "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. For more information, see [Configure in-memory volume mounts](https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume) and the [Kubernetes `emptyDir` volume documentation](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir).",
           ).optional(),
         }).describe("Ephemeral storage used as a shared volume.").optional(),
-        filestore: z.object({
-          volume: z.unknown().describe(
-            "Required. The resource name of the Filestore volume. Format: `projects/{project}/locations/{location}/volumePools/{volume_pool}/volumes/{volume}`",
-          ).optional(),
-        }).describe(
-          "Optional. Represents a volume backed by a Filestore instance.",
-        ).optional(),
         gcs: z.object({
           bucket: z.unknown().describe("Cloud Storage Bucket name.").optional(),
           mountOptions: z.unknown().describe(
@@ -638,6 +634,7 @@ const StateSchema = z.object({
           buildConfig: z.object({
             buildpacksBuild: z.unknown(),
             dockerBuild: z.unknown(),
+            environmentVariables: z.unknown(),
             imageRepositoryUri: z.unknown(),
             serviceAccount: z.unknown(),
             tags: z.unknown(),
@@ -724,9 +721,6 @@ const StateSchema = z.object({
           emptyDir: z.object({
             medium: z.unknown(),
             sizeLimit: z.unknown(),
-          }).partial(),
-          filestore: z.object({
-            volume: z.unknown(),
           }).partial(),
           gcs: z.object({
             bucket: z.unknown(),
@@ -872,6 +866,9 @@ const InputsSchema = z.object({
           ).optional(),
           dockerBuild: z.unknown().describe(
             "Optional. Builds the source using Docker.",
+          ).optional(),
+          environmentVariables: z.unknown().describe(
+            "Optional. Environment variables for the build.",
           ).optional(),
           imageRepositoryUri: z.unknown().describe(
             "Required. Artifact Registry URI to store the built image.",
@@ -1086,19 +1083,12 @@ const InputsSchema = z.object({
         ).optional(),
         emptyDir: z.object({
           medium: z.unknown().describe(
-            "The medium on which the data is stored. Acceptable values today is only MEMORY or none. When none, the default will currently be backed by memory but could change over time. +optional",
+            "The medium on which the data is stored. Acceptable values are `MEMORY`, `DISK`, or unset (`MEDIUM_UNSPECIFIED`). When unset, the default is currently memory-backed but could change over time.",
           ).optional(),
           sizeLimit: z.unknown().describe(
-            "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. More info: https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume. Info in Kubernetes: https://kubernetes.io/docs/concepts/storage/volumes/#emptydir",
+            "Limit on the storage usable by this EmptyDir volume. The size limit is also applicable for memory medium. The maximum usage on memory medium EmptyDir would be the minimum value between the SizeLimit specified here and the sum of memory limits of all containers. The default is nil which means that the limit is undefined. For more information, see [Configure in-memory volume mounts](https://cloud.google.com/run/docs/configuring/in-memory-volumes#configure-volume) and the [Kubernetes `emptyDir` volume documentation](https://kubernetes.io/docs/concepts/storage/volumes/#emptydir).",
           ).optional(),
         }).describe("Ephemeral storage used as a shared volume.").optional(),
-        filestore: z.object({
-          volume: z.unknown().describe(
-            "Required. The resource name of the Filestore volume. Format: `projects/{project}/locations/{location}/volumePools/{volume_pool}/volumes/{volume}`",
-          ).optional(),
-        }).describe(
-          "Optional. Represents a volume backed by a Filestore instance.",
-        ).optional(),
         gcs: z.object({
           bucket: z.unknown().describe("Cloud Storage Bucket name.").optional(),
           mountOptions: z.unknown().describe(
@@ -1221,7 +1211,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Run Admin Jobs. Registered at `@swamp/gcp/run/jobs`. */
 export const model = {
   type: "@swamp/gcp/run/jobs",
-  version: "2026.11.08.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1506,6 +1496,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

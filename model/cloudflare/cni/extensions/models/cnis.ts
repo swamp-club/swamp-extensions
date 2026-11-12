@@ -48,7 +48,7 @@ const GlobalArgsSchema = z.object({
     extra_prefixes: z.array(z.string()),
     md5_key: z.string().optional(),
   }).optional(),
-  bgp_mode: z.enum(["dynamic_route_exchange", "advertise_only"]).describe(
+  bgp_mode: z.string().describe(
     "The BGP mode for a CNI.\nOne of the following:\n* `dynamic_route_exchange`\n* `advertise_only`",
   ).optional(),
   cust_ip: z.string().describe(
@@ -104,7 +104,7 @@ const InputsSchema = z.object({
     extra_prefixes: z.array(z.string()),
     md5_key: z.string().optional(),
   }).optional(),
-  bgp_mode: z.enum(["dynamic_route_exchange", "advertise_only"]).optional(),
+  bgp_mode: z.string().optional(),
   cust_ip: z.string().optional(),
   id: z.string().optional(),
   interconnect: z.string().optional(),
@@ -122,7 +122,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Cnis. Registered at `@swamp/cloudflare/cni/cnis`. */
 export const model = {
   type: "@swamp/cloudflare/cni/cnis",
-  version: "2026.10.23.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -181,6 +181,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

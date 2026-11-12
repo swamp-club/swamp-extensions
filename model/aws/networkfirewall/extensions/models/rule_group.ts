@@ -62,7 +62,9 @@ const ReferenceSetsSchema = z.object({
 
 const RulesSourceListSchema = z.object({
   Targets: z.array(z.string()),
-  TargetTypes: z.array(z.enum(["TLS_SNI", "HTTP_HOST"])),
+  TargetTypes: z.array(
+    z.enum(["TLS_SNI", "HTTP_HOST", "AWS_ROUTE_53_RESOLVED_DOMAIN"]),
+  ),
   GeneratedRulesType: z.enum([
     "ALLOWLIST",
     "DENYLIST",
@@ -392,7 +394,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkFirewall RuleGroup. Registered at `@swamp/aws/networkfirewall/rule-group`. */
 export const model = {
   type: "@swamp/aws/networkfirewall/rule-group",
-  version: "2026.11.08.2",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -461,6 +463,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
