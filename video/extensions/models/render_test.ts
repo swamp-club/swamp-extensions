@@ -29,6 +29,7 @@ import {
   type Env,
   measureScripts,
   renderArgs,
+  secondTake,
   setup,
   SPEECH,
   teardown,
@@ -428,14 +429,6 @@ Deno.test("render: malformed redactions in the screen analysis are refused, not 
     await teardown(env);
   }
 });
-
-/** A second recording, built on the same instances as the first. */
-async function secondTake(env: Env, name = "second"): Promise<Env> {
-  const other = { ...env, rec: `${env.dir}/${name}.mkv` };
-  await Deno.writeTextFile(other.rec, "not really a video");
-  await built(other);
-  return other;
-}
 
 const joinArgs = (env: Env, other: Env, extra: Record<string, unknown> = {}) =>
   renderArgs(env, {

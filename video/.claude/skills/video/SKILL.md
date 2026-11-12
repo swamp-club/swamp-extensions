@@ -130,8 +130,7 @@ edit list and transcribes it again. Each take keeps its own edit.txt, and chat
 edits name that take's `recordingPath`. Rerun video-recut with the same `takes`
 afterwards. The joined files are `<first>.joined.*` unless `output` says
 otherwise. For a crossfade, set `takeTransition: fade` on the media instance.
-Only the first take can open cold. video-describe doesn't cover a joined video
-yet.
+Only the first take can open cold.
 
 ## Describing it
 
@@ -151,6 +150,11 @@ YouTube needs at least three chapters, each 10s or longer, starting at 0:00;
 describe drops chapters that don't fit and omits them all below three. Pass
 `presenter=<instance>` (a @swamp/video/presenter) to add the call to action and
 links.
+
+For a joined video, `recordingPath` is the joined path (`<first>.joined`, or the
+`output` given to video-recut). Draft chapters take by take, from each take's
+own transcript and edit.txt stamps, and give each chapter `take`: the take name
+or its recording path (a chapter without one is in the first take).
 
 ## Things to check before saying it's done
 

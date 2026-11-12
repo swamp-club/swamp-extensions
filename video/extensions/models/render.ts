@@ -52,6 +52,7 @@ import {
 } from "./_lib/graph.ts";
 import {
   ensureWorkDir,
+  joinedTake,
   type MediaInfo,
   probe,
   type Take,
@@ -153,12 +154,9 @@ function renderTargets(
     );
   }
   const takes = args.takes.map((path) => takeOf(resolvePath(ctx, path)));
-  const stem = args.output
-    ? resolvePath(ctx, args.output).replace(/\.mp4$/i, "")
-    : `${takes[0].stem}.joined`;
-  // takeOf reads the last dot as an extension, and a stem can hold one: this
-  // one's is ours, so "demo.joined" stays itself rather than becoming "demo".
-  const out = takeOf(`${stem}.mp4`);
+  const out = joinedTake(
+    args.output ? resolvePath(ctx, args.output) : `${takes[0].stem}.joined`,
+  );
   const clash = takes.find((t) => t.stem === out.stem || t.name === out.name);
   if (clash) {
     throw new Error(

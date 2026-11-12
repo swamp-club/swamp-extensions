@@ -51,6 +51,15 @@ export function takeOf(recordingPath: string): Take {
   };
 }
 
+/**
+ * The take a joined video is named after, from its path with or without the
+ * .mp4: takeOf reads the last dot as an extension, and a joined stem can hold
+ * one, so "demo.joined" stays itself rather than becoming "demo".
+ */
+export function joinedTake(path: string): Take {
+  return takeOf(`${path.replace(/\.mp4$/i, "")}.mp4`);
+}
+
 export async function ensureWorkDir(take: Take): Promise<void> {
   await Deno.mkdir(take.workDir, { recursive: true });
 }

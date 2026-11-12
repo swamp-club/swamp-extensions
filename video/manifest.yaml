@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/video"
-version: "2026.11.05.1"
+version: "2026.11.12.1"
 license: "AGPL-3.0-or-later"
 visibility: private
 description: |
@@ -23,7 +23,8 @@ description: |
   - `@swamp/video/edit`: the edit list; `build`, `cut`, `keep`, `speed`,
     `cold-open`, `export` and `import` of edit.txt
   - `@swamp/video/render`: the finished video, thumbnail and captions
-  - `@swamp/video/describe`: YouTube title, description and chapters
+  - `@swamp/video/describe`: YouTube title, description and chapters,
+    for one take or a joined video
   - `@swamp/video/presenter`, `@swamp/video/media`: per-person details and
     render settings, kept in your repo
 

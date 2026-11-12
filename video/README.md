@@ -213,8 +213,19 @@ left alone. `output` picks another path (without the suffix).
   crossfades them instead (0.7s), which shortens the video by that much per join.
 - The output takes the first take's frame rate and size (or the media instance's
   size). A take that differs is converted, with a warning.
-- `video-describe` doesn't cover a joined video yet: it maps chapters through
-  one recording's edit list.
+- `video-describe` takes the joined path as `recordingPath` (e.g.
+  `demo-1.joined`, or your `output`). Each chapter's `start` is a raw time in
+  one take, and `take` names that take, by name (`demo-2`) or by the recording
+  path you passed to `video-recut`; a chapter without `take` is in the first
+  take. Each one is mapped through its take's edit list and moved to where that
+  take starts in the joined video:
+
+  ```yaml
+  chapters:
+    - { start: "0:00", title: Setup }
+    - { start: "1:12", title: First run }
+    - { start: "0:05", title: The missing step, take: demo-2 }
+  ```
 
 ## Cards
 

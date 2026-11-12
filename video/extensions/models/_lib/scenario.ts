@@ -174,6 +174,14 @@ export async function built(env: Env, args: Record<string, unknown> = {}) {
   };
 }
 
+/** A second recording, built on the same instances as the first. */
+export async function secondTake(env: Env, name = "second"): Promise<Env> {
+  const other = { ...env, rec: `${env.dir}/${name}.mkv` };
+  await Deno.writeTextFile(other.rec, "not really a video");
+  await built(other);
+  return other;
+}
+
 export async function analyzed(env: Env) {
   await screen.methods.analyze.execute(
     {

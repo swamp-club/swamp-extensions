@@ -15,9 +15,12 @@
 
 /**
  * `@swamp/video/describe`: a YouTube title, description and chapters for a
- * finished take. Chapter starts are given in raw recording time (where they
- * happen in the transcript) and mapped through the edit list; the agent
- * drafts title, summary and chapters from the transcript and screen text.
+ * finished take, or for a video joined from several. Chapter starts are given
+ * in raw recording time (where they happen in the transcript) and mapped
+ * through the edit list; in a joined video each chapter names its take and is
+ * mapped through that take's edit list, then moved to where the take starts.
+ * The agent drafts title, summary and chapters from the transcript and screen
+ * text.
  *
  * @module
  */
@@ -31,7 +34,7 @@ import {
   type VideoContext,
 } from "./_lib/context.ts";
 import { outputStarts, remapper, type Span } from "./_lib/edit_list.ts";
-import { ensureWorkDir, takeOf } from "./_lib/media.ts";
+import { ensureWorkDir, joinedTake, type Take, takeOf } from "./_lib/media.ts";
 import { parseTime } from "./edit.ts";
 import { PresenterSchema } from "./presenter.ts";
 
@@ -40,10 +43,15 @@ const ChapterSchema = z.object({
     "Raw recording time the chapter starts: seconds or m:ss",
   ),
   title: z.string(),
+  take: z.string().optional().describe(
+    "A joined video: the take the chapter is in, by take name or recording path (default: the first)",
+  ),
 });
 
 const DescribeArgs = z.object({
-  recordingPath: z.string(),
+  recordingPath: z.string().describe(
+    "The recording, or a joined video's path (e.g. demo.joined)",
+  ),
   edit: z.string().default("edit"),
   render: z.string().optional().describe(
     "The @swamp/video/render instance (for the intro length and final duration)",
@@ -63,7 +71,13 @@ export const YoutubeSchema = z.object({
   title: z.string(),
   description: z.string(),
   chapters: z.array(
-    z.object({ start: z.number(), at: z.number(), title: z.string() }),
+    z.object({
+      start: z.number(),
+      at: z.number(),
+      title: z.string(),
+      /** A joined video: the take the chapter's start is in. */
+      take: z.string().optional(),
+    }),
   ),
   chaptersIncluded: z.boolean(),
   path: z.string(),
@@ -79,18 +93,20 @@ export function chapterTime(t: number): string {
 
 /**
  * Chapters at output times under YouTube's rules: the first at 0:00, each
- * at least 10s long, at least three — otherwise none.
+ * at least 10s long, at least three — otherwise none. Chapters are ordered by
+ * where they land, so chapters from several takes fit together.
  */
-export function fitChapters(
-  chapters: { start: number; title: string }[],
-  toFinal: (t: number) => number,
+export function fitChapters<C extends { start: number; title: string }>(
+  chapters: C[],
+  toFinal: (c: C) => number,
   duration: number,
 ): {
-  chapters: { start: number; at: number; title: string }[];
+  chapters: (C & { at: number })[];
   included: boolean;
 } {
-  const mapped = [...chapters].sort((a, b) => a.start - b.start)
-    .map((c) => ({ ...c, at: Math.round(toFinal(c.start) * 100) / 100 }));
+  const mapped = chapters
+    .map((c) => ({ ...c, at: Math.round(toFinal(c) * 100) / 100 }))
+    .sort((a, b) => a.at - b.at || a.start - b.start);
   const out: typeof mapped = [];
   for (const c of mapped) {
     const at = out.length === 0 ? 0 : c.at;
@@ -129,14 +145,153 @@ export function descriptionText(
   return sections.join("\n\n");
 }
 
+/** Where one take's raw times land in the finished video. */
+interface Place {
+  take: Take;
+  /** The edited take's length. */
+  seconds: number;
+  toFinal: (t: number) => number;
+  /**
+   * A joined video's take: its last kept raw moment. A chapter after it would
+   * land on the next take, so it is refused rather than moved there.
+   */
+  rawEnd?: number;
+}
+
+interface JoinedTake {
+  recording: string;
+  take: string;
+  startSeconds: number;
+  seconds: number;
+}
+
+async function editList(
+  ctx: VideoContext,
+  edit: string,
+  take: Take,
+): Promise<{ spans: Span[]; fps: number }> {
+  return await requireTakeData(
+    ctx,
+    edit,
+    "editList",
+    take,
+    "run the edit instance's build method first",
+  ) as { spans: Span[]; fps: number };
+}
+
+/**
+ * The video being described and its takes. A render record under the joined
+ * name that lists takes makes it a joined video; anything else (a single take,
+ * or a demo.mp4 whose joined name is itself) is described as one take.
+ */
+async function describeTargets(
+  ctx: VideoContext,
+  args: { recordingPath: string; edit: string; render?: string },
+): Promise<{
+  take: Take;
+  video: Record<string, unknown> | undefined;
+  places: Place[];
+}> {
+  const path = resolvePath(ctx, args.recordingPath);
+  const joined = joinedTake(path);
+  // Only a record for exactly this joined recording counts: a single take's
+  // own record under the same name (demo.MP4 is take demo too) falls through
+  // to the single-take path below instead of failing as a name clash.
+  const joinedVideo = args.render
+    ? (await ctx.readModelData(args.render, "video")).find((r) =>
+      r.name === joined.name && r.attributes?.recording === joined.recording
+    )?.attributes
+    : undefined;
+  const takes = joinedVideo?.takes as JoinedTake[] | undefined;
+  if (joinedVideo && takes?.length) {
+    const shift = (joinedVideo.introSeconds as number | undefined) ?? 0;
+    const hook = (joinedVideo.hookSeconds as number | undefined) ?? 0;
+    const places: Place[] = [];
+    for (const [k, t] of takes.entries()) {
+      const take = takeOf(t.recording);
+      const list = await editList(ctx, args.edit, take);
+      const remap = remapper(list.spans, list.fps);
+      places.push({
+        take,
+        seconds: t.seconds,
+        rawEnd: list.spans.at(-1)?.[1] ?? 0,
+        // Only the first take can open cold; render starts it at 0 then, and
+        // shifts what follows the hook by the intro.
+        toFinal: k === 0
+          ? (s) => remap(s) < hook ? remap(s) : remap(s) + shift
+          : (s) => remap(s) + t.startSeconds,
+      });
+    }
+    return { take: joined, video: joinedVideo, places };
+  }
+  // takeOf would read "demo.joined" as take demo, the first take: say what's
+  // missing rather than describe that take alone.
+  if (/\.joined(\.mp4)?$/i.test(path)) {
+    throw new Error(
+      `no joined video ${joined.name} with takes on ${
+        args.render ?? "(no render instance)"
+      }: pass the render instance, and render the takes with video-recut`,
+    );
+  }
+  const take = takeOf(path);
+  const list = await editList(ctx, args.edit, take);
+  const video = args.render
+    ? await readTakeData(ctx, args.render, "video", take)
+    : undefined;
+  const shift = (video?.introSeconds as number | undefined) ?? 0;
+  // A cold open's hook plays before the intro: only later times shift.
+  const hook = (video?.hookSeconds as number | undefined) ?? 0;
+  const remap = remapper(list.spans, list.fps);
+  return {
+    take,
+    video,
+    places: [{
+      take,
+      seconds: outputStarts(list.spans, list.fps).total,
+      toFinal: (s) => remap(s) < hook ? remap(s) : remap(s) + shift,
+    }],
+  };
+}
+
+/** The take a chapter names: the first when it names none. */
+function placeOf(
+  places: Place[],
+  name: string | undefined,
+  ctx: VideoContext,
+): Place {
+  if (name === undefined || name === "") return places[0];
+  const named = takeOf(resolvePath(ctx, name));
+  const place = places.find((p) =>
+    p.take.name === name || p.take.recording === named.recording
+  );
+  if (!place) {
+    throw new Error(
+      places.length > 1
+        ? `chapter take ${name} is not in this video: its takes are ${
+          places.map((p) => p.take.name).join(", ")
+        }`
+        : `chapter take ${name} is not ${
+          places[0].take.name
+        }: only a joined video has several takes`,
+    );
+  }
+  return place;
+}
+
 export const model = {
   type: "@swamp/video/describe",
-  version: "2026.10.30.1",
+  version: "2026.11.12.1",
   globalArguments: z.object({}),
   upgrades: [
     {
       toVersion: "2026.10.30.1",
       description: "Chapters follow a cold open (no change without one)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description:
+        "Describe a joined video: chapters name their take (no change for one take)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -157,30 +312,28 @@ export const model = {
         args: z.infer<typeof DescribeArgs>,
         ctx: VideoContext,
       ) => {
-        const take = takeOf(resolvePath(ctx, args.recordingPath));
-        const list = await requireTakeData(
-          ctx,
-          args.edit,
-          "editList",
-          take,
-          "run the edit instance's build method first",
-        ) as { spans: Span[]; fps: number };
-        const video = args.render
-          ? await readTakeData(ctx, args.render, "video", take)
-          : undefined;
-        const shift = (video?.introSeconds as number | undefined) ?? 0;
-        // A cold open's hook plays before the intro: only later times shift.
-        const hook = (video?.hookSeconds as number | undefined) ?? 0;
-        const duration = (video?.durationSeconds as number | undefined) ??
-          outputStarts(list.spans, list.fps).total;
-        const remap = remapper(list.spans, list.fps);
+        const { take, video, places } = await describeTargets(ctx, args);
+        const duration = video?.durationSeconds as number | undefined;
         const { chapters, included } = fitChapters(
           args.chapters.map((c) => ({
             start: parseTime(c.start),
             title: c.title,
-          })),
-          (t) => remap(t) < hook ? remap(t) : remap(t) + shift,
-          duration,
+            place: placeOf(places, c.take, ctx),
+          })).map((c) => {
+            const end = c.place.rawEnd;
+            if (end !== undefined && c.start > end) {
+              throw new Error(
+                `chapter "${c.title}" starts at ${
+                  chapterTime(c.start)
+                }, after take ${c.place.take.name} ends (${
+                  chapterTime(end)
+                }): give it the take it is in`,
+              );
+            }
+            return c;
+          }),
+          (c) => c.place.toFinal(c.start),
+          duration ?? places[0].seconds,
         );
         if (!included && args.chapters.length) {
           ctx.logger.info(
@@ -206,7 +359,12 @@ export const model = {
           take: take.name,
           title: args.title,
           description,
-          chapters,
+          chapters: chapters.map(({ start, at, title, place }) => ({
+            start,
+            at,
+            title,
+            ...(places.length > 1 ? { take: place.take.name } : {}),
+          })),
           chaptersIncluded: included,
           path,
           writtenAt: new Date().toISOString(),
