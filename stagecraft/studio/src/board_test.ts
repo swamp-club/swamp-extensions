@@ -49,7 +49,7 @@ import {
   withoutFilled,
 } from "./board.ts";
 import { layout } from "./layout.ts";
-import { exampleText, loadOk } from "./test_support.ts";
+import { exampleText, loadOk, modelFile } from "./test_support.ts";
 
 function card(key: string, stage: string, extra: Partial<BoardCard> = {}) {
   return {
@@ -126,6 +126,62 @@ Deno.test("board: the columns follow the flow, terminal stages last", async () =
       s.terminal,
       loaded.definition.stages.find((d) => d.id === s.id)?.terminal === true,
     );
+  }
+});
+
+// swamp-club #4494: stages in one tracker-status lane sit at increasing
+// columns of that lane, so sorting by column first interleaved the lanes:
+// intake, research, done, review, abandoned, fact-check, deliver.
+const ONE_LANE_OF_WORK = `schemaVersion: 5
+stages:
+  - id: intake
+    initial: true
+    tracker: { status: open }
+    transitions: [{ name: next, to: research }]
+  - id: research
+    tracker: { status: in_progress }
+    transitions: [{ name: next, to: review }]
+  - id: review
+    tracker: { status: in_progress }
+    transitions: [{ name: next, to: fact-check }]
+  - id: fact-check
+    tracker: { status: in_progress }
+    transitions: [{ name: next, to: deliver }]
+  - id: deliver
+    tracker: { status: in_progress }
+    transitions: [{ name: next, to: done }]
+  - id: done
+    terminal: true
+    tracker: { status: shipped }
+  - id: abandoned
+    terminal: true
+    tracker: { status: closed }
+globalTransitions:
+  - name: abandon
+    to: abandoned
+`;
+
+Deno.test("board: stages sharing a tracker status keep the flow, not their lane's columns (swamp-club #4494)", async () => {
+  const loaded = await loadOk("tiny", modelFile(ONE_LANE_OF_WORK));
+  const terminal = (id: string) =>
+    loaded.definition.stages.find((s) => s.id === id)?.terminal === true;
+  for (const direction of ["across", "down"] as const) {
+    const drawn = layout(loaded.definition, loaded.view, direction);
+    // The case the bug needs: review later in research's lane, and done
+    // first in a lane of its own.
+    const tile = (id: string) => drawn.tiles.get(id)!;
+    assertEquals(tile("review").lane, tile("research").lane, direction);
+    assert(tile("review").col > tile("research").col, direction);
+    assertEquals(tile("done").col, 0, direction);
+    assertEquals(stageOrder(drawn, terminal).map((s) => s.id), [
+      "intake",
+      "research",
+      "review",
+      "fact-check",
+      "deliver",
+      "done",
+      "abandoned",
+    ], direction);
   }
 });
 
