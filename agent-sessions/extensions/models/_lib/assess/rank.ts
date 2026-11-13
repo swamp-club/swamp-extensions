@@ -25,6 +25,12 @@ import {
 } from "../contract/swampify.ts";
 import { type RedactContext, redactProse } from "../redact.ts";
 import type { Cost } from "./sessions.ts";
+import {
+  candidateOccurrences,
+  type CollectedOccurrence,
+  type OccurrenceViews,
+  type SwampifyOccurrences,
+} from "./occurrences.ts";
 
 /** A candidate needs at least this many distinct sessions (and so occurrences). */
 export const MIN_SESSIONS = 3;
@@ -68,6 +74,8 @@ export interface Occurrence {
   readonly steps?: readonly string[];
   readonly program?: string;
   readonly excerpt?: ExcerptSource;
+  /** Both cost views and the turn span, for `swampify-occurrences`. */
+  readonly views?: OccurrenceViews;
 }
 
 interface Latest {
@@ -97,6 +105,8 @@ interface Group {
   readonly directories: Set<string>;
   /** The latest occurrence per session, for the most recent refs and excerpts. */
   readonly latest: Map<string, Latest>;
+  /** Every occurrence that carried views. */
+  readonly collected: CollectedOccurrence[];
 }
 
 const sessionKeyOf = (s: SessionRef) => `${s.harness}:${s.sessionId}`;
@@ -188,6 +198,7 @@ export class CandidateCollector {
         sessions: new Set(),
         directories: new Set(),
         latest: new Map(),
+        collected: [],
       };
       this.#groups.set(id, g);
     }
@@ -199,6 +210,9 @@ export class CandidateCollector {
     g.activeMs.push(o.cost.activeMs);
     g.weighted.push(weightedTokens(o.cost));
     if (o.cost.failed) g.failed++;
+    if (o.views) {
+      g.collected.push({ atMs: o.atMs, session: o.session, views: o.views });
+    }
     g.firstMs = Math.min(g.firstMs, o.atMs);
     g.lastMs = Math.max(g.lastMs, o.atMs);
     const sk = sessionKeyOf(o.session);
@@ -217,6 +231,21 @@ export class CandidateCollector {
         ? { excerpt: prev.excerpt, excerptMs: prev.excerptMs }
         : {}),
     });
+  }
+
+  /**
+   * Every occurrence of the groups whose candidate id is in `ids`, whether or
+   * not the group reached the set, in id order.
+   */
+  async occurrences(
+    ids: ReadonlySet<string>,
+  ): Promise<SwampifyOccurrences["candidates"]> {
+    const out: SwampifyOccurrences["candidates"] = [];
+    for (const g of this.#groups.values()) {
+      const id = await swampifyCandidateId(g.kind, g.invocation, g.key);
+      if (ids.has(id)) out.push(candidateOccurrences(id, g.collected));
+    }
+    return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
 
   /** How many groups are held; for tests and logs. */

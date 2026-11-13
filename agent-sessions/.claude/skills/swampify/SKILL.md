@@ -5,9 +5,11 @@ description: >
   and turn one into a swamp behavior or workflow. Runs @swamp/agent-sessions'
   import and assess, has a cheaper model the user picks read a few example
   sessions of the top candidates, offers three to five options with their
-  measured cost, records the pick, and hands it to getting-started to build
-  and run once. Use when the user asks what to automate from their history,
-  or when a swamp start brief has kind assess. Triggers on "what should I
+  measured cost, records the pick, has it built and run once, then compares
+  raw against swamp. Use when the user asks what to automate from their
+  history, or is handed a Swampify start brief: a kick-off ("start from your
+  past sessions") or a build brief picked on the Swampify page. A start brief
+  for a typed task belongs to swamp-getting-started. Triggers on "what should I
   automate?", "what should I swamp?", "swampify my sessions", "find repeated
   work in my Claude sessions", "what do I keep doing by hand", "automate my
   repeated chores", "start from my past sessions".
@@ -21,10 +23,8 @@ it. The first import walkthrough is the `agent-sessions` skill; this skill does
 not replace it.
 
 ```
-disclosed → assessed → understood → offered → option_picked → [compared] → graduated
+disclosed → assessed → understood → offered → option_picked → compared → graduated
 ```
-
-`compared` comes with the later `compare` method. Skip it for now.
 
 ## Rules
 
@@ -44,10 +44,29 @@ is not a swamp repo, stop and say: `swamp start` sets up a workspace (or
 your agent in it, and ask again. Do not create a workspace yourself.
 
 **Brief entry.** If you were named a `tasks/` file whose first line is exactly
-`<!-- swamp start brief v1 -->` and whose header has `kind: assess`, take its
-window and scope, confirm them back in one line, and go straight to
-`disclosed`'s disclosure (skip its two questions). Any other brief belongs to
-getting-started.
+`<!-- swamp start brief v1 -->`, tell which brief it is by its fixed lines,
+never by its wording:
+
+- **Build brief**: a line holding
+  `swamp behavior run <b> pick --input optionId=<option id>`. `<b>` is the
+  behavior. Follow the brief's own steps: run that pick, build as
+  [references/handoff.md](references/handoff.md) says, run it once, and run the
+  brief's `built` command. Then go to `compared`, then `graduated`, even though
+  the brief's last step names `graduated`.
+- **Kick-off brief**: a line exactly `<!-- swampify kick-off v1 -->`, then
+  `Window: last N days`, `Scope: every session on this machine`, and
+  `Excluded paths:` followed by `none` or a fenced json list. Set up the
+  behavior as the brief says, then confirm in one line ("the last N days of
+  every session on this machine, leaving out …"). Give `disclosed`'s disclosure
+  and wait for the user to agree; skip only its two questions. `since` is today
+  minus N days (YYYY-MM-DD), and `exclude` is the list exactly as written.
+- **Marker, but unreadable lines**: say which line could not be read, and ask
+  `disclosed`'s two questions as usual.
+- **Neither**: the brief has no Swampify content and belongs to getting-started.
+  Hand it over.
+
+**Coming back.** If the offer reads `built`, or a `swampify-comparison-*` item
+exists, go to `compared` and follow its later-visit step.
 
 **The behavior.** Among the search results, find behaviors of type
 `@swamp/agent-sessions`. Use the one there is; with several, use `swampify` if
@@ -157,22 +176,45 @@ swamp behavior run <b> pick --input decline=true   # picked none: stop here
 Then hand off as [references/handoff.md](references/handoff.md) says: a behavior
 goes to `swamp-getting-started` through a task brief, and a workflow goes to the
 `swamp` skill's workflow guide. Either way it is built, validated, run once and
-inspected.
-
-**Verify.** The build ran once and succeeded, and the output was shown.
-
-## State 6: graduated
-
-**Action.** Record what was built, then offer the next option from the same
-offer, or stop:
+inspected. After the first successful run, record what was built:
 
 ```bash
 swamp behavior run <b> built --input kind=behavior --input name=<name>
 ```
 
-To take the next option, run `pick` with its id and go back to State 5.
-Re-running `assess` later keeps candidate ids, so the options still make sense.
-Summarise what was built and the commands that rebuild the assessment.
+**Verify.** The build ran once and succeeded, the output was shown, and the
+offer reads `built`.
 
-**Verify.** The offer reads `built`, and the user chose the next option or
-stopped.
+## State 6: compared
+
+**Action.** Measure the built option, raw against swamp:
+
+```bash
+swamp behavior run <b> compare
+swamp data query 'modelName == "<b>" && tags.type == "swampify-comparison"' \
+  --select content --json
+```
+
+`compare` takes the option the offer last recorded as built; pass
+`--input optionId=<id>` for an earlier one. If it refuses, do what it says: run
+`import` and compare again when the build session is not imported yet, or run
+the target once when it has no finished run. Show the comparison as
+[references/compare.md](references/compare.md) says: raw against swamp as
+ranges, never as one number, with the build cost and the break-even always
+shown. Then point to the Swampify page (`swamp dashboard`, then Swampify), where
+the comparison shows under Built.
+
+**Later visit.** Re-run `import` and `assess` with the scope the candidate set
+records, then `compare`, so the forward figures fill in.
+
+**Verify.** The comparison reads back with `schemaVersion` 2 and was shown.
+
+## State 7: graduated
+
+**Action.** Offer the next option from the same offer, or stop. To take it, run
+`pick` with its id and go back to State 5. Re-running `assess` later keeps
+candidate ids, so the options and their comparisons still make sense. Summarise
+what was built, and the commands that refresh the comparison (`import`,
+`assess`, `compare`); that refresh can itself become a swamp workflow.
+
+**Verify.** The user chose the next option or stopped.

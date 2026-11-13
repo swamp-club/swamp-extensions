@@ -16,10 +16,22 @@ import { assessSessions } from "./_lib/assess/assess.ts";
 import { RegistryIndexSchema } from "./_lib/assess/registry.ts";
 import {
   SWAMPIFY_CANDIDATES_TYPE_TAG,
+  SWAMPIFY_COMPARISON_TYPE_TAG,
   SWAMPIFY_OFFER_TYPE_TAG,
   SwampifyCandidateSetV2Schema,
+  SwampifyComparisonV2Schema,
   SwampifyOfferV1Schema,
 } from "./_lib/contract/swampify.ts";
+import {
+  SWAMPIFY_OCCURRENCES_DATA_NAME,
+  SwampifyOccurrencesV1Schema,
+} from "./_lib/assess/occurrences.ts";
+import {
+  type CompareArgs,
+  CompareArgsSchema,
+  compareOption,
+} from "./_lib/swampify/compare.ts";
+import { firstSwampRun, swampCommand } from "./_lib/swampify/swamp_runs.ts";
 import {
   type BuiltArgs,
   BuiltArgsSchema,
@@ -46,7 +58,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.11.1";
+export const VERSION = "2026.11.13.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -101,12 +113,14 @@ export function sinceDate(since: string): Date {
 
 interface MethodContext extends ImportContext {
   readonly repoDir: string;
+  readonly definition?: { readonly name: string };
+  queryData?(predicate: string, select?: string): Promise<unknown[]>;
 }
 
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.11.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -144,6 +158,12 @@ export const model = {
         "Swampify follows core's contract: assess writes candidate set v2, and offer, pick and built write the Swampify offer; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description:
+        "Add the compare method, which writes a Swampify comparison per built option; assess also writes per-occurrence figures for it; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
 
   resources: {
@@ -170,6 +190,22 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 20,
       tags: { type: SWAMPIFY_OFFER_TYPE_TAG },
+    },
+    swampifyComparison: {
+      description:
+        "One built Swampify option measured: the build cost, what the chore cost raw before (the chore's own calls up to whole turns), the first swamp run, occurrences by hand and through swamp since, and the break-even (Swampify comparison v2)",
+      schema: SwampifyComparisonV2Schema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+      tags: { type: SWAMPIFY_COMPARISON_TYPE_TAG },
+    },
+    swampifyOccurrences: {
+      description:
+        "Each occurrence of the candidates assess found, and of the offer's options' candidates: when, which session, its turns, and the chore's and the whole turns' cost. Numbers and ids only, for compare",
+      schema: SwampifyOccurrencesV1Schema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+      tags: { type: SWAMPIFY_OCCURRENCES_DATA_NAME },
     },
     registryIndex: {
       description:
@@ -283,6 +319,39 @@ export const model = {
           now: new Date(),
           writerVersion: VERSION,
         });
+        return { dataHandles };
+      },
+    },
+    compare: {
+      description:
+        "Measure a built Swampify option, raw against swamp, and write swampify-comparison-<option id>: the build session's cost, past occurrences as ranges, the first swamp run, occurrences by hand and through swamp since the build, and the break-even. Reads records only. Run import and assess first so the figures are current; must run where swamp's run records are.",
+      arguments: CompareArgsSchema,
+      execute: async (args: CompareArgs, ctx: MethodContext) => {
+        const queryData = ctx.queryData;
+        const behaviorName = ctx.definition?.name;
+        if (!queryData || !behaviorName) {
+          throw new Error(
+            "compare needs swamp's data queries, which this host does not offer. Run it locally.",
+          );
+        }
+        const swamp = swampCommand();
+        const { dataHandles } = await compareOption(
+          {
+            logger: ctx.logger,
+            writeResource: (spec, name, data, overrides) =>
+              ctx.writeResource(spec, name, data, overrides),
+            readResource: (name) => ctx.readResource(name),
+            queryData: (predicate, select) => queryData(predicate, select),
+            behaviorName,
+          },
+          args,
+          {
+            now: new Date(),
+            writerVersion: VERSION,
+            firstRun: (target, since) =>
+              firstSwampRun(target, ctx.repoDir, swamp, since),
+          },
+        );
         return { dataHandles };
       },
     },

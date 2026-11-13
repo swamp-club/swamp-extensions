@@ -11,16 +11,25 @@
 
 import { isAbsolute, resolve } from "jsr:@std/path@1.1.4";
 import {
+  readSwampifyOffer,
   SWAMPIFY_CANDIDATE_SET_SCHEMA_VERSION,
   SWAMPIFY_CANDIDATES_DATA_NAME,
   SWAMPIFY_CANDIDATES_TYPE_TAG,
   SWAMPIFY_LIMITS,
+  SWAMPIFY_OFFER_DATA_NAME,
   SWAMPIFY_THIN_BELOW,
   type SwampifyCandidateKind,
   type SwampifyCandidateSet,
   swampifyCandidateSetTags,
   SwampifyCandidateSetV2Schema,
 } from "../contract/swampify.ts";
+import {
+  promptChoreOf,
+  SWAMPIFY_OCCURRENCES_DATA_NAME,
+  type SwampifyOccurrences,
+  SwampifyOccurrencesV1Schema,
+  viewsOf,
+} from "./occurrences.ts";
 import {
   CLAUDE_CODE_HARNESS,
   type ParsedTranscript,
@@ -330,6 +339,7 @@ export function mineSession(
       invocation,
       key: unit.key,
       cost: unit.cost,
+      views: viewsOf(promptChoreOf(unit.turns), unit.turns),
       atMs: unit.atMs,
       cwd: unit.cwd,
       session: ref,
@@ -363,6 +373,7 @@ export function mineSession(
         key,
         steps: m.steps,
         cost: costs[i],
+        views: viewsOf(costs[i], m.matchSteps.map((s) => s.turn)),
         atMs: first.atMs,
         cwd: first.cwd,
         session: ref,
@@ -384,6 +395,7 @@ export function mineSession(
       key: run.program,
       program: run.program,
       cost: run.cost,
+      views: viewsOf(run.cost, [run.turn]),
       atMs: run.turn.atMs,
       cwd: run.turn.cwd,
       session: ref,
@@ -619,6 +631,37 @@ export async function assessSessions(
         tags: {
           type: SWAMPIFY_CANDIDATES_TYPE_TAG,
           ...swampifyCandidateSetTags(set),
+        },
+      },
+    ),
+  );
+
+  // compare measures from these: the set's candidates, and the offer's
+  // options' candidates even where they fell below the set's threshold
+  const watched = new Set(set.candidates.map((c) => c.id));
+  const offer = readSwampifyOffer(
+    await ctx.readResource(SWAMPIFY_OFFER_DATA_NAME),
+  );
+  if (offer.kind === "record") {
+    for (const o of offer.record.options) {
+      for (const id of o.candidateIds) watched.add(id);
+    }
+  }
+  const occurrences: SwampifyOccurrences = SwampifyOccurrencesV1Schema.parse({
+    schemaVersion: 1,
+    candidateSetGeneratedAt: set.generatedAt,
+    window: set.window,
+    candidates: await collector.occurrences(watched),
+  });
+  dataHandles.push(
+    await ctx.writeResource(
+      "swampifyOccurrences",
+      SWAMPIFY_OCCURRENCES_DATA_NAME,
+      occurrences as unknown as Record<string, unknown>,
+      {
+        tags: {
+          type: SWAMPIFY_OCCURRENCES_DATA_NAME,
+          candidateSetGeneratedAt: set.generatedAt,
         },
       },
     ),

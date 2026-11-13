@@ -1,0 +1,112 @@
+/**
+ * Which swampify brief a `swamp start` brief is, read the way the swampify
+ * skill's Brief entry reads it: by fixed lines core writes, never by prose.
+ *
+ * - A **build** brief (core's `swampifyBuildBrief`, or the same task under
+ *   start's swampify layout) holds the pick command line,
+ *   `swamp behavior run <behavior> pick --input optionId=<16 hex>`.
+ * - A **kick-off** brief (`swamp start`'s "Start from your past sessions",
+ *   swamp-club#4705) holds the kick-off marker line, then `Window: last N
+ *   days`, `Scope: every session on this machine` and `Excluded paths:`
+ *   (`none`, or a fenced json array).
+ * - Any other start brief has no Swampify content and belongs to
+ *   getting-started.
+ *
+ * @module
+ */
+
+import { SWAMPIFY_BRIEF_HEADER } from "../contract/swampify.ts";
+
+/** The line a kick-off brief carries; swamp core's kick-off test pins the same text. */
+export const SWAMPIFY_KICKOFF_MARKER = "<!-- swampify kick-off v1 -->";
+
+/** The scope line a kick-off brief carries: v1 always reads every session. */
+export const SWAMPIFY_KICKOFF_SCOPE_LINE =
+  "Scope: every session on this machine";
+
+const PICK_LINE =
+  /swamp behavior run ([A-Za-z0-9@][A-Za-z0-9@/._-]*) pick --input optionId=([0-9a-f]{16})\b/;
+const WINDOW_LINE = /^Window: last ([1-9][0-9]{0,2}) days?$/;
+const EXCLUDED_NONE = "Excluded paths: none";
+const EXCLUDED_LIST = "Excluded paths:";
+
+/** What a brief is, for the skill's Brief entry. */
+export type SwampifyBrief =
+  | {
+    readonly kind: "build";
+    readonly behavior: string;
+    readonly optionId: string;
+  }
+  | {
+    readonly kind: "kickoff";
+    readonly windowDays: number;
+    readonly exclude: readonly string[];
+  }
+  /** a kick-off marker whose window, scope or excluded paths cannot be read */
+  | { readonly kind: "kickoff-unreadable"; readonly reason: string }
+  /** a start brief with no Swampify content: getting-started's */
+  | { readonly kind: "other" }
+  /** not a start brief at all */
+  | { readonly kind: "not-a-brief" };
+
+function lines(text: string): string[] {
+  return text.split(/\r\n|\r|\n/).map((l) => l.trim());
+}
+
+function readExcluded(
+  all: readonly string[],
+  at: number,
+): readonly string[] | string {
+  const line = all[at];
+  if (line === EXCLUDED_NONE) return [];
+  if (line !== EXCLUDED_LIST) return "no Excluded paths line";
+  let i = at + 1;
+  while (i < all.length && all[i] === "") i++;
+  if (all[i] !== "```json") return "Excluded paths has no json block";
+  const end = all.indexOf("```", i + 1);
+  if (end === -1) return "the Excluded paths block is not closed";
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(all.slice(i + 1, end).join("\n"));
+  } catch {
+    return "the Excluded paths block is not JSON";
+  }
+  if (
+    !Array.isArray(parsed) || parsed.length === 0 ||
+    !parsed.every((p) => typeof p === "string" && p.length > 0)
+  ) {
+    return "the Excluded paths block is not a list of paths";
+  }
+  return parsed as string[];
+}
+
+/** Reads a brief's text; only a brief under start's header is a brief. */
+export function classifySwampifyBrief(text: string): SwampifyBrief {
+  const all = lines(text.replace(/^﻿/, ""));
+  if (all[0] !== SWAMPIFY_BRIEF_HEADER) return { kind: "not-a-brief" };
+
+  for (const line of all) {
+    const pick = PICK_LINE.exec(line);
+    if (pick) return { kind: "build", behavior: pick[1], optionId: pick[2] };
+  }
+
+  const marker = all.indexOf(SWAMPIFY_KICKOFF_MARKER);
+  if (marker === -1) return { kind: "other" };
+  const unreadable = (reason: string): SwampifyBrief => ({
+    kind: "kickoff-unreadable",
+    reason,
+  });
+  const windowAt = all.findIndex((l, i) => i > marker && WINDOW_LINE.test(l));
+  if (windowAt === -1) return unreadable("no Window line");
+  const windowDays = Number(WINDOW_LINE.exec(all[windowAt])![1]);
+  if (windowDays > 365) return unreadable("the window is over 365 days");
+  const scopeAt = all.indexOf(SWAMPIFY_KICKOFF_SCOPE_LINE, windowAt);
+  if (scopeAt === -1) return unreadable("no Scope line");
+  const excludedAt = all.findIndex((l, i) =>
+    i > scopeAt && (l === EXCLUDED_NONE || l === EXCLUDED_LIST)
+  );
+  if (excludedAt === -1) return unreadable("no Excluded paths line");
+  const exclude = readExcluded(all, excludedAt);
+  if (typeof exclude === "string") return unreadable(exclude);
+  return { kind: "kickoff", windowDays, exclude };
+}

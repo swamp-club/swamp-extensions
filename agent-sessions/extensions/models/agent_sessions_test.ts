@@ -1212,6 +1212,7 @@ gitTest(
       assertEquals(dataHandles.map((h) => h.name), [
         "registry-index",
         "swampify-candidates",
+        "swampify-occurrences",
       ]);
       assert(
         asked.every((u) =>
@@ -1267,5 +1268,31 @@ Deno.test("model: the offer, pick and built methods and the offer resource", () 
       sessions: 1,
       options: [],
     }).success,
+  );
+});
+
+Deno.test("model: the compare method's arguments and resources", async () => {
+  assertEquals(model.methods.compare.arguments.parse({}), {});
+  assertEquals(
+    model.methods.compare.arguments.safeParse({ optionId: "not-hex" }).success,
+    false,
+  );
+  assertEquals(model.resources.swampifyComparison.tags, {
+    type: "swampify-comparison",
+  });
+  assertEquals(model.resources.swampifyOccurrences.tags, {
+    type: "swampify-occurrences",
+  });
+  // without swamp's data queries (a remote worker) compare refuses before reading
+  await assertRejects(
+    () =>
+      model.methods.compare.execute({}, {
+        repoDir: "/nonexistent",
+        logger: { info: () => {}, warn: () => {} },
+        writeResource: () => Promise.reject(new Error("no writes")),
+        readResource: () => Promise.resolve(null),
+      }),
+    Error,
+    "Run it locally",
   );
 });

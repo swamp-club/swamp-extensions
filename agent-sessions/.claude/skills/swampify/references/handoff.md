@@ -36,15 +36,19 @@ hand off through a brief.
    2. Use the swamp-getting-started skill from its brief entry point.
    3. Prefer a method that reads (get, list, describe) for the first run.
    4. Show the user the result in this conversation.
-   5. After the output is inspected, return to the swampify skill for its graduated
-      state instead of getting-started's own.
+   5. After the output is inspected, return to the swampify skill to record what
+      was built and compare it, instead of getting-started's graduated state.
    ```
 
 2. Load `swamp-getting-started` and follow it from its brief entry point with
    that file. It finds or creates the type, creates and validates the behavior,
    runs it once and inspects the output.
 3. Come back here when its `output_inspected` state passes. Skip its `graduated`
-   state: this skill's graduated state replaces it.
+   state: this skill's `built` step, `compared` and `graduated` states replace
+   it.
+
+From a build brief, take the name, why, counts and outline for this brief from
+the build brief itself; it already holds them, and no transcript text.
 
 ## A workflow: the swamp skill's workflow guide
 
@@ -58,7 +62,7 @@ workflow guide, with the option's outline as the steps, and keep the same gates:
    must succeed.
 5. Show the output: `swamp data query 'workflowRunId == "<run id>"' --json`.
 
-Then go to the graduated state with `--input kind=workflow`.
+Then record it with `built --input kind=workflow` and go to the compared state.
 
 ## If the build fails
 

@@ -20,7 +20,7 @@ unchanged copy of core's `src/domain/agent_sessions/swampify.ts` in
 | ------------- | ------------------------------------------ | --------------------------------- |
 | candidate set | `assess` (swamp-club#4621)                 | `swampify-candidates`             |
 | offer         | `offer`, `pick`, `built` (swamp-club#4642) | `swampify-offer`                  |
-| comparison    | `compare` (a later issue)                  | `swampify-comparison-<option id>` |
+| comparison    | `compare` (swamp-club#4706)                | `swampify-comparison-<option id>` |
 
 The `swampify` skill drives them: it runs `import` and `assess`, has readers
 judge the top candidates, writes the offer, records the pick and hands it to
@@ -116,6 +116,93 @@ offer can be picked again, which is how the skill takes the next option; the
 earlier state stays in the item's version history. Every write goes back through
 `readSwampifyOffer`, so nothing the contract refuses is stored, and its tags
 come from `swampifyOfferTags`.
+
+## Briefs from swamp start
+
+Core writes every start brief under `<!-- swamp start brief v1 -->` with no kind
+field, so the skill tells the two Swampify briefs apart by fixed lines, never by
+wording. `_lib/swampify/brief.ts` holds the rule as code, and `brief_test.ts`
+checks it against core's own `swampifyBuildBrief` and `swampifyBuildTask` output
+and the kick-off lines, and checks that SKILL.md quotes the same lines.
+
+- **Kick-off** (`swamp start`, swamp-club#4705): the line
+  `<!-- swampify kick-off v1 -->`, then `Window: last N days`,
+  `Scope: every session on this machine`, and `Excluded paths:` with `none` or a
+  fenced json list. The skill takes the window and exclusions and starts at the
+  disclosure, skipping its questions. Core's kick-off test pins the same lines.
+- **Build** (the Swampify page, swamp-club#4643): the line
+  `swamp behavior run <b> pick --input optionId=<16 hex>`, which core writes in
+  both the brief file and the start task. The skill follows the brief's steps,
+  then goes to `compared` and `graduated`.
+- Anything else under the header belongs to getting-started.
+
+## How `compare` measures
+
+`compare` reads the offer, `swampify-occurrences`, session records and swamp's
+run records. It calls no model and re-reads no transcripts.
+
+- **Per-occurrence figures.** A candidate set holds one cost range per candidate
+  and no occurrence times, so `assess` also writes `swampify-occurrences` (this
+  extension's own item; core does not read it). For every candidate in the set,
+  and the offer's options' candidates even below the 3-session threshold, it
+  keeps each occurrence's time, session ref, first and last turn, and two costs.
+  `chore`: a call-led occurrence's cost as ranked, or, for a prompt unit, its
+  turns that made calls. `wholeTurns`: every token, call and subagent of the
+  turns it sits in, timed from the first turn's start to the last turn's end. A
+  stored chore is capped at its whole turns, metric by metric. Up to 200 per
+  candidate, newest first, with the true count.
+- **Build cost.** Among top-level session records, the call
+  `swamp behavior run <b> built … name=<target>` nearest the offer's `builtAt`
+  marks the build session; a `built` call that passes no inline `name=` (an
+  input file, JSON input) counts only when none names the target. Sessions are
+  read when active since two days before the offer (a session's start plus its
+  wall time), so a long-lived or resumed session is still found, for the build
+  and for forward runs. The span runs from the last `pick … optionId=<option>`
+  call before it (else the offer's pick time, so a resumed session's earlier
+  work is left out) to the end of the `built` call, measured in calls, not whole
+  turns: a Claude Code turn runs from a prompt to its reply, so one turn can
+  hold the whole build and much else. Each turn it touches counts at its share
+  of the calls inside the span (the turn's tokens over its calls), plus the
+  subagents those calls started, however deep (their time runs inside the
+  parent's); active time is the span's time inside its turns. No such record:
+  `compare` refuses and says to run `import`.
+- **History.** Occurrences of the option's candidates before `builtAt`, from the
+  `swampify-occurrences` version written with the offer's candidate set (else
+  the newest, with a warning), leaving out any in the build session during the
+  span. Within a session, an occurrence lying inside another candidate's turns
+  is the same work and counts once; the wider is kept. A wider occurrence stands
+  for at most one of each other candidate's, and a candidate's own occurrences
+  all count, even several in one turn. Occurrences dropped past the cap are the
+  oldest, so they count toward history, without that check (an option merging
+  overlapping candidates can count one twice). When every kept occurrence is
+  after the build, history shows 0, since the contract needs figures for any it
+  counts, and the log says how many older ones could not be measured. Ranges use
+  the lower median.
+- **Swamp run.** The target's first finished run since the pick (an older run of
+  a reused name is not it), read with the swamp CLI from inside the method
+  (`model output search` for a behavior, `workflow history
+  search` for a
+  workflow): wall-clock and outcome (cancelled counts as failed). Model tokens
+  are 0: swamp's run records hold none, so a workflow's model steps are not
+  counted. No finished run: `compare` refuses.
+- **Forward.** Since `builtAt`: by hand, the option's occurrences in the newest
+  `swampify-occurrences`, chore view; through swamp, agent calls (swamp as the
+  command word, never quoted text) outside the build span that run the target
+  (`behavior run`, the `model run`, `method run` and name-first
+  `model <name> method run` aliases, `workflow run`; quotes honoured), each
+  costed at its share of its turn and its own duration. Runs outside an agent
+  session are not counted.
+- **Break-even.** In weighted tokens (`swampifyWeightedTokens`): saving = the
+  raw median per occurrence minus the swamp run's; `low` = ceil(build ÷ saving)
+  against the whole-turn median, `high` against the chore's; a side is `null`
+  when its saving is not above zero, and both are when there is no history.
+  Since the chore never exceeds its whole turns, `low <= high`, and `low` null
+  means `high` is too.
+- **Later runs.** The first comparison fixes build, history, swamp run and
+  break-even; a later one carries them forward and refreshes only the forward
+  figures. An option the offer has moved past is compared from its earlier
+  comparison.
+- **Money.** `estimatedUsd` only with a `prices` table supplied to the method.
 
 ## The reading workflow
 

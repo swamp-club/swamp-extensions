@@ -101,6 +101,8 @@ export interface MinedTurn {
   readonly cost: Cost;
   readonly cwd: string;
   readonly atMs: number;
+  /** Epoch ms the turn ended. */
+  readonly endMs: number;
   readonly calls: readonly AgentSessionToolCall[];
 }
 
@@ -112,6 +114,8 @@ export interface PromptUnit {
   readonly atMs: number;
   readonly cwd: string;
   readonly cost: Cost;
+  /** The turns the unit covers, in order. */
+  readonly turns: readonly MinedTurn[];
 }
 
 /** The turns of a session, each with its cost and working directory. */
@@ -133,6 +137,7 @@ export function minedTurns(session: SessionInput): MinedTurn[] {
       cost,
       cwd,
       atMs: session.startedAtMs + turn.start,
+      endMs: session.startedAtMs + Math.max(turn.start, turn.end),
       calls: turn.calls,
     };
   });
@@ -156,6 +161,7 @@ export function promptUnits(
       atMs: number;
       cwd: string;
       cost: Cost;
+      turns: MinedTurn[];
     }
     | undefined;
   const close = () => {
@@ -167,13 +173,19 @@ export function promptUnits(
     if (prompt === undefined) {
       // A turn with no prompt of its own (a reply before any prompt, or
       // turns folded past the record's limit) goes with the open unit.
-      if (open) open.cost = addCost(open.cost, turn.cost);
+      if (open) {
+        open.cost = addCost(open.cost, turn.cost);
+        open.turns.push(turn);
+      }
       continue;
     }
     // A numbered answer needs something to answer: an open unit.
     const c = classifyPrompt(prompt.text, open !== undefined);
     if (c.kind === "go-ahead") {
-      if (open) open.cost = addCost(open.cost, turn.cost);
+      if (open) {
+        open.cost = addCost(open.cost, turn.cost);
+        open.turns.push(turn);
+      }
       continue;
     }
     close();
@@ -186,6 +198,7 @@ export function promptUnits(
       atMs: turn.atMs,
       cwd: turn.cwd,
       cost: turn.cost,
+      turns: [turn],
     };
   }
   close();

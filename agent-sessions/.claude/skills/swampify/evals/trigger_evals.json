@@ -1,7 +1,16 @@
 [
-  { "query": "what should I automate?", "should_trigger": true },
-  { "query": "what should I swamp?", "should_trigger": true },
-  { "query": "swampify my sessions", "should_trigger": true },
+  {
+    "query": "what should I automate?",
+    "should_trigger": true
+  },
+  {
+    "query": "what should I swamp?",
+    "should_trigger": true
+  },
+  {
+    "query": "swampify my sessions",
+    "should_trigger": true
+  },
   {
     "query": "find repeated work in my Claude sessions",
     "should_trigger": true
@@ -14,10 +23,24 @@
     "query": "which of my repeated chores are worth turning into a workflow?",
     "should_trigger": true
   },
-  { "query": "start from my past sessions", "should_trigger": true },
   {
-    "query": "Read the brief at tasks/2026-11-12-swampify.md (kind: assess) and start",
+    "query": "start from my past sessions",
     "should_trigger": true
+  },
+  {
+    "query": "Read the swamp start brief at tasks/2026-11-12-swampify-kick-off-start-from-your-past-sessions.md and start",
+    "should_trigger": true,
+    "note": "kick-off brief from swamp start"
+  },
+  {
+    "query": "Work on tasks/2026-11-12-automate-this-repeated-chore-as-a-swamp-behavior.md: it was picked on the Swampify page",
+    "should_trigger": true,
+    "note": "build brief from the Swampify page"
+  },
+  {
+    "query": "how much did the thing I swamped actually save me?",
+    "should_trigger": true,
+    "note": "compared state"
   },
   {
     "query": "import my sessions",
@@ -44,5 +67,13 @@
     "should_trigger": false,
     "note": "the swamp skill"
   },
-  { "query": "store a secret in the vault", "should_trigger": false }
+  {
+    "query": "store a secret in the vault",
+    "should_trigger": false
+  },
+  {
+    "query": "Read the swamp start brief at tasks/2026-11-12-list-the-pods-in-my-cluster.md and start",
+    "should_trigger": false,
+    "note": "a typed-task start brief: getting-started"
+  }
 ]

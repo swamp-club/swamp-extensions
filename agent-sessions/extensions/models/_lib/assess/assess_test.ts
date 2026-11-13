@@ -23,6 +23,10 @@ import {
 } from "../testdata/assess_fixtures.ts";
 import { assessSessions, type AssessSettings } from "./assess.ts";
 import { REGISTRY_INDEX_NAME } from "./registry.ts";
+import {
+  readSwampifyOccurrences,
+  SWAMPIFY_OCCURRENCES_DATA_NAME,
+} from "./occurrences.ts";
 
 const gitTest = GIT_AVAILABLE ? Deno.test : Deno.test.ignore;
 const GOLDEN = join(
@@ -388,3 +392,30 @@ gitTest("the import's fixture assesses to a valid set", async () => {
     await Deno.remove(f.root, { recursive: true });
   }
 });
+
+gitTest(
+  "assess writes every candidate's occurrences beside the set, with the chore within its whole turns",
+  async () => {
+    await withFixture(async (f) => {
+      const h = harness();
+      await assessSessions(h.ctx, settings(f));
+      const set = written(h.store);
+      const item = readSwampifyOccurrences(
+        h.store.get(SWAMPIFY_OCCURRENCES_DATA_NAME),
+      );
+      assert(item, "swampify-occurrences fails its reader");
+      assertEquals(item.candidateSetGeneratedAt, set.generatedAt);
+      const byId = new Map(item.candidates.map((c) => [c.id, c]));
+      for (const c of set.candidates) {
+        const entry = byId.get(c.id);
+        assert(entry, `no occurrences for ${c.label}`);
+        assertEquals(entry.occurrences, c.occurrences);
+        for (const r of entry.records) {
+          for (const k of Object.keys(r.chore) as (keyof typeof r.chore)[]) {
+            assert(r.chore[k] <= r.wholeTurns[k], `${c.label}: ${k}`);
+          }
+        }
+      }
+    });
+  },
+);
