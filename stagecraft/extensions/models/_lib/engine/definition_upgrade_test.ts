@@ -42,7 +42,7 @@ import { parseExample } from "./fake_swamp.ts";
 import { parseScenario, runScenario } from "./scenario.ts";
 import { EXAMPLES } from "./studio_work_items_testing.ts";
 import { checkPinned } from "./work_item_ops.ts";
-import { boardCard } from "./studio_work_items.ts";
+import { boardCard } from "./work_item_reads.ts";
 import type { RunRecord } from "./run_record.ts";
 import { memoryStore } from "./run_store.ts";
 import { testEnv } from "./test_support.ts";

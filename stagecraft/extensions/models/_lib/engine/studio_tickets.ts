@@ -21,7 +21,7 @@ import type {
   WorkItemProblem,
 } from "./studio_cards.ts";
 import { instanceRuns, IssueSchema, latestByName } from "./studio_ticket.ts";
-import type { QueryData } from "./studio_work_items.ts";
+import type { QueryData } from "./work_item_reads.ts";
 import { BUILTIN_FIRST_STATUS, TRACKER_TYPES } from "./tracker_binding.ts";
 import { FACTORY_TYPE, recordObject, safePart } from "./work_item_ops.ts";
 

@@ -17,6 +17,9 @@ import { assert, assertEquals, assertMatch } from "@std/assert";
 import type { BoardCard } from "../../extensions/models/_lib/engine/studio_cards.ts";
 import { STUDIO_TYPE } from "../../extensions/models/_lib/engine/studio_server.ts";
 import { type SwampRepo, withRepo } from "../harness.ts";
+import { WaitingListSchema } from "../../extensions/models/_lib/engine/waiting.ts";
+import { WORK_ITEM_TYPE } from "../../extensions/models/_lib/engine/work_item_ops.ts";
+import { matches, NO_FILTER } from "../../studio/src/board.ts";
 import { DEFINITION_SCHEMA_VERSION } from "../../extensions/models/_lib/engine/definition_schema.ts";
 
 // ---------------------------------------------------------------------------
@@ -115,6 +118,34 @@ async function serve(repo: SwampRepo) {
       await Promise.all([done, errDone]);
     },
   };
+}
+
+/** Whether the Board marks a card: its waiting or parked filter keeps it. */
+function boardMarks(card: BoardCard): boolean {
+  return matches(card, { ...NO_FILTER, waiting: true }, null) ||
+    matches(card, { ...NO_FILTER, parked: true }, null);
+}
+
+/**
+ * Every work item's record versions, and how many work-item method runs
+ * swamp has logged: what the waiting method must leave as it found them.
+ */
+async function workItemState(repo: SwampRepo, keys: string[]) {
+  const versions: Record<string, Record<string, number>> = {};
+  for (const key of keys) versions[key] = await repo.versions(key);
+  let runs = 0;
+  const walk = async (dir: string) => {
+    try {
+      for await (const entry of Deno.readDir(dir)) {
+        if (entry.isDirectory) await walk(`${dir}/${entry.name}`);
+        else runs++;
+      }
+    } catch (e) {
+      if (!(e instanceof Deno.errors.NotFound)) throw e;
+    }
+  };
+  await walk(`${repo.dir}/.swamp/outputs/${WORK_ITEM_TYPE}`);
+  return { versions, runs };
 }
 
 function step(repo: SwampRepo, key: string) {
@@ -220,6 +251,45 @@ Deno.test("studio board: each work item's card says where it is, who it waits on
       assertEquals(pins.size, 2);
       assert(card("team-old").pinnedDigest !== wait.pinnedDigest);
       assertEquals(wait.pinnedDigest, card("team-cap").pinnedDigest);
+
+      // The factory's waiting method lists exactly the cards the Board
+      // marks, through its record in --json, and runs no work-item method:
+      // no work-item record changes, and swamp logs no work-item method run.
+      const keys = board.items.map((c) => c.key);
+      const before = await workItemState(repo, keys);
+      // The walk finds the runs that made these work items, so a count that
+      // stays the same means something.
+      assert(before.runs > 0, "no work-item method runs found");
+      const ran = await repo.swamp([
+        "behavior",
+        "run",
+        "team",
+        "waiting",
+        "--json",
+      ]);
+      const out = JSON.parse(ran.stdout) as {
+        dataArtifacts: { name: string; attributes: unknown }[];
+      };
+      assertEquals(out.dataArtifacts.map((d) => d.name), ["waiting"]);
+      const list = WaitingListSchema.parse(out.dataArtifacts[0].attributes);
+      assertEquals(
+        list.items.map((i) => i.key),
+        board.items.filter(boardMarks).map((c) => c.key).sort(),
+      );
+      assertEquals(list.items.map((i) => i.key), [
+        "team-cap",
+        "team-loop",
+        "team-wait",
+      ]);
+      for (const item of list.items) {
+        const shown = card(item.key);
+        assertEquals([item.waiting, item.parked], [
+          shown.waiting,
+          shown.parked,
+        ]);
+      }
+      assertEquals(list.problems, []);
+      assertEquals(await workItemState(repo, keys), before);
 
       // The page has the board open: an advance arrives as an event.
       const events = await fetch(`${studio.base}/api/events`);

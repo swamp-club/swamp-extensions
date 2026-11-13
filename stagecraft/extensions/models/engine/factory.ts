@@ -19,7 +19,14 @@ import {
   upgradeFactoryArguments,
   upgradeOrPass,
 } from "../_lib/engine/definition_upgrade.ts";
+import { systemEnv } from "../_lib/engine/run_ops.ts";
 import { SavedScenariosSchema } from "../_lib/engine/scenario.ts";
+import {
+  WAITING_SPEC,
+  type WaitingContext,
+  WaitingListSchema,
+  waitingMethod,
+} from "../_lib/engine/waiting.ts";
 import {
   type MethodContextLike,
   validateFactory,
@@ -90,7 +97,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.11.05.2",
+  version: "2026.11.12.1",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -131,8 +138,26 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },
+    {
+      toVersion: "2026.11.12.1",
+      description: "The waiting method and its record (#3297); the " +
+        "definition is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
   ],
-  resources: {},
+  resources: {
+    [WAITING_SPEC]: {
+      description:
+        "What the waiting method last read: every work item of the factory " +
+        "a person must act on, as of asOf. Not current past recheckBy, when " +
+        "a cooldown lifts; run waiting again for a fresh answer.",
+      schema: WaitingListSchema,
+      lifetime: "infinite" as const,
+      // A copy of a moment; nobody needs its history.
+      garbageCollection: 5,
+    },
+  },
   methods: {
     validate: {
       description:
@@ -141,6 +166,16 @@ export const model = {
       arguments: z.object({}),
       execute: (_args: Record<string, never>, context: MethodContextLike) =>
         validateFactory(context),
+    },
+    waiting: {
+      description:
+        "List every work item of this factory a person must act on: held by a person at an approval or decision, or parked until an override; the Board's answer, as one read, written as the waiting record",
+      // A read: it takes no lock on the factory, runs no work-item method,
+      // and writes only its own record.
+      kind: "read" as const,
+      arguments: z.object({}),
+      execute: (_args: Record<string, never>, context: WaitingContext) =>
+        waitingMethod(context, systemEnv),
     },
   },
 };

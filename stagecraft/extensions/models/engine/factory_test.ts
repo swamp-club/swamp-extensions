@@ -26,6 +26,15 @@ import { DEFINITION_SCHEMA_VERSION } from "../_lib/engine/definition_schema.ts";
 import { parse as parseYaml } from "@std/yaml";
 import { FactoryArgumentsSchema, model as factory } from "./factory.ts";
 import { fakeSwamp } from "../_lib/engine/fake_swamp.ts";
+import {
+  definitionItem,
+  recordStore,
+} from "../_lib/engine/studio_work_items_testing.ts";
+import {
+  WAITING_NAME,
+  WAITING_SPEC,
+  WaitingListSchema,
+} from "../_lib/engine/waiting.ts";
 import { z } from "npm:zod@4.6.7";
 import {
   FACTORY_TYPE,
@@ -527,5 +536,62 @@ Deno.test("factory: validate refuses a factory with no definition yet, saying wh
 });
 
 Deno.test("factory: has no init or new_key method; the skill writes the definition in, and claim names work items", () => {
-  assertEquals(Object.keys(factory.methods).sort(), ["validate"]);
+  assertEquals(Object.keys(factory.methods).sort(), ["validate", "waiting"]);
+});
+
+Deno.test("factory: waiting writes one waiting record, the Board's list, and logs a line per work item", async () => {
+  const store = recordStore();
+  await definitionItem(
+    {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "review",
+          initial: true,
+          transitions: [{
+            name: "ship",
+            to: "done",
+            gates: [{ type: "human-approval", config: { id: "ok" } }],
+          }],
+        },
+        { id: "done", terminal: true },
+      ],
+    },
+    { scenario: "held", steps: [{ expect: { stage: "review" } }] },
+    "team-1",
+    store,
+  );
+  const swamp = fakeSwamp();
+  const context = { ...swamp.context("team"), queryData: store.query };
+  const written = store.records.length;
+  const out = await factory.methods.waiting.execute({}, context);
+  assertEquals(out.dataHandles, [{ version: 1 }]);
+  // Nothing of the work items' is written; only the factory's own record.
+  assertEquals(store.records.length, written);
+  assertEquals([...(swamp.resources.get("team")?.keys() ?? [])], [
+    WAITING_NAME,
+  ]);
+  const record = WaitingListSchema.parse(
+    swamp.resources.get("team")?.get(WAITING_NAME)?.[0],
+  );
+  assertEquals(record.factory, "team");
+  assertEquals(record.items.map((i) => i.key), ["team-1"]);
+  assertEquals(record.items[0].waiting?.exits[0].gateIds, ["ok"]);
+  const summary = String(swamp.logs.at(-1)?.props?.summary);
+  assertMatch(summary, /^factory 'team': 1 work item waiting on a person/);
+  assertMatch(summary, /team-1: stage 'review'/);
+  assertMatch(summary, /exit ship -> done: approval ok/);
+  assertEquals(factory.methods.waiting.kind, "read");
+  assert(WAITING_SPEC in factory.resources);
+});
+
+Deno.test("factory: waiting refuses, saying why, when swamp gives no data query", async () => {
+  const swamp = fakeSwamp();
+  const { queryData: _, ...context } = swamp.context("team");
+  await assertRejects(
+    () => factory.methods.waiting.execute({}, context),
+    Error,
+    "no data query (queryData)",
+  );
+  assertEquals(swamp.resources.get("team"), undefined);
 });

@@ -34,7 +34,8 @@ import {
   swampRunner,
 } from "./studio_remote.ts";
 import { watchStudio } from "./studio_watch.ts";
-import { type QueryData, watchWorkItems } from "./studio_work_items.ts";
+import { watchWorkItems } from "./studio_work_items.ts";
+import type { QueryData } from "./work_item_reads.ts";
 import type { Logger, MethodOutput } from "./work_item_ops.ts";
 
 // ---------------------------------------------------------------------------

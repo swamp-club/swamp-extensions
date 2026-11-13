@@ -17,14 +17,14 @@ import { isAbsolute, relative, SEPARATOR } from "jsr:@std/path@1.1.4";
 import { type Env, systemEnv } from "./run_ops.ts";
 import type { RepoFiles } from "./studio_files.ts";
 import { FACTORY_VIEWS } from "./studio_cards.ts";
+import type { WorkItemWatch } from "./studio_work_items.ts";
 import {
   type QueryData,
   readBoard,
   readRun,
   runPredicate,
   runsPredicate,
-  type WorkItemWatch,
-} from "./studio_work_items.ts";
+} from "./work_item_reads.ts";
 import { readTicket, readTicketRecord } from "./studio_ticket.ts";
 import {
   type ModelArguments,
@@ -49,7 +49,7 @@ import { RUN_NAME } from "./run_store.ts";
 // repository gives: a request names a factory, never a path. The model
 // definition holds the factory definition and its saved scenarios, so one
 // file and one change event cover both. Work items are read through swamp's
-// data query (studio_work_items.ts), never from files. A studio reading a
+// data query (work_item_reads.ts), never from files. A studio reading a
 // remote serve reads no files at all: its factories and work items come from
 // swamp's read commands run against that serve (studio_remote.ts).
 //

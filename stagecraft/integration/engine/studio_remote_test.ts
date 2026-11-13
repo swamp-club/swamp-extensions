@@ -15,7 +15,10 @@
 
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
+import { DEFINITION_SCHEMA_VERSION } from "../../extensions/models/_lib/engine/definition_schema.ts";
 import { STUDIO_TYPE } from "../../extensions/models/_lib/engine/studio_server.ts";
+import { WaitingListSchema } from "../../extensions/models/_lib/engine/waiting.ts";
+import { WORK_ITEM_TYPE } from "../../extensions/models/_lib/engine/work_item_ops.ts";
 import {
   BUILD_DEFINITION,
   readExample,
@@ -257,6 +260,82 @@ Deno.test("studio: with server set, serve shows a remote serve's factory and boa
         } finally {
           if (!exited) await stop(child, [stdout, stderr]);
         }
+      });
+    } finally {
+      await stop(remote.child, remote.outputs);
+    }
+  });
+});
+
+Deno.test("waiting: with --server, the factory's waiting method lists the serve's work items held by a person, while a work item starts beside it", async () => {
+  await withRepo(async (served) => {
+    // A factory whose first exit only a person opens: a started item is held.
+    await served.factory("team", {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "review",
+          initial: true,
+          work: { mode: "interactive", systemPrompt: "Review it." },
+          transitions: [{
+            name: "ship",
+            to: "done",
+            gates: [{ type: "human-approval", config: { id: "ok" } }],
+          }],
+        },
+        { id: "done", terminal: true },
+      ],
+    });
+    await served.workItem("team-1", "start", { factory: "team" });
+    const remote = await swampServe(served);
+    try {
+      await withRepo(async (local) => {
+        const onServe = (args: string[]) =>
+          local.swamp([...args, "--server", remote.url, "--json"]);
+        // waiting is a read; a work item starting on the same factory at the
+        // same moment must not be refused or kept waiting by it.
+        const [listed, started] = await within(
+          120_000,
+          "waiting and a start on the serve",
+          Promise.all([
+            onServe(["behavior", "run", "team", "waiting"]),
+            onServe([
+              "behavior",
+              "run",
+              WORK_ITEM_TYPE,
+              "start",
+              "team-2",
+              "--input",
+              "factory=team",
+            ]),
+          ]),
+        );
+        assertEquals(started.code, 0, started.output);
+        const out = JSON.parse(listed.stdout) as {
+          dataArtifacts: { name: string; attributes: unknown }[];
+        };
+        const list = WaitingListSchema.parse(
+          out.dataArtifacts.find((d) => d.name === "waiting")?.attributes,
+        );
+        assertEquals(list.factory, "team");
+        // team-2 may or may not have started when waiting read; team-1 is
+        // there either way, held at its approval.
+        const one = list.items.find((i) => i.key === "team-1");
+        assertEquals(one?.waiting?.exits.map((x) => x.gateIds), [["ok"]]);
+        assertEquals(list.problems, []);
+        // The record is on the serve, where a script reads it back.
+        const stored = await onServe([
+          "data",
+          "query",
+          'modelName == "team" && name == "waiting"',
+          "--select",
+          "content",
+          "--single",
+        ]);
+        assertEquals(
+          (JSON.parse(stored.stdout) as { asOf: string }).asOf,
+          list.asOf,
+        );
       });
     } finally {
       await stop(remote.child, remote.outputs);

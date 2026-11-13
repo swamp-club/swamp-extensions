@@ -22,7 +22,7 @@ import type {
   TicketResponse,
   TicketView,
 } from "./studio_item_types.ts";
-import type { QueryData } from "./studio_work_items.ts";
+import type { QueryData } from "./work_item_reads.ts";
 import { recordObject, safePart, WORK_ITEM_TYPE } from "./work_item_ops.ts";
 
 // ---------------------------------------------------------------------------

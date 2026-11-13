@@ -21,11 +21,12 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 8. [Record products](#record-products)
 9. [Advance: the propulsion rule](#advance-the-propulsion-rule)
 10. [Human stops](#human-stops)
-11. [Keep the ticket in step](#keep-the-ticket-in-step)
-12. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
-13. [Duplicates](#duplicates)
-14. [When something fails](#when-something-fails)
-15. [Resuming](#resuming)
+11. [What is waiting on a person](#what-is-waiting-on-a-person)
+12. [Keep the ticket in step](#keep-the-ticket-in-step)
+13. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
+14. [Duplicates](#duplicates)
+15. [When something fails](#when-something-fails)
+16. [Resuming](#resuming)
 
 ## The two model types
 
@@ -696,6 +697,44 @@ swamp behavior run @swamp/stagecraft/work-item advance <key> \
 An approval is bound to the exact versions of the products in the era. If a
 product it covered is recorded again, the approval stops counting and the person
 must decide again.
+
+## What is waiting on a person
+
+To answer "what is waiting on me" across a factory, ask the factory once:
+
+```bash
+swamp behavior run <factory> waiting --json
+```
+
+Never loop `status` over the work items, and never work out from run records
+yourself which are waiting: `waiting` uses the same code as the studio's Board,
+so what you report is what the Board shows. It reads with two data queries, runs
+no work-item method, and takes no lock.
+
+Read the `waiting` record under `dataArtifacts`. Each item has its `key`,
+`title`, `stage`, `cycle`, and one or both of:
+
+- `waiting`: `since` when, and the `exits` only a person can open, each with the
+  approval gate ids pending (`gateIds`), or none for a manual exit that is a
+  person's decision;
+- `parked`: a `dispatch-cap` park (with `interruptions` when the interruption
+  cap refused) needs a dispatch override; a `cycle-limit` park names the exit
+  whose target stage is at its limit, and needs a cycle override.
+
+An approval whose other gates still fail, one in a cooldown, one declined and
+waiting on rework, and a conditional approval whose `when` is false are not
+listed: none of them waits on a person yet.
+
+Report one line per item: key, title, stage, what it waits on and for how long.
+Name every item under `problems`, since it could not be read and may be waiting
+too. The list is of what waits on any person, since a gate names no approver;
+say so when the person asked about themselves. For each item they want to act
+on, follow [Human stops](#human-stops): read its products fresh and lay out its
+exits before asking for the decision.
+
+The record is a copy at `asOf`. When `recheckBy` is set, a cooldown lifts then
+and the list may change with nothing written, so run `waiting` again after it
+rather than reusing the record. Against a deployed serve, add `--server <url>`.
 
 ## Keep the ticket in step
 

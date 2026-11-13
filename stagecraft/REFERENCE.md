@@ -26,8 +26,8 @@ it works this way is in [DESIGN.md](DESIGN.md).
 ## The model types
 
 - **factory**: a model of type `@swamp/stagecraft/factory`, created once and
-  named, for example `team`. You run `validate` on it, and start work items on
-  it.
+  named, for example `team`. You run `validate` on it, start work items on it,
+  and ask it with `waiting` which of them wait on a person.
 - **factory definition**: the YAML document of a factory's stages, work,
   transitions and gates. It lives in the factory's own model definition,
   `models/@swamp/stagecraft/factory/<factory>.yaml`, under
@@ -423,6 +423,86 @@ value supplies it. Its shape:
 `resume` is `null` when there is no checkpoint. Without the declaration nothing
 is added, because swamp refuses an input the method does not declare.
 
+### What is waiting on a person
+
+One call on the factory lists every work item of it a person must act on:
+
+```bash
+swamp behavior run team waiting --json
+```
+
+It lists the work items the studio's Board marks **waiting on a person** or
+**parked**, worked out by the same code, so the two never disagree:
+
+- **waiting on a person**: an exit only a person can open, as the run's
+  `awaiting` events record it. A pending approval counts only when every other
+  gate of its exit passes; one in a cooldown counts from when the cooldown
+  lifts; one declined and waiting on rework does not count until a product is
+  recorded after the decline; a conditional approval whose `when` is false does
+  not count. A manual exit counts as a decision when the agent has no way out of
+  its own.
+- **parked**: at the dispatch cap, or at the interruption cap, until a person
+  grants a dispatch override; or at an exit whose gates all pass but whose
+  target stage is at its cycle limit, until a person grants a cycle override.
+
+Finished work items are left out. There is no approver on a gate, so the list
+is of what waits on any person, not on whoever asks.
+
+The answer is the factory's `waiting` record, which the `--json` output carries
+under `dataArtifacts` (the log shows it in words), and which
+`swamp data query 'modelName == "team" && name == "waiting"' --select content --single --json`
+reads back later:
+
+```json
+{
+  "factory": "team",
+  "asOf": "2026-11-12T10:00:00.000Z",
+  "recheckBy": null,
+  "items": [
+    {
+      "key": "team-4",
+      "title": "Add a board view",
+      "trackerRef": null,
+      "stage": "review",
+      "cycle": 1,
+      "waiting": {
+        "since": "2026-11-12T09:12:30.000Z",
+        "exits": [
+          {
+            "transition": "ship",
+            "to": "done",
+            "manual": false,
+            "gateIds": ["ship-approval"]
+          }
+        ]
+      },
+      "parked": []
+    }
+  ],
+  "problems": []
+}
+```
+
+`since` is when the earliest of the held exits became held. A park is
+`{ "kind": "dispatch-cap", "count", "limit", "granted" }`, with
+`"interruptions": { "count", "limit" }` when the interruption cap refused, or
+`{ "kind": "cycle-limit", "transition", "to", "count", "limit", "granted" }`.
+`problems` names each work item whose records could not be read or whose parks
+could not be worked out: it may be waiting too.
+
+The record is a copy at `asOf`. A cooldown can lift with nothing written, so
+`recheckBy` is when the next one lifts on an exit a person will then hold; past
+it, the record is not current, so run `waiting` again. Null means no lift is
+ahead.
+
+`waiting` reads with two data queries however many work items the factory has
+(their run records and their pinned definitions), plus a work item's payloads
+only for an exit a cycle limit closes. It runs no work-item method and writes
+only the factory's `waiting` record (five versions are kept). It is a read, so
+it takes no lock: work items are written as usual while it runs. It works
+against a remote serve too, with `--server <url>`, reading the serve's work
+items with your login and writing the record there.
+
 ## The studio
 
 The studio is a local page for looking at the factories in a repo, reloaded as
@@ -469,7 +549,10 @@ the page shows them as the agent saves.
   the dispatch cap or by a cycle limit (an exit whose gates all pass but whose
   target stage is at its limit, so only a cycle override lets it through), and
   **stale pin** (pinned to another definition than the file's current one).
-  Filters keep any of those, and search matches the key or title. A column shows
+  The factory's `waiting` method lists the same waiting and parked work items
+  without the studio
+  ([What is waiting on a person](#what-is-waiting-on-a-person)). Filters keep
+  any of those, and search matches the key or title. A column shows
   50 cards, then **Show more**. The cards move as work items change: while a
   board is open, `serve` reads each of its work items' run record versions every
   3 seconds and tells the page when one is written, added or removed.

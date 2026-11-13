@@ -19,7 +19,7 @@ import {
   productPayloads,
   readWorkItem,
 } from "./studio_work_item.ts";
-import { queryStore, readRun } from "./studio_work_items.ts";
+import { queryStore, readRun } from "./work_item_reads.ts";
 import {
   LOOPED_REVIEW,
   recordStore,

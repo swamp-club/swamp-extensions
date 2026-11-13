@@ -29,7 +29,7 @@ import {
   type QueryData,
   queryStore,
   readRun,
-} from "./studio_work_items.ts";
+} from "./work_item_reads.ts";
 import { recordObject, safePart } from "./work_item_ops.ts";
 
 // ---------------------------------------------------------------------------
@@ -38,7 +38,7 @@ import { recordObject, safePart } from "./work_item_ops.ts";
 // and the readiness it was built from come from status_view.ts, the code the
 // status method prints from, so the page shows the engine's own messages and
 // never evaluates a gate itself. Every read goes through the data query
-// (studio_work_items.ts); nothing here writes.
+// (work_item_reads.ts); nothing here writes.
 // ---------------------------------------------------------------------------
 
 export type { IssueView, PayloadVersion, WorkItemResponse };

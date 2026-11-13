@@ -17,7 +17,7 @@
 // What the studio server and the page share: the factory views each address
 // names, and the shapes the server sends about work items. No imports, so the
 // page can use them without bundling the server's reads
-// (studio_work_items.ts).
+// (work_item_reads.ts).
 // ---------------------------------------------------------------------------
 
 /** The factory views, each at /f/<factory>/<view>, in the tabs' order. */
@@ -39,7 +39,15 @@ export interface CardExit {
 
 /** Why a work item cannot go on until a person grants an override. */
 export type Park =
-  | { kind: "dispatch-cap"; count: number; limit: number; granted: number }
+  | {
+    kind: "dispatch-cap";
+    count: number;
+    limit: number;
+    granted: number;
+    /** Interrupted dispatches and their limit, when the interruption cap
+     * is what refused. */
+    interruptions?: { count: number; limit: number };
+  }
   | {
     kind: "cycle-limit";
     transition: string;

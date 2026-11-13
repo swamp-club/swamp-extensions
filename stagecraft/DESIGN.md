@@ -69,8 +69,11 @@ extensions/models/
       studio_watch.ts       the studio's file watch, for live reload
       studio_serve.ts       the studio's serve method
       studio_remote.ts      the studio's reads of a remote swamp serve
-      studio_work_items.ts  the studio's reads of work items, the Board's
-                            cards, and the poll that tells the page
+      work_item_reads.ts    reads of a factory's work items through the data
+                            query: the Board's cards, and the waiting
+                            method's list made from them
+      studio_work_items.ts  the poll that tells the studio page when work
+                            items change
       studio_work_item.ts   the work-item page's route: one work item
       studio_ticket.ts      the Ticket tab's route: the item's ticket
       studio_cards.ts       the shapes the page gets about work items
@@ -1610,7 +1613,7 @@ the saved scenarios at `globalArguments.scenarios`; there is no scenario route
 or scenario event.
 
 **Work items are read through swamp's data query** (`ctx.queryData`,
-`_lib/engine/studio_work_items.ts`), never from files, so the Board works
+`_lib/engine/work_item_reads.ts`), never from files, so the Board works
 whatever datastore holds them. One query reads the latest run record of every
 work item whose `attributes.factory` is the factory; one more reads their pinned
 definitions, each accepted only when its digest is the one the run recorded
@@ -1622,6 +1625,20 @@ run, so it is worked out: an exit whose cycle limit refuses entry and whose
 gates all pass, checked through a read-only store over the same query, and only
 for items with such an exit. Every value put in a predicate passes `safePart`
 first.
+
+**The factory's `waiting` method gives the Board's answer without the studio**
+(swamp-club #3297; `_lib/engine/waiting.ts`). It keeps the cards the Board
+marks waiting or parked, made by the same `readBoard` code, so a script and the
+page cannot disagree. The reads live in `work_item_reads.ts`, apart from the
+studio's poll (`studio_work_items.ts`), so the factory model imports none of the
+studio's server; rule 8 of `boundary_test.ts` holds it there. The answer is
+written as the factory's `waiting` record, not only logged, because swamp's
+`--json` output carries a method's records and not its log, and that is what a
+script or a `--server` caller reads. A record is a copy of one moment, while a
+cooldown can lift with nothing written, so it carries `asOf` and `recheckBy`,
+the next lift on an exit only a person will then hold. Nothing about waiting is
+stored on the work items: it is worked out at read time. The method is a read:
+swamp takes no lock for it, though it writes its record.
 
 **One work item** (`GET /api/work-items/<key>`,
 `_lib/engine/studio_work_item.ts`) is read through the same query: its latest

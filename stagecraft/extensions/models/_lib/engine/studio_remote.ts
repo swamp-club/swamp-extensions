@@ -22,7 +22,7 @@ import {
   type StudioEvent,
 } from "./studio_server.ts";
 import type { ModelArguments } from "./studio_tickets.ts";
-import type { QueryData } from "./studio_work_items.ts";
+import type { QueryData } from "./work_item_reads.ts";
 import { FACTORY_TYPE } from "./work_item_ops.ts";
 
 // ---------------------------------------------------------------------------

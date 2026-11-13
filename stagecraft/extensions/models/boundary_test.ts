@@ -47,6 +47,10 @@ import * as posix from "@std/path/posix";
 //    entry point the manifest lists is production code, so nothing the
 //    package bundles reaches it.
 //
+// 8. The factory model type, and everything it imports however indirectly,
+//    imports none of the studio's server: its waiting method shares the
+//    Board's reads (work_item_reads.ts), not the server that serves them.
+//
 // A dynamic import() must name a package: a relative or computed one is
 // refused, since this scan could not follow it.
 // ---------------------------------------------------------------------------
@@ -67,6 +71,12 @@ const TRACKER_OUTSIDE_CORE = [
   "extensions/models/_lib/tracker/backends/",
   "extensions/models/tracker/",
 ];
+
+const FACTORY_MODEL = "extensions/models/engine/factory.ts";
+/** The studio's server: its routes, serve method, remote reads, file watch,
+ * repo files and embedded page. */
+const STUDIO_SERVER =
+  /^extensions\/models\/_lib\/engine\/studio_(server|serve|remote|watch|files|assets?|asset_\w+)\.ts$/;
 
 /** The swamp-club Lab's production modules, which the package leaves out. */
 const LAB = [
@@ -210,6 +220,7 @@ function violations(files: Map<string, string>): string[] {
       }
     }
   }
+  found.push(...factoryReachesServer(files));
   const surface = files.get(ENGINE_SURFACE);
   if (surface !== undefined) {
     for (const name of parse(ENGINE_SURFACE, surface).reexports) {
@@ -218,6 +229,34 @@ function violations(files: Map<string, string>): string[] {
           `${ENGINE_SURFACE}: exports ${name}, which no tracker code imports`,
         );
       }
+    }
+  }
+  return found;
+}
+
+/**
+ * Rule 8: each studio server module the factory model reaches, by the chain
+ * of imports that reaches it.
+ */
+function factoryReachesServer(files: Map<string, string>): string[] {
+  if (!files.has(FACTORY_MODEL)) return [];
+  const found: string[] = [];
+  const seen = new Set<string>([FACTORY_MODEL]);
+  const queue: string[][] = [[FACTORY_MODEL]];
+  while (queue.length > 0) {
+    const chain = queue.shift()!;
+    const at = chain[chain.length - 1];
+    for (const { target } of parse(at, files.get(at)!).imports) {
+      if (!files.has(target) || seen.has(target)) continue;
+      seen.add(target);
+      if (STUDIO_SERVER.test(target)) {
+        found.push(
+          `${FACTORY_MODEL}: reaches the studio's server ${target} through ` +
+            [...chain, target].join(" -> "),
+        );
+        continue;
+      }
+      queue.push([...chain, target]);
     }
   }
   return found;
@@ -497,4 +536,26 @@ Deno.test("boundary: a surface name imported under an alias counts as used", () 
     `import {\n  type RUN_SPEC as Spec,\n} from "../../engine/tracker.ts";\n`,
   );
   assertEquals(violations(files), []);
+});
+
+Deno.test("boundary: the factory model reaching the studio's server fails", () => {
+  const files = withFile(
+    FACTORY_MODEL,
+    `import { waitingMethod } from "../_lib/engine/waiting.ts";\n`,
+  );
+  files.set(
+    `${LIB}/engine/waiting.ts`,
+    `import { readWaiting } from "./work_item_reads.ts";\n`,
+  );
+  files.set(
+    `${LIB}/engine/work_item_reads.ts`,
+    `import type { StudioEvent } from "./studio_server.ts";\n`,
+  );
+  files.set(`${LIB}/engine/studio_server.ts`, "");
+  assertEquals(violations(files), [
+    `${FACTORY_MODEL}: reaches the studio's server ` +
+    `${LIB}/engine/studio_server.ts through ${FACTORY_MODEL} -> ` +
+    `${LIB}/engine/waiting.ts -> ${LIB}/engine/work_item_reads.ts -> ` +
+    `${LIB}/engine/studio_server.ts`,
+  ]);
 });

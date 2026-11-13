@@ -18,7 +18,7 @@ import { parseDefinition } from "./definition_schema.ts";
 import { parseExample } from "./fake_swamp.ts";
 import type { RunRecord } from "./run_record.ts";
 import { parseScenario, runScenario, type Scenario } from "./scenario.ts";
-import type { QueryData } from "./studio_work_items.ts";
+import type { QueryData } from "./work_item_reads.ts";
 import { DEFINITION_NAME, WORK_ITEM_TYPE } from "./work_item_ops.ts";
 
 // A work item for the studio's tests, made by playing a saved scenario on the
@@ -115,12 +115,26 @@ export async function scenarioItem(
   const { definition, scenarios } = parseExample(
     await Deno.readTextFile(new URL(example, EXAMPLES)),
   );
-  const parsedDefinition = parseDefinition(definition);
-  if (!parsedDefinition.ok) throw new Error(parsedDefinition.errors.join("\n"));
   const found = typeof scenario === "string"
     ? scenarios.find((s) => (s as { scenario?: unknown }).scenario === scenario)
     : scenario;
-  const parsed = parseScenario(found);
+  return await definitionItem(definition, found, key, store);
+}
+
+/**
+ * Store the run `scenario` leaves on `definition` (a factory definition as
+ * its file holds it) as work item `key` of factory "team", pinned at
+ * definition version 1.
+ */
+export async function definitionItem(
+  definition: Record<string, unknown>,
+  scenario: unknown,
+  key: string,
+  store: RecordStore = recordStore(),
+): Promise<ScenarioItem> {
+  const parsedDefinition = parseDefinition(definition);
+  if (!parsedDefinition.ok) throw new Error(parsedDefinition.errors.join("\n"));
+  const parsed = parseScenario(scenario);
   if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
   const result = await runScenario(parsedDefinition.value, parsed.value);
   const digest = await digestOf(parsedDefinition.value);
