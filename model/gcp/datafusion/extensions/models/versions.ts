@@ -98,7 +98,7 @@ const StateSchema = z.object({
   versionNumber: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -139,7 +139,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Data Fusion Versions. Registered at `@swamp/gcp/datafusion/versions`. */
 export const model = {
   type: "@swamp/gcp/datafusion/versions",
-  version: "2026.10.23.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -263,6 +263,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

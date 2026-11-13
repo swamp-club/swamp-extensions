@@ -40,6 +40,7 @@ import {
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia, uploadMedia } from "./_lib/gcpMedia.ts";
 
 /** Construct the fully-qualified resource name from parent and short name. */
 function buildResourceName(parent: string, shortName: string): string {
@@ -190,7 +191,7 @@ const StateSchema = z.object({
   updateTime: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -257,7 +258,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Artifact Registry Repositories.Files. Registered at `@swamp/gcp/artifactregistry/repositories-files`. */
 export const model = {
   type: "@swamp/gcp/artifactregistry/repositories-files",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -404,6 +405,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -414,6 +420,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -758,6 +773,138 @@ export const model = {
           undefined,
           undefined,
           undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    download_media: {
+      description:
+        "download the media of artifactregistry.projects.locations.repositories.files.download into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined && g["name"] !== undefined) {
+          params["name"] = buildResourceName(
+            String(g["parent"]),
+            String(g["name"]),
+          );
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["name"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id":
+              "artifactregistry.projects.locations.repositories.files.download",
+            "path": "v1/{+name}:download",
+            "httpMethod": "GET",
+            "parameterOrder": ["name"],
+            "parameters": { "name": { "location": "path", "required": true } },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
+      },
+    },
+    upload_media: {
+      description:
+        "upload a local file as the media of artifactregistry.projects.locations.repositories.files.upload",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id":
+              "artifactregistry.projects.locations.repositories.files.upload",
+            "path": "v1/{+parent}/files:upload",
+            "httpMethod": "POST",
+            "parameterOrder": ["parent"],
+            "parameters": {
+              "parent": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path": "/upload/v1/{+parent}/files:upload",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["*/*"],
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
           credentials,
         );
         return { result };

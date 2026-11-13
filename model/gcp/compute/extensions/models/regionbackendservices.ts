@@ -1111,7 +1111,7 @@ const StateSchema = z.object({
   }).partial().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -1796,7 +1796,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine RegionBackendServices. Registered at `@swamp/gcp/compute/regionbackendservices`. */
 export const model = {
   type: "@swamp/gcp/compute/regionbackendservices",
-  version: "2026.11.11.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -2070,6 +2070,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

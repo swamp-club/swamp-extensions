@@ -117,7 +117,7 @@ const StateSchema = z.object({
   sasUserIds: z.array(z.string()).optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -162,7 +162,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud SAS Portal (Testing) Nodes.Nodes.Nodes. Registered at `@swamp/gcp/prod_tt_sasportal/nodes-nodes-nodes`. */
 export const model = {
   type: "@swamp/gcp/prod_tt_sasportal/nodes-nodes-nodes",
-  version: "2026.10.23.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -281,6 +281,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

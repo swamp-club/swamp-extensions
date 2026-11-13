@@ -1,6 +1,11 @@
 import { assertSnapshot } from "@std/testing/snapshot";
 import { findBareSpecifiers } from "../shared/importSpecifiers.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertStringIncludes,
+  assertThrows,
+} from "@std/assert";
 import {
   detectSegmentIdField,
   type GcpExtensionModelInput,
@@ -8,7 +13,11 @@ import {
   resolveGcpMatchField,
   resolveGcpNamingField,
 } from "./extensionModelGenerator.ts";
-import type { GcpMethodConfig, GcpParsedResource } from "./pipeline.ts";
+import type {
+  GcpMediaMethod,
+  GcpMethodConfig,
+  GcpParsedResource,
+} from "./pipeline.ts";
 
 // ---------------------------------------------------------------------------
 // Helper: default resource builder
@@ -1668,4 +1677,258 @@ Deno.test("generateGcpExtensionModel - enrichment filesExport emits a files bloc
 
   const noEnrichment = generateGcpExtensionModel(makeInput({ resource }));
   assert(!noEnrichment.includes("  files: {"), "no files block by default");
+});
+
+// ---------------------------------------------------------------------------
+// Media methods (swamp-club#4450)
+// ---------------------------------------------------------------------------
+
+const OBJECTS_INSERT = makeMethodConfig({
+  id: "storage.objects.insert",
+  path: "b/{bucket}/o",
+  httpMethod: "POST",
+  parameterOrder: ["bucket"],
+  parameters: {
+    bucket: { location: "path", required: true },
+    name: { location: "query" },
+  },
+});
+const OBJECTS_GET = makeMethodConfig({
+  id: "storage.objects.get",
+  path: "b/{bucket}/o/{object}",
+  httpMethod: "GET",
+  parameterOrder: ["bucket", "object"],
+  parameters: {
+    bucket: { location: "path", required: true },
+    object: { location: "path", required: true },
+    generation: { location: "query" },
+  },
+});
+
+function makeObjectsResource(
+  mediaMethods: GcpMediaMethod[],
+  overrides: Partial<GcpParsedResource> = {},
+): GcpParsedResource {
+  return makeResource({
+    service: "storage",
+    resourcePath: ["objects"],
+    typeName: "Google Cloud Storage Objects",
+    baseUrl: "https://storage.googleapis.com/storage/v1/",
+    domainProperties: {
+      bucket: { type: "string" },
+      name: { type: "string" },
+      contentType: { type: "string" },
+    },
+    insertProperties: new Set(["bucket", "name", "contentType"]),
+    handlers: { create: true, read: true, update: false, delete: false },
+    methodConfigs: { insert: OBJECTS_INSERT, get: OBJECTS_GET },
+    mediaMethods,
+    ...overrides,
+  });
+}
+
+const CREATE_MEDIA: GcpMediaMethod = {
+  kind: "upload",
+  role: "create",
+  sourceName: "insert",
+  methodName: "create_media",
+  description: "upload a local file as the media of storage.objects.insert",
+  config: OBJECTS_INSERT,
+  upload: {
+    path: "/upload/storage/v1/b/{bucket}/o",
+    resumable: true,
+    multipart: true,
+    accept: ["*/*"],
+  },
+  hasJsonResponse: true,
+  replacesAction: false,
+};
+const GET_MEDIA: GcpMediaMethod = {
+  kind: "download",
+  role: "get",
+  sourceName: "get",
+  methodName: "get_media",
+  description: "download the media of storage.objects.get into a file",
+  config: OBJECTS_GET,
+  hasJsonResponse: true,
+  replacesAction: false,
+};
+
+function methodBlock(code: string, name: string): string {
+  const start = code.indexOf(`    ${name}: {`);
+  assert(start >= 0, `method ${name} not emitted`);
+  const end = code.indexOf("\n    },\n", start);
+  return code.slice(start, end);
+}
+
+Deno.test("generateGcpExtensionModel - media upload and download methods", async (t) => {
+  const code = generateGcpExtensionModel(
+    makeInput({ resource: makeObjectsResource([CREATE_MEDIA, GET_MEDIA]) }),
+  );
+  assertStringIncludes(
+    code,
+    `import { downloadMedia, uploadMedia } from "./_lib/gcpMedia.ts";`,
+  );
+  assertStringIncludes(code, `  files: {\n    media: {`);
+  await assertSnapshot(t, code);
+});
+
+Deno.test("generateGcpExtensionModel - create_media sends create's body and routes query props", () => {
+  const code = generateGcpExtensionModel(
+    makeInput({ resource: makeObjectsResource([CREATE_MEDIA]) }),
+  );
+  const block = methodBlock(code, "create_media");
+  // name is a query parameter of objects.insert: routed to params, not body
+  assertStringIncludes(
+    block,
+    `if (params["name"] === undefined && g["name"] !== undefined) params["name"] = String(g["name"]);`,
+  );
+  assertStringIncludes(
+    block,
+    `if (g["contentType"] !== undefined) body["contentType"] = g["contentType"];`,
+  );
+  assertStringIncludes(
+    block,
+    `metadata: args.metadata ?? (Object.keys(body).length > 0 ? body : undefined)`,
+  );
+  // Writes state under the same instance name create uses
+  assertStringIncludes(
+    block,
+    `context.writeResource("state", instanceName, result)`,
+  );
+  assertStringIncludes(
+    block,
+    `const result = await uploadMedia(baseUrl, BASE_URL, {"path":"b/{bucket}/o"`,
+  );
+  assertStringIncludes(block, `"resumable":true`);
+  assertStringIncludes(block, `chunkSizeBytes: z.number()`);
+  // No download in this model: no files block, no downloadMedia import
+  assert(!code.includes("  files: {"));
+  assertStringIncludes(
+    code,
+    `import { uploadMedia } from "./_lib/gcpMedia.ts";`,
+  );
+});
+
+Deno.test("generateGcpExtensionModel - get_media offers identifier and sanitizes the data name", () => {
+  const code = generateGcpExtensionModel(
+    makeInput({ resource: makeObjectsResource([GET_MEDIA]) }),
+  );
+  const block = methodBlock(code, "get_media");
+  assertStringIncludes(block, `identifier: z.string().optional()`);
+  assertStringIncludes(
+    block,
+    `if (args.identifier !== undefined) params["object"] = String(args.identifier);`,
+  );
+  assertStringIncludes(block, `await context.readResource(`);
+  assertStringIncludes(
+    block,
+    `const instanceName = (args.outputName ?? "media-" + (params["object"] ?? ""))`,
+  );
+  assertStringIncludes(
+    block,
+    `would overwrite the stored state`,
+  );
+  assertStringIncludes(
+    block,
+    `if (!fromState) throw new Error("Stored state has no name for object; pass identifier");`,
+  );
+  assertStringIncludes(block, `if (instanceName === "") throw`);
+  assertStringIncludes(block, `altMedia: true`);
+  assertStringIncludes(block, `context.createFileWriter("media", instanceName`);
+});
+
+Deno.test("generateGcpExtensionModel - a download action without JSON replaces the action", () => {
+  const exportConfig = makeMethodConfig({
+    id: "drive.files.export",
+    path: "files/{fileId}/export",
+    httpMethod: "GET",
+    // Discovery lists the required query parameter in parameterOrder too
+    parameterOrder: ["fileId", "mimeType"],
+    parameters: {
+      fileId: { location: "path", required: true },
+      mimeType: { location: "query", required: true },
+    },
+  });
+  const resource = makeObjectsResource([{
+    kind: "download",
+    role: "action",
+    sourceName: "export",
+    methodName: "export",
+    description: "download the media of drive.files.export into a file",
+    config: exportConfig,
+    hasJsonResponse: false,
+    replacesAction: true,
+  }], {
+    domainProperties: { mimeType: { type: "string" } },
+    handlers: { create: false, read: true, update: false, delete: false },
+    methodConfigs: { get: OBJECTS_GET },
+    actionMethods: [{
+      name: "export",
+      description: "export",
+      config: exportConfig,
+      requestProperties: {},
+      requiredProperties: [],
+    }],
+  });
+  const code = generateGcpExtensionModel(makeInput({ resource }));
+  // Emitted once, as a download, not as a JSON action through createResource
+  assertEquals(code.split("    export: {").length, 2);
+  const block = methodBlock(code, "export");
+  assert(!block.includes("createResource"));
+  assertStringIncludes(block, `altMedia: false`);
+  // mimeType is the export format argument, required, not the file's
+  // mimeType global argument
+  assertStringIncludes(block, `mimeType: z.any(),`);
+  assert(!block.includes(`g["mimeType"]`));
+  assertStringIncludes(block, `params["fileId"] = String(args.identifier)`);
+  assertStringIncludes(
+    block,
+    `const missingArgs = ["mimeType"].filter((q) => params[q] === undefined);`,
+  );
+  // No other action or create uses createResource, so it is not imported
+  assert(!code.includes("createResource"));
+});
+
+Deno.test("generateGcpExtensionModel - media file spec merges with enrichment files", () => {
+  const code = generateGcpExtensionModel(
+    makeInput({
+      resource: makeObjectsResource([GET_MEDIA]),
+      enrichment: {
+        source: {
+          imports: [],
+          body: "const extraFiles = {};\nconst extraMethods = {};",
+        },
+        methodsExport: "extraMethods",
+        filesExport: "extraFiles",
+      },
+    }),
+  );
+  assertStringIncludes(code, `  files: {\n    media: {`);
+  assertStringIncludes(code, `    ...extraFiles,\n  },`);
+});
+
+Deno.test("generateGcpExtensionModel - a query parameter named like a media argument fails", () => {
+  const config = makeMethodConfig({
+    ...OBJECTS_GET,
+    parameters: { ...OBJECTS_GET.parameters, maxBytes: { location: "query" } },
+  });
+  assertThrows(
+    () =>
+      generateGcpExtensionModel(
+        makeInput({
+          resource: makeObjectsResource([{ ...GET_MEDIA, config }]),
+        }),
+      ),
+    Error,
+    "maxBytes collides",
+  );
+});
+
+Deno.test("generateGcpExtensionModel - StateData is a plain record (swamp-club#4532)", () => {
+  const code = generateGcpExtensionModel(
+    makeInput({ resource: makeObjectsResource([]) }),
+  );
+  assertStringIncludes(code, "type StateData = Record<string, unknown>;");
+  assert(!code.includes("z.infer<typeof StateSchema>"));
 });

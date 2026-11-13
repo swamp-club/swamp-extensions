@@ -40,6 +40,7 @@ import {
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia, uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://storage.googleapis.com/storage/v1/";
 
@@ -551,7 +552,7 @@ const StateSchema = z.object({
   updated: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -770,7 +771,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Storage JSON Objects. Registered at `@swamp/gcp/storage/objects`. */
 export const model = {
   type: "@swamp/gcp/storage/objects",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -952,6 +953,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -961,6 +967,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -2727,6 +2742,377 @@ export const model = {
           credentials,
         );
         return { result };
+      },
+    },
+    create_media: {
+      description: "upload a local file as the media of storage.objects.insert",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body). Defaults to the global arguments create sends.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        contentEncoding: z.any().optional(),
+        ifGenerationMatch: z.any().optional(),
+        ifGenerationNotMatch: z.any().optional(),
+        ifMetagenerationMatch: z.any().optional(),
+        ifMetagenerationNotMatch: z.any().optional(),
+        kmsKeyName: z.any().optional(),
+        name: z.any().optional(),
+        predefinedAcl: z.any().optional(),
+        projection: z.any().optional(),
+        userProject: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["bucket"] !== undefined) params["bucket"] = String(g["bucket"]);
+        if (args["contentEncoding"] !== undefined) {
+          params["contentEncoding"] = String(args["contentEncoding"]);
+        }
+        if (args["ifGenerationMatch"] !== undefined) {
+          params["ifGenerationMatch"] = String(args["ifGenerationMatch"]);
+        }
+        if (args["ifGenerationNotMatch"] !== undefined) {
+          params["ifGenerationNotMatch"] = String(args["ifGenerationNotMatch"]);
+        }
+        if (args["ifMetagenerationMatch"] !== undefined) {
+          params["ifMetagenerationMatch"] = String(
+            args["ifMetagenerationMatch"],
+          );
+        }
+        if (args["ifMetagenerationNotMatch"] !== undefined) {
+          params["ifMetagenerationNotMatch"] = String(
+            args["ifMetagenerationNotMatch"],
+          );
+        }
+        if (args["kmsKeyName"] !== undefined) {
+          params["kmsKeyName"] = String(args["kmsKeyName"]);
+        }
+        if (args["name"] !== undefined) params["name"] = String(args["name"]);
+        if (args["predefinedAcl"] !== undefined) {
+          params["predefinedAcl"] = String(args["predefinedAcl"]);
+        }
+        if (args["projection"] !== undefined) {
+          params["projection"] = String(args["projection"]);
+        }
+        if (args["userProject"] !== undefined) {
+          params["userProject"] = String(args["userProject"]);
+        }
+        const body: Record<string, unknown> = {};
+        if (g["acl"] !== undefined) body["acl"] = g["acl"];
+        if (g["cacheControl"] !== undefined) {
+          body["cacheControl"] = g["cacheControl"];
+        }
+        if (g["componentCount"] !== undefined) {
+          body["componentCount"] = g["componentCount"];
+        }
+        if (g["contentDisposition"] !== undefined) {
+          body["contentDisposition"] = g["contentDisposition"];
+        }
+        if (
+          params["contentEncoding"] === undefined &&
+          g["contentEncoding"] !== undefined
+        ) params["contentEncoding"] = String(g["contentEncoding"]);
+        if (g["contentLanguage"] !== undefined) {
+          body["contentLanguage"] = g["contentLanguage"];
+        }
+        if (g["contentType"] !== undefined) {
+          body["contentType"] = g["contentType"];
+        }
+        if (g["contexts"] !== undefined) body["contexts"] = g["contexts"];
+        if (g["crc32c"] !== undefined) body["crc32c"] = g["crc32c"];
+        if (g["customTime"] !== undefined) body["customTime"] = g["customTime"];
+        if (g["customerEncryption"] !== undefined) {
+          body["customerEncryption"] = g["customerEncryption"];
+        }
+        if (g["eventBasedHold"] !== undefined) {
+          body["eventBasedHold"] = g["eventBasedHold"];
+        }
+        if (g["generation"] !== undefined) body["generation"] = g["generation"];
+        if (g["hardDeleteTime"] !== undefined) {
+          body["hardDeleteTime"] = g["hardDeleteTime"];
+        }
+        if (g["id"] !== undefined) body["id"] = g["id"];
+        if (
+          params["kmsKeyName"] === undefined && g["kmsKeyName"] !== undefined
+        ) params["kmsKeyName"] = String(g["kmsKeyName"]);
+        if (g["md5Hash"] !== undefined) body["md5Hash"] = g["md5Hash"];
+        if (g["mediaLink"] !== undefined) body["mediaLink"] = g["mediaLink"];
+        if (g["metadata"] !== undefined) body["metadata"] = g["metadata"];
+        if (g["metageneration"] !== undefined) {
+          body["metageneration"] = g["metageneration"];
+        }
+        if (params["name"] === undefined && g["name"] !== undefined) {
+          params["name"] = String(g["name"]);
+        }
+        if (g["owner"] !== undefined) body["owner"] = g["owner"];
+        if (g["restoreToken"] !== undefined) {
+          body["restoreToken"] = g["restoreToken"];
+        }
+        if (g["retention"] !== undefined) body["retention"] = g["retention"];
+        if (g["retentionExpirationTime"] !== undefined) {
+          body["retentionExpirationTime"] = g["retentionExpirationTime"];
+        }
+        if (g["size"] !== undefined) body["size"] = g["size"];
+        if (g["softDeleteTime"] !== undefined) {
+          body["softDeleteTime"] = g["softDeleteTime"];
+        }
+        if (g["storageClass"] !== undefined) {
+          body["storageClass"] = g["storageClass"];
+        }
+        if (g["temporaryHold"] !== undefined) {
+          body["temporaryHold"] = g["temporaryHold"];
+        }
+        if (g["timeCreated"] !== undefined) {
+          body["timeCreated"] = g["timeCreated"];
+        }
+        if (g["timeDeleted"] !== undefined) {
+          body["timeDeleted"] = g["timeDeleted"];
+        }
+        if (g["timeFinalized"] !== undefined) {
+          body["timeFinalized"] = g["timeFinalized"];
+        }
+        if (g["timeStorageClassUpdated"] !== undefined) {
+          body["timeStorageClassUpdated"] = g["timeStorageClassUpdated"];
+        }
+        if (g["updated"] !== undefined) body["updated"] = g["updated"];
+        if (
+          params["ifGenerationMatch"] === undefined &&
+          g["ifGenerationMatch"] !== undefined
+        ) params["ifGenerationMatch"] = String(g["ifGenerationMatch"]);
+        if (
+          params["ifGenerationNotMatch"] === undefined &&
+          g["ifGenerationNotMatch"] !== undefined
+        ) params["ifGenerationNotMatch"] = String(g["ifGenerationNotMatch"]);
+        if (
+          params["ifMetagenerationMatch"] === undefined &&
+          g["ifMetagenerationMatch"] !== undefined
+        ) params["ifMetagenerationMatch"] = String(g["ifMetagenerationMatch"]);
+        if (
+          params["ifMetagenerationNotMatch"] === undefined &&
+          g["ifMetagenerationNotMatch"] !== undefined
+        ) {
+          params["ifMetagenerationNotMatch"] = String(
+            g["ifMetagenerationNotMatch"],
+          );
+        }
+        if (
+          params["predefinedAcl"] === undefined &&
+          g["predefinedAcl"] !== undefined
+        ) params["predefinedAcl"] = String(g["predefinedAcl"]);
+        if (
+          params["projection"] === undefined && g["projection"] !== undefined
+        ) params["projection"] = String(g["projection"]);
+        if (
+          params["userProject"] === undefined && g["userProject"] !== undefined
+        ) params["userProject"] = String(g["userProject"]);
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "storage.objects.insert",
+            "path": "b/{bucket}/o",
+            "httpMethod": "POST",
+            "parameterOrder": ["bucket"],
+            "parameters": {
+              "bucket": { "location": "path", "required": true },
+              "contentEncoding": { "location": "query" },
+              "ifGenerationMatch": { "location": "query" },
+              "ifGenerationNotMatch": { "location": "query" },
+              "ifMetagenerationMatch": { "location": "query" },
+              "ifMetagenerationNotMatch": { "location": "query" },
+              "kmsKeyName": { "location": "query" },
+              "name": { "location": "query" },
+              "predefinedAcl": { "location": "query" },
+              "projection": { "location": "query" },
+              "userProject": { "location": "query" },
+            },
+          },
+          {
+            "path": "/upload/storage/v1/b/{bucket}/o",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["*/*"],
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata ??
+              (Object.keys(body).length > 0 ? body : undefined),
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    get_media: {
+      description: "download the media of storage.objects.get into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The object to target. Defaults to the one in this model's stored state.",
+        ),
+        generation: z.any().optional(),
+        ifGenerationMatch: z.any().optional(),
+        ifGenerationNotMatch: z.any().optional(),
+        ifMetagenerationMatch: z.any().optional(),
+        ifMetagenerationNotMatch: z.any().optional(),
+        projection: z.any().optional(),
+        restoreToken: z.any().optional(),
+        softDeleted: z.any().optional(),
+        userProject: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["bucket"] !== undefined) params["bucket"] = String(g["bucket"]);
+        if (args.identifier !== undefined) {
+          params["object"] = String(args.identifier);
+        }
+        if (["object"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["object"] === undefined) {
+            const fromState = existing["name"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for object; pass identifier",
+              );
+            }
+            params["object"] = fromState;
+          }
+        }
+        if (args["generation"] !== undefined) {
+          params["generation"] = String(args["generation"]);
+        }
+        if (args["ifGenerationMatch"] !== undefined) {
+          params["ifGenerationMatch"] = String(args["ifGenerationMatch"]);
+        }
+        if (args["ifGenerationNotMatch"] !== undefined) {
+          params["ifGenerationNotMatch"] = String(args["ifGenerationNotMatch"]);
+        }
+        if (args["ifMetagenerationMatch"] !== undefined) {
+          params["ifMetagenerationMatch"] = String(
+            args["ifMetagenerationMatch"],
+          );
+        }
+        if (args["ifMetagenerationNotMatch"] !== undefined) {
+          params["ifMetagenerationNotMatch"] = String(
+            args["ifMetagenerationNotMatch"],
+          );
+        }
+        if (args["projection"] !== undefined) {
+          params["projection"] = String(args["projection"]);
+        }
+        if (args["restoreToken"] !== undefined) {
+          params["restoreToken"] = String(args["restoreToken"]);
+        }
+        if (args["softDeleted"] !== undefined) {
+          params["softDeleted"] = String(args["softDeleted"]);
+        }
+        if (args["userProject"] !== undefined) {
+          params["userProject"] = String(args["userProject"]);
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["object"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "storage.objects.get",
+            "path": "b/{bucket}/o/{object}",
+            "httpMethod": "GET",
+            "parameterOrder": ["bucket", "object"],
+            "parameters": {
+              "bucket": { "location": "path", "required": true },
+              "generation": { "location": "query" },
+              "ifGenerationMatch": { "location": "query" },
+              "ifGenerationNotMatch": { "location": "query" },
+              "ifMetagenerationMatch": { "location": "query" },
+              "ifMetagenerationNotMatch": { "location": "query" },
+              "object": { "location": "path", "required": true },
+              "projection": { "location": "query" },
+              "restoreToken": { "location": "query" },
+              "softDeleted": { "location": "query" },
+              "userProject": { "location": "query" },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
       },
     },
   },

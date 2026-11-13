@@ -199,6 +199,12 @@ const GlobalArgsSchema = z.object({
     code: z.string().describe(
       "Optional. A unique code to identify the certification.",
     ).optional(),
+    documentLink: z.string().describe(
+      "Optional. A URL to the (English if >1 language) certification fiche. For example: https://eprel.ec.europa.eu/fiches/smartphonestablets20231669/Fiche_2556297_EN.pdf",
+    ).optional(),
+    labelLink: z.string().describe(
+      "Optional. A URL to the certification label. For example: https://eprel.ec.europa.eu/labels/smartphonestablets20231669/Label_2556297.pdf",
+    ).optional(),
     link: z.string().describe("Optional. A URL link to the certification.")
       .optional(),
     logo: z.string().describe("Optional. A URL link to the certification logo.")
@@ -228,6 +234,9 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   disclosureDate: z.string().describe(
     "The disclosure date of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#disclosure.",
+  ).optional(),
+  documentLink: z.array(z.string()).describe(
+    "Optional. URLs of PDF documents for the product, such as user manuals or specifications.",
   ).optional(),
   excludedDestination: z.array(z.string()).describe(
     'A list of excluded destinations such as "ClientExport", "ClientShoppingCatalog" or "PartnerShoppingCatalog". For more information, see https://support.google.com/manufacturers/answer/7443550',
@@ -324,6 +333,9 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   itemGroupId: z.string().describe(
     "The item group id of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#itemgroupid.",
+  ).optional(),
+  itemGroupTitle: z.string().describe(
+    "Optional. The shared title of the product group that this variant belongs to.",
   ).optional(),
   material: z.string().describe(
     "The material of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#material.",
@@ -480,6 +492,9 @@ const GlobalArgsSchema = z.object({
   pattern: z.string().describe(
     "The pattern of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#pattern.",
   ).optional(),
+  popularityRank: z.number().describe(
+    "Optional. The popularity rank of the product from 0.0 (lowest) to 100.0 (highest).",
+  ).optional(),
   productDetail: z.array(z.object({
     attributeName: z.string().describe("The name of the attribute.").optional(),
     attributeValue: z.string().describe("The value of the attribute.")
@@ -504,6 +519,25 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   productType: z.array(z.string()).describe(
     "The type or category of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#producttype.",
+  ).optional(),
+  questionAndAnswer: z.array(z.object({
+    answer: z.string().describe("Required. The answer text.").optional(),
+    question: z.string().describe("Required. The question text.").optional(),
+  })).describe(
+    "Optional. Frequently asked questions and answers about the product.",
+  ).optional(),
+  relatedProduct: z.array(z.object({
+    identifier: z.string().describe(
+      "Required. The identifier of the related product.",
+    ).optional(),
+    identifierType: z.string().describe(
+      'Required. The identifier type of the related product, such as "GTIN" or "ID".',
+    ).optional(),
+    relationshipType: z.string().describe(
+      'Required. The relationship to the related product, such as "ACCESSORY", "PART_OF_SET", "REQUIRED_PART", "OFTEN_BOUGHT_WITH", "SUBSTITUTE", or "DIFFERENT_BRAND".',
+    ).optional(),
+  })).describe(
+    "Optional. Products related to this product, such as accessories or substitutes.",
   ).optional(),
   releaseDate: z.string().describe(
     "The release date of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#release.",
@@ -539,6 +573,16 @@ const GlobalArgsSchema = z.object({
   title: z.string().describe(
     "The title of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#title.",
   ).optional(),
+  variantOption: z.array(z.object({
+    name: z.string().describe(
+      'Required. The name of the variant option, such as "Color" or "Watch band style".',
+    ).optional(),
+    value: z.string().describe(
+      'Required. The value of the variant option, such as "Red" or "Milanese loop".',
+    ).optional(),
+  })).describe(
+    "Optional. The list of all variant-identifying options for the product.",
+  ).optional(),
   videoLink: z.array(z.string()).describe(
     "The videos of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#video.",
   ).optional(),
@@ -568,6 +612,8 @@ const StateSchema = z.object({
       z.object({
         authority: z.string(),
         code: z.string(),
+        documentLink: z.string(),
+        labelLink: z.string(),
         link: z.string(),
         logo: z.string(),
         name: z.string(),
@@ -582,6 +628,7 @@ const StateSchema = z.object({
     }).partial(),
     description: z.string(),
     disclosureDate: z.string(),
+    documentLink: z.array(z.string()),
     excludedDestination: z.array(z.string()),
     featureDescription: z.array(
       z.object({
@@ -617,6 +664,7 @@ const StateSchema = z.object({
     includedDestination: z.array(z.string()),
     intendedCountry: z.array(z.string()),
     itemGroupId: z.string(),
+    itemGroupTitle: z.string(),
     material: z.string(),
     mpn: z.string(),
     nutrition: z.object({
@@ -740,6 +788,7 @@ const StateSchema = z.object({
       ),
     }).partial(),
     pattern: z.string(),
+    popularityRank: z.number(),
     productDetail: z.array(
       z.object({
         attributeName: z.string(),
@@ -752,6 +801,19 @@ const StateSchema = z.object({
     productName: z.string(),
     productPageUrl: z.string(),
     productType: z.array(z.string()),
+    questionAndAnswer: z.array(
+      z.object({
+        answer: z.string(),
+        question: z.string(),
+      }).partial(),
+    ),
+    relatedProduct: z.array(
+      z.object({
+        identifier: z.string(),
+        identifierType: z.string(),
+        relationshipType: z.string(),
+      }).partial(),
+    ),
     releaseDate: z.string(),
     richProductContent: z.array(z.string()),
     scent: z.string(),
@@ -765,6 +827,12 @@ const StateSchema = z.object({
     targetClientId: z.string(),
     theme: z.string(),
     title: z.string(),
+    variantOption: z.array(
+      z.object({
+        name: z.string(),
+        value: z.string(),
+      }).partial(),
+    ),
     videoLink: z.array(z.string()),
     virtualModelLink: z.string(),
   }).partial().optional(),
@@ -798,7 +866,7 @@ const StateSchema = z.object({
   targetCountry: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -852,6 +920,12 @@ const InputsSchema = z.object({
     code: z.string().describe(
       "Optional. A unique code to identify the certification.",
     ).optional(),
+    documentLink: z.string().describe(
+      "Optional. A URL to the (English if >1 language) certification fiche. For example: https://eprel.ec.europa.eu/fiches/smartphonestablets20231669/Fiche_2556297_EN.pdf",
+    ).optional(),
+    labelLink: z.string().describe(
+      "Optional. A URL to the certification label. For example: https://eprel.ec.europa.eu/labels/smartphonestablets20231669/Label_2556297.pdf",
+    ).optional(),
     link: z.string().describe("Optional. A URL link to the certification.")
       .optional(),
     logo: z.string().describe("Optional. A URL link to the certification logo.")
@@ -881,6 +955,9 @@ const InputsSchema = z.object({
   ).optional(),
   disclosureDate: z.string().describe(
     "The disclosure date of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#disclosure.",
+  ).optional(),
+  documentLink: z.array(z.string()).describe(
+    "Optional. URLs of PDF documents for the product, such as user manuals or specifications.",
   ).optional(),
   excludedDestination: z.array(z.string()).describe(
     'A list of excluded destinations such as "ClientExport", "ClientShoppingCatalog" or "PartnerShoppingCatalog". For more information, see https://support.google.com/manufacturers/answer/7443550',
@@ -977,6 +1054,9 @@ const InputsSchema = z.object({
   ).optional(),
   itemGroupId: z.string().describe(
     "The item group id of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#itemgroupid.",
+  ).optional(),
+  itemGroupTitle: z.string().describe(
+    "Optional. The shared title of the product group that this variant belongs to.",
   ).optional(),
   material: z.string().describe(
     "The material of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#material.",
@@ -1133,6 +1213,9 @@ const InputsSchema = z.object({
   pattern: z.string().describe(
     "The pattern of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#pattern.",
   ).optional(),
+  popularityRank: z.number().describe(
+    "Optional. The popularity rank of the product from 0.0 (lowest) to 100.0 (highest).",
+  ).optional(),
   productDetail: z.array(z.object({
     attributeName: z.string().describe("The name of the attribute.").optional(),
     attributeValue: z.string().describe("The value of the attribute.")
@@ -1157,6 +1240,25 @@ const InputsSchema = z.object({
   ).optional(),
   productType: z.array(z.string()).describe(
     "The type or category of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#producttype.",
+  ).optional(),
+  questionAndAnswer: z.array(z.object({
+    answer: z.string().describe("Required. The answer text.").optional(),
+    question: z.string().describe("Required. The question text.").optional(),
+  })).describe(
+    "Optional. Frequently asked questions and answers about the product.",
+  ).optional(),
+  relatedProduct: z.array(z.object({
+    identifier: z.string().describe(
+      "Required. The identifier of the related product.",
+    ).optional(),
+    identifierType: z.string().describe(
+      'Required. The identifier type of the related product, such as "GTIN" or "ID".',
+    ).optional(),
+    relationshipType: z.string().describe(
+      'Required. The relationship to the related product, such as "ACCESSORY", "PART_OF_SET", "REQUIRED_PART", "OFTEN_BOUGHT_WITH", "SUBSTITUTE", or "DIFFERENT_BRAND".',
+    ).optional(),
+  })).describe(
+    "Optional. Products related to this product, such as accessories or substitutes.",
   ).optional(),
   releaseDate: z.string().describe(
     "The release date of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#release.",
@@ -1191,6 +1293,16 @@ const InputsSchema = z.object({
   ).optional(),
   title: z.string().describe(
     "The title of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#title.",
+  ).optional(),
+  variantOption: z.array(z.object({
+    name: z.string().describe(
+      'Required. The name of the variant option, such as "Color" or "Watch band style".',
+    ).optional(),
+    value: z.string().describe(
+      'Required. The value of the variant option, such as "Red" or "Milanese loop".',
+    ).optional(),
+  })).describe(
+    "Optional. The list of all variant-identifying options for the product.",
   ).optional(),
   videoLink: z.array(z.string()).describe(
     "The videos of the product. For more information, see https://support.google.com/manufacturers/answer/6124116#video.",
@@ -1228,7 +1340,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Manufacturer Center Accounts.Products. Registered at `@swamp/gcp/manufacturers/accounts-products`. */
 export const model = {
   type: "@swamp/gcp/manufacturers/accounts-products",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1365,6 +1477,17 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description:
+        "Added: documentLink, itemGroupTitle, popularityRank, questionAndAnswer, relatedProduct, variantOption",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1469,6 +1592,9 @@ export const model = {
         if (g["disclosureDate"] !== undefined) {
           body["disclosureDate"] = g["disclosureDate"];
         }
+        if (g["documentLink"] !== undefined) {
+          body["documentLink"] = g["documentLink"];
+        }
         if (g["excludedDestination"] !== undefined) {
           body["excludedDestination"] = g["excludedDestination"];
         }
@@ -1490,10 +1616,16 @@ export const model = {
         if (g["itemGroupId"] !== undefined) {
           body["itemGroupId"] = g["itemGroupId"];
         }
+        if (g["itemGroupTitle"] !== undefined) {
+          body["itemGroupTitle"] = g["itemGroupTitle"];
+        }
         if (g["material"] !== undefined) body["material"] = g["material"];
         if (g["mpn"] !== undefined) body["mpn"] = g["mpn"];
         if (g["nutrition"] !== undefined) body["nutrition"] = g["nutrition"];
         if (g["pattern"] !== undefined) body["pattern"] = g["pattern"];
+        if (g["popularityRank"] !== undefined) {
+          body["popularityRank"] = g["popularityRank"];
+        }
         if (g["productDetail"] !== undefined) {
           body["productDetail"] = g["productDetail"];
         }
@@ -1511,6 +1643,12 @@ export const model = {
         }
         if (g["productType"] !== undefined) {
           body["productType"] = g["productType"];
+        }
+        if (g["questionAndAnswer"] !== undefined) {
+          body["questionAndAnswer"] = g["questionAndAnswer"];
+        }
+        if (g["relatedProduct"] !== undefined) {
+          body["relatedProduct"] = g["relatedProduct"];
         }
         if (g["releaseDate"] !== undefined) {
           body["releaseDate"] = g["releaseDate"];
@@ -1530,6 +1668,9 @@ export const model = {
         }
         if (g["theme"] !== undefined) body["theme"] = g["theme"];
         if (g["title"] !== undefined) body["title"] = g["title"];
+        if (g["variantOption"] !== undefined) {
+          body["variantOption"] = g["variantOption"];
+        }
         if (g["videoLink"] !== undefined) body["videoLink"] = g["videoLink"];
         if (g["virtualModelLink"] !== undefined) {
           body["virtualModelLink"] = g["virtualModelLink"];

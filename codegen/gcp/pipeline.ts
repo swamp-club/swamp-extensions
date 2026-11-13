@@ -9,10 +9,16 @@ import type {
 } from "../shared/schema/types.ts";
 import { generateZodSchemas } from "../shared/zodGenerator.ts";
 import {
+  gcpActionMethodName,
+  GENERATED_CRUD_METHOD_NAMES,
   generateGcpExtensionModel,
   resolveGcpNamingField,
 } from "./extensionModelGenerator.ts";
 import { generateGcpLibFile } from "./libGenerator.ts";
+import {
+  GCP_MEDIA_LIB_PATH,
+  generateGcpMediaLibFile,
+} from "./mediaLibGenerator.ts";
 import { generateManifest } from "../shared/manifestGenerator.ts";
 import {
   FIRST_PARTY_LICENSE,
@@ -28,6 +34,7 @@ import {
 } from "../shared/version.ts";
 import { computeUpgradesBlock } from "../shared/upgradesGenerator.ts";
 import {
+  type GcpEnrichment,
   getEnrichment,
   getServiceEnrichmentImports,
   parseEnrichmentSource,
@@ -117,6 +124,29 @@ export interface GcpMethod {
   request?: NormalizedGcpSchema;
   response?: NormalizedGcpSchema;
   scopes?: string[];
+  /** Whether the method accepts media (file content) in the request */
+  supportsMediaUpload?: boolean;
+  /** Upload protocols, accepted MIME types and size limit */
+  mediaUpload?: GcpDiscoveryMediaUpload;
+  /** Whether the method can return media (alt=media or a raw body) */
+  supportsMediaDownload?: boolean;
+  /**
+   * Legacy hint that downloads go through a separate download service. Read
+   * but not acted on: alt=media on the method's own path is what current
+   * Google clients send.
+   */
+  useMediaDownloadService?: boolean;
+}
+
+/** Discovery `mediaUpload` block of a method. */
+export interface GcpDiscoveryMediaUpload {
+  accept?: string[];
+  /** Maximum upload size in bytes, as a decimal string */
+  maxSize?: string;
+  protocols?: {
+    simple?: { multipart?: boolean; path: string };
+    resumable?: { multipart?: boolean; path: string };
+  };
 }
 
 export interface GcpParameter {
@@ -202,6 +232,11 @@ export interface GcpParsedResource {
   /** Action methods (start, stop, reboot, etc.) with their configs and request properties */
   actionMethods: GcpActionMethod[];
   /**
+   * Media upload/download methods built from the Discovery mediaUpload and
+   * supportsMediaDownload fields. Absent or empty when the resource has none.
+   */
+  mediaMethods?: GcpMediaMethod[];
+  /**
    * Readiness polling config for post-create/update status checking.
    * Set when the resource schema has a status/state enum field with recognizable
    * ready and failed values.
@@ -259,6 +294,52 @@ export interface GcpActionMethod {
   requiredProperties: string[];
 }
 
+/** Upload details of a media method, from the Discovery mediaUpload block. */
+export interface GcpMediaUpload {
+  /**
+   * Upload path template from the root URL, e.g.
+   * "/upload/storage/v1/b/{bucket}/o". Resumable sessions use this same path
+   * with uploadType=resumable, as Google's own clients do.
+   */
+  path: string;
+  /** Whether the method offers the resumable protocol */
+  resumable: boolean;
+  /** Whether the simple protocol accepts a metadata part (multipart/related) */
+  multipart: boolean;
+  /** Accepted MIME type patterns, e.g. ["image/*", "application/octet-stream"] */
+  accept: string[];
+  /** Maximum upload size in bytes */
+  maxSize?: number;
+}
+
+/** A generated media method: a file upload or a streamed download. */
+export interface GcpMediaMethod {
+  kind: "upload" | "download";
+  /** Which Discovery method this comes from: a CRUD method or an action */
+  role: "create" | "update" | "get" | "action";
+  /** Discovery method name, e.g. "insert", "get", "export" */
+  sourceName: string;
+  /** Generated method name, e.g. "create_media", "get_media", "export" */
+  methodName: string;
+  /** Human-readable description */
+  description: string;
+  /** Method config for URL building (path params, query params) */
+  config: GcpMethodConfig;
+  /** Set for uploads */
+  upload?: GcpMediaUpload;
+  /**
+   * Whether the method has a JSON response. A download without one returns
+   * raw bytes from its plain URL, so alt=media is not added.
+   */
+  hasJsonResponse: boolean;
+  /**
+   * True when this download replaces the JSON action of the same name: the
+   * method has no JSON response, so the action's JSON parse could never
+   * succeed (e.g. drive files.export).
+   */
+  replacesAction: boolean;
+}
+
 export interface GcpResourceHandlers {
   create: boolean;
   read: boolean;
@@ -297,6 +378,8 @@ export interface GcpServiceGenerationResult {
   serviceName: string;
   models: GcpGeneratedFile[];
   libFile: GcpGeneratedFile;
+  /** _lib/gcpMedia.ts — present only when the service has media methods */
+  mediaLibFile?: GcpGeneratedFile;
   manifest: GcpGeneratedFile;
   readmeFile: GcpGeneratedFile;
   licenseFile: GcpGeneratedFile;
@@ -772,6 +855,26 @@ export async function generateGcpModels(options: {
     } catch {
       libChanged = true;
     }
+    // The media lib exists only in services with media methods: a change to
+    // it, or it appearing or disappearing, is a lib change for the service.
+    const hasMedia = resources.some((r) => (r.mediaMethods?.length ?? 0) > 0);
+    const mediaLibSourceCode = hasMedia ? generateGcpMediaLibFile() : undefined;
+    let existingMediaLib: string | undefined;
+    try {
+      existingMediaLib = await Deno.readTextFile(
+        `${serviceOutputDir}/${GCP_MEDIA_LIB_PATH}`,
+      );
+    } catch {
+      existingMediaLib = undefined;
+    }
+    if (mediaLibSourceCode === undefined) {
+      if (existingMediaLib !== undefined) libChanged = true;
+    } else if (
+      existingMediaLib === undefined ||
+      existingMediaLib !== await formatCode(mediaLibSourceCode)
+    ) {
+      libChanged = true;
+    }
 
     for (const resource of resources) {
       try {
@@ -832,6 +935,9 @@ export async function generateGcpModels(options: {
             filesExport: rawEnrichment.filesExport,
           }
           : undefined;
+        if (rawEnrichment) {
+          await checkEnrichmentMediaNames(rawEnrichment, resource);
+        }
 
         // Generate with placeholder version for change detection
         const candidateCode = generateGcpExtensionModel({
@@ -952,6 +1058,9 @@ export async function generateGcpModels(options: {
       filePath: "extensions/models/_lib/gcp.ts",
       sourceCode: libSourceCode,
     };
+    const mediaLibFile: GcpGeneratedFile | undefined = mediaLibSourceCode
+      ? { filePath: GCP_MEDIA_LIB_PATH, sourceCode: mediaLibSourceCode }
+      : undefined;
 
     // Generate README
     const firstModel = [...models].sort((a, b) =>
@@ -970,6 +1079,14 @@ export async function generateGcpModels(options: {
         extensionName,
         readmeModelSlug,
         readmeModelType,
+        resources
+          .filter((r) => (r.mediaMethods?.length ?? 0) > 0)
+          .map((r) => ({
+            model: `${extensionName}/${
+              resourcePathToModelSlug(r.resourcePath)
+            }`,
+            methods: (r.mediaMethods ?? []).map((m) => m.methodName),
+          })),
       ),
     };
     const licenseFile: GcpGeneratedFile = {
@@ -1087,6 +1204,7 @@ export async function generateGcpModels(options: {
       serviceName,
       models,
       libFile,
+      mediaLibFile,
       manifest,
       readmeFile,
       licenseFile,
@@ -2199,6 +2317,7 @@ function buildGcpParsedResource(
     listOnly,
     methodConfigs,
     actionMethods: buildActionMethods(spec.actionMethods || {}, doc),
+    ...mediaMethodsField(spec),
     readiness: detectReadinessConfig(resourceSchema),
     ...detectFullResourceNamePattern(getMethod, list, insert),
     listQueryParams,
@@ -2350,6 +2469,220 @@ function buildActionMethods(
   // Sort alphabetically for deterministic output
   result.sort((a, b) => a.name.localeCompare(b.name));
   return result;
+}
+
+/** snake_case of a Discovery method name, with dots/hyphens made safe. */
+function snakeMethodName(discoveryName: string): string {
+  return discoveryName.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase()
+    .replace(/[.\-/]/g, "_");
+}
+
+/** Upload details from a Discovery mediaUpload block, or undefined. */
+function extractMediaUpload(method: GcpMethod): GcpMediaUpload | undefined {
+  if (!method.supportsMediaUpload || !method.mediaUpload) return undefined;
+  const protocols = method.mediaUpload.protocols ?? {};
+  // Google's clients send resumable sessions to the simple path with
+  // uploadType=resumable; the Discovery "/resumable/upload/..." form is a
+  // legacy alias, so it is only used to derive a path when simple is absent.
+  const path = protocols.simple?.path ??
+    protocols.resumable?.path.replace(/^\/resumable(?=\/upload\/)/, "");
+  if (!path) return undefined;
+  const maxSize = method.mediaUpload.maxSize !== undefined
+    ? Number(method.mediaUpload.maxSize)
+    : undefined;
+  return {
+    path,
+    resumable: protocols.resumable !== undefined,
+    multipart: protocols.simple?.multipart === true ||
+      protocols.resumable?.multipart === true,
+    accept: [...(method.mediaUpload.accept ?? [])],
+    ...(maxSize !== undefined && Number.isFinite(maxSize) ? { maxSize } : {}),
+  };
+}
+
+/**
+ * Check an enrichment against the resource's generated media methods. Does
+ * nothing, and never imports the enrichment module, when the resource has no
+ * media methods: not every enrich file can be imported standalone.
+ */
+export async function checkEnrichmentMediaNames(
+  enrichment: Pick<
+    GcpEnrichment,
+    "resourceId" | "sourceFile" | "methodsExport" | "filesExport"
+  >,
+  resource: Pick<GcpParsedResource, "mediaMethods">,
+): Promise<void> {
+  const mediaMethods = resource.mediaMethods ?? [];
+  if (mediaMethods.length === 0) return;
+  await assertNoEnrichmentMediaCollision(enrichment, mediaMethods);
+}
+
+/**
+ * Fail generation when an enrichment on a resource with media methods
+ * defines a method or file spec with the same name as a generated media
+ * method or the media file spec. The enrichment spread comes last in the
+ * generated methods object, so it would otherwise silently replace the
+ * generic method.
+ *
+ * Only called for resources that have media methods: not every enrich file
+ * can be imported standalone (one references model-scope helpers at top
+ * level), so the others are never imported.
+ */
+export async function assertNoEnrichmentMediaCollision(
+  enrichment: Pick<
+    GcpEnrichment,
+    "resourceId" | "sourceFile" | "methodsExport" | "filesExport"
+  >,
+  mediaMethods: readonly GcpMediaMethod[],
+): Promise<void> {
+  let mod: Record<string, unknown>;
+  try {
+    mod = await import("file://" + enrichment.sourceFile);
+  } catch (error) {
+    throw new Error(
+      `enrichment ${enrichment.resourceId} could not be imported to check it against the generated media methods: ${error}`,
+    );
+  }
+  const keysOf = (name: string | undefined): string[] => {
+    const value = name ? mod[name] : undefined;
+    return value && typeof value === "object" ? Object.keys(value) : [];
+  };
+  const enrichmentMethods = new Set(keysOf(enrichment.methodsExport));
+  const enrichmentFiles = new Set(keysOf(enrichment.filesExport));
+  for (const media of mediaMethods) {
+    if (enrichmentMethods.has(media.methodName)) {
+      throw new Error(
+        `enrichment ${enrichment.resourceId} defines method ${media.methodName}, which a generated media method also uses`,
+      );
+    }
+  }
+  if (
+    mediaMethods.some((m) => m.kind === "download") &&
+    enrichmentFiles.has("media")
+  ) {
+    throw new Error(
+      `enrichment ${enrichment.resourceId} defines file spec media, which the generated media downloads also use`,
+    );
+  }
+}
+
+/**
+ * Build the media methods for a resource from the Discovery media fields of
+ * its CRUD and action methods.
+ *
+ * - Uploads get `<method>_media` (create_media for insert/create).
+ * - Downloads with a JSON response get `<method>_media` (alt=media).
+ * - Downloads without a JSON response replace the JSON action of the same
+ *   name, because parsing their raw bytes as JSON can never succeed.
+ *
+ * Throws when a generated name collides with another generated method, so a
+ * collision fails generation instead of one method silently shadowing another.
+ */
+export function buildMediaMethods(
+  spec: Pick<
+    GcpResourceMethods,
+    "get" | "insert" | "update" | "patch" | "actionMethods"
+  >,
+): GcpMediaMethod[] {
+  const result: GcpMediaMethod[] = [];
+
+  const crud: Array<
+    [GcpMethod | undefined, "create" | "update" | "get", string]
+  > = [
+    [spec.insert, "create", "create_media"],
+    [spec.update, "update", "update_media"],
+    [spec.patch, "update", "patch_media"],
+    [spec.get, "get", "get_media"],
+  ];
+  for (const [method, role, methodName] of crud) {
+    if (!method) continue;
+    const upload = extractMediaUpload(method);
+    if (upload && role !== "get") {
+      result.push({
+        kind: "upload",
+        role,
+        sourceName: method.id.split(".").pop() ?? methodName,
+        methodName,
+        description: `upload a local file as the media of ${method.id}`,
+        config: extractMethodConfig(method),
+        upload,
+        hasJsonResponse: method.response !== undefined,
+        replacesAction: false,
+      });
+    }
+    if (method.supportsMediaDownload && role === "get") {
+      result.push({
+        kind: "download",
+        role,
+        sourceName: method.id.split(".").pop() ?? methodName,
+        methodName,
+        description: `download the media of ${method.id} into a file`,
+        config: extractMethodConfig(method),
+        hasJsonResponse: method.response !== undefined,
+        replacesAction: false,
+      });
+    }
+  }
+
+  for (const [name, method] of Object.entries(spec.actionMethods ?? {})) {
+    const upload = extractMediaUpload(method);
+    if (upload) {
+      result.push({
+        kind: "upload",
+        role: "action",
+        sourceName: name,
+        methodName: `${snakeMethodName(name)}_media`,
+        description: `upload a local file as the media of ${method.id}`,
+        config: extractMethodConfig(method),
+        upload,
+        hasJsonResponse: method.response !== undefined,
+        replacesAction: false,
+      });
+    }
+    if (method.supportsMediaDownload) {
+      const hasJsonResponse = method.response !== undefined;
+      result.push({
+        kind: "download",
+        role: "action",
+        sourceName: name,
+        methodName: hasJsonResponse
+          ? `${snakeMethodName(name)}_media`
+          : gcpActionMethodName(name),
+        description: `download the media of ${method.id} into a file`,
+        config: extractMethodConfig(method),
+        hasJsonResponse,
+        replacesAction: !hasJsonResponse,
+      });
+    }
+  }
+
+  // Collision check against every other generated method name.
+  const replaced = new Set(
+    result.filter((m) => m.replacesAction).map((m) => m.sourceName),
+  );
+  const taken = new Set<string>(GENERATED_CRUD_METHOD_NAMES);
+  for (const name of Object.keys(spec.actionMethods ?? {})) {
+    if (!replaced.has(name)) taken.add(gcpActionMethodName(name));
+  }
+  for (const media of result) {
+    if (taken.has(media.methodName)) {
+      throw new Error(
+        `media method name ${media.methodName} (from ${media.config.id}) collides with another generated method`,
+      );
+    }
+    taken.add(media.methodName);
+  }
+
+  result.sort((a, b) => a.methodName.localeCompare(b.methodName));
+  return result;
+}
+
+/** Spread-ready mediaMethods field: omitted when the resource has none. */
+function mediaMethodsField(
+  spec: ResourceSpec,
+): { mediaMethods?: GcpMediaMethod[] } {
+  const mediaMethods = buildMediaMethods(spec);
+  return mediaMethods.length > 0 ? { mediaMethods } : {};
 }
 
 function extractMethodConfig(method: GcpMethod): GcpMethodConfig {

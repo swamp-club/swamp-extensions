@@ -5,6 +5,7 @@ import { generateAwsModels } from "../aws/pipeline.ts";
 import { generateCloudflareModels } from "../cloudflare/pipeline.ts";
 import { generateDigitalOceanModels } from "../digitalocean/pipeline.ts";
 import { generateGcpModels, SKIP_APIS } from "../gcp/pipeline.ts";
+import { GCP_MEDIA_LIB_PATH } from "../gcp/mediaLibGenerator.ts";
 import { generateHetznerModels } from "../hetzner/pipeline.ts";
 import { generateTailscaleModels } from "../tailscale/pipeline.ts";
 import { generateVercelModels } from "../vercel/pipeline.ts";
@@ -625,6 +626,23 @@ async function generateGcpProvider(options: {
     const libDir = libPath.substring(0, libPath.lastIndexOf("/"));
     await Deno.mkdir(libDir, { recursive: true });
     await Deno.writeTextFile(libPath, serviceResult.libFile.sourceCode);
+
+    // Write the media lib for services with media methods; remove a stale one
+    // from a service that no longer has any.
+    const mediaLibPath = `${serviceOutputDir}/${GCP_MEDIA_LIB_PATH}`;
+    if (serviceResult.mediaLibFile) {
+      await Deno.writeTextFile(
+        mediaLibPath,
+        serviceResult.mediaLibFile.sourceCode,
+      );
+    } else {
+      try {
+        await Deno.remove(mediaLibPath);
+        console.log(`  [${serviceName}] removed stale media lib`);
+      } catch (error) {
+        if (!(error instanceof Deno.errors.NotFound)) throw error;
+      }
+    }
 
     // Write each model file
     for (const model of serviceResult.models) {

@@ -17,6 +17,17 @@ Use `swamp model type describe @swamp/gcp/dfareporting/accountactiveadsummaries`
 to see the full list of configurable properties and available methods for this
 model.
 
+## Media methods
+
+Some models in this package transfer file content as well as JSON. Upload
+methods take a `sourcePath` argument and stream the local file to the API
+(resumable and chunked where the API offers it). Download methods stream the
+content into the model's `media` file data, with an optional `maxBytes` bound
+that fails rather than truncates.
+
+- **@swamp/gcp/dfareporting/files** — `get_media`
+- **@swamp/gcp/dfareporting/reports-files** — `get_media`
+
 ## Authentication
 
 Credentials are resolved in the following order:

@@ -191,7 +191,7 @@ const StateSchema = z.object({
   state: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -246,7 +246,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity and Access Management (IAM) WorkforcePools.Providers.ScimTenants. Registered at `@swamp/gcp/iam/workforcepools-providers-scimtenants`. */
 export const model = {
   type: "@swamp/gcp/iam/workforcepools-providers-scimtenants",
-  version: "2026.11.12.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -285,6 +285,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

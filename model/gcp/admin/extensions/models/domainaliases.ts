@@ -163,7 +163,7 @@ const StateSchema = z.object({
   verified: z.boolean().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -213,7 +213,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Admin SDK DomainAliases. Registered at `@swamp/gcp/admin/domainaliases`. */
 export const model = {
   type: "@swamp/gcp/admin/domainaliases",
-  version: "2026.10.23.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -237,6 +237,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

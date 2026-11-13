@@ -177,6 +177,7 @@ const GlobalArgsSchema = z.object({
     "GEMINI_LIVE",
     "INTERACTIONS_API",
     "RESPONSE_API",
+    "VOICES_API",
   ]).describe("Required. The specific API this ServingProfile applies to.")
     .optional(),
   servingProfileId: z.string().describe(
@@ -201,7 +202,7 @@ const StateSchema = z.object({
   updateTime: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -233,6 +234,7 @@ const InputsSchema = z.object({
     "GEMINI_LIVE",
     "INTERACTIONS_API",
     "RESPONSE_API",
+    "VOICES_API",
   ]).describe("Required. The specific API this ServingProfile applies to.")
     .optional(),
   servingProfileId: z.string().describe(
@@ -269,7 +271,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform ServingProfiles. Registered at `@swamp/gcp/aiplatform/servingprofiles`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/servingprofiles",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -283,6 +285,16 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

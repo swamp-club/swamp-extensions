@@ -40,6 +40,7 @@ import {
   readViaList,
   updateResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia, uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://youtube.googleapis.com/";
 
@@ -258,7 +259,7 @@ const StateSchema = z.object({
   }).partial().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -359,7 +360,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Captions. Registered at `@swamp/gcp/youtube/captions`. */
 export const model = {
   type: "@swamp/gcp/youtube/captions",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -511,6 +512,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -521,6 +527,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -843,15 +858,142 @@ export const model = {
         return { dataHandles, result: { count: items.length, nextPageToken } };
       },
     },
-    download: {
-      description: "download",
+    create_media: {
+      description:
+        "upload a local file as the media of youtube.captions.insert",
       arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: text/xml, application/octet-stream, */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body). Defaults to the global arguments create sends.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        onBehalfOf: z.any().optional(),
+        onBehalfOfContentOwner: z.any().optional(),
+        part: z.any().optional(),
+        sync: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args["onBehalfOf"] !== undefined) {
+          params["onBehalfOf"] = String(args["onBehalfOf"]);
+        }
+        if (args["onBehalfOfContentOwner"] !== undefined) {
+          params["onBehalfOfContentOwner"] = String(
+            args["onBehalfOfContentOwner"],
+          );
+        }
+        if (args["part"] !== undefined) params["part"] = String(args["part"]);
+        if (args["sync"] !== undefined) params["sync"] = String(args["sync"]);
+        const body: Record<string, unknown> = {};
+        if (g["id"] !== undefined) body["id"] = g["id"];
+        if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
+        if (params["part"] === undefined && g["part"] !== undefined) {
+          params["part"] = String(g["part"]);
+        }
+        if (
+          params["onBehalfOf"] === undefined && g["onBehalfOf"] !== undefined
+        ) params["onBehalfOf"] = String(g["onBehalfOf"]);
+        if (
+          params["onBehalfOfContentOwner"] === undefined &&
+          g["onBehalfOfContentOwner"] !== undefined
+        ) {
+          params["onBehalfOfContentOwner"] = String(
+            g["onBehalfOfContentOwner"],
+          );
+        }
+        if (params["sync"] === undefined && g["sync"] !== undefined) {
+          params["sync"] = String(g["sync"]);
+        }
+        const missingArgs = ["part"].filter((q) => params[q] === undefined);
+        if (missingArgs.length > 0) {
+          throw new Error(
+            "create_media requires arguments: " + missingArgs.join(", "),
+          );
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "youtube.captions.insert",
+            "path": "youtube/v3/captions",
+            "httpMethod": "POST",
+            "parameterOrder": ["part"],
+            "parameters": {
+              "onBehalfOf": { "location": "query" },
+              "onBehalfOfContentOwner": { "location": "query" },
+              "part": { "location": "query", "required": true },
+              "sync": { "location": "query" },
+            },
+          },
+          {
+            "path": "/upload/youtube/v3/captions",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["text/xml", "application/octet-stream", "*/*"],
+            "maxSize": 104857600,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata ??
+              (Object.keys(body).length > 0 ? body : undefined),
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    download: {
+      description:
+        "download the media of youtube.captions.download into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
         onBehalfOf: z.any().optional(),
         onBehalfOfContentOwner: z.any().optional(),
         tfmt: z.any().optional(),
         tlang: z.any().optional(),
       }),
-      execute: async (args: Record<string, unknown>, context: any) => {
+      execute: async (args: Record<string, any>, context: any) => {
         const g = context.globalArgs;
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
@@ -871,7 +1013,27 @@ export const model = {
         if (args["tlang"] !== undefined) {
           params["tlang"] = String(args["tlang"]);
         }
-        const result = await createResource(
+        const instanceName =
+          (args.outputName ?? "media-" + (params["id"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
           baseUrl,
           {
             "id": "youtube.captions.download",
@@ -887,13 +1049,112 @@ export const model = {
             },
           },
           params,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
+          { maxBytes: args.maxBytes, altMedia: false },
           credentials,
         );
-        return { result };
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
+      },
+    },
+    update_media: {
+      description:
+        "upload a local file as the media of youtube.captions.update",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: text/xml, application/octet-stream, */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        onBehalfOf: z.any().optional(),
+        onBehalfOfContentOwner: z.any().optional(),
+        part: z.any(),
+        sync: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args["onBehalfOf"] !== undefined) {
+          params["onBehalfOf"] = String(args["onBehalfOf"]);
+        }
+        if (args["onBehalfOfContentOwner"] !== undefined) {
+          params["onBehalfOfContentOwner"] = String(
+            args["onBehalfOfContentOwner"],
+          );
+        }
+        if (args["part"] !== undefined) params["part"] = String(args["part"]);
+        if (args["sync"] !== undefined) params["sync"] = String(args["sync"]);
+        const missingArgs = ["part"].filter((q) => params[q] === undefined);
+        if (missingArgs.length > 0) {
+          throw new Error(
+            "update_media requires arguments: " + missingArgs.join(", "),
+          );
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "youtube.captions.update",
+            "path": "youtube/v3/captions",
+            "httpMethod": "PUT",
+            "parameterOrder": ["part"],
+            "parameters": {
+              "onBehalfOf": { "location": "query" },
+              "onBehalfOfContentOwner": { "location": "query" },
+              "part": { "location": "query", "required": true },
+              "sync": { "location": "query" },
+            },
+          },
+          {
+            "path": "/upload/youtube/v3/captions",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["text/xml", "application/octet-stream", "*/*"],
+            "maxSize": 104857600,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
       },
     },
   },

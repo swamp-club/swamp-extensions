@@ -102,7 +102,7 @@ const StateSchema = z.object({
   privateClouds: z.array(z.string()).optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -143,7 +143,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud VMware Engine CapacityAllocations. Registered at `@swamp/gcp/vmwareengine/capacityallocations`. */
 export const model = {
   type: "@swamp/gcp/vmwareengine/capacityallocations",
-  version: "2026.10.26.1",
+  version: "2026.11.13.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

@@ -37,6 +37,7 @@ import {
   isResourceNotFoundError,
   readResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://doubleclicksearch.googleapis.com/";
 
@@ -174,7 +175,7 @@ const StateSchema = z.object({
   statisticsTimeZone: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -212,7 +213,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Search Ads 360 Reports. Registered at `@swamp/gcp/doubleclicksearch/reports`. */
 export const model = {
   type: "@swamp/gcp/doubleclicksearch/reports",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -339,6 +340,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -349,6 +355,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -523,55 +538,6 @@ export const model = {
         return { result };
       },
     },
-    get_file: {
-      description: "get file",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["reportId"] = existing["id"]?.toString() ??
-          g["reportId"]?.toString() ?? "";
-        params["reportFragment"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        const result = await createResource(
-          baseUrl,
-          {
-            "id": "doubleclicksearch.reports.getFile",
-            "path":
-              "doubleclicksearch/v2/reports/{reportId}/files/{reportFragment}",
-            "httpMethod": "GET",
-            "parameterOrder": ["reportId", "reportFragment"],
-            "parameters": {
-              "reportFragment": { "location": "path", "required": true },
-              "reportId": { "location": "path", "required": true },
-            },
-          },
-          params,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
     get_id_mapping_file: {
       description: "get id mapping file",
       arguments: z.object({}),
@@ -696,6 +662,200 @@ export const model = {
           credentials,
         );
         return { result };
+      },
+    },
+    get_file: {
+      description:
+        "download the media of doubleclicksearch.reports.getFile into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The reportFragment to target. Defaults to the one in this model's stored state.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args.identifier !== undefined) {
+          params["reportFragment"] = String(args.identifier);
+        }
+        if (
+          ["reportId", "reportFragment"].some((p) => params[p] === undefined)
+        ) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["reportId"] === undefined) {
+            const fromState = existing["id"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no reportId for reportId; run get first",
+              );
+            }
+            params["reportId"] = fromState;
+          }
+          if (params["reportFragment"] === undefined) {
+            const fromState = existing["name"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for reportFragment; pass identifier",
+              );
+            }
+            params["reportFragment"] = fromState;
+          }
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["reportFragment"] ?? ""))
+            .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "doubleclicksearch.reports.getFile",
+            "path":
+              "doubleclicksearch/v2/reports/{reportId}/files/{reportFragment}",
+            "httpMethod": "GET",
+            "parameterOrder": ["reportId", "reportFragment"],
+            "parameters": {
+              "reportFragment": { "location": "path", "required": true },
+              "reportId": { "location": "path", "required": true },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: false },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
+      },
+    },
+    get_id_mapping_file_media: {
+      description:
+        "download the media of doubleclicksearch.reports.getIdMappingFile into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The advertiserId to target. Defaults to the one in this model's stored state.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args.identifier !== undefined) {
+          params["advertiserId"] = String(args.identifier);
+        }
+        if (["agencyId", "advertiserId"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["agencyId"] === undefined) {
+            const fromState = existing["agencyId"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no agencyId for agencyId; run get first",
+              );
+            }
+            params["agencyId"] = fromState;
+          }
+          if (params["advertiserId"] === undefined) {
+            const fromState = existing["name"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for advertiserId; pass identifier",
+              );
+            }
+            params["advertiserId"] = fromState;
+          }
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["advertiserId"] ?? ""))
+            .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "doubleclicksearch.reports.getIdMappingFile",
+            "path":
+              "doubleclicksearch/v2/agency/{agencyId}/advertiser/{advertiserId}/idmapping",
+            "httpMethod": "GET",
+            "parameterOrder": ["agencyId", "advertiserId"],
+            "parameters": {
+              "advertiserId": { "location": "path", "required": true },
+              "agencyId": { "location": "path", "required": true },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
       },
     },
   },

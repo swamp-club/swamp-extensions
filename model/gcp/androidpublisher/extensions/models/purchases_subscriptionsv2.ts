@@ -128,6 +128,15 @@ const StateSchema = z.object({
           remainingCommittedPaymentsCount: z.number(),
           subsequentCommittedPaymentsCount: z.number(),
         }).partial(),
+        planTransitionDetails: z.object({
+          basePlanId: z.string(),
+          productId: z.string(),
+          transitionInfo: z.object({
+            expectedTransitionTime: z.unknown(),
+            price: z.unknown(),
+            transitionState: z.unknown(),
+          }).partial(),
+        }).partial(),
         priceChangeDetails: z.object({
           expectedNewPriceChargeTime: z.string(),
           newPrice: z.object({
@@ -220,7 +229,7 @@ const StateSchema = z.object({
   testPurchase: z.object({}).partial().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -261,7 +270,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Play Android Developer Purchases.Subscriptionsv2. Registered at `@swamp/gcp/androidpublisher/purchases-subscriptionsv2`. */
 export const model = {
   type: "@swamp/gcp/androidpublisher/purchases-subscriptionsv2",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -420,6 +429,16 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -592,6 +611,65 @@ export const model = {
         return { result };
       },
     },
+    cancelplantransition: {
+      description: "cancelplantransition",
+      arguments: z.object({
+        etag: z.any().optional(),
+        productId: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["packageName"] !== undefined) {
+          params["packageName"] = String(g["packageName"]);
+        }
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["token"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        const body: Record<string, unknown> = {};
+        if (args["etag"] !== undefined) body["etag"] = args["etag"];
+        if (args["productId"] !== undefined) {
+          body["productId"] = args["productId"];
+        }
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "androidpublisher.purchases.subscriptionsv2.cancelplantransition",
+            "path":
+              "androidpublisher/v3/applications/{packageName}/purchases/subscriptionsv2/tokens/{token}:cancelPlanTransition",
+            "httpMethod": "POST",
+            "parameterOrder": ["packageName", "token"],
+            "parameters": {
+              "packageName": { "location": "path", "required": true },
+              "token": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
     defer: {
       description: "defer",
       arguments: z.object({
@@ -687,6 +765,78 @@ export const model = {
             "id": "androidpublisher.purchases.subscriptionsv2.revoke",
             "path":
               "androidpublisher/v3/applications/{packageName}/purchases/subscriptionsv2/tokens/{token}:revoke",
+            "httpMethod": "POST",
+            "parameterOrder": ["packageName", "token"],
+            "parameters": {
+              "packageName": { "location": "path", "required": true },
+              "token": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    scheduleplantransition: {
+      description: "scheduleplantransition",
+      arguments: z.object({
+        definiteTransition: z.any().optional(),
+        earliestTransitionEffectiveTime: z.any().optional(),
+        etag: z.any().optional(),
+        productId: z.any().optional(),
+        tentativeTransition: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["packageName"] !== undefined) {
+          params["packageName"] = String(g["packageName"]);
+        }
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["token"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        const body: Record<string, unknown> = {};
+        if (args["definiteTransition"] !== undefined) {
+          body["definiteTransition"] = args["definiteTransition"];
+        }
+        if (args["earliestTransitionEffectiveTime"] !== undefined) {
+          body["earliestTransitionEffectiveTime"] =
+            args["earliestTransitionEffectiveTime"];
+        }
+        if (args["etag"] !== undefined) body["etag"] = args["etag"];
+        if (args["productId"] !== undefined) {
+          body["productId"] = args["productId"];
+        }
+        if (args["tentativeTransition"] !== undefined) {
+          body["tentativeTransition"] = args["tentativeTransition"];
+        }
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "androidpublisher.purchases.subscriptionsv2.scheduleplantransition",
+            "path":
+              "androidpublisher/v3/applications/{packageName}/purchases/subscriptionsv2/tokens/{token}:schedulePlanTransition",
             "httpMethod": "POST",
             "parameterOrder": ["packageName", "token"],
             "parameters": {

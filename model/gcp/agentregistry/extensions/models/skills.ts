@@ -40,6 +40,7 @@ import {
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia } from "./_lib/gcpMedia.ts";
 
 /** Construct the fully-qualified resource name from parent and short name. */
 function buildResourceName(parent: string, shortName: string): string {
@@ -193,7 +194,7 @@ const GlobalArgsSchema = z.object({
       .optional(),
     frontmatter: z.object({
       compatibility: z.string().describe(
-        "Optional. Environmental dependencies or local sidecars.",
+        "Optional. Environmental dependencies or companion services.",
       ).optional(),
       description: z.string().describe("Required. Functional description.")
         .optional(),
@@ -345,7 +346,7 @@ const StateSchema = z.object({
   updateTime: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -375,7 +376,7 @@ const InputsSchema = z.object({
       .optional(),
     frontmatter: z.object({
       compatibility: z.string().describe(
-        "Optional. Environmental dependencies or local sidecars.",
+        "Optional. Environmental dependencies or companion services.",
       ).optional(),
       description: z.string().describe("Required. Functional description.")
         .optional(),
@@ -500,7 +501,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Registry Skills. Registered at `@swamp/gcp/agentregistry/skills`. */
 export const model = {
   type: "@swamp/gcp/agentregistry/skills",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.11.04.1",
@@ -509,6 +510,16 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -522,6 +533,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -1098,6 +1118,69 @@ export const model = {
           credentials,
         );
         return { result };
+      },
+    },
+    get_media: {
+      description:
+        "download the media of agentregistry.projects.locations.skills.get into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["name"] !== undefined) {
+          params["name"] = buildResourceName(
+            `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
+            String(g["name"]),
+          );
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["name"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "agentregistry.projects.locations.skills.get",
+            "path": "v1/{+name}",
+            "httpMethod": "GET",
+            "parameterOrder": ["name"],
+            "parameters": { "name": { "location": "path", "required": true } },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
       },
     },
   },

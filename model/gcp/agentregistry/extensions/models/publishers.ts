@@ -117,7 +117,7 @@ const StateSchema = z.object({
   verifiedPrefix: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -158,7 +158,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Registry Publishers. Registered at `@swamp/gcp/agentregistry/publishers`. */
 export const model = {
   type: "@swamp/gcp/agentregistry/publishers",
-  version: "2026.10.25.1",
+  version: "2026.11.13.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

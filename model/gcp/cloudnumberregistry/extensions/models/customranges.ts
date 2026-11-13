@@ -178,7 +178,7 @@ const GlobalArgsSchema = z.object({
       .optional(),
   })).describe("Optional. The attributes of the CustomRange.").optional(),
   description: z.string().describe(
-    "Optional. The description of the CustomRange.",
+    "Optional. The description of the CustomRange. Do not include sensitive information, such as personally identifiable information or credentials, in the `description` field.",
   ).optional(),
   ipv4CidrRange: z.string().describe(
     "Optional. The IPv4 CIDR range of the CustomRange.",
@@ -226,7 +226,7 @@ const StateSchema = z.object({
   registryBook: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -241,7 +241,7 @@ const InputsSchema = z.object({
       .optional(),
   })).describe("Optional. The attributes of the CustomRange.").optional(),
   description: z.string().describe(
-    "Optional. The description of the CustomRange.",
+    "Optional. The description of the CustomRange. Do not include sensitive information, such as personally identifiable information or credentials, in the `description` field.",
   ).optional(),
   ipv4CidrRange: z.string().describe(
     "Optional. The IPv4 CIDR range of the CustomRange.",
@@ -298,7 +298,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Number Registry CustomRanges. Registered at `@swamp/gcp/cloudnumberregistry/customranges`. */
 export const model = {
   type: "@swamp/gcp/cloudnumberregistry/customranges",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.05.19.1",
@@ -407,6 +407,16 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

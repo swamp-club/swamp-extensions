@@ -38,6 +38,7 @@ import {
   listResources,
   readViaList,
 } from "./_lib/gcp.ts";
+import { uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://androidpublisher.googleapis.com/";
 
@@ -99,7 +100,7 @@ const StateSchema = z.object({
   versionCode: z.number().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -139,7 +140,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Play Android Developer Edits.Apks. Registered at `@swamp/gcp/androidpublisher/edits-apks`. */
 export const model = {
   type: "@swamp/gcp/androidpublisher/edits-apks",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -268,6 +269,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -509,6 +515,83 @@ export const model = {
           undefined,
           undefined,
           undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    upload_media: {
+      description:
+        "upload a local file as the media of androidpublisher.edits.apks.upload",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: application/octet-stream, application/vnd.android.package-archive.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["packageName"] !== undefined) {
+          params["packageName"] = String(g["packageName"]);
+        }
+        if (g["editId"] !== undefined) params["editId"] = String(g["editId"]);
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "androidpublisher.edits.apks.upload",
+            "path":
+              "androidpublisher/v3/applications/{packageName}/edits/{editId}/apks",
+            "httpMethod": "POST",
+            "parameterOrder": ["packageName", "editId"],
+            "parameters": {
+              "editId": { "location": "path", "required": true },
+              "packageName": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path":
+              "/upload/androidpublisher/v3/applications/{packageName}/edits/{editId}/apks",
+            "resumable": true,
+            "multipart": true,
+            "accept": [
+              "application/octet-stream",
+              "application/vnd.android.package-archive",
+            ],
+            "maxSize": 10737418240,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
           credentials,
         );
         return { result };

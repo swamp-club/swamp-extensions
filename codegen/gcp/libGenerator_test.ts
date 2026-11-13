@@ -1,5 +1,6 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { generateGcpLibFile } from "./libGenerator.ts";
+import { generateGcpMediaLibFile } from "./mediaLibGenerator.ts";
 import { findBareSpecifiers } from "../shared/importSpecifiers.ts";
 
 // The generated `_lib/gcp.ts` is a string template. To test the auth
@@ -556,4 +557,217 @@ Deno.test({
 
 Deno.test("generateGcpLibFile - imports only explicit or relative specifiers", () => {
   assertEquals(findBareSpecifiers(generateGcpLibFile()), []);
+});
+
+// ---------------------------------------------------------------------------
+// requestRaw and the media lib (swamp-club#4450)
+// ---------------------------------------------------------------------------
+
+interface RenderedLibs {
+  gcp: {
+    requestRaw: (
+      method: string,
+      url: string,
+      init: { body?: BodyInit; headers?: Record<string, string> },
+      credentials?: {
+        accessToken?: string;
+        project?: string;
+        quotaProject?: string;
+      },
+    ) => Promise<Response>;
+    request: (
+      method: string,
+      url: string,
+      body?: Record<string, unknown>,
+      credentials?: { accessToken?: string; project?: string },
+    ) => Promise<Response>;
+    gcpAuthHeaders: (
+      credentials?: {
+        accessToken?: string;
+        project?: string;
+        quotaProject?: string;
+      },
+    ) => Promise<Record<string, string>>;
+  };
+  media: {
+    mediaRedact: (text: string, secrets: readonly string[]) => string;
+    resolveMediaContentType: (
+      accept: readonly string[],
+      contentType: string | undefined,
+    ) => string;
+  };
+  cleanup: () => Promise<void>;
+}
+
+/** Render _lib/gcp.ts and _lib/gcpMedia.ts side by side and import both. */
+async function importRenderedLibs(): Promise<RenderedLibs> {
+  const dir = await Deno.makeTempDir({ prefix: "gcp-lib-test-" });
+  await Deno.writeTextFile(`${dir}/gcp.ts`, generateGcpLibFile());
+  await Deno.writeTextFile(`${dir}/gcpMedia.ts`, generateGcpMediaLibFile());
+  const gcp = await import(`file://${dir}/gcp.ts`);
+  const media = await import(`file://${dir}/gcpMedia.ts`);
+  return {
+    gcp,
+    media,
+    cleanup: () => Deno.remove(dir, { recursive: true }),
+  };
+}
+
+const TOKEN_CREDS = { accessToken: "ya29.explicit-token", project: "p" };
+
+async function withCountingServer(
+  respond: (n: number, req: Request, body: string) => Response,
+  fn: (
+    url: string,
+    requests: Array<{ body: string; headers: Headers }>,
+  ) => Promise<void>,
+) {
+  const requests: Array<{ body: string; headers: Headers }> = [];
+  const server = Deno.serve({ port: 0, onListen() {} }, async (req) => {
+    const body = await req.text();
+    requests.push({ body, headers: req.headers });
+    return respond(requests.length - 1, req, body);
+  });
+  try {
+    await fn(`http://127.0.0.1:${server.addr.port}/x`, requests);
+  } finally {
+    await server.shutdown();
+  }
+}
+
+Deno.test("requestRaw - a 401 with a replayable body is retried once", async () => {
+  const libs = await importRenderedLibs();
+  try {
+    await withCountingServer(
+      (n) =>
+        new Response(n === 0 ? "expired" : "ok", {
+          status: n === 0 ? 401 : 200,
+        }),
+      async (url, requests) => {
+        const resp = await libs.gcp.requestRaw(
+          "POST",
+          url,
+          { body: "payload", headers: { "Content-Type": "text/plain" } },
+          TOKEN_CREDS,
+        );
+        assertEquals(await resp.text(), "ok");
+        assertEquals(requests.length, 2);
+        assertEquals(requests[1].body, "payload");
+        assertEquals(
+          requests[1].headers.get("authorization"),
+          "Bearer ya29.explicit-token",
+        );
+      },
+    );
+  } finally {
+    await libs.cleanup();
+  }
+});
+
+Deno.test("requestRaw - a 401 with a streamed body fails instead of retrying empty", async () => {
+  const libs = await importRenderedLibs();
+  try {
+    await withCountingServer(
+      () => new Response("expired", { status: 401 }),
+      async (url, requests) => {
+        const body = new ReadableStream<Uint8Array>({
+          start(c) {
+            c.enqueue(new TextEncoder().encode("streamed"));
+            c.close();
+          },
+        });
+        await assertRejects(
+          () => libs.gcp.requestRaw("POST", url, { body }, TOKEN_CREDS),
+          Error,
+          "streamed body",
+        );
+        assertEquals(requests.length, 1);
+      },
+    );
+  } finally {
+    await libs.cleanup();
+  }
+});
+
+Deno.test("request - still sends a JSON body through requestRaw", async () => {
+  const libs = await importRenderedLibs();
+  try {
+    await withCountingServer(
+      () => Response.json({ ok: true }),
+      async (url, requests) => {
+        await libs.gcp.request("POST", url, { a: 1 }, TOKEN_CREDS);
+        await libs.gcp.request("GET", url, { ignored: true }, TOKEN_CREDS);
+        assertEquals(requests[0].body, `{"a":1}`);
+        assertEquals(
+          requests[0].headers.get("content-type"),
+          "application/json",
+        );
+        // GET never carries a body
+        assertEquals(requests[1].body, "");
+      },
+    );
+  } finally {
+    await libs.cleanup();
+  }
+});
+
+Deno.test("gcpAuthHeaders - bearer token plus quota project", async () => {
+  const libs = await importRenderedLibs();
+  try {
+    assertEquals(
+      await libs.gcp.gcpAuthHeaders({ ...TOKEN_CREDS, quotaProject: "q" }),
+      {
+        "Authorization": "Bearer ya29.explicit-token",
+        "x-goog-user-project": "q",
+      },
+    );
+  } finally {
+    await libs.cleanup();
+  }
+});
+
+Deno.test("media lib - redaction removes upload ids, bearer tokens and known secrets", async () => {
+  const libs = await importRenderedLibs();
+  try {
+    const out = libs.media.mediaRedact(
+      "<html>see https://h/upload?upload_id=ABC-secret&x=1 Bearer abc.def ya29.zzz my-known-secret</html>",
+      ["my-known-secret"],
+    );
+    assert(!out.includes("ABC-secret"), out);
+    assert(!out.includes("abc.def"), out);
+    assert(!out.includes("ya29.zzz"), out);
+    assert(!out.includes("my-known-secret"), out);
+    assert(
+      libs.media.mediaRedact("x".repeat(2000), []).endsWith("(truncated)"),
+    );
+  } finally {
+    await libs.cleanup();
+  }
+});
+
+Deno.test("media lib - content type resolution follows the accept list", async () => {
+  const libs = await importRenderedLibs();
+  try {
+    const resolve = libs.media.resolveMediaContentType;
+    assertEquals(resolve(["*/*"], undefined), "application/octet-stream");
+    assertEquals(resolve([], undefined), "application/octet-stream");
+    assertEquals(resolve(["message/rfc822"], undefined), "message/rfc822");
+    assertEquals(resolve(["image/*"], "image/png"), "image/png");
+    assertThrows(
+      () => resolve(["image/*"], "video/mp4"),
+      Error,
+      "not accepted",
+    );
+    assertThrows(
+      () => resolve(["image/png", "image/jpeg"], undefined),
+      Error,
+      "contentType is required",
+    );
+  } finally {
+    await libs.cleanup();
+  }
+});
+
+Deno.test("generateGcpMediaLibFile - imports only explicit or relative specifiers", () => {
+  assertEquals(findBareSpecifiers(generateGcpMediaLibFile()), []);
 });

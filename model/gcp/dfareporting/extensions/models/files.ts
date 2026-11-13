@@ -37,6 +37,7 @@ import {
   listResources,
   readResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://dfareporting.googleapis.com/dfareporting/v5/";
 
@@ -143,7 +144,7 @@ const StateSchema = z.object({
   }).partial().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -184,7 +185,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Campaign Manager 360 Files. Registered at `@swamp/gcp/dfareporting/files`. */
 export const model = {
   type: "@swamp/gcp/dfareporting/files",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -316,6 +317,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -326,6 +332,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -491,6 +506,96 @@ export const model = {
           dataHandles.push(handle);
         }
         return { dataHandles, result: { count: items.length, nextPageToken } };
+      },
+    },
+    get_media: {
+      description: "download the media of dfareporting.files.get into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The fileId to target. Defaults to the one in this model's stored state.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["reportId"] !== undefined) {
+          params["reportId"] = String(g["reportId"]);
+        }
+        if (args.identifier !== undefined) {
+          params["fileId"] = String(args.identifier);
+        }
+        if (["fileId"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["fileId"] === undefined) {
+            const fromState = existing["id"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for fileId; pass identifier",
+              );
+            }
+            params["fileId"] = fromState;
+          }
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["fileId"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "dfareporting.files.get",
+            "path": "reports/{reportId}/files/{fileId}",
+            "httpMethod": "GET",
+            "parameterOrder": ["reportId", "fileId"],
+            "parameters": {
+              "fileId": { "location": "path", "required": true },
+              "reportId": { "location": "path", "required": true },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
       },
     },
   },

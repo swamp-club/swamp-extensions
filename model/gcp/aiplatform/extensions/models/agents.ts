@@ -239,6 +239,9 @@ const GlobalArgsSchema = z.object({
     "Identifier. The resource name of the agent. Format: `projects/{project}/locations/{location}/agents/{agent}`.",
   ).optional(),
   observabilityConfig: z.object({
+    artifactGcsBucket: z.string().describe(
+      "Optional. Customer bucket (`gs://bucket`) the media of observed turns is written to; unset means media is not persisted.",
+    ).optional(),
     observabilityEnabled: z.boolean().describe(
       "Optional. Enables observability for this agent's sessions: OpenTelemetry span emission covering tool names, model names, token counts, latencies and status. If `false`, the other fields here are ignored.",
     ).optional(),
@@ -271,21 +274,44 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Optional. The persona (presentation) of the agent. Mutable: presentation only, not an archetype-derivation signal.",
   ).optional(),
+  status: z.object({
+    deleteTime: z.string().describe(
+      "Output only. The time at which the agent was soft-deleted.",
+    ).optional(),
+    state: z.enum([
+      "STATE_UNSPECIFIED",
+      "ACTIVE",
+      "SUSPENDED",
+      "ARCHIVED",
+      "DELETED",
+      "PROVISIONING",
+    ]).describe("Optional. The current state of the agent.").optional(),
+    suspensionReason: z.object({
+      reason: z.enum(["REASON_UNSPECIFIED", "ABUSE", "ADMIN", "USER_INITIATED"])
+        .describe("Output only. The reason for the current suspension.")
+        .optional(),
+      suspensionTime: z.string().describe(
+        "Output only. The time when the current suspension was applied.",
+      ).optional(),
+    }).describe("Output only. Context about the current active suspension.")
+      .optional(),
+  }).describe("Optional. The current operational state of the agent.")
+    .optional(),
   system_instruction: z.string().describe(
     "Optional. The instructions for the agent to follow. These instructions are passed to the LLM as a system instruction.",
   ).optional(),
   tools: z.array(z.object({
     headers: z.record(z.string(), z.string()).describe(
-      "Optional. The headers for the MCP server, such as for authentication. Only applicable when `type` is `mcp_server`.",
+      "Optional. Not used; the tool is resolved from `name` via Agent Registry.",
     ).optional(),
     name: z.string().describe(
       "Optional. The tool's Google Cloud resource name, used to resolve the tool. Applicable when `type` is `mcp_server` or `endpoint` (a tool registered in Agent Registry), for example `projects/{project}/locations/{location}/.../mcpServers/{id}` or `projects/{project}/locations/{location}/.../endpoints/{id}`.",
     ).optional(),
     type: z.string().describe(
-      "Required. The type of the tool. Supported types: * `audio_generation` * `code_execution` * `endpoint` * `filesystem` * `google_search` * `image_generation` * `mcp_server` * `speech_generation` * `url_context` * `video_generation`",
+      "Required. The type of the tool. Supported types: * `audio_generation` * `endpoint` * `google_search` * `image_generation` * `mcp_server` * `speech_generation` * `url_context` * `video_generation`",
     ).optional(),
     url: z.string().describe(
-      "Optional. Fallback for the tool's runtime reference, consumed by `CreateAgent` to create the downstream AI App. Applicable when `type` is `mcp_server` or `endpoint`, and optional: the Agent service derives the runtime reference from `name` via Agent Registry (`GetMcpServer` / `GetEndpoint`), and reads this only when that lookup yields none.",
+      "Optional. The runtime reference is resolved from `name` via Agent Registry (`GetMcpServer` / `GetEndpoint`), so this is not required.",
     ).optional(),
   })).describe("Optional. The tools available to the agent.").optional(),
   location: z.string().describe(
@@ -332,6 +358,7 @@ const StateSchema = z.object({
   name: z.string(),
   object: z.string().optional(),
   observabilityConfig: z.object({
+    artifactGcsBucket: z.string(),
     observabilityEnabled: z.boolean(),
     sensitiveLoggingEnabled: z.boolean(),
   }).partial().optional(),
@@ -365,7 +392,7 @@ const StateSchema = z.object({
   updated: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -453,6 +480,9 @@ const InputsSchema = z.object({
     "Identifier. The resource name of the agent. Format: `projects/{project}/locations/{location}/agents/{agent}`.",
   ).optional(),
   observabilityConfig: z.object({
+    artifactGcsBucket: z.string().describe(
+      "Optional. Customer bucket (`gs://bucket`) the media of observed turns is written to; unset means media is not persisted.",
+    ).optional(),
     observabilityEnabled: z.boolean().describe(
       "Optional. Enables observability for this agent's sessions: OpenTelemetry span emission covering tool names, model names, token counts, latencies and status. If `false`, the other fields here are ignored.",
     ).optional(),
@@ -485,21 +515,44 @@ const InputsSchema = z.object({
   }).describe(
     "Optional. The persona (presentation) of the agent. Mutable: presentation only, not an archetype-derivation signal.",
   ).optional(),
+  status: z.object({
+    deleteTime: z.string().describe(
+      "Output only. The time at which the agent was soft-deleted.",
+    ).optional(),
+    state: z.enum([
+      "STATE_UNSPECIFIED",
+      "ACTIVE",
+      "SUSPENDED",
+      "ARCHIVED",
+      "DELETED",
+      "PROVISIONING",
+    ]).describe("Optional. The current state of the agent.").optional(),
+    suspensionReason: z.object({
+      reason: z.enum(["REASON_UNSPECIFIED", "ABUSE", "ADMIN", "USER_INITIATED"])
+        .describe("Output only. The reason for the current suspension.")
+        .optional(),
+      suspensionTime: z.string().describe(
+        "Output only. The time when the current suspension was applied.",
+      ).optional(),
+    }).describe("Output only. Context about the current active suspension.")
+      .optional(),
+  }).describe("Optional. The current operational state of the agent.")
+    .optional(),
   system_instruction: z.string().describe(
     "Optional. The instructions for the agent to follow. These instructions are passed to the LLM as a system instruction.",
   ).optional(),
   tools: z.array(z.object({
     headers: z.record(z.string(), z.string()).describe(
-      "Optional. The headers for the MCP server, such as for authentication. Only applicable when `type` is `mcp_server`.",
+      "Optional. Not used; the tool is resolved from `name` via Agent Registry.",
     ).optional(),
     name: z.string().describe(
       "Optional. The tool's Google Cloud resource name, used to resolve the tool. Applicable when `type` is `mcp_server` or `endpoint` (a tool registered in Agent Registry), for example `projects/{project}/locations/{location}/.../mcpServers/{id}` or `projects/{project}/locations/{location}/.../endpoints/{id}`.",
     ).optional(),
     type: z.string().describe(
-      "Required. The type of the tool. Supported types: * `audio_generation` * `code_execution` * `endpoint` * `filesystem` * `google_search` * `image_generation` * `mcp_server` * `speech_generation` * `url_context` * `video_generation`",
+      "Required. The type of the tool. Supported types: * `audio_generation` * `endpoint` * `google_search` * `image_generation` * `mcp_server` * `speech_generation` * `url_context` * `video_generation`",
     ).optional(),
     url: z.string().describe(
-      "Optional. Fallback for the tool's runtime reference, consumed by `CreateAgent` to create the downstream AI App. Applicable when `type` is `mcp_server` or `endpoint`, and optional: the Agent service derives the runtime reference from `name` via Agent Registry (`GetMcpServer` / `GetEndpoint`), and reads this only when that lookup yields none.",
+      "Optional. The runtime reference is resolved from `name` via Agent Registry (`GetMcpServer` / `GetEndpoint`), so this is not required.",
     ).optional(),
   })).describe("Optional. The tools available to the agent.").optional(),
   location: z.string().describe(
@@ -533,7 +586,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform Agents. Registered at `@swamp/gcp/aiplatform/agents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/agents",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -642,6 +695,16 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "Added: status",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -699,6 +762,7 @@ export const model = {
         }
         if (g["owner"] !== undefined) body["owner"] = g["owner"];
         if (g["persona"] !== undefined) body["persona"] = g["persona"];
+        if (g["status"] !== undefined) body["status"] = g["status"];
         if (g["system_instruction"] !== undefined) {
           body["system_instruction"] = g["system_instruction"];
         }
@@ -834,6 +898,7 @@ export const model = {
         }
         if (g["owner"] !== undefined) body["owner"] = g["owner"];
         if (g["persona"] !== undefined) body["persona"] = g["persona"];
+        if (g["status"] !== undefined) body["status"] = g["status"];
         if (g["system_instruction"] !== undefined) {
           body["system_instruction"] = g["system_instruction"];
         }

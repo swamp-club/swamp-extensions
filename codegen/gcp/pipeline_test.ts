@@ -1,8 +1,12 @@
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import {
+  buildMediaMethods,
+  checkEnrichmentMediaNames,
   classifyGcpSchemaFile,
   describesSameGcpSurface,
   type GcpDiscoveryDocument,
+  type GcpMediaMethod,
+  type GcpMethod,
   generateGcpModels,
   isStableGcpVersion,
   mergeGcpDiscoveryDocument,
@@ -1340,4 +1344,246 @@ Deno.test("resolveStateIdentifierPaths - unresolvable params are omitted so the 
     ),
     {},
   );
+});
+
+// ---------------------------------------------------------------------------
+// Media methods (swamp-club#4450)
+// ---------------------------------------------------------------------------
+
+function mediaMethod(
+  overrides: Partial<GcpMethod> & { id: string },
+): GcpMethod {
+  return {
+    path: "b/{bucket}/o",
+    httpMethod: "POST",
+    parameterOrder: ["bucket"],
+    parameters: {
+      bucket: { type: "string", location: "path", required: true },
+    },
+    ...overrides,
+  };
+}
+
+const STORAGE_UPLOAD = {
+  accept: ["*/*"],
+  protocols: {
+    simple: { multipart: true, path: "/upload/storage/v1/b/{bucket}/o" },
+    resumable: {
+      multipart: true,
+      path: "/resumable/upload/storage/v1/b/{bucket}/o",
+    },
+  },
+};
+
+Deno.test("buildMediaMethods - CRUD upload and download become create_media and get_media", () => {
+  const media = buildMediaMethods({
+    insert: mediaMethod({
+      id: "storage.objects.insert",
+      supportsMediaUpload: true,
+      mediaUpload: STORAGE_UPLOAD,
+      response: { type: "object" },
+    }),
+    get: mediaMethod({
+      id: "storage.objects.get",
+      httpMethod: "GET",
+      path: "b/{bucket}/o/{object}",
+      supportsMediaDownload: true,
+      useMediaDownloadService: true,
+      response: { type: "object" },
+    }),
+    actionMethods: {},
+  });
+  assertEquals(media.map((m) => [m.methodName, m.kind, m.role]), [
+    ["create_media", "upload", "create"],
+    ["get_media", "download", "get"],
+  ]);
+  // The simple path is used for both protocols, as Google's clients do.
+  assertEquals(media[0].upload, {
+    path: "/upload/storage/v1/b/{bucket}/o",
+    resumable: true,
+    multipart: true,
+    accept: ["*/*"],
+  });
+  assert(media[1].hasJsonResponse);
+  assertEquals(media[1].replacesAction, false);
+});
+
+Deno.test("buildMediaMethods - a download action without a JSON response replaces the action", () => {
+  const media = buildMediaMethods({
+    actionMethods: {
+      export: mediaMethod({
+        id: "drive.files.export",
+        httpMethod: "GET",
+        supportsMediaDownload: true,
+      }),
+      exportExerciseTcx: mediaMethod({
+        id: "health.dataPoints.exportExerciseTcx",
+        httpMethod: "GET",
+        supportsMediaDownload: true,
+        response: { type: "object" },
+      }),
+    },
+  });
+  const byName = Object.fromEntries(media.map((m) => [m.methodName, m]));
+  assertEquals(byName["export"].replacesAction, true);
+  assertEquals(byName["export"].hasJsonResponse, false);
+  assertEquals(byName["export_exercise_tcx_media"].replacesAction, false);
+  assertEquals(byName["export_exercise_tcx_media"].hasJsonResponse, true);
+});
+
+Deno.test("buildMediaMethods - an action upload gets <name>_media; maxSize is parsed", () => {
+  const media = buildMediaMethods({
+    actionMethods: {
+      upload: mediaMethod({
+        id: "androidpublisher.edits.images.upload",
+        supportsMediaUpload: true,
+        mediaUpload: {
+          accept: ["image/png", "image/jpeg"],
+          maxSize: "15728640",
+          protocols: {
+            resumable: { multipart: true, path: "/resumable/upload/v3/x" },
+          },
+        },
+        response: { type: "object" },
+      }),
+    },
+  });
+  assertEquals(media.length, 1);
+  assertEquals(media[0].methodName, "upload_media");
+  // Only the resumable form is declared: the path is derived from it.
+  assertEquals(media[0].upload?.path, "/upload/v3/x");
+  assertEquals(media[0].upload?.maxSize, 15728640);
+});
+
+Deno.test("buildMediaMethods - a name collision fails instead of shadowing", () => {
+  assertThrows(
+    () =>
+      buildMediaMethods({
+        get: mediaMethod({
+          id: "svc.things.get",
+          httpMethod: "GET",
+          supportsMediaDownload: true,
+          response: { type: "object" },
+        }),
+        actionMethods: {
+          getMedia: mediaMethod({ id: "svc.things.getMedia" }),
+        },
+      }),
+    Error,
+    "get_media",
+  );
+});
+
+Deno.test("buildMediaMethods - methods without media fields produce nothing", () => {
+  assertEquals(
+    buildMediaMethods({
+      get: mediaMethod({ id: "svc.things.get", httpMethod: "GET" }),
+      actionMethods: { start: mediaMethod({ id: "svc.things.start" }) },
+    }),
+    [],
+  );
+});
+
+const GET_MEDIA: GcpMediaMethod = {
+  kind: "download",
+  role: "get",
+  sourceName: "get",
+  methodName: "get_media",
+  description: "download",
+  config: {
+    id: "svc.things.get",
+    path: "things/{thing}",
+    httpMethod: "GET",
+    parameterOrder: ["thing"],
+    parameters: { thing: { location: "path", required: true } },
+  },
+  hasJsonResponse: true,
+  replacesAction: false,
+};
+
+async function withEnrichmentModule(
+  source: string,
+  fn: (sourceFile: string) => Promise<void>,
+) {
+  const dir = await Deno.makeTempDir({ prefix: "gcp-enrich-test-" });
+  try {
+    const sourceFile = `${dir}/fixture.enrich.ts`;
+    await Deno.writeTextFile(sourceFile, source);
+    await fn(sourceFile);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+}
+
+Deno.test("checkEnrichmentMediaNames - never imports an enrichment on a resource without media", async () => {
+  await withEnrichmentModule(
+    `throw new Error("fixture must not be imported");\nexport const m = {};\n`,
+    async (sourceFile) => {
+      await checkEnrichmentMediaNames(
+        { resourceId: "svc.things", sourceFile, methodsExport: "m" },
+        {},
+      );
+      await checkEnrichmentMediaNames(
+        { resourceId: "svc.things", sourceFile, methodsExport: "m" },
+        { mediaMethods: [] },
+      );
+    },
+  );
+});
+
+Deno.test("checkEnrichmentMediaNames - an import failure on a media resource fails loudly", async () => {
+  await withEnrichmentModule(
+    `throw new Error("boom");\nexport const m = {};\n`,
+    async (sourceFile) => {
+      await assertRejects(
+        () =>
+          checkEnrichmentMediaNames(
+            { resourceId: "svc.things", sourceFile, methodsExport: "m" },
+            { mediaMethods: [GET_MEDIA] },
+          ),
+        Error,
+        "enrichment svc.things could not be imported",
+      );
+    },
+  );
+});
+
+Deno.test("checkEnrichmentMediaNames - an enrichment method or file spec named like a media one fails", async () => {
+  await withEnrichmentModule(
+    `export const m = { get_media: {} };\nexport const f = { media: {} };\n`,
+    async (sourceFile) => {
+      await assertRejects(
+        () =>
+          checkEnrichmentMediaNames(
+            { resourceId: "svc.things", sourceFile, methodsExport: "m" },
+            { mediaMethods: [GET_MEDIA] },
+          ),
+        Error,
+        "defines method get_media",
+      );
+      await assertRejects(
+        () =>
+          checkEnrichmentMediaNames(
+            {
+              resourceId: "svc.things",
+              sourceFile,
+              methodsExport: "other",
+              filesExport: "f",
+            },
+            { mediaMethods: [GET_MEDIA] },
+          ),
+        Error,
+        "defines file spec media",
+      );
+    },
+  );
+});
+
+Deno.test("checkEnrichmentMediaNames - the Drive files enrichment coexists with the generic methods", async () => {
+  const { enrichment } = await import("./enrichments/drive-files.ts");
+  await checkEnrichmentMediaNames(enrichment, {
+    mediaMethods: ["create_media", "update_media", "get_media", "export"].map(
+      (methodName) => ({ ...GET_MEDIA, methodName }),
+    ),
+  });
 });

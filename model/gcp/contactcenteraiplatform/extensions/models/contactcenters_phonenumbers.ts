@@ -106,7 +106,7 @@ const StateSchema = z.object({
   voiceEnabled: z.boolean().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -150,7 +150,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Contact Center AI Platform ContactCenters.PhoneNumbers. Registered at `@swamp/gcp/contactcenteraiplatform/contactcenters-phonenumbers`. */
 export const model = {
   type: "@swamp/gcp/contactcenteraiplatform/contactcenters-phonenumbers",
-  version: "2026.11.11.1",
+  version: "2026.11.13.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

@@ -39,6 +39,7 @@ import {
   listResources,
   readResource,
 } from "./_lib/gcp.ts";
+import { uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://gmail.googleapis.com/";
 
@@ -308,7 +309,7 @@ const StateSchema = z.object({
   threadId: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -425,7 +426,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gmail Users.Messages. Registered at `@swamp/gcp/gmail/users-messages`. */
 export const model = {
   type: "@swamp/gcp/gmail/users-messages",
-  version: "2026.11.10.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -614,6 +615,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1235,6 +1241,272 @@ export const model = {
           undefined,
           undefined,
           undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    create_media: {
+      description:
+        "upload a local file as the media of gmail.users.messages.insert",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: message/*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body). Defaults to the global arguments create sends.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        deleted: z.any().optional(),
+        internalDateSource: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["userId"] !== undefined) params["userId"] = String(g["userId"]);
+        if (args["deleted"] !== undefined) {
+          params["deleted"] = String(args["deleted"]);
+        }
+        if (args["internalDateSource"] !== undefined) {
+          params["internalDateSource"] = String(args["internalDateSource"]);
+        }
+        const body: Record<string, unknown> = {};
+        if (g["classificationLabelValues"] !== undefined) {
+          body["classificationLabelValues"] = g["classificationLabelValues"];
+        }
+        if (g["historyId"] !== undefined) body["historyId"] = g["historyId"];
+        if (g["id"] !== undefined) body["id"] = g["id"];
+        if (g["internalDate"] !== undefined) {
+          body["internalDate"] = g["internalDate"];
+        }
+        if (g["labelIds"] !== undefined) body["labelIds"] = g["labelIds"];
+        if (g["payload"] !== undefined) body["payload"] = g["payload"];
+        if (g["raw"] !== undefined) body["raw"] = g["raw"];
+        if (g["sizeEstimate"] !== undefined) {
+          body["sizeEstimate"] = g["sizeEstimate"];
+        }
+        if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
+        if (g["threadId"] !== undefined) body["threadId"] = g["threadId"];
+        if (params["deleted"] === undefined && g["deleted"] !== undefined) {
+          params["deleted"] = String(g["deleted"]);
+        }
+        if (
+          params["internalDateSource"] === undefined &&
+          g["internalDateSource"] !== undefined
+        ) params["internalDateSource"] = String(g["internalDateSource"]);
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "gmail.users.messages.insert",
+            "path": "gmail/v1/users/{userId}/messages",
+            "httpMethod": "POST",
+            "parameterOrder": ["userId"],
+            "parameters": {
+              "deleted": { "location": "query" },
+              "internalDateSource": { "location": "query" },
+              "userId": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path": "/upload/gmail/v1/users/{userId}/messages",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["message/*"],
+            "maxSize": 157286400,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata ??
+              (Object.keys(body).length > 0 ? body : undefined),
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        const instanceName = ((g.id ?? result.id)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    import_media: {
+      description:
+        "upload a local file as the media of gmail.users.messages.import",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: message/*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        deleted: z.any().optional(),
+        internalDateSource: z.any().optional(),
+        neverMarkSpam: z.any().optional(),
+        processForCalendar: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["userId"] !== undefined) params["userId"] = String(g["userId"]);
+        if (args["deleted"] !== undefined) {
+          params["deleted"] = String(args["deleted"]);
+        }
+        if (args["internalDateSource"] !== undefined) {
+          params["internalDateSource"] = String(args["internalDateSource"]);
+        }
+        if (args["neverMarkSpam"] !== undefined) {
+          params["neverMarkSpam"] = String(args["neverMarkSpam"]);
+        }
+        if (args["processForCalendar"] !== undefined) {
+          params["processForCalendar"] = String(args["processForCalendar"]);
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "gmail.users.messages.import",
+            "path": "gmail/v1/users/{userId}/messages/import",
+            "httpMethod": "POST",
+            "parameterOrder": ["userId"],
+            "parameters": {
+              "deleted": { "location": "query" },
+              "internalDateSource": { "location": "query" },
+              "neverMarkSpam": { "location": "query" },
+              "processForCalendar": { "location": "query" },
+              "userId": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path": "/upload/gmail/v1/users/{userId}/messages/import",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["message/*"],
+            "maxSize": 157286400,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        return { result };
+      },
+    },
+    send_media: {
+      description:
+        "upload a local file as the media of gmail.users.messages.send",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: message/*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["userId"] !== undefined) params["userId"] = String(g["userId"]);
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "gmail.users.messages.send",
+            "path": "gmail/v1/users/{userId}/messages/send",
+            "httpMethod": "POST",
+            "parameterOrder": ["userId"],
+            "parameters": {
+              "userId": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path": "/upload/gmail/v1/users/{userId}/messages/send",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["message/*"],
+            "maxSize": 36700160,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
           credentials,
         );
         return { result };

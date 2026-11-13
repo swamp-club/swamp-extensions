@@ -38,6 +38,7 @@ import {
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
+import { uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://chromewebstore.googleapis.com/";
 
@@ -151,7 +152,7 @@ const StateSchema = z.object({
   uploadState: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -211,7 +212,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Chrome Web Store Items. Registered at `@swamp/gcp/chromewebstore/items`. */
 export const model = {
   type: "@swamp/gcp/chromewebstore/items",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.06.07.1",
@@ -285,6 +286,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -585,6 +591,170 @@ export const model = {
           credentials,
         );
         return { result };
+      },
+    },
+    create_media: {
+      description:
+        "upload a local file as the media of chromewebstore.items.insert",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body). Defaults to the global arguments create sends.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        publisherEmail: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args["publisherEmail"] !== undefined) {
+          params["publisherEmail"] = String(args["publisherEmail"]);
+        }
+        const body: Record<string, unknown> = {};
+        if (
+          params["publisherEmail"] === undefined &&
+          g["publisherEmail"] !== undefined
+        ) params["publisherEmail"] = String(g["publisherEmail"]);
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "chromewebstore.items.insert",
+            "path": "chromewebstore/v1.1/items",
+            "httpMethod": "POST",
+            "parameterOrder": [],
+            "parameters": { "publisherEmail": { "location": "query" } },
+          },
+          {
+            "path": "/upload/chromewebstore/v1.1/items",
+            "resumable": false,
+            "multipart": true,
+            "accept": ["*/*"],
+            "maxSize": 2147483648,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata ??
+              (Object.keys(body).length > 0 ? body : undefined),
+            maxBytes: args.maxBytes,
+          },
+          credentials,
+        );
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    update_media: {
+      description:
+        "upload a local file as the media of chromewebstore.items.update",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The itemId to target. Defaults to the one in this model's stored state.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args.identifier !== undefined) {
+          params["itemId"] = String(args.identifier);
+        }
+        if (["itemId"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["itemId"] === undefined) {
+            const fromState = existing["id"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for itemId; pass identifier",
+              );
+            }
+            params["itemId"] = fromState;
+          }
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "chromewebstore.items.update",
+            "path": "chromewebstore/v1.1/items/{itemId}",
+            "httpMethod": "PUT",
+            "parameterOrder": ["itemId"],
+            "parameters": {
+              "itemId": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path": "/upload/chromewebstore/v1.1/items/{itemId}",
+            "resumable": false,
+            "multipart": true,
+            "accept": ["*/*"],
+            "maxSize": 2147483648,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+          },
+          credentials,
+        );
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
       },
     },
   },

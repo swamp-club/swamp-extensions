@@ -39,6 +39,7 @@ import {
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia } from "./_lib/gcpMedia.ts";
 
 /** Construct the fully-qualified resource name from parent and short name. */
 function buildResourceName(parent: string, shortName: string): string {
@@ -3109,6 +3110,7 @@ const GlobalArgsSchema = z.object({
       "ESTROGEN_SURGE",
       "POSITIVE",
       "INDETERMINATE",
+      "OWN_METHOD",
     ]).describe("Required. The result of the ovulation test.").optional(),
     sampleTime: z.object({
       civilTime: z.object({
@@ -3150,6 +3152,12 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("Required. The time at which ovulation test was measured.")
       .optional(),
+    testType: z.enum([
+      "TEST_TYPE_UNSPECIFIED",
+      "STRIP",
+      "DIGITAL",
+      "OWN_METHOD",
+    ]).describe("Optional. The type of ovulation test.").optional(),
   }).describe(
     "Optional. Data for points in the `ovulation-test` sample data type collection.",
   ).optional(),
@@ -3924,6 +3932,9 @@ const GlobalArgsSchema = z.object({
         "VAGINAL_DRYNESS",
         "VAGINAL_ITCHING",
         "VOMITING",
+        "LIMBS_SWELLING",
+        "FACE_SWELLING",
+        "NASAL_CONGESTION",
       ]),
     ).describe("Required. List of symptoms experienced.").optional(),
   }).describe(
@@ -5162,6 +5173,7 @@ const StateSchema = z.object({
       physicalTime: z.string(),
       utcOffset: z.string(),
     }).partial(),
+    testType: z.string(),
   }).partial().optional(),
   oxygenSaturation: z.object({
     percentage: z.number(),
@@ -5535,7 +5547,7 @@ const StateSchema = z.object({
   }).partial().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -8515,6 +8527,7 @@ const InputsSchema = z.object({
       "ESTROGEN_SURGE",
       "POSITIVE",
       "INDETERMINATE",
+      "OWN_METHOD",
     ]).describe("Required. The result of the ovulation test.").optional(),
     sampleTime: z.object({
       civilTime: z.object({
@@ -8556,6 +8569,12 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("Required. The time at which ovulation test was measured.")
       .optional(),
+    testType: z.enum([
+      "TEST_TYPE_UNSPECIFIED",
+      "STRIP",
+      "DIGITAL",
+      "OWN_METHOD",
+    ]).describe("Optional. The type of ovulation test.").optional(),
   }).describe(
     "Optional. Data for points in the `ovulation-test` sample data type collection.",
   ).optional(),
@@ -9330,6 +9349,9 @@ const InputsSchema = z.object({
         "VAGINAL_DRYNESS",
         "VAGINAL_ITCHING",
         "VOMITING",
+        "LIMBS_SWELLING",
+        "FACE_SWELLING",
+        "NASAL_CONGESTION",
       ]),
     ).describe("Required. List of symptoms experienced.").optional(),
   }).describe(
@@ -9562,7 +9584,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Health Users.DataTypes.DataPoints. Registered at `@swamp/gcp/health/users-datatypes-datapoints`. */
 export const model = {
   type: "@swamp/gcp/health/users-datatypes-datapoints",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -9787,6 +9809,16 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -9796,6 +9828,15 @@ export const model = {
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
     },
   },
   methods: {
@@ -10499,6 +10540,76 @@ export const model = {
           credentials,
         );
         return { result };
+      },
+    },
+    export_exercise_tcx_media: {
+      description:
+        "download the media of health.users.dataTypes.dataPoints.exportExerciseTcx into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        partialData: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined && g["name"] !== undefined) {
+          params["name"] = buildResourceName(
+            String(g["parent"]),
+            String(g["name"]),
+          );
+        }
+        if (args["partialData"] !== undefined) {
+          params["partialData"] = String(args["partialData"]);
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["name"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "health.users.dataTypes.dataPoints.exportExerciseTcx",
+            "path": "v4/{+name}:exportExerciseTcx",
+            "httpMethod": "GET",
+            "parameterOrder": ["name"],
+            "parameters": {
+              "name": { "location": "path", "required": true },
+              "partialData": { "location": "query" },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
       },
     },
   },

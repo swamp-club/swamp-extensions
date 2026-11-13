@@ -3,7 +3,7 @@
 
 import type { ZodGeneratorResult } from "../shared/zodGenerator.ts";
 import type { OnlyProperties } from "../shared/schema/types.ts";
-import type { GcpParsedResource } from "./pipeline.ts";
+import type { GcpMediaMethod, GcpParsedResource } from "./pipeline.ts";
 import type { ParsedEnrichmentSource } from "./enrichments/types.ts";
 import { generateCopyrightHeader } from "../shared/licenseGenerator.ts";
 import { wrapWithSanitize } from "../shared/instanceName.ts";
@@ -16,6 +16,30 @@ import { liveFillFields } from "../shared/liveFill.ts";
  */
 function safeIdent(name: string): string {
   return name.replace(/[.\-/]/g, "_");
+}
+
+/** Method names the generator emits for CRUD handlers. */
+export const GENERATED_CRUD_METHOD_NAMES = [
+  "create",
+  "get",
+  "update",
+  "delete",
+  "sync",
+  "list",
+];
+
+/**
+ * Generated method name for a Discovery action: snake_case, with dots and
+ * hyphens made safe, and an `action_` prefix when it would collide with a
+ * CRUD method name. "setMachineType" → "set_machine_type".
+ */
+export function gcpActionMethodName(discoveryName: string): string {
+  const snake = discoveryName.replace(/([a-z])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[.\-/]/g, "_");
+  return GENERATED_CRUD_METHOD_NAMES.includes(snake)
+    ? `action_${snake}`
+    : snake;
 }
 
 /**
@@ -141,8 +165,19 @@ export function generateGcpExtensionModel(
   // zod standalone — it doesn't read the package's deno.json import map.
   lines.push(`import { z } from "npm:zod@4.6.7";`);
 
+  // Media methods (swamp-club#4450). A download action with no JSON response
+  // replaces the JSON action of the same name.
+  const mediaMethods: GcpMediaMethod[] = resource.mediaMethods ?? [];
+  const replacedActions = new Set(
+    mediaMethods.filter((m) => m.replacesAction).map((m) => m.sourceName),
+  );
+  const hasMediaUpload = mediaMethods.some((m) => m.kind === "upload");
+  const hasMediaDownload = mediaMethods.some((m) => m.kind === "download");
+
   // Only import helpers that are actually used
-  const hasActionMethods = resource.actionMethods.length > 0;
+  const hasActionMethods = resource.actionMethods.some((a) =>
+    !replacedActions.has(a.name)
+  );
   const hasIdempotentCreate = resource.handlers.create &&
     resource.methodConfigs.list && resource.methodConfigs.insert;
   const hasListFactory = !!(resource.methodConfigs.list &&
@@ -179,6 +214,14 @@ export function generateGcpExtensionModel(
       helperImports.sort().join(", ")
     } } from "./_lib/gcp.ts";`,
   );
+  if (hasMediaUpload || hasMediaDownload) {
+    const mediaImports: string[] = [];
+    if (hasMediaDownload) mediaImports.push("downloadMedia");
+    if (hasMediaUpload) mediaImports.push("uploadMedia");
+    lines.push(
+      `import { ${mediaImports.join(", ")} } from "./_lib/gcpMedia.ts";`,
+    );
+  }
   if (input.enrichment) {
     for (const imp of input.enrichment.source.imports) {
       lines.push(imp);
@@ -382,7 +425,12 @@ export function generateGcpExtensionModel(
   }
   lines.push(`}).passthrough();`);
   lines.push("");
-  lines.push(`type StateData = z.infer<typeof ${stateSchemaName}>;`);
+  // StateData is only a cast target for readResource/createResource results,
+  // which are Record<string, unknown> at runtime. Inferring it from
+  // StateSchema adds no checking and, with every nested state field optional,
+  // can exceed TypeScript's instantiation-depth limit on deep Discovery
+  // schemas (TS2589) (swamp-club #4532, as for AWS in #2487).
+  lines.push(`type StateData = Record<string, unknown>;`);
   lines.push("");
 
   // InputsSchema
@@ -477,11 +525,24 @@ export function generateGcpExtensionModel(
   lines.push(`      garbageCollection: 10,`);
   lines.push(`    },`);
   lines.push(`  },`);
-  // Enrichment file specs — only emitted when an enrichment declares them, so
-  // models without one keep byte-identical output.
-  if (input.enrichment?.filesExport) {
+  // File specs — only emitted for media downloads or when an enrichment
+  // declares them, so other models keep byte-identical output.
+  if (hasMediaDownload || input.enrichment?.filesExport) {
     lines.push(`  files: {`);
-    lines.push(`    ...${input.enrichment.filesExport},`);
+    if (hasMediaDownload) {
+      lines.push(`    media: {`);
+      lines.push(
+        `      description: "Media content downloaded from the API",`,
+      );
+      lines.push(`      contentType: "application/octet-stream",`);
+      lines.push(`      lifetime: "infinite",`);
+      lines.push(`      garbageCollection: 5,`);
+      lines.push(`      streaming: false,`);
+      lines.push(`    },`);
+    }
+    if (input.enrichment?.filesExport) {
+      lines.push(`    ...${input.enrichment.filesExport},`);
+    }
     lines.push(`  },`);
   }
   lines.push(`  methods: {`);
@@ -1686,80 +1747,20 @@ export function generateGcpExtensionModel(
     lines.push(`    },`);
   }
 
-  // --- action methods (start, stop, reboot, etc.) ---
-  for (const action of resource.actionMethods) {
-    // Convert camelCase to readable: "setMachineType" → "set machine type"
-    const readableName = action.name.replace(
-      /([a-z])([A-Z])/g,
-      "$1 $2",
-    ).toLowerCase();
-    // Use snake_case for method name: "setMachineType" → "set_machine_type"
-    // Also sanitize hyphens/dots: "bulk-export-group" → "bulk_export_group"
-    const methodName = safeIdent(
-      action.name.replace(/([a-z])([A-Z])/g, "$1_$2").toLowerCase(),
-    );
-
-    // Avoid name collisions with CRUD methods
-    const safeName = ["create", "get", "update", "delete", "sync", "list"]
-        .includes(
-          methodName,
-        )
-      ? `action_${methodName}`
-      : methodName;
-
-    lines.push(`    ${safeName}: {`);
-    lines.push(
-      `      description: "${readableName}",`,
-    );
-
-    // Build arguments schema from request properties + query-location params
-    const argProps = Object.entries(action.requestProperties);
-    const pathParamNames = new Set(action.config.parameterOrder);
-    const queryParams: string[] = [];
-    if (action.config.parameters) {
-      for (
-        const [paramName, paramDef] of Object.entries(action.config.parameters)
-      ) {
-        if (paramDef.location !== "query") continue;
-        if (pathParamNames.has(paramName)) continue;
-        queryParams.push(paramName);
-      }
-    }
-    const queryParamSet = new Set(queryParams);
-    const safeQueryParamSet = new Set(queryParams.map(safeIdent));
-    if (argProps.length > 0 || queryParams.length > 0) {
-      lines.push(`      arguments: z.object({`);
-      for (const [propName, _prop] of argProps) {
-        if (queryParamSet.has(propName) || safeQueryParamSet.has(propName)) {
-          continue;
-        }
-        const isRequired = action.requiredProperties.includes(propName);
-        lines.push(
-          `        ${propName}: z.any()${isRequired ? "" : ".optional()"},`,
-        );
-      }
-      for (const paramName of queryParams) {
-        lines.push(
-          `        ${safeIdent(paramName)}: z.any().optional(),`,
-        );
-      }
-      lines.push(`      }),`);
-    } else {
-      lines.push(`      arguments: z.object({}),`);
-    }
-
-    // Determine which path params can be resolved from globalArgs vs needing existing state.
-    // A param is "available" if its sanitized name exists in domainProperties or is "parent".
-    const nonProjectParams = action.config.parameterOrder.filter(
-      (p) => p !== "project" && p !== "projectId",
-    );
+  // Path parameter resolution shared by action and media methods. A param is
+  // read from globalArgs when its sanitized name is a domain property, a
+  // parent-like param, or "name"; the rest come from stored state.
+  const actionParentLikeParams = new Set(["parent", "ownerName"]);
+  function classifyPathParams(parameterOrder: readonly string[]): {
+    paramsFromGlobalArgs: string[];
+    paramsNeedingState: string[];
+  } {
     const paramsFromGlobalArgs: string[] = [];
     const paramsNeedingState: string[] = [];
-    const actionParentLikeParams = new Set(["parent", "ownerName"]);
-    for (const paramName of nonProjectParams) {
-      const safeParamName = safeIdent(paramName);
+    for (const paramName of parameterOrder) {
+      if (paramName === "project" || paramName === "projectId") continue;
       if (
-        resource.domainProperties[safeParamName] ||
+        resource.domainProperties[safeIdent(paramName)] ||
         actionParentLikeParams.has(paramName) ||
         paramName === "name"
       ) {
@@ -1768,25 +1769,9 @@ export function generateGcpExtensionModel(
         paramsNeedingState.push(paramName);
       }
     }
-
-    const needsExistingState = paramsNeedingState.length > 0;
-    const hasArgs = argProps.length > 0 || queryParams.length > 0;
-    const argsPrefix = hasArgs ? "args" : "_args";
-
-    lines.push(
-      `      execute: async (${argsPrefix}: Record<string, unknown>, context: any) => {`,
-    );
-    lines.push(`        const g = context.globalArgs;`);
-    lines.push(
-      `        const baseUrl = g["apiEndpoint"]?.toString() ?? Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;`,
-    );
-    lines.push(`        const credentials = _buildGcpCredentials(g);`);
-    lines.push(`        const projectId = await getProjectId(credentials);`);
-    lines.push(
-      `        const params: Record<string, string> = { ${projectParamKey}: projectId };`,
-    );
-
-    // Add path parameters from globalArgs
+    return { paramsFromGlobalArgs, paramsNeedingState };
+  }
+  function emitGlobalArgPathParams(paramsFromGlobalArgs: string[]): void {
     for (const paramName of paramsFromGlobalArgs) {
       if (
         paramName === "name" && resource.usesFullResourceName &&
@@ -1835,6 +1820,86 @@ export function generateGcpExtensionModel(
         );
       }
     }
+  }
+
+  // --- action methods (start, stop, reboot, etc.) ---
+  for (const action of resource.actionMethods) {
+    // A download action with no JSON response is emitted as a media method
+    // under the same name instead (see mediaMethods below).
+    if (replacedActions.has(action.name)) continue;
+    // Convert camelCase to readable: "setMachineType" → "set machine type"
+    const readableName = action.name.replace(
+      /([a-z])([A-Z])/g,
+      "$1 $2",
+    ).toLowerCase();
+    // snake_case, hyphens/dots made safe, `action_` prefix on a CRUD name
+    // collision: "setMachineType" → "set_machine_type"
+    const safeName = gcpActionMethodName(action.name);
+
+    lines.push(`    ${safeName}: {`);
+    lines.push(
+      `      description: "${readableName}",`,
+    );
+
+    // Build arguments schema from request properties + query-location params
+    const argProps = Object.entries(action.requestProperties);
+    const pathParamNames = new Set(action.config.parameterOrder);
+    const queryParams: string[] = [];
+    if (action.config.parameters) {
+      for (
+        const [paramName, paramDef] of Object.entries(action.config.parameters)
+      ) {
+        if (paramDef.location !== "query") continue;
+        if (pathParamNames.has(paramName)) continue;
+        queryParams.push(paramName);
+      }
+    }
+    const queryParamSet = new Set(queryParams);
+    const safeQueryParamSet = new Set(queryParams.map(safeIdent));
+    if (argProps.length > 0 || queryParams.length > 0) {
+      lines.push(`      arguments: z.object({`);
+      for (const [propName, _prop] of argProps) {
+        if (queryParamSet.has(propName) || safeQueryParamSet.has(propName)) {
+          continue;
+        }
+        const isRequired = action.requiredProperties.includes(propName);
+        lines.push(
+          `        ${propName}: z.any()${isRequired ? "" : ".optional()"},`,
+        );
+      }
+      for (const paramName of queryParams) {
+        lines.push(
+          `        ${safeIdent(paramName)}: z.any().optional(),`,
+        );
+      }
+      lines.push(`      }),`);
+    } else {
+      lines.push(`      arguments: z.object({}),`);
+    }
+
+    const { paramsFromGlobalArgs, paramsNeedingState } = classifyPathParams(
+      action.config.parameterOrder,
+    );
+
+    const needsExistingState = paramsNeedingState.length > 0;
+    const hasArgs = argProps.length > 0 || queryParams.length > 0;
+    const argsPrefix = hasArgs ? "args" : "_args";
+
+    lines.push(
+      `      execute: async (${argsPrefix}: Record<string, unknown>, context: any) => {`,
+    );
+    lines.push(`        const g = context.globalArgs;`);
+    lines.push(
+      `        const baseUrl = g["apiEndpoint"]?.toString() ?? Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;`,
+    );
+    lines.push(`        const credentials = _buildGcpCredentials(g);`);
+    lines.push(`        const projectId = await getProjectId(credentials);`);
+    lines.push(
+      `        const params: Record<string, string> = { ${projectParamKey}: projectId };`,
+    );
+
+    // Add path parameters from globalArgs
+    emitGlobalArgPathParams(paramsFromGlobalArgs);
 
     // Add path parameters that need existing state
     if (needsExistingState) {
@@ -1915,6 +1980,334 @@ export function generateGcpExtensionModel(
     lines.push(`        return { result };`);
     lines.push(`      },`);
     lines.push(`    },`);
+  }
+
+  // --- media methods (swamp-club#4450) ---
+  function emitMediaMethod(media: GcpMediaMethod): void {
+    // Discovery parameterOrder also lists required query parameters (e.g.
+    // drive files.export mimeType); only path-location ones are resolved
+    // from globalArgs/state. Query parameters are method arguments.
+    const order = media.config.parameterOrder.filter((p) =>
+      (media.config.parameters[p]?.location ?? "path") === "path"
+    );
+    const nonProject = order.filter((p) =>
+      p !== "project" && p !== "projectId"
+    );
+    const lastParam = nonProject[nonProject.length - 1];
+    const { paramsFromGlobalArgs, paramsNeedingState } = classifyPathParams(
+      order,
+    );
+    const offersIdentifier = lastParam !== undefined &&
+      paramsNeedingState.includes(lastParam);
+
+    const pathParamNames = new Set(order);
+    const queryParams = Object.entries(media.config.parameters)
+      .filter(([name, def]) =>
+        def.location === "query" && !pathParamNames.has(name)
+      )
+      .map(([name]) => name);
+    // A required query parameter is a required argument, unless create_media
+    // can fill it from the global arguments create sends.
+    const requiredQueryParams = new Set(
+      queryParams.filter((q) =>
+        media.config.parameters[q]?.required === true &&
+        !(media.role === "create" && resource.insertProperties.has(q) &&
+          resource.domainProperties[q] !== undefined)
+      ),
+    );
+    const reserved = new Set([
+      "identifier",
+      "outputName",
+      "maxBytes",
+      "sourcePath",
+      "contentType",
+      "metadata",
+      "chunkSizeBytes",
+      "maxRetries",
+      "retryDelayMs",
+    ]);
+    for (const q of queryParams) {
+      if (reserved.has(safeIdent(q))) {
+        throw new Error(
+          `${media.config.id}: query parameter ${q} collides with a media method argument`,
+        );
+      }
+    }
+
+    const isUpload = media.kind === "upload";
+    lines.push(`    ${media.methodName}: {`);
+    lines.push(`      description: ${JSON.stringify(media.description)},`);
+    lines.push(`      arguments: z.object({`);
+    if (isUpload) {
+      const upload = media.upload!;
+      lines.push(
+        `        sourcePath: z.string().min(1).describe("Path to the local file to upload. It is streamed, never read into memory whole."),`,
+      );
+      const acceptText = upload.accept.length > 0
+        ? ` Accepted: ${upload.accept.join(", ")}.`
+        : "";
+      lines.push(
+        `        contentType: z.string().optional().describe(${
+          JSON.stringify(
+            `MIME type of the content. Defaults to application/octet-stream when the method accepts it.${acceptText}`,
+          )
+        }),`,
+      );
+      const metadataDefault = media.role === "create"
+        ? " Defaults to the global arguments create sends."
+        : "";
+      lines.push(
+        `        metadata: z.record(z.string(), z.unknown()).optional().describe(${
+          JSON.stringify(
+            `JSON metadata sent with the content (the method's request body).${metadataDefault}`,
+          )
+        }),`,
+      );
+      lines.push(
+        `        maxBytes: z.number().int().positive().optional().describe("Refuse to upload a source larger than this many bytes"),`,
+      );
+      if (upload.resumable) {
+        lines.push(
+          `        chunkSizeBytes: z.number().int().positive().optional().describe("Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB."),`,
+        );
+        lines.push(
+          `        maxRetries: z.number().int().min(0).optional().describe("Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5."),`,
+        );
+        lines.push(
+          `        retryDelayMs: z.number().int().min(0).optional().describe("Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000."),`,
+        );
+      }
+    } else {
+      lines.push(
+        `        outputName: z.string().optional().describe("Data instance name for the downloaded content. Defaults to the resource identifier."),`,
+      );
+      lines.push(
+        `        maxBytes: z.number().int().positive().optional().describe("Fail, rather than truncate, if the content is larger than this many bytes"),`,
+      );
+    }
+    if (offersIdentifier) {
+      lines.push(
+        `        identifier: z.string().optional().describe(${
+          JSON.stringify(
+            `The ${lastParam} to target. Defaults to the one in this model's stored state.`,
+          )
+        }),`,
+      );
+    }
+    for (const q of queryParams) {
+      lines.push(
+        `        ${safeIdent(q)}: z.any()${
+          requiredQueryParams.has(q) ? "" : ".optional()"
+        },`,
+      );
+    }
+    lines.push(`      }),`);
+
+    lines.push(
+      `      execute: async (args: Record<string, any>, context: any) => {`,
+    );
+    lines.push(`        const g = context.globalArgs;`);
+    lines.push(
+      `        const baseUrl = g["apiEndpoint"]?.toString() ?? Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;`,
+    );
+    lines.push(`        const credentials = _buildGcpCredentials(g);`);
+    lines.push(`        const projectId = await getProjectId(credentials);`);
+    lines.push(
+      `        const params: Record<string, string> = { ${projectParamKey}: projectId };`,
+    );
+    emitGlobalArgPathParams(paramsFromGlobalArgs);
+    if (offersIdentifier) {
+      lines.push(
+        `        if (args.identifier !== undefined) params[${
+          JSON.stringify(lastParam)
+        }] = String(args.identifier);`,
+      );
+    }
+    if (paramsNeedingState.length > 0) {
+      const instanceNameRef = isSyntheticName ? "name" : namingField;
+      lines.push(
+        `        if (${
+          JSON.stringify(paramsNeedingState)
+        }.some((p) => params[p] === undefined)) {`,
+      );
+      lines.push(
+        `          const existing = await context.readResource(${
+          wrapWithSanitize(`g.${instanceNameRef}?.toString() ?? "current"`)
+        });`,
+      );
+      lines.push(
+        `          if (!existing) throw new Error(${
+          JSON.stringify(
+            `No existing state found - run create or get first${
+              offersIdentifier ? ", or pass identifier" : ""
+            }`,
+          )
+        });`,
+      );
+      for (const paramName of paramsNeedingState) {
+        const stateField = paramName === lastParam
+          ? (resource.primaryIdentifier[0] || paramName)
+          : paramName;
+        // No fallback to other global arguments or "": a value missing from
+        // state (partial state, a sync not-found marker) is an error, never
+        // a request to a different URL.
+        lines.push(
+          `          if (params[${JSON.stringify(paramName)}] === undefined) {`,
+        );
+        lines.push(
+          `            const fromState = ${
+            stateRead(resource, paramName, stateField)
+          }?.toString();`,
+        );
+        lines.push(
+          `            if (!fromState) throw new Error(${
+            JSON.stringify(
+              `Stored state has no ${stateField} for ${paramName}${
+                paramName === lastParam && offersIdentifier
+                  ? "; pass identifier"
+                  : "; run get first"
+              }`,
+            )
+          });`,
+        );
+        lines.push(
+          `            params[${JSON.stringify(paramName)}] = fromState;`,
+        );
+        lines.push(`          }`);
+      }
+      lines.push(`        }`);
+    }
+    for (const q of queryParams) {
+      lines.push(
+        `        if (args[${
+          JSON.stringify(safeIdent(q))
+        }] !== undefined) params[${JSON.stringify(q)}] = String(args[${
+          JSON.stringify(safeIdent(q))
+        }]);`,
+      );
+    }
+
+    const configStr = JSON.stringify(media.config);
+    // z.any() accepts a missing value, so required query arguments are
+    // checked here, before any request (after create_media's globalArgs fill).
+    const emitRequiredQueryCheck = () => {
+      const required = queryParams.filter((q) =>
+        media.config.parameters[q]?.required === true
+      );
+      if (required.length === 0) return;
+      lines.push(
+        `        const missingArgs = ${
+          JSON.stringify(required)
+        }.filter((q) => params[q] === undefined);`,
+      );
+      lines.push(
+        `        if (missingArgs.length > 0) throw new Error(${
+          JSON.stringify(`${media.methodName} requires arguments: `)
+        } + missingArgs.join(", "));`,
+      );
+    };
+    if (isUpload) {
+      let metadataExpr = "args.metadata";
+      if (media.role === "create") {
+        // Same body create sends: insert properties from globalArgs, with
+        // query-location ones routed to params.
+        lines.push(`        const body: Record<string, unknown> = {};`);
+        for (const propName of Object.keys(resource.domainProperties)) {
+          if (pathParamNames.has(propName)) continue;
+          if (propName === "parent" && shouldConstructParent) continue;
+          if (propName === "name" && isSyntheticName) continue;
+          if (!resource.insertProperties.has(propName)) continue;
+          if (media.config.parameters[propName]?.location === "query") {
+            lines.push(
+              `        if (params[${
+                JSON.stringify(propName)
+              }] === undefined && g[${
+                JSON.stringify(propName)
+              }] !== undefined) params[${
+                JSON.stringify(propName)
+              }] = String(g[${JSON.stringify(propName)}]);`,
+            );
+          } else {
+            lines.push(
+              `        if (g[${JSON.stringify(propName)}] !== undefined) body[${
+                JSON.stringify(propName)
+              }] = g[${JSON.stringify(propName)}];`,
+            );
+          }
+        }
+        metadataExpr =
+          "args.metadata ?? (Object.keys(body).length > 0 ? body : undefined)";
+      }
+      emitRequiredQueryCheck();
+      const uploadOptions = [
+        "sourcePath: args.sourcePath",
+        "contentType: args.contentType",
+        `metadata: ${metadataExpr}`,
+        "maxBytes: args.maxBytes",
+      ];
+      if (media.upload!.resumable) {
+        uploadOptions.push(
+          "chunkSizeBytes: args.chunkSizeBytes",
+          "maxRetries: args.maxRetries",
+          "retryDelayMs: args.retryDelayMs",
+        );
+      }
+      lines.push(
+        `        const result = await uploadMedia(baseUrl, BASE_URL, ${configStr}, ${
+          JSON.stringify(media.upload)
+        }, params, { ${uploadOptions.join(", ")} }, credentials);`,
+      );
+      if (media.role === "action") {
+        lines.push(`        return { result };`);
+      } else {
+        // create_media/update_media store the returned resource under the
+        // same instance name create uses, so get/sync/update find it.
+        const nameExpr = isSyntheticName
+          ? `g.name?.toString() ?? "current"`
+          : `(g.${namingField} ?? result.${namingField})?.toString() ?? "current"`;
+        lines.push(
+          `        const instanceName = ${wrapWithSanitize(nameExpr)};`,
+        );
+        lines.push(
+          `        const handle = await context.writeResource("state", instanceName, result);`,
+        );
+        lines.push(`        return { dataHandles: [handle] };`);
+      }
+    } else {
+      emitRequiredQueryCheck();
+      // Data instance names are not namespaced by spec, so the default name
+      // is prefixed: a download named after the resource identifier would
+      // overwrite a state record stored under that same name.
+      const defaultName = lastParam !== undefined
+        ? `"media-" + (params[${JSON.stringify(lastParam)}] ?? "")`
+        : `"media"`;
+      lines.push(
+        `        const instanceName = ${
+          wrapWithSanitize(`args.outputName ?? ${defaultName}`)
+        };`,
+      );
+      lines.push(
+        `        if (instanceName === "") throw new Error("Data instance name is empty; pass outputName");`,
+      );
+      const stateNameRef = isSyntheticName ? "name" : namingField;
+      lines.push(
+        `        if (instanceName === ${
+          wrapWithSanitize(`g.${stateNameRef}?.toString() ?? "current"`)
+        }) throw new Error("outputName " + instanceName + " is this model's state instance name; downloading under it would overwrite the stored state");`,
+      );
+      lines.push(
+        `        const { stream, contentType } = await downloadMedia(baseUrl, ${configStr}, params, { maxBytes: args.maxBytes, altMedia: ${media.hasJsonResponse} }, credentials);`,
+      );
+      lines.push(
+        `        const handle = await context.createFileWriter("media", instanceName, { contentType }).writeStream(stream);`,
+      );
+      lines.push(`        return { dataHandles: [handle] };`);
+    }
+    lines.push(`      },`);
+    lines.push(`    },`);
+  }
+  for (const media of mediaMethods) {
+    emitMediaMethod(media);
   }
 
   // Enrichment methods — splice additional method definitions from the enrichment

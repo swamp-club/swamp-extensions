@@ -131,7 +131,7 @@ const GlobalArgsSchema = z.object({
         actionType: z.enum(["ACTION_TYPE_UNSPECIFIED", "ALLOW", "DENY"])
           .describe("Allow or deny type.").optional(),
         condition: z.string().describe(
-          'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1000 characters.',
+          'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1,500 characters.',
         ).optional(),
         description: z.string().describe(
           "Detailed information about this custom policy constraint. The max length of the description is 2000 characters.",
@@ -288,7 +288,7 @@ const StateSchema = z.object({
   violationsCount: z.number().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -304,7 +304,7 @@ const InputsSchema = z.object({
         actionType: z.enum(["ACTION_TYPE_UNSPECIFIED", "ALLOW", "DENY"])
           .describe("Allow or deny type.").optional(),
         condition: z.string().describe(
-          'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1000 characters.',
+          'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1,500 characters.',
         ).optional(),
         description: z.string().describe(
           "Detailed information about this custom policy constraint. The max length of the description is 2000 characters.",
@@ -428,7 +428,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Policy Simulator OrgPolicyViolationsPreviews. Registered at `@swamp/gcp/policysimulator/orgpolicyviolationspreviews`. */
 export const model = {
   type: "@swamp/gcp/policysimulator/orgpolicyviolationspreviews",
-  version: "2026.11.08.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -605,6 +605,16 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

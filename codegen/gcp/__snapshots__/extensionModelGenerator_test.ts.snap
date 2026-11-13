@@ -152,7 +152,7 @@ const StateSchema = z.object({
   status: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -476,7 +476,7 @@ const StateSchema = z.object({
   status: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -730,7 +730,7 @@ const StateSchema = z.object({
   id: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -942,7 +942,7 @@ const StateSchema = z.object({
   config: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -1205,7 +1205,7 @@ const StateSchema = z.object({
   status: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -1475,7 +1475,7 @@ const StateSchema = z.object({
   spreadsheetId: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -1711,7 +1711,7 @@ const StateSchema = z.object({
   status: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -1954,7 +1954,7 @@ const StateSchema = z.object({
   network: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -2119,6 +2119,289 @@ export const model = {
           }
           throw error;
         }
+      },
+    },
+  },
+};
+"
+`;
+
+snapshot[`generateGcpExtensionModel - media upload and download methods 1`] = `
+"// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/gcp/compute/instances
+// Do not edit manually. Re-generate with: deno task generate:gcp
+
+// deno-lint-ignore-file no-explicit-any
+
+/**
+ * Swamp extension model for Google Cloud Storage Objects.
+ *
+ * A compute instance
+ *
+ * Wraps the GCP resource as a swamp model so create, get, update,
+ * delete, and sync can be driven through \`swamp model\`.
+ *
+ * @module
+ */
+
+import { z } from \\"npm:zod@4.6.7\\";
+import { type ExplicitGcpCredentials, createResource, getProjectId, isResourceNotFoundError, readResource } from \\"./_lib/gcp.ts\\";
+import { downloadMedia, uploadMedia } from \\"./_lib/gcpMedia.ts\\";
+
+const BASE_URL = \\"https://storage.googleapis.com/storage/v1/\\";
+
+const INSERT_CONFIG = {
+  \\"path\\": \\"b/{bucket}/o\\",
+  \\"httpMethod\\": \\"POST\\",
+  \\"parameterOrder\\": [
+    \\"bucket\\"
+  ],
+  \\"parameters\\": {
+    \\"bucket\\": {
+      \\"location\\": \\"path\\",
+      \\"required\\": true
+    },
+    \\"name\\": {
+      \\"location\\": \\"query\\"
+    }
+  },
+  \\"id\\": \\"storage.objects.insert\\"
+} as const;
+
+const GET_CONFIG = {
+  \\"path\\": \\"b/{bucket}/o/{object}\\",
+  \\"httpMethod\\": \\"GET\\",
+  \\"parameterOrder\\": [
+    \\"bucket\\",
+    \\"object\\"
+  ],
+  \\"parameters\\": {
+    \\"bucket\\": {
+      \\"location\\": \\"path\\",
+      \\"required\\": true
+    },
+    \\"object\\": {
+      \\"location\\": \\"path\\",
+      \\"required\\": true
+    },
+    \\"generation\\": {
+      \\"location\\": \\"query\\"
+    }
+  },
+  \\"id\\": \\"storage.objects.get\\"
+} as const;
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(\\"GCP OAuth2 access token; overrides GCP_ACCESS_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.\\").optional(),
+  credentialsJson: z.string().meta({ sensitive: true }).describe(\\"GCP service account JSON credentials; overrides GOOGLE_APPLICATION_CREDENTIALS_JSON environment variable. Wire with a vault.get(...) expression to source it from a vault.\\").optional(),
+  project: z.string().describe(\\"GCP project ID; overrides GCP_PROJECT / GOOGLE_CLOUD_PROJECT environment variables.\\").optional(),
+  scopes: z.string().describe(\\"Comma-separated OAuth scopes to request when minting access tokens via gcloud. Defaults to the API's Discovery Document scopes.\\").optional(),
+  quotaProject: z.string().describe(\\"GCP project ID for quota and billing attribution; sets the x-goog-user-project header. Overrides GOOGLE_CLOUD_QUOTA_PROJECT environment variable. Required for APIs like Cloud Identity when using user credentials.\\").optional(),
+  apiEndpoint: z.string().describe(\\"Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.\\").optional(),
+  name: z.string().describe(\\"Instance name\\"),
+});
+
+const StateSchema = z.object({
+  name: z.string().optional(),
+  id: z.string().optional(),
+}).passthrough();
+
+type StateData = Record<string, unknown>;
+
+const InputsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).optional(),
+  credentialsJson: z.string().meta({ sensitive: true }).optional(),
+  project: z.string().optional(),
+  scopes: z.string().optional(),
+  quotaProject: z.string().optional(),
+  apiEndpoint: z.string().optional(),
+  name: z.string().describe(\\"Instance name\\").optional(),
+});
+
+const _credentialKeys = new Set([\\"accessToken\\",\\"credentialsJson\\",\\"project\\",\\"scopes\\",\\"quotaProject\\",\\"apiEndpoint\\"]);
+
+function _buildGcpCredentials(g: Record<string, unknown>): ExplicitGcpCredentials {
+  return {
+    accessToken: g.accessToken as string | undefined,
+    credentialsJson: g.credentialsJson as string | undefined,
+    project: g.project as string | undefined,
+    scopes: typeof g.scopes === \\"string\\" ? g.scopes.split(\\",\\").map((s: string) => s.trim()) : undefined,
+    quotaProject: g.quotaProject as string | undefined,
+  };
+}
+
+/** Swamp extension model for Google Cloud Storage Objects. Registered at \`@swamp/gcp/compute/instances\`. */
+export const model = {
+  type: \\"@swamp/gcp/compute/instances\\",
+  version: \\"2026.01.01.1\\",
+  globalArguments: GlobalArgsSchema,
+  inputsSchema: InputsSchema,
+  resources: {
+    state: {
+      description: \\"A compute instance\\",
+      schema: StateSchema,
+      lifetime: \\"infinite\\",
+      garbageCollection: 10,
+    },
+  },
+  files: {
+    media: {
+      description: \\"Media content downloaded from the API\\",
+      contentType: \\"application/octet-stream\\",
+      lifetime: \\"infinite\\",
+      garbageCollection: 5,
+      streaming: false,
+    },
+  },
+  methods: {
+    create: {
+      description: \\"Create a objects\\",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g[\\"apiEndpoint\\"]?.toString() ?? Deno.env.get(\\"GCP_API_ENDPOINT\\")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g[\\"bucket\\"] !== undefined) params[\\"bucket\\"] = String(g[\\"bucket\\"]);
+        const body: Record<string, unknown> = {};
+        if (g[\\"name\\"] !== undefined) params[\\"name\\"] = String(g[\\"name\\"]);
+        if (g[\\"contentType\\"] !== undefined) body[\\"contentType\\"] = g[\\"contentType\\"];
+        if (g[\\"name\\"] !== undefined) params[\\"object\\"] = String(g[\\"name\\"]);
+        const result = await createResource(baseUrl, INSERT_CONFIG, params, body, GET_CONFIG, undefined, undefined, credentials) as StateData;
+        const instanceName = ((g.name ?? result.name)?.toString() ?? \\"current\\").replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
+        const handle = await context.writeResource(\\"state\\", instanceName, result);
+        return { dataHandles: [handle] };
+      },
+    },
+    get: {
+      description: \\"Get a objects\\",
+      arguments: z.object({ identifier: z.string().describe(\\"The name of the objects\\") }),
+      execute: async (args: { identifier: string }, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g[\\"apiEndpoint\\"]?.toString() ?? Deno.env.get(\\"GCP_API_ENDPOINT\\")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g[\\"bucket\\"] !== undefined) params[\\"bucket\\"] = String(g[\\"bucket\\"]);
+        params[\\"object\\"] = args.identifier;
+        const result = await readResource(baseUrl, GET_CONFIG, params, credentials) as StateData;
+        const instanceName = ((g.name ?? result.name)?.toString() ?? args.identifier).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
+        const handle = await context.writeResource(\\"state\\", instanceName, result);
+        return { dataHandles: [handle] };
+      },
+    },
+    sync: {
+      description: \\"Sync objects state from GCP\\",
+      arguments: z.object({ identifier: z.string().describe(\\"Target a specific objects by name (e.g. one discovered by list)\\").optional() }),
+      execute: async (args: { identifier?: string }, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g[\\"apiEndpoint\\"]?.toString() ?? Deno.env.get(\\"GCP_API_ENDPOINT\\")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const instanceName = (g.name?.toString() ?? args.identifier ?? \\"current\\").replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
+        const content = await context.dataRepository.getContent(
+          context.modelType, context.modelId, instanceName,
+        );
+        if (!content) throw new Error(\\"No existing state found - run create, get, or list first\\");
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        try {
+          const params: Record<string, string> = { project: projectId };
+          if (g[\\"bucket\\"] !== undefined) params[\\"bucket\\"] = String(g[\\"bucket\\"]);
+          else if (existing[\\"bucket\\"]) params[\\"bucket\\"] = String(existing[\\"bucket\\"]);
+          const identifier = existing.name?.toString() ?? g[\\"name\\"]?.toString();
+          if (!identifier) throw new Error(\\"No identifier found in existing state or globalArgs\\");
+          params[\\"object\\"] = identifier;
+          const result = await readResource(baseUrl, GET_CONFIG, params, credentials) as StateData;
+          const handle = await context.writeResource(\\"state\\", instanceName, result);
+          return { dataHandles: [handle] };
+        } catch (error: unknown) {
+          if (isResourceNotFoundError(error)) {
+            const handle = await context.writeResource(\\"state\\", instanceName, {
+              status: \\"not_found\\",
+              syncedAt: new Date().toISOString(),
+            });
+            return { dataHandles: [handle] };
+          }
+          throw error;
+        }
+      },
+    },
+    create_media: {
+      description: \\"upload a local file as the media of storage.objects.insert\\",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(\\"Path to the local file to upload. It is streamed, never read into memory whole.\\"),
+        contentType: z.string().optional().describe(\\"MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.\\"),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(\\"JSON metadata sent with the content (the method's request body). Defaults to the global arguments create sends.\\"),
+        maxBytes: z.number().int().positive().optional().describe(\\"Refuse to upload a source larger than this many bytes\\"),
+        chunkSizeBytes: z.number().int().positive().optional().describe(\\"Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.\\"),
+        maxRetries: z.number().int().min(0).optional().describe(\\"Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.\\"),
+        retryDelayMs: z.number().int().min(0).optional().describe(\\"Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.\\"),
+        name: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g[\\"apiEndpoint\\"]?.toString() ?? Deno.env.get(\\"GCP_API_ENDPOINT\\")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g[\\"bucket\\"] !== undefined) params[\\"bucket\\"] = String(g[\\"bucket\\"]);
+        if (args[\\"name\\"] !== undefined) params[\\"name\\"] = String(args[\\"name\\"]);
+        const body: Record<string, unknown> = {};
+        if (params[\\"name\\"] === undefined && g[\\"name\\"] !== undefined) params[\\"name\\"] = String(g[\\"name\\"]);
+        if (g[\\"contentType\\"] !== undefined) body[\\"contentType\\"] = g[\\"contentType\\"];
+        const result = await uploadMedia(baseUrl, BASE_URL, {\\"path\\":\\"b/{bucket}/o\\",\\"httpMethod\\":\\"POST\\",\\"parameterOrder\\":[\\"bucket\\"],\\"parameters\\":{\\"bucket\\":{\\"location\\":\\"path\\",\\"required\\":true},\\"name\\":{\\"location\\":\\"query\\"}},\\"id\\":\\"storage.objects.insert\\"}, {\\"path\\":\\"/upload/storage/v1/b/{bucket}/o\\",\\"resumable\\":true,\\"multipart\\":true,\\"accept\\":[\\"*/*\\"]}, params, { sourcePath: args.sourcePath, contentType: args.contentType, metadata: args.metadata ?? (Object.keys(body).length > 0 ? body : undefined), maxBytes: args.maxBytes, chunkSizeBytes: args.chunkSizeBytes, maxRetries: args.maxRetries, retryDelayMs: args.retryDelayMs }, credentials);
+        const instanceName = ((g.name ?? result.name)?.toString() ?? \\"current\\").replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
+        const handle = await context.writeResource(\\"state\\", instanceName, result);
+        return { dataHandles: [handle] };
+      },
+    },
+    get_media: {
+      description: \\"download the media of storage.objects.get into a file\\",
+      arguments: z.object({
+        outputName: z.string().optional().describe(\\"Data instance name for the downloaded content. Defaults to the resource identifier.\\"),
+        maxBytes: z.number().int().positive().optional().describe(\\"Fail, rather than truncate, if the content is larger than this many bytes\\"),
+        identifier: z.string().optional().describe(\\"The object to target. Defaults to the one in this model's stored state.\\"),
+        generation: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g[\\"apiEndpoint\\"]?.toString() ?? Deno.env.get(\\"GCP_API_ENDPOINT\\")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g[\\"bucket\\"] !== undefined) params[\\"bucket\\"] = String(g[\\"bucket\\"]);
+        if (args.identifier !== undefined) params[\\"object\\"] = String(args.identifier);
+        if ([\\"object\\"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource((g.name?.toString() ?? \\"current\\").replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\"));
+          if (!existing) throw new Error(\\"No existing state found - run create or get first, or pass identifier\\");
+          if (params[\\"object\\"] === undefined) {
+            const fromState = existing[\\"name\\"]?.toString();
+            if (!fromState) throw new Error(\\"Stored state has no name for object; pass identifier\\");
+            params[\\"object\\"] = fromState;
+          }
+        }
+        if (args[\\"generation\\"] !== undefined) params[\\"generation\\"] = String(args[\\"generation\\"]);
+        const instanceName = (args.outputName ?? \\"media-\\" + (params[\\"object\\"] ?? \\"\\")).replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\");
+        if (instanceName === \\"\\") throw new Error(\\"Data instance name is empty; pass outputName\\");
+        if (instanceName === (g.name?.toString() ?? \\"current\\").replace(/[\\\\/\\\\\\\\]/g, \\"_\\").replace(/\\\\.\\\\./g, \\"_\\").replace(/\\\\0/g, \\"\\")) throw new Error(\\"outputName \\" + instanceName + \\" is this model's state instance name; downloading under it would overwrite the stored state\\");
+        const { stream, contentType } = await downloadMedia(baseUrl, {\\"path\\":\\"b/{bucket}/o/{object}\\",\\"httpMethod\\":\\"GET\\",\\"parameterOrder\\":[\\"bucket\\",\\"object\\"],\\"parameters\\":{\\"bucket\\":{\\"location\\":\\"path\\",\\"required\\":true},\\"object\\":{\\"location\\":\\"path\\",\\"required\\":true},\\"generation\\":{\\"location\\":\\"query\\"}},\\"id\\":\\"storage.objects.get\\"}, params, { maxBytes: args.maxBytes, altMedia: true }, credentials);
+        const handle = await context.createFileWriter(\\"media\\", instanceName, { contentType }).writeStream(stream);
+        return { dataHandles: [handle] };
       },
     },
   },

@@ -38,6 +38,7 @@ import {
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
+import { uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://androidpublisher.googleapis.com/";
 
@@ -147,7 +148,7 @@ const StateSchema = z.object({
   referencesVersion: z.number().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -196,7 +197,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Play Android Developer Edits.Expansionfiles. Registered at `@swamp/gcp/androidpublisher/edits-expansionfiles`. */
 export const model = {
   type: "@swamp/gcp/androidpublisher/edits-expansionfiles",
-  version: "2026.10.23.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -325,6 +326,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -608,6 +614,118 @@ export const model = {
           undefined,
           undefined,
           undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    upload_media: {
+      description:
+        "upload a local file as the media of androidpublisher.edits.expansionfiles.upload",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: application/octet-stream.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        identifier: z.string().optional().describe(
+          "The expansionFileType to target. Defaults to the one in this model's stored state.",
+        ),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["packageName"] !== undefined) {
+          params["packageName"] = String(g["packageName"]);
+        }
+        if (g["editId"] !== undefined) params["editId"] = String(g["editId"]);
+        if (g["apkVersionCode"] !== undefined) {
+          params["apkVersionCode"] = String(g["apkVersionCode"]);
+        }
+        if (args.identifier !== undefined) {
+          params["expansionFileType"] = String(args.identifier);
+        }
+        if (["expansionFileType"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["expansionFileType"] === undefined) {
+            const fromState = existing["name"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for expansionFileType; pass identifier",
+              );
+            }
+            params["expansionFileType"] = fromState;
+          }
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "androidpublisher.edits.expansionfiles.upload",
+            "path":
+              "androidpublisher/v3/applications/{packageName}/edits/{editId}/apks/{apkVersionCode}/expansionFiles/{expansionFileType}",
+            "httpMethod": "POST",
+            "parameterOrder": [
+              "packageName",
+              "editId",
+              "apkVersionCode",
+              "expansionFileType",
+            ],
+            "parameters": {
+              "apkVersionCode": { "location": "path", "required": true },
+              "editId": { "location": "path", "required": true },
+              "expansionFileType": { "location": "path", "required": true },
+              "packageName": { "location": "path", "required": true },
+            },
+          },
+          {
+            "path":
+              "/upload/androidpublisher/v3/applications/{packageName}/edits/{editId}/apks/{apkVersionCode}/expansionFiles/{expansionFileType}",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["application/octet-stream"],
+            "maxSize": 2147483648,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
           credentials,
         );
         return { result };

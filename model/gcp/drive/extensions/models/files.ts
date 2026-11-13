@@ -41,6 +41,7 @@ import {
   request,
   updateResource,
 } from "./_lib/gcp.ts";
+import { downloadMedia, uploadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://www.googleapis.com/drive/v3/";
 
@@ -1471,7 +1472,7 @@ const StateSchema = z.object({
   writersCanShare: z.boolean().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -1760,7 +1761,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Drive Files. Registered at `@swamp/gcp/drive/files`. */
 export const model = {
   type: "@swamp/gcp/drive/files",
-  version: "2026.11.08.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1955,6 +1956,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1968,6 +1974,13 @@ export const model = {
     },
   },
   files: {
+    media: {
+      description: "Media content downloaded from the API",
+      contentType: "application/octet-stream",
+      lifetime: "infinite",
+      garbageCollection: 5,
+      streaming: false,
+    },
     ...driveFilesContentFiles,
   },
   methods: {
@@ -2894,55 +2907,6 @@ export const model = {
         return { result };
       },
     },
-    export: {
-      description: "export",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        if (g["mimeType"] !== undefined) {
-          params["mimeType"] = String(g["mimeType"]);
-        }
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["fileId"] = existing["id"]?.toString() ??
-          g["fileId"]?.toString() ?? "";
-        const result = await createResource(
-          baseUrl,
-          {
-            "id": "drive.files.export",
-            "path": "files/{fileId}/export",
-            "httpMethod": "GET",
-            "parameterOrder": ["fileId", "mimeType"],
-            "parameters": {
-              "fileId": { "location": "path", "required": true },
-              "mimeType": { "location": "query", "required": true },
-            },
-          },
-          params,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
     generate_cse_token: {
       description: "generate cse token",
       arguments: z.object({
@@ -3235,6 +3199,602 @@ export const model = {
           credentials,
         );
         return { result };
+      },
+    },
+    create_media: {
+      description: "upload a local file as the media of drive.files.create",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body). Defaults to the global arguments create sends.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        enforceSingleParent: z.any().optional(),
+        ignoreDefaultVisibility: z.any().optional(),
+        includeLabels: z.any().optional(),
+        includePermissionsForView: z.any().optional(),
+        keepRevisionForever: z.any().optional(),
+        ocrLanguage: z.any().optional(),
+        supportsAllDrives: z.any().optional(),
+        supportsTeamDrives: z.any().optional(),
+        useContentAsIndexableText: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args["enforceSingleParent"] !== undefined) {
+          params["enforceSingleParent"] = String(args["enforceSingleParent"]);
+        }
+        if (args["ignoreDefaultVisibility"] !== undefined) {
+          params["ignoreDefaultVisibility"] = String(
+            args["ignoreDefaultVisibility"],
+          );
+        }
+        if (args["includeLabels"] !== undefined) {
+          params["includeLabels"] = String(args["includeLabels"]);
+        }
+        if (args["includePermissionsForView"] !== undefined) {
+          params["includePermissionsForView"] = String(
+            args["includePermissionsForView"],
+          );
+        }
+        if (args["keepRevisionForever"] !== undefined) {
+          params["keepRevisionForever"] = String(args["keepRevisionForever"]);
+        }
+        if (args["ocrLanguage"] !== undefined) {
+          params["ocrLanguage"] = String(args["ocrLanguage"]);
+        }
+        if (args["supportsAllDrives"] !== undefined) {
+          params["supportsAllDrives"] = String(args["supportsAllDrives"]);
+        }
+        if (args["supportsTeamDrives"] !== undefined) {
+          params["supportsTeamDrives"] = String(args["supportsTeamDrives"]);
+        }
+        if (args["useContentAsIndexableText"] !== undefined) {
+          params["useContentAsIndexableText"] = String(
+            args["useContentAsIndexableText"],
+          );
+        }
+        const body: Record<string, unknown> = {};
+        if (g["appProperties"] !== undefined) {
+          body["appProperties"] = g["appProperties"];
+        }
+        if (g["clientEncryptionDetails"] !== undefined) {
+          body["clientEncryptionDetails"] = g["clientEncryptionDetails"];
+        }
+        if (g["contentHints"] !== undefined) {
+          body["contentHints"] = g["contentHints"];
+        }
+        if (g["contentRestrictions"] !== undefined) {
+          body["contentRestrictions"] = g["contentRestrictions"];
+        }
+        if (g["copyRequiresWriterPermission"] !== undefined) {
+          body["copyRequiresWriterPermission"] =
+            g["copyRequiresWriterPermission"];
+        }
+        if (g["createdTime"] !== undefined) {
+          body["createdTime"] = g["createdTime"];
+        }
+        if (g["description"] !== undefined) {
+          body["description"] = g["description"];
+        }
+        if (g["downloadRestrictions"] !== undefined) {
+          body["downloadRestrictions"] = g["downloadRestrictions"];
+        }
+        if (g["folderColorRgb"] !== undefined) {
+          body["folderColorRgb"] = g["folderColorRgb"];
+        }
+        if (g["id"] !== undefined) body["id"] = g["id"];
+        if (g["inheritedPermissionsDisabled"] !== undefined) {
+          body["inheritedPermissionsDisabled"] =
+            g["inheritedPermissionsDisabled"];
+        }
+        if (g["labelInfo"] !== undefined) body["labelInfo"] = g["labelInfo"];
+        if (g["linkShareMetadata"] !== undefined) {
+          body["linkShareMetadata"] = g["linkShareMetadata"];
+        }
+        if (g["mimeType"] !== undefined) body["mimeType"] = g["mimeType"];
+        if (g["modifiedByMeTime"] !== undefined) {
+          body["modifiedByMeTime"] = g["modifiedByMeTime"];
+        }
+        if (g["modifiedTime"] !== undefined) {
+          body["modifiedTime"] = g["modifiedTime"];
+        }
+        if (g["name"] !== undefined) body["name"] = g["name"];
+        if (g["originalFilename"] !== undefined) {
+          body["originalFilename"] = g["originalFilename"];
+        }
+        if (g["parents"] !== undefined) body["parents"] = g["parents"];
+        if (g["properties"] !== undefined) body["properties"] = g["properties"];
+        if (g["sharedWithMeTime"] !== undefined) {
+          body["sharedWithMeTime"] = g["sharedWithMeTime"];
+        }
+        if (g["shortcutDetails"] !== undefined) {
+          body["shortcutDetails"] = g["shortcutDetails"];
+        }
+        if (g["starred"] !== undefined) body["starred"] = g["starred"];
+        if (g["trashed"] !== undefined) body["trashed"] = g["trashed"];
+        if (g["trashedTime"] !== undefined) {
+          body["trashedTime"] = g["trashedTime"];
+        }
+        if (g["viewedByMeTime"] !== undefined) {
+          body["viewedByMeTime"] = g["viewedByMeTime"];
+        }
+        if (g["writersCanShare"] !== undefined) {
+          body["writersCanShare"] = g["writersCanShare"];
+        }
+        if (
+          params["ignoreDefaultVisibility"] === undefined &&
+          g["ignoreDefaultVisibility"] !== undefined
+        ) {
+          params["ignoreDefaultVisibility"] = String(
+            g["ignoreDefaultVisibility"],
+          );
+        }
+        if (
+          params["includeLabels"] === undefined &&
+          g["includeLabels"] !== undefined
+        ) params["includeLabels"] = String(g["includeLabels"]);
+        if (
+          params["includePermissionsForView"] === undefined &&
+          g["includePermissionsForView"] !== undefined
+        ) {
+          params["includePermissionsForView"] = String(
+            g["includePermissionsForView"],
+          );
+        }
+        if (
+          params["keepRevisionForever"] === undefined &&
+          g["keepRevisionForever"] !== undefined
+        ) params["keepRevisionForever"] = String(g["keepRevisionForever"]);
+        if (
+          params["ocrLanguage"] === undefined && g["ocrLanguage"] !== undefined
+        ) params["ocrLanguage"] = String(g["ocrLanguage"]);
+        if (
+          params["supportsAllDrives"] === undefined &&
+          g["supportsAllDrives"] !== undefined
+        ) params["supportsAllDrives"] = String(g["supportsAllDrives"]);
+        if (
+          params["useContentAsIndexableText"] === undefined &&
+          g["useContentAsIndexableText"] !== undefined
+        ) {
+          params["useContentAsIndexableText"] = String(
+            g["useContentAsIndexableText"],
+          );
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "drive.files.create",
+            "path": "files",
+            "httpMethod": "POST",
+            "parameterOrder": [],
+            "parameters": {
+              "enforceSingleParent": { "location": "query" },
+              "ignoreDefaultVisibility": { "location": "query" },
+              "includeLabels": { "location": "query" },
+              "includePermissionsForView": { "location": "query" },
+              "keepRevisionForever": { "location": "query" },
+              "ocrLanguage": { "location": "query" },
+              "supportsAllDrives": { "location": "query" },
+              "supportsTeamDrives": { "location": "query" },
+              "useContentAsIndexableText": { "location": "query" },
+            },
+          },
+          {
+            "path": "/upload/drive/v3/files",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["*/*"],
+            "maxSize": 5497558138880,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata ??
+              (Object.keys(body).length > 0 ? body : undefined),
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    export: {
+      description: "download the media of drive.files.export into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The fileId to target. Defaults to the one in this model's stored state.",
+        ),
+        mimeType: z.any(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args.identifier !== undefined) {
+          params["fileId"] = String(args.identifier);
+        }
+        if (["fileId"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["fileId"] === undefined) {
+            const fromState = existing["id"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for fileId; pass identifier",
+              );
+            }
+            params["fileId"] = fromState;
+          }
+        }
+        if (args["mimeType"] !== undefined) {
+          params["mimeType"] = String(args["mimeType"]);
+        }
+        const missingArgs = ["mimeType"].filter((q) => params[q] === undefined);
+        if (missingArgs.length > 0) {
+          throw new Error(
+            "export requires arguments: " + missingArgs.join(", "),
+          );
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["fileId"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "drive.files.export",
+            "path": "files/{fileId}/export",
+            "httpMethod": "GET",
+            "parameterOrder": ["fileId", "mimeType"],
+            "parameters": {
+              "fileId": { "location": "path", "required": true },
+              "mimeType": { "location": "query", "required": true },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: false },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
+      },
+    },
+    get_media: {
+      description: "download the media of drive.files.get into a file",
+      arguments: z.object({
+        outputName: z.string().optional().describe(
+          "Data instance name for the downloaded content. Defaults to the resource identifier.",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Fail, rather than truncate, if the content is larger than this many bytes",
+        ),
+        identifier: z.string().optional().describe(
+          "The fileId to target. Defaults to the one in this model's stored state.",
+        ),
+        acknowledgeAbuse: z.any().optional(),
+        includeLabels: z.any().optional(),
+        includePermissionsForView: z.any().optional(),
+        supportsAllDrives: z.any().optional(),
+        supportsTeamDrives: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args.identifier !== undefined) {
+          params["fileId"] = String(args.identifier);
+        }
+        if (["fileId"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["fileId"] === undefined) {
+            const fromState = existing["id"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for fileId; pass identifier",
+              );
+            }
+            params["fileId"] = fromState;
+          }
+        }
+        if (args["acknowledgeAbuse"] !== undefined) {
+          params["acknowledgeAbuse"] = String(args["acknowledgeAbuse"]);
+        }
+        if (args["includeLabels"] !== undefined) {
+          params["includeLabels"] = String(args["includeLabels"]);
+        }
+        if (args["includePermissionsForView"] !== undefined) {
+          params["includePermissionsForView"] = String(
+            args["includePermissionsForView"],
+          );
+        }
+        if (args["supportsAllDrives"] !== undefined) {
+          params["supportsAllDrives"] = String(args["supportsAllDrives"]);
+        }
+        if (args["supportsTeamDrives"] !== undefined) {
+          params["supportsTeamDrives"] = String(args["supportsTeamDrives"]);
+        }
+        const instanceName =
+          (args.outputName ?? "media-" + (params["fileId"] ?? "")).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        if (instanceName === "") {
+          throw new Error("Data instance name is empty; pass outputName");
+        }
+        if (
+          instanceName ===
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "")
+        ) {
+          throw new Error(
+            "outputName " + instanceName +
+              " is this model's state instance name; downloading under it would overwrite the stored state",
+          );
+        }
+        const { stream, contentType } = await downloadMedia(
+          baseUrl,
+          {
+            "id": "drive.files.get",
+            "path": "files/{fileId}",
+            "httpMethod": "GET",
+            "parameterOrder": ["fileId"],
+            "parameters": {
+              "acknowledgeAbuse": { "location": "query" },
+              "fileId": { "location": "path", "required": true },
+              "includeLabels": { "location": "query" },
+              "includePermissionsForView": { "location": "query" },
+              "supportsAllDrives": { "location": "query" },
+              "supportsTeamDrives": { "location": "query" },
+            },
+          },
+          params,
+          { maxBytes: args.maxBytes, altMedia: true },
+          credentials,
+        );
+        const handle = await context.createFileWriter("media", instanceName, {
+          contentType,
+        }).writeStream(stream);
+        return { dataHandles: [handle] };
+      },
+    },
+    update_media: {
+      description: "upload a local file as the media of drive.files.update",
+      arguments: z.object({
+        sourcePath: z.string().min(1).describe(
+          "Path to the local file to upload. It is streamed, never read into memory whole.",
+        ),
+        contentType: z.string().optional().describe(
+          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
+        ),
+        metadata: z.record(z.string(), z.unknown()).optional().describe(
+          "JSON metadata sent with the content (the method's request body).",
+        ),
+        maxBytes: z.number().int().positive().optional().describe(
+          "Refuse to upload a source larger than this many bytes",
+        ),
+        chunkSizeBytes: z.number().int().positive().optional().describe(
+          "Bytes sent per resumable request; a multiple of 262144 (256 KiB). Also the upper bound on memory used for the transfer. Default 8 MiB.",
+        ),
+        maxRetries: z.number().int().min(0).optional().describe(
+          "Retries without progress (HTTP 429/5xx, network error) before giving up; resets whenever more bytes are committed. Default 5.",
+        ),
+        retryDelayMs: z.number().int().min(0).optional().describe(
+          "Initial backoff before a retry; doubles per failure, capped at 32s. A Retry-After header takes precedence. Default 1000.",
+        ),
+        identifier: z.string().optional().describe(
+          "The fileId to target. Defaults to the one in this model's stored state.",
+        ),
+        addParents: z.any().optional(),
+        enforceSingleParent: z.any().optional(),
+        includeLabels: z.any().optional(),
+        includePermissionsForView: z.any().optional(),
+        keepRevisionForever: z.any().optional(),
+        ocrLanguage: z.any().optional(),
+        removeParents: z.any().optional(),
+        supportsAllDrives: z.any().optional(),
+        supportsTeamDrives: z.any().optional(),
+        useContentAsIndexableText: z.any().optional(),
+      }),
+      execute: async (args: Record<string, any>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (args.identifier !== undefined) {
+          params["fileId"] = String(args.identifier);
+        }
+        if (["fileId"].some((p) => params[p] === undefined)) {
+          const existing = await context.readResource(
+            (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, ""),
+          );
+          if (!existing) {
+            throw new Error(
+              "No existing state found - run create or get first, or pass identifier",
+            );
+          }
+          if (params["fileId"] === undefined) {
+            const fromState = existing["id"]?.toString();
+            if (!fromState) {
+              throw new Error(
+                "Stored state has no name for fileId; pass identifier",
+              );
+            }
+            params["fileId"] = fromState;
+          }
+        }
+        if (args["addParents"] !== undefined) {
+          params["addParents"] = String(args["addParents"]);
+        }
+        if (args["enforceSingleParent"] !== undefined) {
+          params["enforceSingleParent"] = String(args["enforceSingleParent"]);
+        }
+        if (args["includeLabels"] !== undefined) {
+          params["includeLabels"] = String(args["includeLabels"]);
+        }
+        if (args["includePermissionsForView"] !== undefined) {
+          params["includePermissionsForView"] = String(
+            args["includePermissionsForView"],
+          );
+        }
+        if (args["keepRevisionForever"] !== undefined) {
+          params["keepRevisionForever"] = String(args["keepRevisionForever"]);
+        }
+        if (args["ocrLanguage"] !== undefined) {
+          params["ocrLanguage"] = String(args["ocrLanguage"]);
+        }
+        if (args["removeParents"] !== undefined) {
+          params["removeParents"] = String(args["removeParents"]);
+        }
+        if (args["supportsAllDrives"] !== undefined) {
+          params["supportsAllDrives"] = String(args["supportsAllDrives"]);
+        }
+        if (args["supportsTeamDrives"] !== undefined) {
+          params["supportsTeamDrives"] = String(args["supportsTeamDrives"]);
+        }
+        if (args["useContentAsIndexableText"] !== undefined) {
+          params["useContentAsIndexableText"] = String(
+            args["useContentAsIndexableText"],
+          );
+        }
+        const result = await uploadMedia(
+          baseUrl,
+          BASE_URL,
+          {
+            "id": "drive.files.update",
+            "path": "files/{fileId}",
+            "httpMethod": "PATCH",
+            "parameterOrder": ["fileId"],
+            "parameters": {
+              "addParents": { "location": "query" },
+              "enforceSingleParent": { "location": "query" },
+              "fileId": { "location": "path", "required": true },
+              "includeLabels": { "location": "query" },
+              "includePermissionsForView": { "location": "query" },
+              "keepRevisionForever": { "location": "query" },
+              "ocrLanguage": { "location": "query" },
+              "removeParents": { "location": "query" },
+              "supportsAllDrives": { "location": "query" },
+              "supportsTeamDrives": { "location": "query" },
+              "useContentAsIndexableText": { "location": "query" },
+            },
+          },
+          {
+            "path": "/upload/drive/v3/files/{fileId}",
+            "resumable": true,
+            "multipart": true,
+            "accept": ["*/*"],
+            "maxSize": 5497558138880,
+          },
+          params,
+          {
+            sourcePath: args.sourcePath,
+            contentType: args.contentType,
+            metadata: args.metadata,
+            maxBytes: args.maxBytes,
+            chunkSizeBytes: args.chunkSizeBytes,
+            maxRetries: args.maxRetries,
+            retryDelayMs: args.retryDelayMs,
+          },
+          credentials,
+        );
+        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
       },
     },
     ...driveFilesMediaMethods,

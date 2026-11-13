@@ -196,7 +196,7 @@ const StateSchema = z.object({
   uri: z.string().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   accessToken: z.string().meta({ sensitive: true }).optional(),
@@ -261,7 +261,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud My Business Place Actions PlaceActionLinks. Registered at `@swamp/gcp/mybusinessplaceactions/placeactionlinks`. */
 export const model = {
   type: "@swamp/gcp/mybusinessplaceactions/placeactionlinks",
-  version: "2026.11.12.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -396,6 +396,11 @@ export const model = {
     {
       toVersion: "2026.11.12.1",
       description: "Added: isDisabled",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

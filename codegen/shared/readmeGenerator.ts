@@ -204,6 +204,35 @@ AGPLv3 — see [LICENSE.txt](./LICENSE.txt).
 }
 
 /**
+ * README section listing the media upload/download methods of a GCP
+ * package, or an empty string when it has none.
+ */
+function gcpMediaSection(
+  mediaModels: ReadonlyArray<{ model: string; methods: readonly string[] }>,
+): string {
+  if (mediaModels.length === 0) return "";
+  const rows = [...mediaModels]
+    .sort((a, b) => a.model.localeCompare(b.model))
+    .map((m) =>
+      `- **${m.model}** — ${
+        [...m.methods].sort().map((n) => `\`${n}\``).join(", ")
+      }`
+    )
+    .join("\n");
+  return `
+## Media methods
+
+Some models in this package transfer file content as well as JSON. Upload
+methods take a \`sourcePath\` argument and stream the local file to the API
+(resumable and chunked where the API offers it). Download methods stream the
+content into the model's \`media\` file data, with an optional \`maxBytes\`
+bound that fails rather than truncates.
+
+${rows}
+`;
+}
+
+/**
  * Generates a README.md for a GCP extension package.
  */
 export function generateGcpReadme(
@@ -211,6 +240,8 @@ export function generateGcpReadme(
   extensionName: string,
   modelSlug: string,
   modelType: string,
+  mediaModels: ReadonlyArray<{ model: string; methods: readonly string[] }> =
+    [],
 ): string {
   return `# ${extensionName}
 
@@ -229,7 +260,7 @@ the live state in GCP. Available methods:
 
 Use \`swamp model type describe ${modelType}\` to see the full list of
 configurable properties and available methods for this model.
-
+${gcpMediaSection(mediaModels)}
 ## Authentication
 
 Credentials are resolved in the following order:

@@ -20,6 +20,8 @@ containing:
 - `extensions/models/*.ts` — one file per resource type (e.g., `instances.ts`,
   `firewalls.ts`)
 - `extensions/models/_lib/gcp.ts` — shared HTTP client and helpers
+- `extensions/models/_lib/gcpMedia.ts` — media upload/download helpers, only in
+  services with media methods (see §12a)
 - `manifest.yaml` — extension package manifest
 
 **How to run**:
@@ -1101,6 +1103,138 @@ prefixed with `action_`.
 Action methods with request body schemas generate typed arguments from the
 request properties. Methods without request bodies generate empty arguments.
 
+### Download actions without a JSON response
+
+An action whose Discovery method sets `supportsMediaDownload` but has no
+`response` schema (for example `drive.files.export`,
+`youtube.captions.download`, `doubleclicksearch.reports.getFile`) only ever
+returns raw bytes, so a JSON action could never parse its result. These are not
+emitted as JSON actions: they are emitted under the same name as media downloads
+(see §12a).
+
+---
+
+## 12a. Media Methods
+
+Discovery methods can transfer file content as well as JSON. Four method fields
+describe it, and the pipeline reads all four (swamp-club#4450):
+
+| Field                     | Meaning                                                                                          |
+| ------------------------- | ------------------------------------------------------------------------------------------------ |
+| `supportsMediaUpload`     | The method accepts file content                                                                  |
+| `mediaUpload`             | `accept` MIME patterns, `maxSize` in bytes, and `simple`/`resumable` protocols with upload paths |
+| `supportsMediaDownload`   | The method can return file content (`alt=media`, or a raw body)                                  |
+| `useMediaDownloadService` | Legacy hint for a separate download host; read but not acted on                                  |
+
+`buildMediaMethods()` in `pipeline.ts` turns these into `GcpMediaMethod` entries
+on the resource. Only resources the pipeline already generates get them; media
+methods on resources it skips (no get/list, `SKIP_APIS`) stay unsupported.
+
+### Naming
+
+| Source                                  | Generated method                      | Example                                                    |
+| --------------------------------------- | ------------------------------------- | ---------------------------------------------------------- |
+| insert/create with media upload         | `create_media`                        | `storage.objects.insert`                                   |
+| update / patch with media upload        | `update_media` / `patch_media`        | `drive.files.update`                                       |
+| get with media download                 | `get_media`                           | `storage.objects.get`                                      |
+| action with media upload                | `<action>_media`                      | `gmail.users.messages.send` → `send_media`                 |
+| download action with a JSON response    | `<action>_media`                      | `health...exportExerciseTcx` → `export_exercise_tcx_media` |
+| download action without a JSON response | same name as the action, replacing it | `drive.files.export` → `export`                            |
+
+A generated media name that collides with a CRUD, action or other media method
+is a generation error for that resource, never a silent skip. So is an
+enrichment method or file spec with the same name as a media method or the
+`media` file spec: for a resource that has media methods, the pipeline imports
+the enrichment module and compares `Object.keys` of its `methodsExport` and
+`filesExport` (`checkEnrichmentMediaNames`). Enrichments on resources without
+media methods are never imported, because not every enrich file can be imported
+outside a generated model.
+
+### Uploads
+
+Upload methods take `sourcePath` (a local file, streamed, never read whole into
+memory), an optional `contentType` checked against `accept` (default
+`application/octet-stream` when accepted, or the single concrete accepted type),
+optional `metadata` (the method's JSON request body), `maxBytes`, any query
+parameters of the method, and `identifier` when the last path parameter would
+otherwise come from stored state. `create_media` defaults `metadata` to the same
+insert properties from global arguments that `create` sends; `update_media` and
+action uploads send only the `metadata` argument, because a PUT update would
+clear every field the metadata leaves out.
+
+- **Resumable** when the method offers it: a session start on the simple upload
+  path with `uploadType=resumable` (what Google's clients send; the Discovery
+  `/resumable/upload/...` path is a legacy alias), then chunks in multiples of
+  256 KiB with one chunk in memory, retrying 429/5xx/network errors by querying
+  the committed range and resuming. Tuned by `chunkSizeBytes`, `maxRetries`,
+  `retryDelayMs`.
+- **Simple** otherwise: one streamed `multipart/related` request when there is
+  metadata, or the bare media (`uploadType=media`) when there is none. It
+  carries an explicit `Content-Length` computed up front. `fetch` replaces the
+  Content-Length of a stream body with chunked transfer encoding, so this
+  request goes through `node:http(s)` with pooling off. A 401 on it is not
+  retried, because the stream has been consumed.
+- Both `maxBytes` and the Discovery `maxSize` are checked before any request.
+- Uploads go to the API origin plus the Discovery upload path. When
+  `apiEndpoint` has a path prefix in front of the production service path (a
+  proxy or emulator mounted under `/gcp/storage/v1/`), the prefix is kept.
+- A resumable upload's final 200/201 that is not JSON fails with that cause;
+  only a failed body read is retried (by querying the session status).
+- Upload requests ask for `fields=*`, as reads do, so the response stored as
+  state is the full resource (Drive otherwise returns a handful of fields).
+- A simple upload with no socket activity for five minutes, or whose connection
+  closes mid-body, fails instead of hanging.
+- Required query parameters are required arguments, and are checked again before
+  the request (an explicit `undefined` passes `z.any()`).
+
+`create_media` and `update_media` write the returned resource to `state` under
+the same instance name `create` uses, so `get`, `sync` and `update` find it.
+`create_media` deliberately skips `create`'s idempotent adoption and readiness
+polling: each upload makes a new object or revision, so adopting an existing
+match would skip the upload the caller asked for. Action uploads return
+`{ result }` like other actions.
+
+### Downloads
+
+Download methods take optional `outputName`, `maxBytes`, `identifier` and the
+method's query parameters, and stream the body into the `media` file spec, which
+the model declares (`files: { media: ... }`, merged with any enrichment
+`filesExport`). `alt=media` is added only for methods with a JSON response.
+
+Data instance names are not namespaced by spec: a download stored under the same
+name as the model's `state` record would overwrite it. So the data name is
+`outputName`, or `media-<resource identifier>` by default, through the same
+sanitize chain as other data names (a storage object `logs/2026/app.log` is
+stored as `media-logs_2026_app.log`). An empty name, or an `outputName` equal to
+the model's state instance name, is an error. The download fails, rather than
+storing a truncated file, when the body is over `maxBytes` or shorter than its
+Content-Length (unless content-encoded).
+
+Path parameters resolve as for actions (§12) except that only `path`-location
+parameters are resolved: Discovery `parameterOrder` also lists required query
+parameters (`drive.files.export` `mimeType`), and those are required method
+arguments instead. Stored state is read through `context.readResource`. A path
+parameter missing from stored state (partial state, the not-found marker `sync`
+writes) is an error naming the field, with no fallback to other global arguments
+or an empty string, which would send the request to a different URL.
+
+### Secret safety
+
+The resumable session URI carries an `upload_id` that acts as a bearer
+credential for the upload, so it is never logged, persisted or included in an
+error. Error text is redacted (upload ids, bearer tokens, `ya29.` tokens, the
+configured access token) and length-capped.
+
+### Lib placement
+
+The helpers live in `_lib/gcpMedia.ts`, generated by `mediaLibGenerator.ts` and
+written only into services with media methods; a stale copy is removed when a
+service loses them, and its appearance, change or removal counts as a lib change
+for versioning. It builds on three `_lib/gcp.ts` exports: `buildUrl`,
+`requestRaw` (the authenticated request with caller-supplied body and headers,
+which `request()` now delegates to) and `gcpAuthHeaders` /
+`invalidateGcpCredentials` for the `node:http` simple upload path.
+
 ---
 
 ## 13. Sync Method
@@ -1361,7 +1495,8 @@ outputs/gcp/
 │   └── extensions/
 │       └── models/
 │           ├── _lib/
-│           │   └── gcp.ts
+│           │   ├── gcp.ts
+│           │   └── gcpMedia.ts   # only in services with media methods (§12a)
 │           ├── instances.ts
 │           ├── firewalls.ts
 │           ├── networks.ts
@@ -1416,7 +1551,9 @@ export const model = {
 ### Shared lib (`_lib/gcp.ts`)
 
 Exports: `createResource`, `readResource`, `readViaList`, `tryReadResource`,
-`updateResource`, `deleteResource`, `isResourceNotFoundError`, `getProjectId`
+`updateResource`, `deleteResource`, `isResourceNotFoundError`, `getProjectId`,
+`request`, `requestRaw`, `buildUrl`, `gcpAuthHeaders`,
+`invalidateGcpCredentials`
 
 Key behaviors:
 
@@ -1566,21 +1703,21 @@ until the service is regenerated after an enrichment change.
 
 ### Current enrichments
 
-| Resource                                   | Methods                                                   | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------------------------------ | --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `bigquery.jobs`                            | `run_query`                                               | Typed query: submit job, poll until DONE, paginate all result pages, persist results + job provenance with bounded maxResults                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `billingbudgets.budgets`                   | `ensure_budget`                                           | Convergent create-or-adopt-or-update by ID or unique displayName with etag-protected updates, notification verification, and read-back                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| `cloudasset.assets`                        | `inventory_project_metadata`                              | Project searchAllResources snapshot: identity/type/location/state metadata only, full pagination, maxAssets fails not truncates, caller-visible coverage                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `cloudidentity.groups.memberships`         | `set_members`                                             | Authoritative group membership reconciliation — add missing, remove strays                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `cloudresourcemanager.organizations`       | `inventory_hierarchy`                                     | Recursive BFS traversal of folders and projects under an org, with maxNodes limit, repeated-token detection, and parent links                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `drive.files`                              | `upload`, `download_content`                              | Binary media for Drive (Discovery `mediaUpload`/`supportsMediaDownload` are not modelled generically): resumable chunked upload from a local file (create, or new revision with `fileId`; `parents`; `supportsAllDrives` default true) holding one chunk in memory, retrying 429/5xx/network errors by querying session status and resuming; streamed `alt=media` download into a `content` file spec with a metadata preflight that rejects Google Workspace native types and a `maxBytes` bound that fails rather than truncates. Session URIs and tokens are redacted from errors |
-| `iam.serviceAccounts`                      | `add_iam_binding`, `remove_iam_binding`, `manage_account` | Granular IAM binding management on service accounts via read-modify-write with etag; deterministic create-or-adopt lifecycle by email with safe 404/409/403 handling                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `logging.sinks`                            | `ensure_audit_sink`                                       | Convergent audit-log sink setup: create/adopt/update with destination bucket verification (must be ACTIVE), writerIdentity preservation for downstream IAM                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `orgpolicy.policies`                       | `audit_effective_policies`                                | Batch effective-policy snapshots: fan-out over resource/constraint pairs, fail on access errors, preserve full PolicySpec rules                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `recommender.recommenders.recommendations` | `inventory_recommendations`                               | Multi-scope recommendation snapshot: fan-out across explicit parent paths with full pagination, bounded maxItems, per-parent counts                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `securitycenter.sources.findings`          | `inventory_findings`                                      | SCC v2 location-scoped finding snapshot with curated metadata (excludes sourceProperties/secret)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `serviceusage.services`                    | `inventory_enabled`                                       | Complete paginated enabled-services snapshot for drift reports, with declared maxItems limit that fails rather than silently truncating                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| `storage.buckets`                          | `add_iam_binding`, `remove_iam_binding`                   | Granular IAM binding management via read-modify-write with etag concurrency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Resource                                   | Methods                                                   | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------------------ | --------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bigquery.jobs`                            | `run_query`                                               | Typed query: submit job, poll until DONE, paginate all result pages, persist results + job provenance with bounded maxResults                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `billingbudgets.budgets`                   | `ensure_budget`                                           | Convergent create-or-adopt-or-update by ID or unique displayName with etag-protected updates, notification verification, and read-back                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `cloudasset.assets`                        | `inventory_project_metadata`                              | Project searchAllResources snapshot: identity/type/location/state metadata only, full pagination, maxAssets fails not truncates, caller-visible coverage                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `cloudidentity.groups.memberships`         | `set_members`                                             | Authoritative group membership reconciliation — add missing, remove strays                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `cloudresourcemanager.organizations`       | `inventory_hierarchy`                                     | Recursive BFS traversal of folders and projects under an org, with maxNodes limit, repeated-token detection, and parent links                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `drive.files`                              | `upload`, `download_content`                              | Drive-tuned binary media, kept alongside the generic `create_media`/`update_media`/`get_media`/`export` methods (§12a), which do not do the Drive-specific parts (Workspace preflight, `supportsAllDrives`, `parents`): resumable chunked upload from a local file (create, or new revision with `fileId`; `parents`; `supportsAllDrives` default true) holding one chunk in memory, retrying 429/5xx/network errors by querying session status and resuming; streamed `alt=media` download into a `content` file spec with a metadata preflight that rejects Google Workspace native types and a `maxBytes` bound that fails rather than truncates. Session URIs and tokens are redacted from errors |
+| `iam.serviceAccounts`                      | `add_iam_binding`, `remove_iam_binding`, `manage_account` | Granular IAM binding management on service accounts via read-modify-write with etag; deterministic create-or-adopt lifecycle by email with safe 404/409/403 handling                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `logging.sinks`                            | `ensure_audit_sink`                                       | Convergent audit-log sink setup: create/adopt/update with destination bucket verification (must be ACTIVE), writerIdentity preservation for downstream IAM                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `orgpolicy.policies`                       | `audit_effective_policies`                                | Batch effective-policy snapshots: fan-out over resource/constraint pairs, fail on access errors, preserve full PolicySpec rules                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `recommender.recommenders.recommendations` | `inventory_recommendations`                               | Multi-scope recommendation snapshot: fan-out across explicit parent paths with full pagination, bounded maxItems, per-parent counts                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `securitycenter.sources.findings`          | `inventory_findings`                                      | SCC v2 location-scoped finding snapshot with curated metadata (excludes sourceProperties/secret)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `serviceusage.services`                    | `inventory_enabled`                                       | Complete paginated enabled-services snapshot for drift reports, with declared maxItems limit that fails rather than silently truncating                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `storage.buckets`                          | `add_iam_binding`, `remove_iam_binding`                   | Granular IAM binding management via read-modify-write with etag concurrency                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 
 ---
 

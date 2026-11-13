@@ -342,6 +342,16 @@ const GlobalArgsSchema = z.object({
       .describe(
         "Output only. The state of the base plan, i.e. whether it's active. Draft and inactive base plans can be activated or deleted. Active base plans can be made inactive. Inactive base plans can be canceled. This field cannot be changed by updating the resource. Use the dedicated endpoints instead.",
       ).optional(),
+    transitionTargetConfig: z.object({
+      basePlanId: z.string().describe(
+        "Required. The ID of the transition target base plan.",
+      ).optional(),
+      productId: z.string().describe(
+        "Required. The ID of the parent subscription this transition target base plan belongs to.",
+      ).optional(),
+    }).describe(
+      "Transition target base plan information when this base plan has a transition plan.",
+    ).optional(),
   })).describe(
     "The set of base plans for this subscription. Represents the prices and duration of the subscription if no other offers apply.",
   ).optional(),
@@ -502,6 +512,10 @@ const StateSchema = z.object({
         }).partial(),
       ),
       state: z.string(),
+      transitionTargetConfig: z.object({
+        basePlanId: z.string(),
+        productId: z.string(),
+      }).partial(),
     }).partial(),
   ).optional(),
   listings: z.array(
@@ -531,7 +545,7 @@ const StateSchema = z.object({
   }).partial().optional(),
 }).passthrough();
 
-type StateData = z.infer<typeof StateSchema>;
+type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
@@ -694,6 +708,16 @@ const InputsSchema = z.object({
       .describe(
         "Output only. The state of the base plan, i.e. whether it's active. Draft and inactive base plans can be activated or deleted. Active base plans can be made inactive. Inactive base plans can be canceled. This field cannot be changed by updating the resource. Use the dedicated endpoints instead.",
       ).optional(),
+    transitionTargetConfig: z.object({
+      basePlanId: z.string().describe(
+        "Required. The ID of the transition target base plan.",
+      ).optional(),
+      productId: z.string().describe(
+        "Required. The ID of the parent subscription this transition target base plan belongs to.",
+      ).optional(),
+    }).describe(
+      "Transition target base plan information when this base plan has a transition plan.",
+    ).optional(),
   })).describe(
     "The set of base plans for this subscription. Represents the prices and duration of the subscription if no other offers apply.",
   ).optional(),
@@ -823,7 +847,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Play Android Developer Monetization.Subscriptions. Registered at `@swamp/gcp/androidpublisher/monetization-subscriptions`. */
 export const model = {
   type: "@swamp/gcp/androidpublisher/monetization-subscriptions",
-  version: "2026.11.11.1",
+  version: "2026.11.13.2",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1017,6 +1041,16 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.13.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -304,7 +304,7 @@ async function getApplicationDefaultCredentials(scopes?: string[]): Promise<GcpC
  * Builds a URL from a GCP Discovery path template and parameters.
  * Handles {param} (URL-encoded) and {+param} (raw) expansion.
  */
-function buildUrl(
+export function buildUrl(
   baseUrl: string,
   config: GcpMethodConfig,
   params: Record<string, string>,
@@ -361,6 +361,71 @@ function appendFieldsParam(url: string): string {
   return \`\${url}\${separator}fields=*\`;
 }
 
+/** Authorization and quota-project headers for resolved credentials. */
+function authHeadersFor(creds: GcpCredentials): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Authorization": \`Bearer \${creds.accessToken}\`,
+  };
+  if (creds.quotaProjectId) {
+    headers["x-goog-user-project"] = creds.quotaProjectId;
+  }
+  return headers;
+}
+
+/**
+ * Authorization (and quota project) headers for a request sent outside
+ * requestRaw — a streamed upload that must carry a Content-Length, which
+ * fetch replaces with chunked encoding for a stream body.
+ */
+export async function gcpAuthHeaders(
+  credentials?: ExplicitGcpCredentials,
+): Promise<Record<string, string>> {
+  return authHeadersFor(await getCredentials(credentials));
+}
+
+/** Drop the cached token so the next request mints a fresh one (after a 401). */
+export function invalidateGcpCredentials(): void {
+  cachedCredentials = undefined;
+}
+
+/**
+ * Makes an authenticated HTTP request with a caller-supplied body and headers
+ * (binary uploads, raw downloads). request() delegates here for JSON bodies.
+ *
+ * A 401 is retried once with a fresh token when the body can be sent again.
+ * A streamed body has already been consumed by the first attempt, so a 401
+ * on one fails with an error instead of sending an empty retry.
+ */
+export async function requestRaw(
+  method: string,
+  url: string,
+  init: { body?: BodyInit; headers?: Record<string, string> },
+  credentials?: ExplicitGcpCredentials,
+): Promise<Response> {
+  const send = (creds: GcpCredentials): Promise<Response> =>
+    fetch(url, {
+      method,
+      headers: { ...(init.headers ?? {}), ...authHeadersFor(creds) },
+      body: init.body,
+    });
+
+  const resp = await send(await getCredentials(credentials));
+
+  // Retry once on 401 — token may have expired
+  if (resp.status === 401) {
+    await resp.text(); // drain body
+    cachedCredentials = undefined;
+    if (init.body instanceof ReadableStream) {
+      throw new Error(
+        "Request was rejected with HTTP 401 after its streamed body was sent; a streamed body cannot be sent again, so it was not retried. Check the credentials and run it again.",
+      );
+    }
+    return await send(await getCredentials(credentials));
+  }
+
+  return resp;
+}
+
 /**
  * Makes an authenticated HTTP request to the GCP API.
  */
@@ -372,41 +437,15 @@ export async function request(
 ): Promise<Response> {
   const upperMethod = method.toUpperCase();
   const safeBody = (upperMethod === "GET" || upperMethod === "HEAD") ? undefined : body;
-  const creds = await getCredentials(credentials);
-  const headers: Record<string, string> = {
-    "Authorization": \`Bearer \${creds.accessToken}\`,
-    "Content-Type": "application/json",
-  };
-  if (creds.quotaProjectId) {
-    headers["x-goog-user-project"] = creds.quotaProjectId;
-  }
-
-  const resp = await fetch(url, {
+  return await requestRaw(
     method,
-    headers,
-    body: safeBody ? JSON.stringify(safeBody) : undefined,
-  });
-
-  // Retry once on 401 — token may have expired
-  if (resp.status === 401) {
-    await resp.text(); // drain body
-    cachedCredentials = undefined;
-    const freshCreds = await getCredentials(credentials);
-    const retryHeaders: Record<string, string> = {
-      "Authorization": \`Bearer \${freshCreds.accessToken}\`,
-      "Content-Type": "application/json",
-    };
-    if (freshCreds.quotaProjectId) {
-      retryHeaders["x-goog-user-project"] = freshCreds.quotaProjectId;
-    }
-    return await fetch(url, {
-      method,
-      headers: retryHeaders,
+    url,
+    {
+      headers: { "Content-Type": "application/json" },
       body: safeBody ? JSON.stringify(safeBody) : undefined,
-    });
-  }
-
-  return resp;
+    },
+    credentials,
+  );
 }
 
 /**
