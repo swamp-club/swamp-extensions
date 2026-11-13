@@ -64,6 +64,47 @@ function driveMediaInstanceName(raw: string): string {
 }
 
 /**
+ * Refuse a content data name that would overwrite a state record. Data
+ * instance names are not namespaced by spec, so content written under the
+ * model's state name, or under a name holding a stored state record (upload
+ * stores one under the file id when the model has no name), would replace it
+ * (swamp-club#4729). The stored-record probe runs only for an explicit
+ * outputName: the default content-<id> name cannot be a state name, and
+ * probing it would read back earlier downloaded content. Only a Drive file
+ * resource (kind drive#file, which upload and get always store) counts as
+ * state, so downloaded JSON that happens to have an id is not mistaken for
+ * it. A read that throws, as for an existing binary artifact, is not a state
+ * record.
+ */
+async function driveMediaRefuseStateName(
+  context: DriveMediaContext,
+  instanceName: string,
+  explicitName: boolean,
+): Promise<void> {
+  const stateName = driveMediaInstanceName(
+    context.globalArgs["name"]?.toString() ?? "current",
+  );
+  const refuse = () =>
+    new Error(
+      `Data name "${instanceName}" holds this model's state; downloading under it would overwrite the state. Pass a different outputName.`,
+    );
+  if (instanceName === stateName) throw refuse();
+  if (!explicitName || !context.readResource) return;
+  let existing: Record<string, unknown> | null = null;
+  try {
+    existing = await context.readResource(instanceName);
+  } catch {
+    existing = null;
+  }
+  if (
+    existing && typeof existing === "object" &&
+    existing["kind"] === "drive#file"
+  ) {
+    throw refuse();
+  }
+}
+
+/**
  * Remove credentials from text bound for an error message: upload_id values,
  * bearer tokens, OAuth access tokens, and any explicitly known secret (the
  * session URI, the configured access token). The result is length-capped.
@@ -426,7 +467,7 @@ const DriveMediaDownloadArgs = z.object({
     "Fail, rather than truncate, if the content is larger than this many bytes",
   ),
   outputName: z.string().optional().describe(
-    "Data instance name for the downloaded content. Defaults to the Drive file ID.",
+    "Data instance name for the downloaded content. Defaults to content-<Drive file ID>. It must not be the model's state name.",
   ),
 });
 
@@ -581,6 +622,17 @@ export const driveFilesMediaMethods = {
         }
       }
 
+      // Named before any request, and never after the bare file id: upload
+      // stores the state under the file id when the model has no name.
+      const instanceName = driveMediaInstanceName(
+        args.outputName ?? `content-${fileId}`,
+      );
+      await driveMediaRefuseStateName(
+        context,
+        instanceName,
+        args.outputName !== undefined,
+      );
+
       const supportsAllDrives = String(args.supportsAllDrives ?? true);
       const fileUrl = `${baseUrl}files/${encodeURIComponent(fileId)}`;
 
@@ -676,9 +728,6 @@ export const driveFilesMediaMethods = {
         }),
       );
 
-      const instanceName = driveMediaInstanceName(
-        args.outputName ?? meta.id ?? fileId,
-      );
       const handle = await context
         .createFileWriter("content", instanceName, { contentType: mimeType })
         .writeStream(bounded);

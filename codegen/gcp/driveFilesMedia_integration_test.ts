@@ -943,7 +943,7 @@ Deno.test("download_content: multi-MiB round trip is byte-equal and uses the fil
       const down = await runDownload(mock, { fileId: id });
       const [file] = down.getWrittenFiles();
       assertEquals(file.specName, "content");
-      assertEquals(file.name, id);
+      assertEquals(file.name, `content-${id}`);
       assertEquals(file.content, content);
 
       const media = mock.requests.find((r) => r.query.get("alt") === "media")!;
@@ -989,6 +989,90 @@ Deno.test("upload then download_content round-trips through the model's name", a
       });
       assertEquals(down.getWrittenFiles()[0].content, content);
     });
+  });
+});
+
+Deno.test("download_content never writes under the state name upload used (swamp-club#4729)", async () => {
+  await withMock(async (mock) => {
+    const content = randomBytes(2048);
+    await withSourceFile(content, async (path) => {
+      // No name global argument: upload stores the state under the file id.
+      const { upload, download } = await loadModel();
+      const t = createModelTestContext({ globalArgs: globalArgs(mock) });
+      await upload.execute(
+        upload.arguments.parse({ sourcePath: path, retryDelayMs: 1 }),
+        t.context,
+      );
+      const [state] = t.getWrittenResources();
+      const id = (state.data as { id: string }).id;
+      assertEquals(state.name, id);
+
+      await download.execute(
+        download.arguments.parse({ fileId: id }),
+        t.context,
+      );
+      const [file] = t.getWrittenFiles();
+      // Data instance names are not namespaced by spec: the content must not
+      // be written under the state's name, or it would replace the state.
+      assert(file.name !== state.name, `content written under ${file.name}`);
+      assertEquals(file.content, content);
+    });
+  });
+});
+
+// The swamp-testing context keeps written resources and files in separate
+// stores, and its readResource only sees resources, so these tests assert the
+// data names and the refusals; a real overwrite, and readResource on a binary
+// artifact, cannot be shown here.
+
+Deno.test("download_content: an outputName equal to the model's state name is refused before any request", async () => {
+  await withMock(async (mock) => {
+    await assertRejects(
+      () =>
+        runDownload(mock, { fileId: "f", outputName: "report" }, {
+          globalArgs: { name: "report" },
+        }),
+      Error,
+      "would overwrite the state",
+    );
+    assertEquals(mock.requests.length, 0);
+  });
+});
+
+Deno.test("download_content: an outputName holding a stored state record is refused before any request", async () => {
+  await withMock(async (mock) => {
+    // upload with no name stores the state under the file id
+    await assertRejects(
+      () =>
+        runDownload(mock, { fileId: "file-9", outputName: "file-9" }, {
+          storedResources: {
+            "file-9": { kind: "drive#file", id: "file-9", name: "a.bin" },
+          },
+        }),
+      Error,
+      "would overwrite the state",
+    );
+    assertEquals(mock.requests.length, 0);
+  });
+});
+
+Deno.test("download_content: re-downloading JSON content that has an id is not mistaken for state", async () => {
+  await withMock(async (mock) => {
+    mock.files.set("j", {
+      id: "j",
+      mimeType: "application/json",
+      content: new TextEncoder().encode(`{"id":"inner"}`),
+    });
+    // An earlier download stored JSON with a top-level id under the default
+    // name, and under an explicit one; neither is a Drive file resource.
+    const t = await runDownload(mock, { fileId: "j" }, {
+      storedResources: { "content-j": { id: "inner" } },
+    });
+    assertEquals(t.getWrittenFiles()[0].name, "content-j");
+    const t2 = await runDownload(mock, { fileId: "j", outputName: "mine" }, {
+      storedResources: { mine: { id: "inner" } },
+    });
+    assertEquals(t2.getWrittenFiles()[0].name, "mine");
   });
 });
 
