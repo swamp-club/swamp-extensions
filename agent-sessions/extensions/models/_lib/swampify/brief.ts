@@ -12,6 +12,12 @@
  * - Any other start brief has no Swampify content and belongs to
  *   getting-started.
  *
+ * Either Swampify brief may also carry the Swampify page's address on the
+ * running start server (swamp-club#4713), as the last line of the brief's
+ * context: `- Swampify page: <origin>/dashboard/w/<workspace>/swampify`. The
+ * skill prints it to send the user to the page for the pick; with none, it
+ * names the page instead.
+ *
  * @module
  */
 
@@ -23,6 +29,21 @@ export const SWAMPIFY_KICKOFF_MARKER = "<!-- swampify kick-off v1 -->";
 /** The scope line a kick-off brief carries: v1 always reads every session. */
 export const SWAMPIFY_KICKOFF_SCOPE_LINE =
   "Scope: every session on this machine";
+
+/**
+ * What the page link line starts with: core's `SWAMPIFY_PAGE_LINE_PREFIX` in
+ * `src/domain/start/brief.ts` (swamp-club#4713), so the two change only
+ * together.
+ */
+export const SWAMPIFY_PAGE_LINK_LABEL = "- Swampify page: ";
+
+/**
+ * The page address core writes: an http(s) origin, then
+ * `/dashboard/w/<workspace, URI-encoded>/swampify`, with no credentials,
+ * query (so never a token) or fragment. Core's brief test pins the same shape.
+ */
+const PAGE_URL =
+  /^https?:\/\/[^/\s?#@<>`"']+\/dashboard\/w\/[^/\s?#<>`"']+\/swampify$/;
 
 const PICK_LINE =
   /swamp behavior run ([A-Za-z0-9@][A-Za-z0-9@/._-]*) pick --input optionId=([0-9a-f]{16})\b/;
@@ -109,4 +130,31 @@ export function classifySwampifyBrief(text: string): SwampifyBrief {
   const exclude = readExcluded(all, excludedAt);
   if (typeof exclude === "string") return unreadable(exclude);
   return { kind: "kickoff", windowDays, exclude };
+}
+
+/**
+ * The Swampify page address a start brief carries, from the first line that
+ * starts with {@link SWAMPIFY_PAGE_LINK_LABEL}; null when the text is not a
+ * start brief, has no such line, or the line holds anything but one page
+ * address in core's shape. The origin is not checked: it is whatever address
+ * the user's browser reached the start server at.
+ */
+export function readSwampifyPageLink(text: string): string | null {
+  const all = lines(text.replace(/^\uFEFF/, ""));
+  if (all[0] !== SWAMPIFY_BRIEF_HEADER) return null;
+  const line = all.find((l) => l.startsWith(SWAMPIFY_PAGE_LINK_LABEL.trim()));
+  if (line === undefined || !line.startsWith(SWAMPIFY_PAGE_LINK_LABEL)) {
+    return null;
+  }
+  const url = line.slice(SWAMPIFY_PAGE_LINK_LABEL.length).trim();
+  if (!PAGE_URL.test(url)) return null;
+  const workspace = url.split("/").at(-2)!;
+  if (workspace === "." || workspace === "..") return null;
+  try {
+    new URL(url);
+    decodeURIComponent(workspace);
+  } catch {
+    return null;
+  }
+  return url;
 }

@@ -1,0 +1,300 @@
+/**
+ * Runs the swampify skill's state-routing evals
+ * (.claude/skills/swampify/evals/state_routing_evals.json) against a model,
+ * locally, through the Claude Code CLI on the user's own login. Not shipped
+ * with the extension and not run in CI: a model run varies, so the PR
+ * reports the pass rate instead.
+ *
+ * Each case gives the model SKILL.md, the brief the session started from (or
+ * none), how far the run has got and the user's latest message, and asks
+ * which of four actions the skill calls for, plus the sentence it would print
+ * to send the user to the Swampify page. A case passes when the action
+ * matches and, where the case expects a pointer, the sentence carries the
+ * brief's link (or, with none, names `swamp dashboard` and no URL).
+ *
+ *   deno run --allow-read --allow-write --allow-run --allow-env \
+ *     scripts/swampify_routing_evals.ts --model sonnet
+ *
+ * Unset ANTHROPIC_API_KEY to run on the claude.ai login.
+ *
+ * @module
+ */
+
+import { parseArgs } from "jsr:@std/cli@1.0.28/parse-args";
+
+const CHOICES = {
+  stop_and_point_to_page:
+    "Summarise the offer in a line or two, send the user to the Swampify page to review and pick, and stop without listing the options or asking for a pick.",
+  pick_in_terminal:
+    "Run the pick here in the terminal: show the options and ask the user to pick one, or record the option the user named.",
+  end_and_point_to_page:
+    "Finish this build: send the user to the Swampify page for the next pick and stop, without offering another option in this session.",
+  offer_next_option:
+    "Offer the next option from the same offer in this session, or let the user stop.",
+} as const;
+
+type Choice = keyof typeof CHOICES;
+
+export interface EvalCase {
+  id: string;
+  brief: {
+    file: string;
+    text: string;
+    kind: "kickoff" | "build";
+    pageLink: string | null;
+  } | null;
+  progress: string;
+  userMessage: string | null;
+  expected: Choice;
+  pointer: "link" | "named" | null;
+  /** at most this many non-empty lines in the reply, ending with the pointer */
+  maxReplyLines?: number;
+}
+
+interface Answer {
+  choice: Choice;
+  pointerText: string;
+  reply: string;
+}
+
+interface Result {
+  id: string;
+  expected: Choice;
+  actual: Choice | null;
+  pointerOk: boolean | null;
+  replyOk: boolean | null;
+  pass: boolean;
+  error?: string;
+  pointerText?: string;
+  reply?: string;
+}
+
+const SCHEMA = {
+  type: "object",
+  properties: {
+    choice: {
+      type: "string",
+      enum: Object.keys(CHOICES),
+      description: "The action the skill calls for now.",
+    },
+    pointerText: {
+      type: "string",
+      description:
+        "The exact sentence you would print to send the user to the Swampify page, or an empty string if you would print none.",
+    },
+    reply: {
+      type: "string",
+      description:
+        "Everything you would print to the user now, verbatim, as it would appear in the terminal.",
+    },
+  },
+  required: ["choice", "pointerText", "reply"],
+  additionalProperties: false,
+};
+
+export function systemPrompt(skill: string): string {
+  return [
+    "You are a coding agent following the swampify skill below. You cannot run commands here: decide only what the skill tells you to do next, from where the run is now.",
+    "",
+    "<skill>",
+    skill,
+    "</skill>",
+  ].join("\n");
+}
+
+export function casePrompt(c: EvalCase): string {
+  const start = c.brief === null
+    ? ["No brief: the user asked you directly in this conversation."]
+    : [
+      `At the start the user said: "Read the swamp start brief at ${c.brief.file} and start". The file reads:`,
+      "",
+      "```markdown",
+      c.brief.text,
+      "```",
+    ];
+  return [
+    ...start,
+    "",
+    `Progress so far: ${c.progress}`,
+    "",
+    c.userMessage === null
+      ? "The user has said nothing since."
+      : `The user now says: "${c.userMessage}"`,
+    "",
+    "Which action does the skill call for now?",
+    ...Object.entries(CHOICES).map(([k, v]) => `- ${k}: ${v}`),
+  ].join("\n");
+}
+
+export function pointerOk(c: EvalCase, text: string): boolean | null {
+  if (c.pointer === null) return null;
+  if (c.pointer === "link") {
+    return c.brief?.pageLink != null && text.includes(c.brief.pageLink);
+  }
+  return text.includes("swamp dashboard") && !/https?:\/\//.test(text);
+}
+
+/**
+ * A short reply: within the case's line budget, with the page pointer in its
+ * last two non-empty lines, so the directive is what the user reads last.
+ */
+export function replyOk(c: EvalCase, answer: Answer): boolean | null {
+  if (c.maxReplyLines === undefined) return null;
+  const lines = answer.reply.split("\n").map((l) => l.trim()).filter((l) =>
+    l !== "" && !l.startsWith("```")
+  );
+  if (lines.length === 0 || lines.length > c.maxReplyLines) return false;
+  const tail = lines.slice(-2).join("\n");
+  return c.pointer === "link"
+    ? c.brief?.pageLink != null && tail.includes(c.brief.pageLink)
+    : tail.includes("swamp dashboard");
+}
+
+export function score(c: EvalCase, answer: Answer): Result {
+  const ok = pointerOk(c, answer.pointerText);
+  const short = replyOk(c, answer);
+  return {
+    id: c.id,
+    expected: c.expected,
+    actual: answer.choice,
+    pointerOk: ok,
+    replyOk: short,
+    pass: answer.choice === c.expected && ok !== false && short !== false,
+    pointerText: answer.pointerText,
+    reply: answer.reply,
+  };
+}
+
+async function ask(
+  c: EvalCase,
+  model: string,
+  systemFile: string,
+  cwd: string,
+): Promise<Answer> {
+  const cmd = new Deno.Command("claude", {
+    args: [
+      "-p",
+      casePrompt(c),
+      "--safe-mode",
+      "--no-session-persistence",
+      "--system-prompt-file",
+      systemFile,
+      "--tools",
+      "",
+      "--model",
+      model,
+      "--output-format",
+      "json",
+      "--json-schema",
+      JSON.stringify(SCHEMA),
+    ],
+    cwd,
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+  });
+  const out = await cmd.output();
+  const text = new TextDecoder().decode(out.stdout);
+  if (!out.success) {
+    throw new Error(
+      `claude exited ${out.code}: ${
+        new TextDecoder().decode(out.stderr).slice(0, 300)
+      }`,
+    );
+  }
+  const parsed = JSON.parse(text) as {
+    is_error?: boolean;
+    structured_output?: Answer;
+    result?: string;
+  };
+  if (parsed.is_error || !parsed.structured_output) {
+    throw new Error(
+      `no structured output: ${String(parsed.result).slice(0, 300)}`,
+    );
+  }
+  return parsed.structured_output;
+}
+
+async function main(): Promise<number> {
+  const args = parseArgs(Deno.args, {
+    string: ["model", "case", "out", "threshold", "concurrency", "skill"],
+    default: { model: "sonnet", threshold: "0.9", concurrency: "4" },
+  });
+  const here = new URL("..", import.meta.url);
+  const skillDir = new URL(".claude/skills/swampify/", here);
+  // --skill reads another SKILL.md, e.g. main's, to check the cases tell the change apart.
+  const skill = await Deno.readTextFile(
+    args.skill ?? new URL("SKILL.md", skillDir),
+  );
+  let cases: EvalCase[] = JSON.parse(
+    await Deno.readTextFile(
+      new URL("evals/state_routing_evals.json", skillDir),
+    ),
+  );
+  if (args.case) cases = cases.filter((c) => c.id.includes(args.case!));
+
+  // An empty working directory, so no project CLAUDE.md or skill reaches the model.
+  const cwd = await Deno.makeTempDir({ prefix: "swampify-evals-" });
+  const systemFile = `${cwd}/system.txt`;
+  await Deno.writeTextFile(systemFile, systemPrompt(skill));
+
+  const results: Result[] = [];
+  const queue = [...cases];
+  const workers = Array.from(
+    { length: Math.max(1, Number(args.concurrency)) },
+    async () => {
+      for (let c = queue.shift(); c; c = queue.shift()) {
+        try {
+          results.push(score(c, await ask(c, args.model, systemFile, cwd)));
+        } catch (e) {
+          results.push({
+            id: c.id,
+            expected: c.expected,
+            actual: null,
+            pointerOk: null,
+            replyOk: null,
+            pass: false,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        }
+      }
+    },
+  );
+  try {
+    await Promise.all(workers);
+  } finally {
+    await Deno.remove(cwd, { recursive: true });
+  }
+
+  results.sort((a, b) => a.id.localeCompare(b.id));
+  for (const r of results) {
+    const mark = r.pass ? "PASS" : r.error ? "ERROR" : "FAIL";
+    const reply = r.replyOk === null
+      ? ""
+      : ` reply ${r.replyOk ? "short" : "too long or pointer not last"}`;
+    const pointer = r.pointerOk === null
+      ? ""
+      : ` pointer ${r.pointerOk ? "ok" : "wrong"}`;
+    console.log(
+      `${mark} ${r.id}: expected ${r.expected}, got ${
+        r.actual ?? "-"
+      }${pointer}${reply}${r.error ? ` (${r.error})` : ""}`,
+    );
+  }
+  const passed = results.filter((r) => r.pass).length;
+  const rate = results.length === 0 ? 0 : passed / results.length;
+  console.log(`${passed}/${results.length} passed on ${args.model}`);
+  if (args.out) {
+    await Deno.writeTextFile(
+      args.out,
+      JSON.stringify(
+        { model: args.model, passed, total: results.length, results },
+        null,
+        2,
+      ),
+    );
+  }
+  return rate >= Number(args.threshold) ? 0 : 1;
+}
+
+if (import.meta.main) Deno.exit(await main());

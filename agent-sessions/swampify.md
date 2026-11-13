@@ -112,7 +112,8 @@ the candidates read, and writes the offer in state `offered`.
 
 `pick` moves the stored offer to `picked` (an option id) or `declined`; `built`
 moves a picked offer to `built` with its target, keeping `pickedAt`. A built
-offer can be picked again, which is how the skill takes the next option; the
+offer can be picked again, which is how the skill takes the next option when
+asked directly (after a `swamp start` brief, the next pick is on the page); the
 earlier state stays in the item's version history. Every write goes back through
 `readSwampifyOffer`, so nothing the contract refuses is stored, and its tags
 come from `swampifyOfferTags`.
@@ -135,6 +136,28 @@ and the kick-off lines, and checks that SKILL.md quotes the same lines.
   both the brief file and the start task. The skill follows the brief's steps,
   then goes to `compared` and `graduated`.
 - Anything else under the header belongs to getting-started.
+
+Either Swampify brief may carry the Swampify page's address on the running start
+server (swamp-club#4713): the last line of the brief's `# Context`, outside the
+kick-off text, `- Swampify page: <origin>/dashboard/w/<workspace>/swampify`.
+`readSwampifyPageLink` returns the URL when the line holds one address in that
+shape and nothing else (no query, so never a token, and no fragment), and null
+otherwise. The origin is not checked: it is the address the user's browser
+reached the start server at. The link lasts as long as that server and opens
+without a token only in the browser that has the start page open; the skill's
+fallback line covers both. `brief_test.ts` pins the prefix and shape, as core's
+`SWAMPIFY_PAGE_LINE_PREFIX` tests do.
+
+The skill uses it to send the pick to the page (swamp-club#4714). After a
+kick-off it stops at `offered`, naming the options and printing the link (or,
+with none, swamp start or `swamp dashboard`, then Swampify), and picks in the
+terminal only when asked. After a build brief, `compared` points back to the
+page and `graduated` offers no next option, so each build runs in its own
+session and `compare` measures it alone. Asked directly, the terminal flow
+stays, with one mention of the page. The cases in
+`.claude/skills/swampify/evals/state_routing_evals.json` check these routes:
+`state_routing_evals_test.ts` checks each case's brief without a model, and
+`scripts/swampify_routing_evals.ts` runs them through `claude -p` locally.
 
 ## How `compare` measures
 

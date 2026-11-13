@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.13.1"
+version: "2026.11.13.2"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -47,8 +47,9 @@ description: |
   `compare` then measures it from records alone, without a model: the build
   session's cost, the chore's past cost as ranges (its own calls up to whole
   turns), the first swamp run, and the break-even. The skill also starts from
-  `swamp start`'s Swampify kick-off and from a build brief the Swampify page
-  hands back.
+  `swamp start`'s Swampify kick-off, then sends you to the Swampify page to
+  review and pick; each build the page hands back runs in its own agent
+  session, and the skill sends you back to the page for the next pick.
 
   ## Getting started
 

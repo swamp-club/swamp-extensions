@@ -33,14 +33,16 @@ groups:
           testFlags: --allow-read --allow-write --allow-env --allow-run --allow-sys --allow-net
       - dir: agent-sessions
         vars:
-          check: extensions/models/
-          paths: extensions/models/
+          # scripts/ holds the local Swampify routing-eval runner: not
+          # shipped, but checked like the extension's code.
+          check: extensions/models/ scripts/
+          paths: extensions/models/ scripts/
           testFlags: --allow-read --allow-write --allow-env --allow-run --allow-sys
         commands:
           # The Swampify workflow's YAML and the skills' markdown are
           # format-checked too; lint has nothing to lint there, so fmt gets
           # its own command.
-          fmt: deno fmt --check extensions/models/ extensions/workflows/ .claude/skills/
+          fmt: deno fmt --check extensions/models/ extensions/workflows/ .claude/skills/ scripts/
       - dir: cfgmgmt
         vars:
           check: extensions/models/ extensions/reports/

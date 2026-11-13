@@ -8,8 +8,10 @@ import {
 } from "../contract/swampify.ts";
 import {
   classifySwampifyBrief,
+  readSwampifyPageLink,
   SWAMPIFY_KICKOFF_MARKER,
   SWAMPIFY_KICKOFF_SCOPE_LINE,
+  SWAMPIFY_PAGE_LINK_LABEL,
 } from "./brief.ts";
 
 // Synthetic fixtures only: no text from a real transcript.
@@ -62,7 +64,7 @@ const OPTION: SwampifyOfferOption = {
  * swamp core's renderBrief for a swampify-kind task
  * (src/domain/start/brief.ts): the task text verbatim under start's header.
  */
-function startBrief(taskText: string): string {
+function startBrief(taskText: string, pageLine?: string): string {
   return [
     SWAMPIFY_BRIEF_HEADER,
     "# Task",
@@ -73,9 +75,20 @@ function startBrief(taskText: string): string {
     "",
     "- Workspace: /tmp/synthetic. This is the user's own swamp repo; leave files unrelated to the task alone.",
     "- Agent: Claude Code",
+    ...(pageLine === undefined ? [] : [pageLine]),
     "",
   ].join("\n");
 }
+
+/**
+ * The page link line core adds as the last line of a swampify brief's context
+ * (swamp-club#4713): `SWAMPIFY_PAGE_LINE_PREFIX`, then
+ * `<origin>/dashboard/w/<workspace, URI-encoded>/swampify`. Core's brief test
+ * pins the same prefix and shape; change them together.
+ */
+const PINNED_PAGE_LINE =
+  "- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify";
+const PAGE_URL = "http://127.0.0.1:41929/dashboard/w/swampify/swampify";
 
 /**
  * The kick-off task text swamp core writes (swamp-club#4705), as
@@ -231,8 +244,109 @@ Deno.test("brief: the skill's Brief entry quotes the lines this reader matches",
       SWAMPIFY_KICKOFF_SCOPE_LINE,
       "Excluded paths:",
       "pick --input optionId=",
+      SWAMPIFY_PAGE_LINK_LABEL.trim(),
     ]
   ) {
     assert(skill.includes(line), `SKILL.md does not quote ${line}`);
   }
+});
+
+Deno.test("brief: the page link line is the pinned text", () => {
+  assertEquals(SWAMPIFY_PAGE_LINK_LABEL + PAGE_URL, PINNED_PAGE_LINE);
+});
+
+Deno.test("brief: a kick-off brief with the page line keeps its kind and gives the link", () => {
+  const brief = startBrief(
+    kickoffText(7, ["~/src/client-repo"]),
+    PINNED_PAGE_LINE,
+  );
+  assertEquals(classifySwampifyBrief(brief), {
+    kind: "kickoff",
+    windowDays: 7,
+    exclude: ["~/src/client-repo"],
+  });
+  assertEquals(readSwampifyPageLink(brief), PAGE_URL);
+});
+
+Deno.test("brief: a build brief with the page line keeps its kind and gives the link", () => {
+  const task = swampifyBuildTask({
+    behavior: "swampify",
+    option: OPTION,
+    candidates: [CANDIDATE],
+  })!;
+  const brief = startBrief(task, PINNED_PAGE_LINE);
+  assertEquals(classifySwampifyBrief(brief), {
+    kind: "build",
+    behavior: "swampify",
+    optionId: OPTION.id,
+  });
+  assertEquals(readSwampifyPageLink(brief), PAGE_URL);
+});
+
+Deno.test("brief: no page line, or core's own build brief file, gives no link", () => {
+  assertEquals(readSwampifyPageLink(startBrief(kickoffText(30, []))), null);
+  const file = swampifyBuildBrief({
+    behavior: "swampify",
+    option: OPTION,
+    candidates: [CANDIDATE],
+  })!;
+  assertEquals(readSwampifyPageLink(file), null);
+});
+
+Deno.test("brief: any origin, https, and an encoded workspace name read", () => {
+  for (
+    const url of [
+      "https://swamp.example.test/dashboard/w/swampify/swampify",
+      "http://10.0.0.5:9000/dashboard/w/my%20repo/swampify",
+      "http://[::1]:41929/dashboard/w/swampify/swampify",
+    ]
+  ) {
+    assertEquals(
+      readSwampifyPageLink(
+        startBrief(kickoffText(30, []), SWAMPIFY_PAGE_LINK_LABEL + url),
+      ),
+      url,
+    );
+  }
+});
+
+Deno.test("brief: a page line that is not one page address in core's shape gives no link", () => {
+  for (
+    const line of [
+      "- Swampify page:",
+      "- Swampify page: ",
+      "- Swampify page: see the dashboard",
+      `${PINNED_PAGE_LINE} (open it)`,
+      "- Swampify page: file:///etc/passwd",
+      "- Swampify page: javascript:alert(1)",
+      `- Swampify page: [the page](${PAGE_URL})`,
+      `- Swampify page:${PAGE_URL}`,
+      // not core's shape: the old route, a token in the query, a fragment,
+      // credentials, a missing or escaping workspace, a path after the page
+      "- Swampify page: http://127.0.0.1:41929/dashboard/swampify",
+      `- Swampify page: ${PAGE_URL}?token=abc`,
+      `- Swampify page: ${PAGE_URL}#t=abc`,
+      "- Swampify page: http://u:p@127.0.0.1:41929/dashboard/w/swampify/swampify",
+      "- Swampify page: http://127.0.0.1:41929/dashboard/w//swampify",
+      "- Swampify page: http://127.0.0.1:41929/dashboard/w/../swampify",
+      "- Swampify page: http://127.0.0.1:41929/dashboard/w/%E0%A4%A/swampify",
+      `- Swampify page: ${PAGE_URL}/extra`,
+    ]
+  ) {
+    assertEquals(
+      readSwampifyPageLink(startBrief(kickoffText(30, []), line)),
+      null,
+      line,
+    );
+  }
+});
+
+Deno.test("brief: the page link reads through CRLF line ends", () => {
+  const brief = startBrief(kickoffText(30, []), PINNED_PAGE_LINE)
+    .replaceAll("\n", "\r\n");
+  assertEquals(readSwampifyPageLink(brief), PAGE_URL);
+});
+
+Deno.test("brief: a page line outside a start brief gives no link", () => {
+  assertEquals(readSwampifyPageLink(`notes\n${PINNED_PAGE_LINE}\n`), null);
 });

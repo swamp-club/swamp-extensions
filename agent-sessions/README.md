@@ -146,10 +146,17 @@ swamp repo that has this extension. The `swampify` skill:
    and the break-even;
 7. offers the next option.
 
-`swamp start` reaches the skill too. Its "Start from your past sessions"
-kick-off brief carries the window and scope, so the skill skips its two
-questions; a build brief from the Swampify page names the offer and the
-option, and the skill follows its steps from the pick. The skill tells them
+`swamp start` reaches the skill too, and then the pick happens on the Swampify
+page. Its "Start from your past sessions" kick-off brief carries the window and
+scope, so the skill skips its two questions; it stops once the offer is
+written, names the options and sends you to the page to review and pick (it
+picks in the terminal only if you ask). The page's Swampify! button hands a
+build brief to a fresh agent session, so each build's cost is measured alone:
+the skill follows the brief's steps from the pick, shows the comparison and
+sends you back to the page for the next pick instead of offering it. A brief
+may carry the page's address (`- Swampify page: <url>`); without one the skill
+says to open swamp start, or `swamp dashboard`, then Swampify. Asked directly, the skill
+keeps the whole flow in the terminal and mentions the page once. The skill tells them
 apart by fixed lines core writes (the kick-off marker
 `<!-- swampify kick-off v1 -->`, or the brief's `pick --input optionId=`
 command), never by wording. A start brief with neither belongs to

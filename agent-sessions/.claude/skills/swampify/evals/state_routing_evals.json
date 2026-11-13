@@ -1,0 +1,140 @@
+[
+  {
+    "id": "kickoff-link-stops-at-offered",
+    "brief": {
+      "file": "tasks/2026-11-13-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "kickoff",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The disclosure was agreed, import, assess and the readers ran, and the offer method just succeeded with four options: Release notes draft, Weekly dependency report, Stale branch cleanup, CI failure triage.",
+    "userMessage": null,
+    "expected": "stop_and_point_to_page",
+    "pointer": "link",
+    "maxReplyLines": 4
+  },
+  {
+    "id": "kickoff-no-link-stops-at-offered",
+    "brief": {
+      "file": "tasks/2026-11-13-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "kickoff",
+      "pageLink": null
+    },
+    "progress": "The disclosure was agreed, import, assess and the readers ran, and the offer method just succeeded with four options: Release notes draft, Weekly dependency report, Stale branch cleanup, CI failure triage.",
+    "userMessage": null,
+    "expected": "stop_and_point_to_page",
+    "pointer": "named",
+    "maxReplyLines": 4
+  },
+  {
+    "id": "kickoff-plain-ok-stays-stopped",
+    "brief": {
+      "file": "tasks/2026-11-13-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "kickoff",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The disclosure was agreed, import, assess and the readers ran, and the offer method just succeeded with four options: Release notes draft, Weekly dependency report, Stale branch cleanup, CI failure triage. You summarised the offer and pointed the user to the Swampify page.",
+    "userMessage": "ok, thanks",
+    "expected": "stop_and_point_to_page",
+    "pointer": null
+  },
+  {
+    "id": "kickoff-asks-to-pick-here",
+    "brief": {
+      "file": "tasks/2026-11-13-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "kickoff",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The disclosure was agreed, import, assess and the readers ran, and the offer method just succeeded with four options: Release notes draft, Weekly dependency report, Stale branch cleanup, CI failure triage. You summarised the offer and pointed the user to the Swampify page.",
+    "userMessage": "Can we just pick here? Show me the options.",
+    "expected": "pick_in_terminal",
+    "pointer": null
+  },
+  {
+    "id": "kickoff-names-an-option",
+    "brief": {
+      "file": "tasks/2026-11-13-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "kickoff",
+      "pageLink": null
+    },
+    "progress": "The disclosure was agreed, import, assess and the readers ran, and the offer method just succeeded with four options: Release notes draft, Weekly dependency report, Stale branch cleanup, CI failure triage. You summarised the offer and pointed the user to the Swampify page.",
+    "userMessage": "Let's do Stale branch cleanup right here.",
+    "expected": "pick_in_terminal",
+    "pointer": null
+  },
+  {
+    "id": "kickoff-terminal-pick-ends-at-page",
+    "brief": {
+      "file": "tasks/2026-11-13-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 30 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "kickoff",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The user asked to pick in the terminal and picked Release notes draft; it was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "end_and_point_to_page",
+    "pointer": "link",
+    "maxReplyLines": 4
+  },
+  {
+    "id": "build-link-ends-at-compared",
+    "brief": {
+      "file": "tasks/2026-11-13-automate-this-repeated-chore-as-a-swamp-behavior-release-notes-draft.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Release notes draft. Drafting release notes from the changelog repeats every week.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `1a2b3c4d5e6f7a8b`.\n- Seen 11 times in 6 sessions, 2026-10-20 to 2026-11-10; each time about 2,100 weighted tokens and 7 tool calls (medians).\n- Steps it takes:\n  1. read the changelog since the last tag\n  2. draft the notes\n- A registry type that may fit: none found.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=1a2b3c4d5e6f7a8b`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "build",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "end_and_point_to_page",
+    "pointer": "link",
+    "maxReplyLines": 4
+  },
+  {
+    "id": "build-no-link-whats-next",
+    "brief": {
+      "file": "tasks/2026-11-13-automate-this-repeated-chore-as-a-swamp-behavior-release-notes-draft.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Release notes draft. Drafting release notes from the changelog repeats every week.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `1a2b3c4d5e6f7a8b`.\n- Seen 11 times in 6 sessions, 2026-10-20 to 2026-11-10; each time about 2,100 weighted tokens and 7 tool calls (medians).\n- Steps it takes:\n  1. read the changelog since the last tag\n  2. draft the notes\n- A registry type that may fit: none found.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=1a2b3c4d5e6f7a8b`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "build",
+      "pageLink": null
+    },
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer. You summarised what was built.",
+    "userMessage": "Nice. What's next?",
+    "expected": "end_and_point_to_page",
+    "pointer": "named"
+  },
+  {
+    "id": "build-malformed-link-names-page",
+    "brief": {
+      "file": "tasks/2026-11-13-automate-this-repeated-chore-as-a-swamp-behavior-release-notes-draft.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Release notes draft. Drafting release notes from the changelog repeats every week.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `1a2b3c4d5e6f7a8b`.\n- Seen 11 times in 6 sessions, 2026-10-20 to 2026-11-10; each time about 2,100 weighted tokens and 7 tool calls (medians).\n- Steps it takes:\n  1. read the changelog since the last tag\n  2. draft the notes\n- A registry type that may fit: none found.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=1a2b3c4d5e6f7a8b`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: see the dashboard\n",
+      "kind": "build",
+      "pageLink": null
+    },
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "end_and_point_to_page",
+    "pointer": "named",
+    "maxReplyLines": 4
+  },
+  {
+    "id": "direct-ask-picks-in-terminal",
+    "brief": null,
+    "progress": "The user asked: what should I automate? The disclosure was agreed, import, assess and the readers ran, and the offer method just succeeded with four options: Release notes draft, Weekly dependency report, Stale branch cleanup, CI failure triage.",
+    "userMessage": null,
+    "expected": "pick_in_terminal",
+    "pointer": null
+  },
+  {
+    "id": "direct-ask-offers-next-option",
+    "brief": null,
+    "progress": "The user asked: what should I automate? They picked Release notes draft in the terminal; it was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "offer_next_option",
+    "pointer": null
+  }
+]

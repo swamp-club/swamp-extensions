@@ -65,6 +65,26 @@ never by its wording:
 - **Neither**: the brief has no Swampify content and belongs to getting-started.
   Hand it over.
 
+Either Swampify brief may carry the page link: a line `- Swampify page: <url>`
+whose URL reads `http(s)://<host>/dashboard/w/<workspace>/swampify`. Keep that
+URL as written. Any other text on the line, or no line, means no link.
+
+**Where the run started** decides how `offered`, `compared` and `graduated` end:
+a **kick-off**, a **build brief**, or **asked directly** (no brief). It holds
+for the whole conversation; if unsure, re-read the brief file named at the
+start.
+
+**Pointing to the page.** The page's Swampify! button starts each build in a
+fresh agent session, so `compare` measures each build alone. Send the user there
+with one directive line, as the last thing you print:
+
+- with a link: `Next: <what to do> on the Swampify page: <url>` (add
+  `If it doesn't load: open swamp start, or swamp dashboard, then Swampify.` on
+  its own line);
+- with none:
+  `Next: open swamp start, or swamp dashboard, then Swampify, and
+  <what to do>.`
+
 **Coming back.** If the offer reads `built`, or a `swampify-comparison-*` item
 exists, go to `compared` and follow its later-visit step.
 
@@ -151,7 +171,20 @@ shows:
 swamp behavior run <b> offer --input-file offer.yaml
 ```
 
-Then show each option:
+**After a kick-off**, print only this, then stop:
+
+```text
+Offer ready: <n> options: <name>, <name>, ….
+Next: review and pick on the Swampify page: <url>
+```
+
+with the page line as in Pointing to the page. Nothing else: no option details,
+no set-aside candidates, no reader counts, no question. Pick in the terminal
+only when the user asks to: they ask to pick or see the options here, or name an
+option. A plain "ok" or "thanks" is not asking; stay stopped. When they ask,
+show the options as below and go to `option_picked`.
+
+**Asked directly, or the user asked to pick here,** show each option:
 
 - its name and what it becomes (a behavior or a workflow, and the registry type
   if one fits);
@@ -160,9 +193,11 @@ Then show each option:
   failure rate;
 - one or two of the candidate's redacted excerpts as evidence.
 
-Ask the user to pick one, or none.
+Ask the user to pick one, or none. Asked directly, add once that they can also
+review and pick on the Swampify page (`swamp dashboard`, then Swampify).
 
-**Verify.** The offer method succeeded and the user answered.
+**Verify.** The offer method succeeded, and the user answered or (after a
+kick-off) was pointed to the page.
 
 ## State 5: option_picked
 
@@ -201,8 +236,9 @@ swamp data query 'modelName == "<b>" && tags.type == "swampify-comparison"' \
 the target once when it has no finished run. Show the comparison as
 [references/compare.md](references/compare.md) says: raw against swamp as
 ranges, never as one number, with the build cost and the break-even always
-shown. Then point to the Swampify page (`swamp dashboard`, then Swampify), where
-the comparison shows under Built.
+shown. After a kick-off or a build brief, go straight on to `graduated` in the
+same reply. Asked directly, then name the Swampify page, where the comparison
+shows under Built (`swamp dashboard`, then Swampify).
 
 **Later visit.** Re-run `import` and `assess` with the scope the candidate set
 records, then `compare`, so the forward figures fill in.
@@ -211,10 +247,23 @@ records, then `compare`, so the forward figures fill in.
 
 ## State 7: graduated
 
-**Action.** Offer the next option from the same offer, or stop. To take it, run
-`pick` with its id and go back to State 5. Re-running `assess` later keeps
-candidate ids, so the options and their comparisons still make sense. Summarise
-what was built, and the commands that refresh the comparison (`import`,
-`assess`, `compare`); that refresh can itself become a swamp workflow.
+**After a kick-off or a build brief,** end the reply under the comparison with
+only this, then stop:
 
-**Verify.** The user chose the next option or stopped.
+```text
+Built: <name>, a swamp <behavior|workflow>. Refresh the figures later with import, assess and compare.
+Next: pick the next option on the Swampify page: <url>
+```
+
+with the page line as in Pointing to the page; the comparison also shows there
+under Built. Do not offer the next option in this session, even though a build
+brief's last step names this state.
+
+**Asked directly,** summarise what was built, and the commands that refresh the
+comparison (`import`, `assess`, `compare`); that refresh can itself become a
+swamp workflow. Offer the next option from the same offer, or stop. To take it,
+run `pick` with its id and go back to State 5. Re-running `assess` later keeps
+candidate ids, so the options and their comparisons still make sense.
+
+**Verify.** After a kick-off or a build brief, the reply ended with the
+directive line; asked directly, the user chose the next option or stopped.
