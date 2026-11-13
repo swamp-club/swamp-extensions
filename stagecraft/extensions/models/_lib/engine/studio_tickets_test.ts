@@ -332,6 +332,46 @@ Deno.test("tickets: a claim whose work item a retarget moved to another ticket n
   assertEquals(r.claimed, []);
 });
 
+Deno.test("tickets: a claim whose work item a rebind moved to another tracker is not a reservation", async () => {
+  const store = recordStore();
+  ticket(store, 1);
+  claim(store, "ts-1", "ts-1");
+  // The work item now reports to a Linear instance.
+  const item = await scenarioItem(
+    "build-swamp-extension.yaml",
+    "plan-churn",
+    "ts-1",
+    recordStore(),
+  );
+  const last = item.run.journal.at(-1)!;
+  const run: RunRecord = {
+    ...item.run,
+    tracker: { instance: "lin", kind: "linear" },
+    externalRefs: { linear: "u-1" },
+    journal: [...item.run.journal, {
+      at: last.at,
+      era: last.era,
+      stage: last.stage,
+      cycle: last.cycle,
+      actor: last.actor,
+      type: "rebound",
+      from: {
+        tracker: { instance: TRACKER, kind: "builtin" },
+        refs: { builtin: "ts-1", "builtin.display": "ts-1" },
+      },
+      to: {
+        tracker: { instance: "lin", kind: "linear" },
+        refs: { linear: "u-1" },
+      },
+      reason: "moved tracker",
+    }],
+  };
+  store.put("ts-1", "run", JSON.parse(JSON.stringify(run)));
+  const r = ok(await readTickets(store.query, SOURCE));
+  assertEquals(r.claimed, []);
+  assertEquals(r.notStarted.map((t) => [t.id, t.previous]), [["ts-1", null]]);
+});
+
 Deno.test("tickets: a claimed ticket closed by hand before it started waits in neither column", async () => {
   const store = recordStore();
   ticket(store, 1, { status: { id: "closed", name: "closed" } });

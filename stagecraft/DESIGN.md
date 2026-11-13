@@ -400,7 +400,7 @@ the run record indexes each one's version and digest. Code:
   also takes the caller's expected stage, cycle and era, and refuses a mismatch,
   so a writer acting on an out-of-date view fails instead of applying (#1998,
   #2343): recording a product, dispatching, approvals, overrides, `advance`,
-  `reset` and `retarget`. Only recording usage does not, because usage arrives
+  `reset`, `retarget` and `rebind`. Only recording usage does not, because usage arrives
   after the run has moved on. The lock does not cover the first run that
   auto-creates an instance (`model_method_run.ts:431` in swamp), so two
   concurrent first starts can still race; that is accepted for solo use until
@@ -2116,8 +2116,10 @@ The contract:
   ticket, or `{"linear": "<issue UUID>", "linear.display": "ABC-1"}`. `claim`
   makes the key from the display id for a person to read, but no code reads it
   back: `externalRefs` is the only link. It changes only through `start`, which
-  sets it, and `retarget`, which replaces it whole and journals a `retargeted`
-  event (the old and new maps, the reason and the actor). `retarget` is an
+  sets it, `retarget`, which replaces it whole and journals a `retargeted`
+  event (the old and new maps, the reason and the actor), and `rebind`, which
+  replaces it together with the tracker binding ("Rebinding", under "The
+  publisher"). `retarget` is an
   engine method: it has no gate, changes no stage, and is refused on a finished
   work item and for a map that names no ticket (no non-empty stable id, only
   `<tracker>.display` keys), which would silently detach the work item from
@@ -2352,7 +2354,8 @@ no separate document for it.
   kind's type and tracker name equal to its adapter's.
 - **start pins it.** The run record carries `tracker: { instance, kind }` beside
   `externalRefs`, so a later edit to the factory never moves a running work item
-  to another tracker. A retarget changes the refs, not the tracker. A saved
+  to another tracker. A retarget changes the refs, not the tracker; a rebind
+  changes both, on purpose ("Rebinding", under "The publisher"). A saved
   scenario runs in memory with no tracker, so it pins
   `{ instance: scenario, kind: <the definition's> }`. start also refuses
   `externalRefs` whose tickets are all on another kind of tracker (a ticket
@@ -2367,8 +2370,10 @@ no separate document for it.
   item with no `externalRefs` under its kind has nothing to publish and is never
   behind. A cursor that cannot be read shows `lag unknown` and the reason, and
   status still answers.
-- **publish runs only on the pinned instance.** Any other instance refuses the
-  work item, so the cursor status reads is the one publish moves.
+- **publish runs only on the pinned instance**, or on one a rebind moved the
+  work item away from, which still owes its ticket the events up to the rebind.
+  Any other instance refuses the work item, so the cursors status reads are the
+  ones publish moves.
 
 **Not checked yet.** Whether each stage's `tracker.status` key is one the bound
 tracker has, and whether a definition with entries is bound to a tracker that
@@ -2580,6 +2585,89 @@ cursor, doing steps 3 to 5 for each ticket in turn:
   before anything is written to it: one ticket has one work item at a time. A
   driver publishes right after a retarget, so no claim of the new ticket comes
   between.
+
+**Rebinding** (swamp-club #3292). A work item moves to another tracker
+instance, of any kind, by `rebind`: an engine method that replaces the run's
+tracker binding and its `externalRefs` together and journals one `rebound`
+event (each side's binding and refs, the reason and the actor). It is refused
+on a finished work item, with stale expectations, to the instance it is on, for
+refs with no stable id under the new kind, and without a reason. It moves the
+work item only to the tracker its factory is bound to now, and checks that
+binding as `validate` and `start` do, against the kind the factory's current
+definition names; the pinned definition stays, so the stages do not change. The
+engine still calls no tracker: everything tracker-side follows from the event.
+
+- **Segments by instance.** `ticketSegments` takes the publishing instance. A
+  `rebound` event away from it ends its last ticket's segment, with a closing
+  note naming the new tracker and ticket, and its status only up to the stage
+  at the rebind (keyed on the version before it, as for a retarget). One onto
+  it starts a segment, with an opening note naming the old tracker and ticket
+  and the stage, and an unconditional first status write. Events while the work
+  item reports elsewhere have no ticket on the instance, so they are never
+  pending there. Two instances of one kind keep their refs under the same key,
+  so the split is by instance, never by comparing refs.
+- **publish on both instances.** The old instance publishes the work item until
+  its ticket has the note, then reports it up to date; the new one publishes
+  everything from the rebind. Each moves its own cursor, and `status` counts the
+  new instance's lag from the rebind (a missing cursor there has delivered up to
+  it) and lists any instance the work item left that is still behind.
+- **The ticket index, adopted first.** The index lives on the tracker instance
+  (the publisher, for a tracker written as an extension), which the engine
+  cannot write. The shipped `@swamp/stagecraft/rebind` workflow therefore runs
+  `adopt` first, a round kind on the new instance: it reads the ticket and
+  points its index record at the work item, marked `adopting`, before the work
+  item names it, and records the instance the work item comes from in a
+  `rebind-<key>` record for the workflow's later steps. Then the work item's
+  `rebind`, then the publish workflow on the old instance, then on the new one.
+  The new instance's publish moves the index as for a retarget (`moveClaim`),
+  which finds the record already its own and drops the mark.
+- **No second work item.** swamp runs one method at a time per instance, so a
+  `claim` of the new ticket after `adopt` finds the record. The record keeps
+  the work item's journal version at adoption. While the work item is active,
+  reports to another instance and has not been rebound since, claim refuses,
+  naming the rebind under way. Once it has finished, or a rebind took it
+  elsewhere (another ticket here, or a third tracker), the adoption is
+  abandoned and the ticket is free. claim and `moveClaim` decide from one check
+  (`claimHolder` in `claim.ts`), so `adopt` and a retarget's publish refuse a
+  ticket exactly when claim would. A work item once rebound is matched by its
+  instance as well as its refs, since two instances of one kind may share
+  ticket ids. On the old instance, claim counts a work item a `rebound` event
+  moved away from the ticket as finished, as for a retarget, also when it later
+  came back to another ticket there.
+- **Failing partway.** A refused `adopt` changes nothing. A refused `rebind`
+  leaves the ticket adopted for the work item, which only blocks a claim of that
+  ticket while the work item is active and not moved elsewhere; the workflow run
+  again finishes it. A failed publish is retried by running the workflow again:
+  `adopt` and `rebind` find the move made and write nothing, and both publishes
+  run. The two tickets have separate cursors and ledgers, so neither waits on
+  the other.
+- **The old ticket's note is not held back.** publish refuses to project a work
+  item at work onto a ticket marked a duplicate outside its own journal. That
+  check applies only on the ticket the work item reports to now, so the old
+  ticket still gets its closing note when it was marked a duplicate.
+- **Why a workflow and an engine method.** The engine owns the run record and
+  must change the binding and refs in one event, so status, publish and the
+  studio read one answer; the index is tracker data the engine never writes. The
+  workflow puts the tracker-side step before the engine step, which closes the
+  window a retarget leaves open (a claim between the retarget and its publish).
+  `rebind` can be run alone, which leaves that window, so the skill uses the
+  workflow.
+- **Every tracker can be rebound to and from.** The notes are comments, which
+  every tracker offers (`comment` is one of the operations the contract
+  requires), in entry mode too. The tracker contract and the conformance suite
+  do not change; `adopt` is stagecraft's own, on the publisher.
+- **Studio.** The Board follows the run's binding, so the work item's card moves
+  to the new tracker's columns, and its Ticket tab reads the new ticket. On the
+  old tracker's Board, a claim naming a work item rebound away is not shown as a
+  reservation. The history and the summary word the event.
+- **Known gaps.** A definition that reads `item.externalRefs` under a fixed kind
+  (a duplicate gate's CEL) is not rewritten by a rebind across kinds. A work item
+  moved A to B and back to A before A's first ticket had its closing note:
+  `status` counts A from the second arrival and does not report that note,
+  though publish on A still delivers it. A
+  stagecraft older than the `rebound` event cannot read a run that has one; the
+  run record's version does not move, since that would make every new run
+  unreadable to it, not only the rebound ones.
 
 **Why replay tolerates a reworded body.** The ledger refuses a key reused for a
 different request. `publish` derives its keys from the journal, so a different
@@ -3015,6 +3103,10 @@ record, and reads the named work item's run through swamp's `readModelData`:
   event from this ticket): counted as finished, so a new key is reserved. The
   retarget's `publish` points the new ticket's record at it ("Retargeting",
   under "The publisher").
+- **A run a rebind moved to another tracker** (its journal has a `rebound`
+  event away from this instance and this ticket): counted as finished, the
+  same. A record `adopt` marked for a work item not rebound here yet is refused
+  while the work item is active, and free once it has finished ("Rebinding").
 - **A run whose `externalRefs` name another ticket with no such retarget:**
   refused, since the index and the work item disagree.
 - **A ticket marked a duplicate:** refused, naming its primary ("Duplicates").

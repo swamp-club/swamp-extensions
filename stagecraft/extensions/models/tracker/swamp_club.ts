@@ -548,12 +548,18 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. swamp_club_test checks it equals SWAMP_CLUB_TYPE.
   type: "@swamp/stagecraft/swamp-club",
-  version: "2026.10.12.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.10.12.1",
       description: "Add describe, operate and round, the methods the " +
         "shipped tracker workflows call (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Rebind (#3292): an adopt round, the rebind resource " +
+        "and claim after a rebind (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

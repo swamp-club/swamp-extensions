@@ -45,6 +45,9 @@ import {
   claimTicket,
   moveClaim,
   readClaimedRun,
+  REBIND_SPEC,
+  rebindName,
+  RebindRecordSchema,
   TICKET_SPEC,
   TicketClaimSchema,
 } from "./claim.ts";
@@ -1468,6 +1471,13 @@ export const trackerResources = {
     // its work item, so retention counts versions and never age.
     garbageCollection: 20,
   },
+  [REBIND_SPEC]: {
+    description:
+      "Each work item adopted for a rebind onto this tracker: the tracker it was rebound from, which the rebind workflow publishes the old ticket on",
+    schema: RebindRecordSchema,
+    lifetime: "infinite" as const,
+    garbageCollection: 5,
+  },
 };
 
 /**
@@ -1525,18 +1535,29 @@ export async function publishWith(
   const argsOf = (ctx: TrackerContext) => ctx.globalArgs ?? {};
   const workItem = safePart("workItem", args.workItem);
   const { run, definition } = await readWorkItem(ctx, workItem);
-  // Only the tracker pinned at start: its cursor is the one the work
-  // item's status reads.
+  // The tracker pinned now, or one a rebind moved the work item away from,
+  // which still owes its ticket the events up to the rebind (DESIGN.md,
+  // "Rebinding"). Each instance moves its own cursor.
   const self = ctx.definition?.name;
-  if (self !== undefined && run.tracker.instance !== self) {
+  const wasBound = self !== undefined &&
+    run.journal.some((e) =>
+      e.type === "rebound" && e.from.tracker.instance === self
+    );
+  if (self !== undefined && run.tracker.instance !== self && !wasBound) {
     throw new Error(
-      `work item '${workItem}' was started against tracker ` +
+      `work item '${workItem}' reports to tracker ` +
         `'${run.tracker.instance}', not '${self}': publish it there`,
     );
   }
   // One segment per ticket: a retarget moves the rest of the journal
-  // to another ticket (DESIGN.md, "The publisher").
-  const segments = ticketSegments(run, definition, options.tracker);
+  // to another ticket, and a rebind to another tracker (DESIGN.md, "The
+  // publisher").
+  const segments = ticketSegments(
+    run,
+    definition,
+    options.tracker,
+    self ?? run.tracker.instance,
+  );
   if (segments.every((s) => s.issue === null)) {
     throw new Error(
       `work item '${workItem}' has no externalRefs.${options.tracker}; ` +
@@ -1711,7 +1732,11 @@ export async function publishWith(
     // its own journal is not projected there: a driver moves it first.
     // A segment a retarget ends, or a finished work item, still reaches
     // the ticket, so the move itself can be published.
-    if (k === lastTicket && run.status === "active") {
+    // Only on the ticket the work item reports to now: an instance a rebind
+    // moved it away from still gets its closing note (DESIGN.md,
+    // "Rebinding").
+    const current = self === undefined || run.tracker.instance === self;
+    if (k === lastTicket && run.status === "active" && current) {
       ticketNow = await port.fetch(issue);
       ticketStatus.set(issue, ticketNow.status.name);
       const primary = primaryOf(ticketNow);
@@ -1729,10 +1754,15 @@ export async function publishWith(
         );
       }
     }
-    // A retarget moved the work item here: the ticket index follows.
+    // A retarget or a rebind moved the work item here: the ticket index
+    // follows.
     if (!first && segment.opening !== undefined) {
       const opened = run.journal[segment.after - 1];
-      const refs = opened?.type === "retargeted" ? opened.to : {};
+      const refs = opened?.type === "retargeted"
+        ? opened.to
+        : opened?.type === "rebound"
+        ? opened.to.refs
+        : {};
       handles.push(
         ...await port.moveClaim({
           tracker: options.tracker,
@@ -1744,6 +1774,7 @@ export async function publishWith(
           key: workItem,
           factory: run.factory,
           now: now(),
+          instance: self ?? run.tracker.instance,
         }),
       );
     }
@@ -2157,6 +2188,82 @@ export async function claimWith(
     }
   }
   return { dataHandles: [...written, ...handles] };
+}
+
+/**
+ * adopt's body (DESIGN.md, "Rebinding"): the first step of a rebind onto
+ * this tracker. Reads the ticket, then points its index record at the work
+ * item, marked adopting, before the work item's rebind names the ticket, so
+ * a claim of the ticket in between finds the rebind under way rather than
+ * starting a second work item. Records the tracker the work item comes from
+ * for the workflow's later steps. Writes nothing to the ticket. Run again
+ * after the rebind has landed, it reports that and changes nothing.
+ */
+export async function adoptWith(
+  ctx: TrackerContext,
+  args: { workItem: string; issue: string },
+  port: TrackerPort,
+  options: Pick<TrackerModelOptions, "tracker">,
+  now: () => Date,
+): Promise<MethodOutput> {
+  const workItem = safePart("workItem", args.workItem);
+  const { run } = await readWorkItem(ctx, workItem);
+  const here = instanceName(ctx);
+  const issue = await port.fetch(args.issue);
+  const label = `${issue.display} (${issue.id})`;
+  const primary = primaryOf(issue);
+  if (primary !== undefined) throw new Error(duplicateRefusal(issue, primary));
+  const handles: unknown[] = [];
+  if (run.tracker.instance === here) {
+    // Re-run after the rebind landed: the index follows on publish.
+    if (run.externalRefs[options.tracker] === issue.id) {
+      ctx.logger.info("{summary}", {
+        summary: `'${workItem}' already reports to ${label} on '${here}'`,
+      });
+      return { dataHandles: [] };
+    }
+    throw new Error(
+      `'${workItem}' already reports to tracker '${here}'; retarget moves ` +
+        "it to another ticket there",
+    );
+  }
+  if (run.status !== "active") {
+    throw new Error(
+      `'${workItem}' is ${run.status}; only a work item at work is rebound`,
+    );
+  }
+  handles.push(
+    ...await port.moveClaim({
+      tracker: options.tracker,
+      issue: { id: issue.id, display: issue.display },
+      recordName: ticketName(issue.id),
+      key: workItem,
+      factory: run.factory,
+      now: now(),
+      instance: here,
+      adopting: { at: run.journal.length },
+    }),
+  );
+  handles.push(
+    await resources(ctx).write(
+      REBIND_SPEC,
+      rebindName(workItem),
+      {
+        workItem,
+        from: run.tracker.instance,
+        issue: issue.id,
+        display: issue.display,
+        externalRefs: refsOf(options.tracker, issue),
+        at: now().toISOString(),
+      } satisfies z.infer<typeof RebindRecordSchema>,
+    ),
+  );
+  ctx.logger.info("{summary}", {
+    summary: `${label} is adopted for '${workItem}', which reports to ` +
+      `'${run.tracker.instance}' until its rebind: rebind it to '${here}' next`,
+    externalRefs: refsOf(options.tracker, issue),
+  });
+  return { dataHandles: handles };
 }
 
 /** The create, fetch_issue, claim, comment, set_status, relate, unrelate and

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/stagecraft"
-version: "2026.11.12.1"
+version: "2026.11.13.1"
 license: "AGPL-3.0-or-later"
 description: |
   stagecraft builds factories. A factory describes your process as a set of
@@ -51,7 +51,9 @@ description: |
   `@swamp/stagecraft/publish`, `claim`, `create`, `fetch-issue` and
   `mark-duplicate`, each with `--input tracker=<instance>`, and
   `@swamp/stagecraft/conformance`, which checks a tracker against the tracker
-  contract.
+  contract. `@swamp/stagecraft/rebind` moves a work item in flight to the
+  tracker its factory is bound to now (its first step is
+  `@swamp/stagecraft/adopt`), leaving the old ticket a note naming the new one.
 
   ## Your own tracker
 
@@ -82,6 +84,8 @@ workflows:
   - claim.yaml
   - create.yaml
   - fetch_issue.yaml
+  - adopt.yaml
+  - rebind.yaml
   - conformance.yaml
 
 additionalFiles:

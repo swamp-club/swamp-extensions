@@ -417,6 +417,7 @@ export function runAsScenario(
   let dispatches = 0;
   let dispatchOverrides = 0;
   let retargets = 0;
+  let rebinds = 0;
   let last: number | null = null;
   const transitionOf = (stage: string, name: string) =>
     [
@@ -492,6 +493,9 @@ export function runAsScenario(
       case "retargeted":
         retargets++;
         break;
+      case "rebound":
+        rebinds++;
+        break;
       default:
         // started, reset, usage, outcome, checkpoint and awaiting: the
         // scenario's own start, and records of dispatches it leaves out or
@@ -510,6 +514,11 @@ export function runAsScenario(
       `${dispatchOverrides} dispatch override(s) are left out: a scenario ` +
         "grants only cycle overrides, so where the run hit its dispatch " +
         "cap the replay may go differently",
+    );
+  }
+  if (rebinds > 0) {
+    notes.push(
+      `${rebinds} rebind(s) are left out: a scenario runs with no tracker`,
     );
   }
   if (retargets > 0) {

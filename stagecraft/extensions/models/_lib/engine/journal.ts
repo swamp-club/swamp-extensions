@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
+import { TrackerBindingSchema } from "./tracker_binding.ts";
 
 // ---------------------------------------------------------------------------
 // The journal: an append-only record of everything that happened to a work
@@ -99,6 +100,12 @@ const EVENT_BASE = {
   cycle: z.number().int().positive(),
   actor: ActorSchema,
 };
+
+/** One side of a rebind: the tracker a work item reports to, and its refs. */
+const ReboundSideSchema = z.strictObject({
+  tracker: TrackerBindingSchema,
+  refs: z.record(z.string(), z.string()),
+});
 
 export const JournalEventSchema = z.discriminatedUnion("type", [
   z.strictObject({
@@ -199,6 +206,15 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
     /** The externalRefs before and after: retarget replaces the whole map. */
     from: z.record(z.string(), z.string()),
     to: z.record(z.string(), z.string()),
+    reason: z.string().min(1),
+  }),
+  z.strictObject({
+    ...EVENT_BASE,
+    type: z.literal("rebound"),
+    /** The tracker binding and externalRefs before and after: rebind moves
+     * the work item to another tracker instance, replacing both whole. */
+    from: ReboundSideSchema,
+    to: ReboundSideSchema,
     reason: z.string().min(1),
   }),
 ]);

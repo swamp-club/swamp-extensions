@@ -120,12 +120,18 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. linear_test checks it equals LINEAR_TYPE.
   type: "@swamp/stagecraft/linear",
-  version: "2026.10.12.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.10.12.1",
       description: "Add describe, operate and round, the methods the " +
         "shipped tracker workflows call (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Rebind (#3292): an adopt round, the rebind resource " +
+        "and claim after a rebind (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

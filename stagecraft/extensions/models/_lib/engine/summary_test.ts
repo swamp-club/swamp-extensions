@@ -29,6 +29,7 @@ import {
   describeStatus,
   dispatch,
   grantOverrideMethod,
+  rebindMethod,
   recordProductMethod,
   recordUsageMethod,
   retargetMethod,
@@ -196,6 +197,34 @@ Deno.test("summary: a retargeted work item shows its current refs and the ones b
       "retargeted from linear.display ABC-1 to linear uuid-9, " +
       "linear.display ABC-9: " +
       "ABC-1 duplicates ABC-9",
+    ]
+  ) {
+    assert(markdown.includes(expected), `missing ${expected}\n${markdown}`);
+  }
+});
+
+Deno.test("summary: a rebound work item names both trackers and keeps the refs before", async () => {
+  const { swamp, env, ctx, expected } = await reviewed();
+  // The factory moves to another tracker instance, and the work with it.
+  swamp.factory("team", stopsDefinition(), { tracker: "board-2" });
+  await rebindMethod(
+    ctx(),
+    {
+      tracker: "board-2",
+      externalRefs: { builtin: "ops-9", "builtin.display": "OPS-9" },
+      reason: "the team moved board",
+      ...await expected(),
+    },
+    env,
+  );
+  await summary(ctx(), env);
+  const markdown = String(swamp.logs.at(-1)?.props?.summary);
+  for (
+    const expected of [
+      "- **Tracker:** builtin ops-9, builtin.display OPS-9",
+      "- **Previously:** linear.display ABC-1",
+      "rebound from tracker 'board' (linear.display ABC-1) to tracker " +
+      "'board-2' (builtin ops-9, builtin.display OPS-9): the team moved board",
     ]
   ) {
     assert(markdown.includes(expected), `missing ${expected}\n${markdown}`);

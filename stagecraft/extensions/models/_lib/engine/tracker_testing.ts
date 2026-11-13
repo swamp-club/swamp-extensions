@@ -50,6 +50,7 @@ export {
   FACTORY_TYPE,
   grantOverrideMethod,
   type MethodContextLike,
+  rebindMethod,
   recordProductMethod,
   retargetMethod,
   startWorkItem,

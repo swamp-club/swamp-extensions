@@ -72,10 +72,10 @@ This skill covers **authoring** a factory and **driving** its work items.
    same user, so nothing but this rule stops you approving your own work. Never
    run `approve`, `decline`, `grant_override`, `advance` with `confirm=true`, or
    `reset` without the person's explicit word for that decision, in this
-   conversation. When you run one of them, or `retarget`, on their word, pass
-   `onBehalfOf` naming them, so the journal and the summary say who decided. An
-   advance you take on your own under rule 5 is yours: it names no one, even
-   right after an approval.
+   conversation. When you run one of them, or `retarget` or `rebind`, on their
+   word, pass `onBehalfOf` naming them, so the journal and the summary say who
+   decided. An advance you take on your own under rule 5 is yours: it names no
+   one, even right after an approval.
 5. **Advance on your own only when it is safe.** Count the ready exits that are
    neither `(manual)` nor `[human: ...]`. If there is exactly one and no
    human-gated exit is ready, advance on it. Otherwise stop and ask. Ready
@@ -137,6 +137,7 @@ title), so swamp stores it as written rather than evaluating a `${{ }}` in it.
 | `grant_override`  | `kind=cycle` with `stage`, or `kind=dispatch`; `note`, expect                     | yes              |
 | `reset`           | `confirm=reset`, `repin` (optional), expect                                       | yes              |
 | `retarget`        | `externalRefs` (a JSON object), `reason`, expect                                  | yes              |
+| `rebind`          | through `@swamp/stagecraft/rebind` (below)                                        | yes              |
 
 Factory methods run by instance name: `swamp behavior run <factory> validate`
 checks a factory definition in full and runs its saved scenarios.
@@ -180,7 +181,13 @@ When a person says a ticket duplicates another, mark it with
 `swamp workflow run @swamp/stagecraft/mark-duplicate --input tracker=<tracker> --input issue=<duplicate> --input primary=<primary>`,
 which also closes it; its work moves to the primary by a retarget or the
 definition's duplicate exit. See
-[references/driving.md](references/driving.md#duplicates).
+[references/driving.md](references/driving.md#duplicates). When the person moves
+the team to another tracker, work in flight stays on its old one until they say
+to move it; then, once the factory is bound to the new tracker and validates,
+run
+`swamp workflow run @swamp/stagecraft/rebind --input tracker=<new-tracker> --input workItem=<key> --input issue=<ticket> --input 'reason=<their words>' --input onBehalfOf=<person>`
+with the expectations, and publish on the new tracker from then on. See
+[references/driving.md](references/driving.md#move-work-to-another-tracker).
 
 ## When something is refused
 

@@ -49,6 +49,7 @@ import {
   type TrackerStep,
 } from "./publish_rounds.ts";
 import {
+  adoptWith,
   claimWith,
   createWith,
   DESCRIPTION_NAME,
@@ -134,6 +135,7 @@ export const ROUND_KINDS = [
   "claim",
   "create",
   "fetch_issue",
+  "adopt",
   "conformance",
 ] as const;
 
@@ -147,14 +149,15 @@ const optionalText = (description: string) =>
 export const roundArguments = z.object({
   kind: z.enum(ROUND_KINDS).describe(
     "What the run does: publish a work item, mark a duplicate, claim a " +
-      "ticket, create one, or fetch one",
+      "ticket, create one, fetch one, or adopt one for a rebind",
   ),
   run: z.string().min(1).describe(
     "The run's id (a workflow's run.id): a new run starts afresh",
   ),
-  workItem: optionalText("publish: the work item's key"),
+  workItem: optionalText("publish, adopt: the work item's key"),
   issue: optionalText(
-    "mark_duplicate: the duplicate ticket; claim, fetch_issue: the ticket",
+    "mark_duplicate: the duplicate ticket; claim, fetch_issue, adopt: the " +
+      "ticket",
   ),
   primary: optionalText("mark_duplicate: the ticket it duplicates"),
   factory: optionalText("claim: the factory to start a new work item under"),
@@ -194,6 +197,7 @@ function checkArguments(args: RoundArguments): void {
     mark_duplicate: ["issue", "primary"],
     claim: ["issue"],
     fetch_issue: ["issue"],
+    adopt: ["workItem", "issue"],
     create: ["title", "type"],
     conformance: ["statusNames", "createType", "missing"],
   };
@@ -523,6 +527,14 @@ async function runDeliveryRound(
             body: args.body ?? "",
             type: needs(args, "type"),
           },
+          port,
+          options,
+          now,
+        );
+      case "adopt":
+        return adoptWith(
+          ctx,
+          { workItem: needs(args, "workItem"), issue: needs(args, "issue") },
           port,
           options,
           now,

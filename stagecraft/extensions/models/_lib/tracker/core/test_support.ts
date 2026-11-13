@@ -23,6 +23,7 @@ import {
   type FakeSwamp,
   grantOverrideMethod,
   type ProductKind,
+  rebindMethod,
   recordProductMethod,
   retargetMethod,
   startWorkItem,
@@ -305,6 +306,16 @@ export async function trackedItem(
       await retargetMethod(
         ctx(),
         { externalRefs, reason, ...(await expected()) },
+        env,
+      ),
+    rebind: async (
+      tracker: string,
+      externalRefs: Record<string, string>,
+      reason = "moved tracker",
+    ) =>
+      await rebindMethod(
+        ctx(),
+        { tracker, externalRefs, reason, ...(await expected()) },
         env,
       ),
   };

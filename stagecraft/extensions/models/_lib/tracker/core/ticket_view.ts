@@ -146,6 +146,7 @@ export function commentFor(
     // Said by the notes of each ticket's segment (ticketSegments), since
     // what to say depends on the tracker.
     case "retargeted":
+    case "rebound":
       return null;
   }
 }
@@ -194,46 +195,109 @@ function displayIn(refs: Record<string, string>, tracker: string): string {
 
 /**
  * The journal split into one segment per ticket, in journal order: one
- * segment when no retarget changed this tracker's ref. Ref values are free
- * input and go into the notes as given; the reason is free text and is left
- * out, as an asserted actor is (swamp-club#2284).
+ * segment when no retarget changed this tracker's ref and no rebind moved
+ * the work item to or from this instance. `instance` is the tracker instance
+ * publishing (the one pinned now when left out): a rebind away from it ends
+ * its last ticket's segment, and a rebind onto it starts one; events while
+ * the work item reports to another instance have no ticket here. Ref values
+ * are free input and go into the notes as given; the reason is free text and
+ * is left out, as an asserted actor is (swamp-club#2284).
  */
 export function ticketSegments(
   run: RunRecord,
   definition: FactoryDefinition,
   tracker: string,
+  instance: string = run.tracker.instance,
 ): TicketSegment[] {
   const statusOf = (stage: string) =>
     definition.stages.find((s) => s.id === stage)?.tracker?.status ?? null;
   const item = `**${run.key}**`;
-  const firstMove = run.journal.find((e) => e.type === "retargeted");
+  // Where the work item started: the first move's "from" side, else now.
+  const firstMove = run.journal.find((e) =>
+    e.type === "retargeted" || e.type === "rebound"
+  );
+  const initialRefs = firstMove?.type === "retargeted"
+    ? firstMove.from
+    : firstMove?.type === "rebound"
+    ? firstMove.from.refs
+    : run.externalRefs;
+  const firstRebind = run.journal.find((e) => e.type === "rebound");
+  let bound =
+    (firstRebind?.type === "rebound"
+      ? firstRebind.from.tracker.instance
+      : run.tracker.instance) === instance;
   const segments: TicketSegment[] = [];
   let current: Pick<TicketSegment, "issue" | "after" | "opening"> = {
-    issue: ticketIn(
-      firstMove?.type === "retargeted" ? firstMove.from : run.externalRefs,
-      tracker,
-    ),
+    issue: bound ? ticketIn(initialRefs, tracker) : null,
     after: 0,
   };
-  run.journal.forEach((event, index) => {
-    if (event.type !== "retargeted") return;
-    const from = ticketIn(event.from, tracker);
-    const to = ticketIn(event.to, tracker);
-    if (from === to) return;
-    const version = index + 1;
+  const end = (
+    version: number,
+    stage: string,
+    closing: string,
+  ) => {
     segments.push({
       ...current,
       through: version,
-      status: statusOf(event.stage),
+      status: statusOf(stage),
       statusVersion: version - 1,
-      closing: {
-        journalVersion: version,
-        body: to === null
-          ? `${item} no longer reports to this ticket.`
-          : `${item} moved to ${displayIn(event.to, tracker)}; its ` +
-            "updates continue there.",
-      },
+      closing: { journalVersion: version, body: closing },
     });
+  };
+  run.journal.forEach((event, index) => {
+    const version = index + 1;
+    if (event.type === "rebound") {
+      const leaving = bound && event.from.tracker.instance === instance;
+      const arriving = event.to.tracker.instance === instance;
+      if (!leaving && !arriving) return;
+      const toKind = event.to.tracker.kind;
+      const there = (side: "from" | "to") => {
+        const { tracker: binding, refs } = event[side];
+        const display = displayIn(refs, binding.kind);
+        return `tracker \`${binding.instance}\`` +
+          (display === "" ? "" : ` (${display})`);
+      };
+      if (leaving) {
+        end(
+          version,
+          event.stage,
+          `${item} moved to ${there("to")}; its updates continue there.`,
+        );
+      } else {
+        // The segment before the work item came here has no ticket here.
+        segments.push({
+          ...current,
+          through: version,
+          status: null,
+          statusVersion: version - 1,
+        });
+      }
+      bound = arriving;
+      current = arriving
+        ? {
+          issue: ticketIn(event.to.refs, toKind),
+          after: version,
+          opening: {
+            journalVersion: version,
+            body: `${item} continued here from ${there("from")}, at stage ` +
+              `**${event.stage}**.`,
+          },
+        }
+        : { issue: null, after: version };
+      return;
+    }
+    if (event.type !== "retargeted" || !bound) return;
+    const from = ticketIn(event.from, tracker);
+    const to = ticketIn(event.to, tracker);
+    if (from === to) return;
+    end(
+      version,
+      event.stage,
+      to === null
+        ? `${item} no longer reports to this ticket.`
+        : `${item} moved to ${displayIn(event.to, tracker)}; its ` +
+          "updates continue there.",
+    );
     current = {
       issue: to,
       after: version,
@@ -249,7 +313,7 @@ export function ticketSegments(
   segments.push({
     ...current,
     through: run.journal.length,
-    status: statusOf(run.stage),
+    status: bound ? statusOf(run.stage) : null,
     statusVersion: run.journal.length,
   });
   return segments;

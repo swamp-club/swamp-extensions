@@ -31,8 +31,40 @@ import {
 } from "../../extensions/models/_lib/engine/work_item_ops.ts";
 
 import { parseExample } from "../../extensions/models/_lib/engine/fake_swamp.ts";
-import { KINDS, workflowName } from "../../scripts/build_workflows.ts";
+import {
+  KINDS,
+  rebindWorkflow,
+  workflowName,
+} from "../../scripts/build_workflows.ts";
 import { splitWords } from "../harness.ts";
+
+/** Every shipped workflow: its name, and its inputs with whether each is
+ * required. */
+const SHIPPED_WORKFLOWS: {
+  name: string;
+  inputs: { name: string; required: boolean }[];
+}[] = [
+  ...KINDS.map((k) => ({
+    name: workflowName(k.kind),
+    inputs: k.inputs.map((i) => ({
+      name: i.name,
+      required: i.default === undefined,
+    })),
+  })),
+  (() => {
+    const rebind = rebindWorkflow() as {
+      name: string;
+      inputs: { properties: Record<string, unknown>; required: string[] };
+    };
+    return {
+      name: rebind.name,
+      inputs: Object.keys(rebind.inputs.properties).map((name) => ({
+        name,
+        required: rebind.inputs.required.includes(name),
+      })),
+    };
+  })(),
+];
 
 const BUILTIN_TRACKER_TYPE = builtinTrackerModel.type;
 // ---------------------------------------------------------------------------
@@ -477,7 +509,7 @@ export function checkCommand(
   // A shipped tracker workflow: its name, and inputs it declares, with every
   // input it requires.
   if (is("workflow", "run")) {
-    const kind = KINDS.find((k) => workflowName(k.kind) === args[2]);
+    const kind = SHIPPED_WORKFLOWS.find((w) => w.name === args[2]);
     if (kind === undefined) return `no shipped workflow '${args[2]}'`;
     const given: string[] = [];
     const rest = args.slice(3);
@@ -491,7 +523,7 @@ export function checkCommand(
       given.push(name);
     }
     const missing = kind.inputs.filter((input) =>
-      input.default === undefined && !given.includes(input.name)
+      input.required && !given.includes(input.name)
     ).map((input) => input.name);
     return missing.length === 0
       ? null

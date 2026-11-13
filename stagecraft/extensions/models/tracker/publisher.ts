@@ -83,13 +83,22 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it.
   type: "@swamp/stagecraft/publisher",
-  version: "2026.10.12.1",
+  version: "2026.11.12.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.12.1",
+      description: "Rebind (#3292): an adopt round and the rebind resource " +
+        "(no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: PublisherArgumentsSchema,
   resources: {
     issue: trackerResources.issue,
     delivery: trackerResources.delivery,
     cursor: trackerResources.cursor,
     ticket: trackerResources.ticket,
+    rebind: trackerResources.rebind,
     ...roundResource,
   },
   methods: {

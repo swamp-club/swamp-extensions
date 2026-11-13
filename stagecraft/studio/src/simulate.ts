@@ -417,6 +417,9 @@ export function journalText(e: JournalEvent): string {
       return `checkpoint for dispatch ${e.dispatchId} v${e.version}`;
     case "retargeted":
       return `retargeted: ${e.reason}`;
+    case "rebound":
+      return `rebound from tracker ${e.from.tracker.instance} to ` +
+        `${e.to.tracker.instance}: ${e.reason}`;
   }
 }
 

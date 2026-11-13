@@ -36,6 +36,7 @@ import {
   METRICS_SPEC,
   openDispatchesMethod,
   PayloadInput,
+  rebindMethod,
   rebuildMetrics,
   recordCheckpointMethod,
   recordOutcomeMethod,
@@ -90,7 +91,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.05.2",
+  version: "2026.11.12.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -128,6 +129,13 @@ export const model = {
       toVersion: "2026.11.05.2",
       description: "Run record schemaVersion 2: work mode method becomes " +
         "behavior on each dispatch (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Add rebind, which moves a work item to the tracker " +
+        "its factory is bound to now, and the rebound journal event " +
+        "(no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -471,6 +479,35 @@ export const model = {
         },
         context: MethodContextLike,
       ) => retargetMethod(context, args, systemEnv),
+    },
+    rebind: {
+      description:
+        "Move the work item to the tracker its factory is bound to now: replace the tracker pinned at start and externalRefs together, and journal why; no stage change",
+      arguments: z.object({
+        tracker: z.string().min(1).describe(
+          "The tracker instance the factory is bound to now",
+        ),
+        externalRefs: ExternalRefsInput,
+        reason: z.string().min(1).describe("Why the work moves tracker"),
+        ...ExpectedInputs,
+        // "" is none: the rebind workflow passes it when it has none.
+        onBehalfOf: z.preprocess(
+          (v) => v === "" ? undefined : v,
+          ActorInputs.onBehalfOf,
+        ),
+      }),
+      execute: (
+        args: {
+          tracker: string;
+          externalRefs: Record<string, string> | string;
+          reason: string;
+          expectedStage: string;
+          expectedCycle: number;
+          expectedEra: string;
+          onBehalfOf?: string;
+        },
+        context: MethodContextLike,
+      ) => rebindMethod(context, args, systemEnv),
     },
   },
 };

@@ -694,6 +694,172 @@ Deno.test("ticketSegments: one segment without a retarget; each retarget of this
   );
 });
 
+Deno.test("ticketSegments: a rebind ends the old instance's ticket and starts the new instance's, each with a note naming the other", () => {
+  const started: JournalEvent = {
+    ...BASE,
+    stage: "write",
+    type: "started",
+    factory: "team",
+    definition: { digest: "sha256:x", version: 1 },
+  };
+  const rebound: JournalEvent = {
+    ...BASE,
+    stage: "write",
+    type: "rebound",
+    from: {
+      tracker: { instance: "board", kind: "builtin" },
+      refs: { builtin: "ops-1", "builtin.display": "SREMON-2131" },
+    },
+    to: {
+      tracker: { instance: "lin", kind: "linear" },
+      refs: { linear: "u-9", "linear.display": "ABC-9" },
+    },
+    reason: "a free-text reason",
+    actor: NOBODY,
+  };
+  const advanced: JournalEvent = {
+    ...BASE,
+    stage: "write",
+    type: "advanced",
+    transition: "submit",
+    to: "review",
+    toCycle: 1,
+  };
+  const run: RunRecord = {
+    ...runWith("review", [started, rebound, advanced]),
+    tracker: { instance: "lin", kind: "linear" },
+    externalRefs: { linear: "u-9", "linear.display": "ABC-9" },
+  };
+  // The old instance: its ticket through the rebind, its status only up to
+  // the stage then, and nothing after.
+  const old = ticketSegments(run, definition(), "builtin", "board");
+  assertEquals(
+    old.map((s) => [s.issue, s.after, s.through, s.status, s.statusVersion]),
+    [["ops-1", 0, 2, "in_progress", 1], [null, 2, 3, null, 3]],
+  );
+  assertEquals(
+    old[0].closing?.body,
+    `**${KEY}** moved to tracker \`lin\` (ABC-9); its updates continue there.`,
+  );
+  // The new instance: nothing before the rebind; a note naming where the
+  // work came from, then every later event and the current stage.
+  const now = ticketSegments(run, definition(), "linear", "lin");
+  assertEquals(
+    now.map((s) => [s.issue, s.after, s.through, s.status, s.statusVersion]),
+    [[null, 0, 2, null, 1], ["u-9", 2, 3, "in_review", 3]],
+  );
+  assertEquals(
+    now[1].opening?.body,
+    `**${KEY}** continued here from tracker \`board\` (SREMON-2131), at ` +
+      "stage **write**.",
+  );
+  assertEquals(now[1].opening?.journalVersion, 2);
+  assert(
+    ![...old, ...now].some((s) =>
+      `${s.opening?.body}${s.closing?.body}`.includes("reason")
+    ),
+  );
+  // Left out, the instance is the one pinned now.
+  assertEquals(ticketSegments(run, definition(), "linear"), now);
+  // The comments leave the rebind to the segments' notes.
+  assertEquals(commentFor(KEY, rebound, definition()), null);
+  // An instance the work item never reported to has no ticket at all.
+  assertEquals(
+    ticketSegments(run, definition(), "builtin", "elsewhere").every((s) =>
+      s.issue === null
+    ),
+    true,
+  );
+});
+
+Deno.test("ticketSegments: a rebind between two instances of one kind splits by instance, though the refs share a key", () => {
+  const rebound: JournalEvent = {
+    ...BASE,
+    stage: "write",
+    type: "rebound",
+    from: {
+      tracker: { instance: "team-a", kind: "builtin" },
+      refs: { builtin: "a-1" },
+    },
+    to: {
+      tracker: { instance: "team-b", kind: "builtin" },
+      refs: { builtin: "b-1" },
+    },
+    reason: "r",
+    actor: NOBODY,
+  };
+  const run: RunRecord = {
+    ...runWith("write", [{
+      ...BASE,
+      stage: "write",
+      type: "started",
+      factory: "team",
+      definition: { digest: "sha256:x", version: 1 },
+    }, rebound]),
+    tracker: { instance: "team-b", kind: "builtin" },
+    externalRefs: { builtin: "b-1" },
+  };
+  // Not a retarget on either instance: team-a never gets b-1, and team-b
+  // never gets a-1.
+  assertEquals(
+    ticketSegments(run, definition(), "builtin", "team-a").map((s) => s.issue),
+    ["a-1", null],
+  );
+  assertEquals(
+    ticketSegments(run, definition(), "builtin", "team-b").map((s) => s.issue),
+    [null, "b-1"],
+  );
+});
+
+Deno.test("ticketSegments: a retarget on the new instance after a rebind splits there, and the old instance ignores it", () => {
+  const events: JournalEvent[] = [
+    {
+      ...BASE,
+      stage: "write",
+      type: "started",
+      factory: "team",
+      definition: { digest: "sha256:x", version: 1 },
+    },
+    {
+      ...BASE,
+      stage: "write",
+      type: "rebound",
+      from: {
+        tracker: { instance: "board", kind: "builtin" },
+        refs: { builtin: "ops-1" },
+      },
+      to: {
+        tracker: { instance: "lin", kind: "linear" },
+        refs: { linear: "u-1" },
+      },
+      reason: "r",
+      actor: NOBODY,
+    },
+    {
+      ...BASE,
+      stage: "write",
+      type: "retargeted",
+      from: { linear: "u-1" },
+      to: { linear: "u-2" },
+      reason: "r",
+      actor: NOBODY,
+    },
+  ];
+  const run: RunRecord = {
+    ...runWith("write", events),
+    tracker: { instance: "lin", kind: "linear" },
+    externalRefs: { linear: "u-2" },
+  };
+  assertEquals(
+    ticketSegments(run, definition(), "linear", "lin").map((s) => s.issue),
+    [null, "u-1", "u-2"],
+  );
+  assertEquals(
+    ticketSegments(run, definition(), "builtin", "board").map((s) => s.issue),
+    ["ops-1", null],
+  );
+});
+
 // --- duplicate marks --------------------------------------------------------
 
 function duplicateDoc(): FactoryDefinition {

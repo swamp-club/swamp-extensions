@@ -148,6 +148,11 @@ function detail(event: JournalEvent, run: RunRecord): string {
     case "retargeted":
       return `retargeted from ${refsText(event.from)} to ` +
         `${refsText(event.to)}: ${event.reason}`;
+    case "rebound":
+      return `rebound from tracker '${event.from.tracker.instance}' ` +
+        `(${refsText(event.from.refs)}) to tracker ` +
+        `'${event.to.tracker.instance}' (${refsText(event.to.refs)}): ` +
+        event.reason;
   }
 }
 
@@ -236,7 +241,11 @@ function renderMarkdown(run: RunRecord, metrics: Metrics): string {
   const refs = Object.entries(run.externalRefs);
   // Every map the work item pointed at before, oldest first.
   const previous = run.journal.flatMap((e) =>
-    e.type === "retargeted" ? [e.from] : []
+    e.type === "retargeted"
+      ? [e.from]
+      : e.type === "rebound"
+      ? [e.from.refs]
+      : []
   );
   const lines = [
     `# Work item ${run.key}${run.title === undefined ? "" : `: ${run.title}`}`,

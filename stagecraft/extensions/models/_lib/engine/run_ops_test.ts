@@ -31,6 +31,8 @@ import {
   lastAwaitingEvent,
   openDispatches,
   parkAtDispatchCap,
+  rebind,
+  type RebindInput,
   recordApproval,
   recordCheckpoint,
   recordDispatch,
@@ -1220,6 +1222,135 @@ Deno.test("retarget: refused when finished, stale, naming no ticket, unchanged o
       env,
     ).ok,
   );
+});
+
+Deno.test("rebind: replaces the tracker binding and externalRefs together, in one journaled event", async () => {
+  const env = testEnv();
+  let run = start(
+    DEFINITION,
+    {
+      key: "wi-1",
+      externalRefs: { builtin: "ops-1", "builtin.display": "SREMON-2131" },
+      tracker: { instance: "board", kind: "builtin" },
+      factory: "team",
+      definitionDigest: "sha256:l",
+    },
+    ALICE,
+    env,
+  );
+  run = await toReview(run, env);
+  const result = rebind(
+    run,
+    expectedOf(run),
+    {
+      tracker: { instance: "jira", kind: "jira" },
+      externalRefs: { jira: "10023", "jira.display": "SREMON-2131" },
+      reason: "the team moved to Jira",
+    },
+    NOBODY,
+    env,
+  );
+  assert(result.ok, result.ok ? "" : result.reason);
+  assertEquals(result.run.tracker, { instance: "jira", kind: "jira" });
+  assertEquals(result.run.externalRefs, {
+    jira: "10023",
+    "jira.display": "SREMON-2131",
+  });
+  const {
+    tracker: _t,
+    externalRefs: _r,
+    journal: after,
+    ...restAfter
+  } = result.run;
+  const {
+    tracker: _t0,
+    externalRefs: _r0,
+    journal: before,
+    ...restBefore
+  } = run;
+  assertEquals(restAfter, restBefore);
+  assertEquals(after.slice(0, before.length), before);
+  assertEquals(after.length, before.length + 1);
+  const last = after[after.length - 1];
+  assert(last.type === "rebound");
+  assertEquals(last.from, {
+    tracker: { instance: "board", kind: "builtin" },
+    refs: { builtin: "ops-1", "builtin.display": "SREMON-2131" },
+  });
+  assertEquals(last.to, {
+    tracker: { instance: "jira", kind: "jira" },
+    refs: { jira: "10023", "jira.display": "SREMON-2131" },
+  });
+  assertEquals(last.reason, "the team moved to Jira");
+  assertEquals([last.stage, last.cycle, last.era], ["review", 1, "era-1"]);
+  // The run record still parses with the event in it.
+  assert(parseRun(result.run).ok);
+});
+
+Deno.test("rebind: refused when finished, stale, to the same instance, naming no ticket on the new tracker, or without a reason", async () => {
+  const env = testEnv();
+  const run = start(
+    DEFINITION,
+    {
+      key: "wi-1",
+      externalRefs: { builtin: "ops-1" },
+      tracker: { instance: "board", kind: "builtin" },
+      factory: "team",
+      definitionDigest: "sha256:l",
+    },
+    ALICE,
+    env,
+  );
+  const ok: RebindInput = {
+    tracker: { instance: "lin", kind: "linear" },
+    externalRefs: { linear: "u-1", "linear.display": "ABC-1" },
+    reason: "moved",
+  };
+  const refused = (
+    r: RunRecord,
+    input: RebindInput,
+    expected = expectedOf(r),
+  ): string => {
+    const result = rebind(r, expected, input, ALICE, env);
+    assert(!result.ok);
+    return result.reason;
+  };
+  assert(rebind(run, expectedOf(run), ok, ALICE, env).ok);
+  assert(
+    refused(run, ok, { ...expectedOf(run), cycle: 2 }).startsWith("stale:"),
+  );
+  assert(
+    refused(run, { ...ok, tracker: { instance: "board", kind: "builtin" } })
+      .includes("already reports to tracker 'board'"),
+  );
+  for (
+    const externalRefs of [
+      {} as Record<string, string>,
+      { "linear.display": "ABC-1" },
+      { linear: "" },
+      // A ticket, but on another tracker than the one moved to.
+      { builtin: "ops-1" },
+    ]
+  ) {
+    assert(
+      refused(run, { ...ok, externalRefs }).includes(
+        "naming the ticket on 'lin'",
+      ),
+      JSON.stringify(externalRefs),
+    );
+  }
+  assert(refused(run, { ...ok, reason: "  " }).includes("reason"));
+  const aborted = await advance(
+    run,
+    DEFINITION,
+    expectedOf(run),
+    { transition: "abort" },
+    PASS,
+    ALICE,
+    env,
+  );
+  assert(aborted.ok);
+  assert(refused(aborted.run, ok).includes("finished"));
 });
 
 // --- the dispatch lifecycle (swamp-club #3144) ---------------------------------

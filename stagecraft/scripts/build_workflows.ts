@@ -46,6 +46,7 @@ interface Kind {
     | "claim"
     | "create"
     | "fetch_issue"
+    | "adopt"
     | "conformance";
   file: string;
   id: string;
@@ -149,6 +150,23 @@ export const KINDS: Kind[] = [
       "item from it.",
     rounds: 3,
     inputs: [TRACKER, {
+      name: "issue",
+      description: "The ticket: its stable id, or its display identifier",
+    }],
+  },
+  {
+    kind: "adopt",
+    file: "adopt.yaml",
+    id: "c37c0318-7b03-4b0d-a027-fc964f2b29c7",
+    description:
+      "The first step of a rebind, which @swamp/stagecraft/rebind runs: " +
+      "point the new ticket's index record at the work item before the " +
+      "work item names it, so no claim starts a second work item there.",
+    rounds: 3,
+    inputs: [TRACKER, {
+      name: "workItem",
+      description: "The work item's key",
+    }, {
       name: "issue",
       description: "The ticket: its stable id, or its display identifier",
     }],
@@ -310,6 +328,143 @@ export function workflow(k: Kind): Record<string, unknown> {
   };
 }
 
+/** The rebind workflow (DESIGN.md, "Rebinding"): adopt the new ticket,
+ * rebind the work item, then publish the old ticket and the new one. Each
+ * step is a workflow or method stagecraft ships, so it is not rounds. */
+export const REBIND_FILE = "rebind.yaml";
+
+export function rebindWorkflow(): Record<string, unknown> {
+  const record =
+    `data.latest(inputs.tracker, "rebind-" + inputs.workItem).attributes`;
+  const text = (description: string, extra: Record<string, unknown> = {}) => ({
+    type: "string",
+    description,
+    ...extra,
+  });
+  return {
+    id: "6279e8d6-b3e3-4508-b57c-fab068fbc734",
+    name: "@swamp/stagecraft/rebind",
+    description:
+      "Move a work item to the tracker its factory is bound to now: adopt " +
+      "the ticket there, rebind the work item, then publish the old ticket " +
+      "(a note naming where the work went) and the new one (a note naming " +
+      "where it came from, and the work from here on).",
+    version: 1,
+    inputs: {
+      properties: {
+        tracker: text(
+          "The tracker instance the work item moves to: the one its factory " +
+            "is bound to now",
+        ),
+        workItem: text("The work item's key"),
+        issue: text(
+          "The ticket on that tracker: its stable id, or its display " +
+            "identifier",
+        ),
+        reason: text("Why the work moves tracker"),
+        expectedStage: text("The stage status reported"),
+        expectedCycle: {
+          type: "integer",
+          description: "The cycle status reported",
+        },
+        expectedEra: text("The era status reported"),
+        onBehalfOf: text(
+          "Who the caller acts for; recorded beside the platform principal, " +
+            "unverified",
+          { default: "" },
+        ),
+      },
+      required: [
+        "tracker",
+        "workItem",
+        "issue",
+        "reason",
+        "expectedStage",
+        "expectedCycle",
+        "expectedEra",
+      ],
+    },
+    jobs: [{
+      name: "adopt",
+      description: "Point the new ticket's index record at the work item",
+      steps: [{
+        name: "adopt",
+        task: {
+          type: "workflow",
+          workflowIdOrName: workflowName("adopt"),
+          inputs: {
+            tracker: "${{ inputs.tracker }}",
+            workItem: "${{ inputs.workItem }}",
+            issue: "${{ inputs.issue }}",
+          },
+        },
+      }],
+    }, {
+      name: "rebind",
+      description: "Move the work item to the tracker and its ticket",
+      dependsOn: [{ job: "adopt", condition: { type: "succeeded" } }],
+      steps: [{
+        name: "rebind",
+        task: {
+          type: "model_method",
+          modelIdOrName: "${{ inputs.workItem }}",
+          methodName: "rebind",
+          inputs: {
+            tracker: "${{ inputs.tracker }}",
+            externalRefs: `\${{ ${record}.externalRefs }}`,
+            reason: "${{ inputs.reason }}",
+            expectedStage: "${{ inputs.expectedStage }}",
+            expectedCycle: "${{ inputs.expectedCycle }}",
+            expectedEra: "${{ inputs.expectedEra }}",
+            onBehalfOf: "${{ inputs.onBehalfOf }}",
+          },
+        },
+      }],
+    }, {
+      name: "publish-old",
+      description:
+        "Publish the old ticket: what it had not been sent, and a note " +
+        "naming where the work went",
+      dependsOn: [{ job: "rebind", condition: { type: "succeeded" } }],
+      steps: [{
+        name: "publish",
+        task: {
+          type: "workflow",
+          workflowIdOrName: workflowName("publish"),
+          inputs: {
+            tracker: `\${{ ${record}.from }}`,
+            workItem: "${{ inputs.workItem }}",
+          },
+        },
+      }],
+    }, {
+      name: "publish-new",
+      description:
+        "Publish the new ticket: a note naming where the work came from, " +
+        "and the work from the rebind on",
+      // After the old ticket, whether or not it published: each ticket has
+      // its own cursor, and a failed one fails the run.
+      dependsOn: [{ job: "publish-old", condition: { type: "completed" } }],
+      steps: [{
+        name: "publish",
+        task: {
+          type: "workflow",
+          workflowIdOrName: workflowName("publish"),
+          inputs: {
+            tracker: "${{ inputs.tracker }}",
+            workItem: "${{ inputs.workItem }}",
+          },
+        },
+      }],
+    }],
+  };
+}
+
+/** The rebind workflow file's text. */
+export function rebindWorkflowText(): string {
+  return HEADER + stringify(rebindWorkflow(), { lineWidth: 0 });
+}
+
 const HEADER =
   "# Written by scripts/build_workflows.ts: change it there, then\n" +
   "# run deno task build:workflows.\n";
@@ -329,4 +484,8 @@ if (import.meta.main) {
   for (const k of KINDS) {
     await Deno.writeTextFile(new URL(k.file, WORKFLOWS_DIR), workflowText(k));
   }
+  await Deno.writeTextFile(
+    new URL(REBIND_FILE, WORKFLOWS_DIR),
+    rebindWorkflowText(),
+  );
 }

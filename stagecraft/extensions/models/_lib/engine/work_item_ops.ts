@@ -70,6 +70,7 @@ import {
   openDispatches,
   type OpResult,
   parkAtDispatchCap,
+  rebind,
   recordApproval,
   recordDispatch,
   recordOutcome,
@@ -1012,11 +1013,68 @@ export async function startWorkItem(
  * to publish, so it is never behind. When the cursor cannot be read, behind
  * is null and problem says why; status still answers. statusFailed is the
  * status move the last publish could not make, still waiting on a fix.
+ *
+ * After a rebind (DESIGN.md, "Rebinding"), the bound tracker owes only the
+ * events from the rebind that brought the work item to it, and each tracker
+ * the work item was rebound away from owes its ticket the events up to its
+ * rebind: those still behind are listed under previous.
  */
 export async function trackerLag(ctx: MethodContextLike, run: RunRecord) {
   const { instance, kind } = run.tracker;
   const journalLength = run.journal.length;
-  const ticket = run.externalRefs[kind] !== undefined;
+  const arrived =
+    run.journal.findLastIndex((e) =>
+      e.type === "rebound" && e.to.tracker.instance === instance
+    ) + 1;
+  // The rebind's own version is owed to the new ticket (its opening note
+  // and first status write are keyed on it), so the floor is the one before.
+  const current = await lagOn(ctx, run.key, {
+    instance,
+    kind,
+    ticket: run.externalRefs[kind] !== undefined,
+    floor: Math.max(0, arrived - 1),
+    ceiling: journalLength,
+  });
+  // Each instance the work item left, at the last time it left it.
+  const left = new Map<string, { kind: string; ticket: boolean; at: number }>();
+  run.journal.forEach((e, i) => {
+    if (e.type !== "rebound" || e.from.tracker.instance === instance) return;
+    const { instance: from, kind: fromKind } = e.from.tracker;
+    left.set(from, {
+      kind: fromKind,
+      ticket: e.from.refs[fromKind] !== undefined,
+      at: i + 1,
+    });
+  });
+  const previous = [];
+  for (const [from, side] of left) {
+    const lag = await lagOn(ctx, run.key, {
+      instance: from,
+      kind: side.kind,
+      ticket: side.ticket,
+      floor: 0,
+      ceiling: side.at,
+    });
+    if (lag.behind !== 0 || lag.statusFailed !== undefined) previous.push(lag);
+  }
+  return { ...current, ...(previous.length === 0 ? {} : { previous }) };
+}
+
+/** One tracker's lag on the journal versions after floor, through ceiling:
+ * a missing cursor has delivered up to floor. */
+async function lagOn(
+  ctx: MethodContextLike,
+  key: string,
+  on: {
+    instance: string;
+    kind: string;
+    ticket: boolean;
+    floor: number;
+    ceiling: number;
+  },
+) {
+  const { instance, kind, ticket } = on;
+  const journalLength = on.ceiling;
   const view = (
     delivered: number | null,
     problem?: string,
@@ -1041,13 +1099,17 @@ export async function trackerLag(ctx: MethodContextLike, run: RunRecord) {
     return view(null, "this method context cannot read the tracker's data");
   }
   try {
-    const name = cursorName(run.key);
+    const name = cursorName(key);
     const latest = (await reader.readModelData(instance, CURSOR_SPEC))
       .filter((r) => r.name === name)
       .sort((a, b) => b.version - a.version)[0];
-    if (latest === undefined) return view(0);
+    if (latest === undefined) return view(on.floor);
     const cursor = CursorSchema.parse(latest.content ?? latest.attributes);
-    return view(cursor.journalVersion, undefined, cursor.statusFailed);
+    return view(
+      Math.max(cursor.journalVersion, on.floor),
+      undefined,
+      cursor.statusFailed,
+    );
   } catch (error) {
     return view(
       null,
@@ -1107,21 +1169,22 @@ function statusLines(view: StatusView): string[] {
   if (view.personRecords.length > 0) {
     lines.push(`  a person records: ${view.personRecords.join(", ")}`);
   }
-  const lag = view.tracker;
-  if (lag.behind === null) {
-    lines.push(`  tracker '${lag.instance}' lag unknown: ${lag.problem}`);
-  } else if (lag.behind > 0) {
-    lines.push(
-      `  tracker '${lag.instance}' behind by ${lag.behind} event(s): run ` +
-        `publish on it`,
-    );
-  }
-  if (lag.statusFailed !== undefined) {
-    lines.push(
-      `  tracker '${lag.instance}' could not move the ticket to ` +
-        `'${lag.statusFailed.status}': ${lag.statusFailed.detail}; fix it, ` +
-        "then run publish on it",
-    );
+  for (const lag of [view.tracker, ...(view.tracker.previous ?? [])]) {
+    if (lag.behind === null) {
+      lines.push(`  tracker '${lag.instance}' lag unknown: ${lag.problem}`);
+    } else if (lag.behind > 0) {
+      lines.push(
+        `  tracker '${lag.instance}' behind by ${lag.behind} event(s): run ` +
+          `publish on it`,
+      );
+    }
+    if (lag.statusFailed !== undefined) {
+      lines.push(
+        `  tracker '${lag.instance}' could not move the ticket to ` +
+          `'${lag.statusFailed.status}': ${lag.statusFailed.detail}; fix ` +
+          "it, then run publish on it",
+      );
+    }
   }
   if (view.dispatch !== null && view.dispatchCap !== null) {
     const cap = view.dispatchCap;
@@ -1830,6 +1893,82 @@ export async function retargetMethod(
   await logWrite(
     ctx,
     `retargeted to ${JSON.stringify(moved.value)}`,
+    expectationProps(moved.run),
+    { store, run: moved.run, pinned },
+    env,
+  );
+  return { dataHandles: handles };
+}
+
+/** Two externalRefs maps with the same keys and values. */
+function sameRefMap(
+  a: Record<string, string>,
+  b: Record<string, string>,
+): boolean {
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length &&
+    keys.every((k) => Object.hasOwn(b, k) && a[k] === b[k]);
+}
+
+/**
+ * The rebind method: move the work item to the tracker its factory is bound
+ * to now (DESIGN.md, "Rebinding"). `tracker` names that instance, so the
+ * caller and the factory agree on where the work goes: it is refused unless
+ * the factory's tracker argument names it, and the binding passes the check
+ * validate and start make, against the kind the factory's current definition
+ * names. The pinned definition stays: a rebind changes where the work item
+ * reports, not its stages.
+ */
+export async function rebindMethod(
+  ctx: MethodContextLike,
+  args: {
+    tracker: string;
+    externalRefs: Record<string, string> | string;
+    reason: string;
+    expectedStage: string;
+    expectedCycle: number;
+    expectedEra: string;
+    onBehalfOf?: string;
+  },
+  env: Env,
+): Promise<MethodOutput> {
+  const externalRefs = externalRefsFrom(args.externalRefs);
+  const { store, handles, run, pinned } = await open(ctx, env);
+  const definition = await loadFactoryDefinition(ctx, run.factory);
+  const tracker = await resolveTrackerBinding(ctx, run.factory, definition);
+  if (tracker.instance !== args.tracker) {
+    throw new Error(
+      `factory '${run.factory}' is bound to tracker '${tracker.instance}', ` +
+        `not '${args.tracker}': rebind moves a work item to the tracker its ` +
+        "factory is bound to; change the factory's tracker argument first",
+    );
+  }
+  // Run again after it landed (the rebind workflow re-run to retry its
+  // publishes): nothing to write.
+  if (
+    run.tracker.instance === tracker.instance &&
+    sameRefMap(run.externalRefs, externalRefs)
+  ) {
+    ctx.logger.info("{summary}", {
+      summary: `'${run.key}' already reports to tracker ` +
+        `'${tracker.instance}' with these externalRefs; nothing was written`,
+    });
+    return { dataHandles: handles };
+  }
+  const moved = unwrap(
+    await update(store, (current) =>
+      rebind(
+        current,
+        expectedFrom(args),
+        { tracker, externalRefs, reason: args.reason },
+        actorOf(ctx, args.onBehalfOf),
+        env,
+      )),
+  );
+  await logWrite(
+    ctx,
+    `rebound to tracker '${moved.value.tracker.instance}' with ` +
+      JSON.stringify(moved.value.externalRefs),
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,

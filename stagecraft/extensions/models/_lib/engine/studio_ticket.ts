@@ -197,6 +197,8 @@ async function postedIds(
 
 /** Every work item bound to a tracker instance, by key and by ticket. */
 export interface InstanceRuns {
+  /** Also those a rebind moved away from the instance, so a claim naming
+   * one reads as moved on, not as a reservation never started. */
   byKey: Map<string, RunRecord>;
   /** Each ticket's newest work item, by when it started. */
   byTicket: Map<string, RunRecord>;
@@ -221,13 +223,17 @@ export async function instanceRuns(
     const parsed = parseRun(recordObject(record));
     if (!parsed.ok) continue;
     const run = parsed.value;
-    if (run.tracker.instance !== instance) continue;
+    const reboundAway = run.journal.some((e) =>
+      e.type === "rebound" && e.from.tracker.instance === instance
+    );
+    if (run.tracker.instance !== instance && !reboundAway) continue;
     const kept = byKey.get(run.key);
     if (kept === undefined || lastAt(run) > lastAt(kept)) {
       byKey.set(run.key, run);
     }
   }
   for (const run of byKey.values()) {
+    if (run.tracker.instance !== instance) continue;
     const ticket = run.externalRefs[run.tracker.kind];
     if (ticket === undefined) continue;
     const held = byTicket.get(ticket);

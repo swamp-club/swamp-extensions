@@ -17,8 +17,12 @@ import { assertEquals } from "@std/assert";
 import { parse } from "npm:yaml@2.8.3";
 import { model as builtin } from "../extensions/models/tracker/builtin.ts";
 import { model as publisher } from "../extensions/models/tracker/publisher.ts";
+import { model as workItem } from "../extensions/models/engine/work_item.ts";
 import {
   KINDS,
+  REBIND_FILE,
+  rebindWorkflow,
+  rebindWorkflowText,
   workflowName,
   WORKFLOWS_DIR,
   workflowText,
@@ -31,6 +35,45 @@ Deno.test("workflows: each shipped workflow is what build_workflows writes", asy
       workflowText(k),
       `${k.file} is stale: run deno task build:workflows`,
     );
+  }
+  assertEquals(
+    await Deno.readTextFile(new URL(REBIND_FILE, WORKFLOWS_DIR)),
+    rebindWorkflowText(),
+    `${REBIND_FILE} is stale: run deno task build:workflows`,
+  );
+});
+
+Deno.test("workflows: rebind passes the work item's rebind method only arguments it takes, and the nested workflows only their inputs", () => {
+  const doc = rebindWorkflow() as {
+    jobs: {
+      steps: {
+        task: {
+          type: string;
+          methodName?: string;
+          workflowIdOrName?: string;
+          inputs: Record<string, unknown>;
+        };
+      }[];
+    }[];
+  };
+  const shape = workItem.methods.rebind.arguments.shape;
+  const byName = new Map(
+    KINDS.map((k) => [workflowName(k.kind), k.inputs.map((i) => i.name)]),
+  );
+  for (const job of doc.jobs) {
+    for (const { task } of job.steps) {
+      const names = Object.keys(task.inputs);
+      if (task.type === "model_method") {
+        assertEquals(task.methodName, "rebind");
+        for (const name of names) {
+          assertEquals(name in shape, true, `rebind has no ${name}`);
+        }
+      } else {
+        const inputs = byName.get(task.workflowIdOrName ?? "");
+        assertEquals(inputs !== undefined, true, task.workflowIdOrName);
+        assertEquals(names.sort(), [...(inputs ?? [])].sort());
+      }
+    }
   }
 });
 

@@ -54,8 +54,35 @@ export const TicketClaimSchema = z.object({
   claimedAt: z.string(),
   /** Keys of the ticket's earlier, finished work items, newest first. */
   previous: z.array(z.string()),
+  /** Set by adopt: the work item is being rebound to this ticket from
+   * another tracker, and does not name it yet (DESIGN.md, "Rebinding").
+   * publish drops it once the rebind has landed. */
+  adopting: z.literal(true).optional(),
+  /** With adopting: the work item's journal version when it was adopted. A
+   * rebind after it that did not land here abandons the adoption. */
+  adoptedAt: z.number().int().nonnegative().optional(),
 });
 export type TicketClaim = z.infer<typeof TicketClaimSchema>;
+
+/** The resource spec of a rebind record: one per work item adopted here. */
+export const REBIND_SPEC = "rebind";
+
+/** A rebind record's name; the work item's key is a safe name already. */
+export function rebindName(workItem: string): string {
+  return `${REBIND_SPEC}-${workItem}`;
+}
+
+/** Which tracker an adopted work item comes from, and to which ticket. */
+export const RebindRecordSchema = z.object({
+  workItem: z.string(),
+  /** The tracker instance the work item reported to when it was adopted. */
+  from: z.string(),
+  issue: z.string(),
+  display: z.string(),
+  /** The externalRefs the rebind gives the work item, as JSON. */
+  externalRefs: z.string(),
+  at: z.string(),
+});
 
 /** What claim needs from swamp's method context. */
 export type ClaimContext = DataReadingContext;
@@ -130,11 +157,57 @@ export interface ClaimRequest {
   /** The ticket's keys are this base: the ticket's id as a key. */
   base: string;
   /** What qualifies the base when another work item has it: the tracker
-   * instance's name. */
+   * instance's name, which is also how claim knows a work item a rebind
+   * moved away from this instance. */
   qualifier: string;
   /** Report the ticket's work item, or that it has none, and write nothing. */
   dryRun?: boolean;
   now: Date;
+}
+
+/**
+ * What a ticket's index record says of the started work item it names, on
+ * tracker instance `here` (DESIGN.md, "Start from a ticket" and
+ * "Rebinding"): it holds the ticket (active or finished: the caller looks at
+ * its status); a rebind onto the ticket is under way; it has gone (a retarget
+ * or a rebind moved it away, or an adoption was abandoned); or the record and
+ * the work item disagree. claim and the index move (moveClaim) both decide
+ * from it, so they give one answer.
+ */
+export function claimHolder(
+  run: RunRecord,
+  prior: TicketClaim,
+  tracker: string,
+  issueId: string,
+  here: string,
+): "holds" | "pending" | "gone" | "disagrees" {
+  const rebound = run.journal.some((e) => e.type === "rebound");
+  // A work item never rebound is matched by its refs alone, as before
+  // rebinding existed; once rebound, by its instance too, since two
+  // instances of one kind may share ticket ids.
+  const holds = run.externalRefs[tracker] === issueId &&
+    (run.tracker.instance === here || !rebound);
+  if (holds) return "holds";
+  if (prior.adopting === true) {
+    // Under way while the work item is at work elsewhere and has not been
+    // rebound since it was adopted; any other way, abandoned.
+    const since = prior.adoptedAt ?? 0;
+    const movedSince = run.journal.some((e, i) =>
+      e.type === "rebound" && i + 1 > since
+    );
+    return run.status === "active" && run.tracker.instance !== here &&
+        !movedSince
+      ? "pending"
+      : "gone";
+  }
+  const reboundAway = run.journal.some((e) =>
+    e.type === "rebound" && e.from.tracker.instance === here &&
+    e.from.refs[tracker] === issueId
+  );
+  const retargeted = run.journal.some((e) =>
+    e.type === "retargeted" && e.from[tracker] === issueId
+  );
+  return reboundAway || retargeted ? "gone" : "disagrees";
 }
 
 /**
@@ -191,22 +264,23 @@ export async function claimTicket(
       });
       return [];
     }
-    // A retarget moved the work item to another ticket (publish moves the
-    // index there): this ticket's work item is gone, as if it had finished.
-    // Any other disagreement is refused.
-    if (run.externalRefs[tracker] !== issue.id) {
-      const retargeted = run.journal.some((e) =>
-        e.type === "retargeted" && e.from[tracker] === issue.id
+    const holder = claimHolder(run, prior, tracker, issue.id, req.qualifier);
+    if (holder === "pending") {
+      throw new Error(
+        `${label} is being taken over by '${prior.key}', which is being ` +
+          `rebound here from tracker '${run.tracker.instance}'; run the ` +
+          "rebind workflow again to finish it, so nothing was claimed",
       );
-      if (!retargeted) {
-        throw new Error(
-          `the index names '${prior.key}' for ${label}, but that work item ` +
-            `records ${tracker} '${
-              run.externalRefs[tracker] ?? "(none)"
-            }'; the two disagree, so nothing was claimed`,
-        );
-      }
-    } else if (run.status === "active") {
+    }
+    if (holder === "disagrees") {
+      throw new Error(
+        `the index names '${prior.key}' for ${label}, but that work item ` +
+          `records ${tracker} '${
+            run.externalRefs[tracker] ?? "(none)"
+          }'; the two disagree, so nothing was claimed`,
+      );
+    }
+    if (holder === "holds" && run.status === "active") {
       ctx.logger.info("{summary}", {
         summary: `${label} is already started: '${prior.key}' at stage ` +
           `'${run.stage}', under factory '${run.factory}'` +
@@ -270,7 +344,7 @@ export async function claimTicket(
 
 export interface ClaimMove {
   tracker: string;
-  /** The ticket a retarget moved the work item to. */
+  /** The ticket a retarget or a rebind moved the work item to. */
   issue: { id: string; display: string };
   /** Its index record's name. */
   recordName: string;
@@ -278,6 +352,11 @@ export interface ClaimMove {
   key: string;
   factory: string;
   now: Date;
+  /** The tracker instance the index is on. */
+  instance: string;
+  /** adopt: mark the record as taken over by a rebind not landed yet, at
+   * this journal version of the work item. */
+  adopting?: { at: number };
 }
 
 /**
@@ -296,21 +375,48 @@ export async function moveClaim(
   }
   const raw = await ctx.readResource(move.recordName);
   const prior = raw === null ? null : TicketClaimSchema.parse(raw);
-  if (prior?.key === move.key) return [];
+  const adopting = move.adopting;
+  const mark = adopting === undefined
+    ? {}
+    : { adopting: true as const, adoptedAt: adopting.at };
   const label = `${move.issue.display} (${move.issue.id})`;
+  // This work item's already: written again only to settle the adopting
+  // mark, set by adopt and dropped by the publish after the rebind.
+  if (prior?.key === move.key) {
+    if (
+      (prior.adopting === true) === (adopting !== undefined) &&
+      prior.adoptedAt === adopting?.at
+    ) return [];
+    const { adopting: _mark, adoptedAt: _at, ...rest } = prior;
+    const handle = await ctx.writeResource(
+      TICKET_SPEC,
+      move.recordName,
+      { ...rest, ...mark } satisfies TicketClaim,
+    );
+    return [handle];
+  }
   let previous: string[] = [];
   if (prior !== null) {
     const run = await readClaimedRun(ctx, prior.key);
+    const holder = run === null
+      ? null
+      : claimHolder(run, prior, move.tracker, move.issue.id, move.instance);
     if (
-      run === null ||
-      (run.status === "active" &&
-        run.externalRefs[move.tracker] === move.issue.id)
+      run === null || holder === "pending" ||
+      (holder === "holds" && run.status === "active")
     ) {
+      const state = run === null
+        ? "reserved"
+        : holder === "pending"
+        ? "being rebound there"
+        : "active";
       throw new Error(
-        `'${move.key}' was retargeted to ${label}, which already has work ` +
-          `item '${prior.key}' (${run === null ? "reserved" : "active"}); ` +
-          "one ticket has one work item at a time, so nothing was published " +
-          "to it. Finish or abandon one of them",
+        (adopting === undefined
+          ? `'${move.key}' was moved to ${label}`
+          : `'${move.key}' cannot be rebound to ${label}`) +
+          `, which already has work item '${prior.key}' (${state}); one ` +
+          "ticket has one work item at a time, so nothing was written to it. " +
+          "Finish or abandon one of them",
       );
     }
     previous = [prior.key, ...prior.previous];
@@ -326,6 +432,7 @@ export async function moveClaim(
       factory: move.factory,
       claimedAt: move.now.toISOString(),
       previous,
+      ...mark,
     } satisfies TicketClaim,
   );
   ctx.logger.info("{summary}", {

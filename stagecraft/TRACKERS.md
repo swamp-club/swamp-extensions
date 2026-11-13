@@ -15,8 +15,10 @@ ticket index that claims each ticket for one work item, and snapshots of the
 tickets. Those live on a **publisher** (`@swamp/stagecraft/publisher`), a
 stagecraft model that sits in front of your tracker. The shipped workflows
 (`@swamp/stagecraft/publish`, `claim`, `create`, `fetch-issue`,
-`mark-duplicate`) plan each step on the publisher and call your `operate` for
-it.
+`mark-duplicate`, and `rebind` with its first step `adopt`) plan each step on
+the publisher and call your `operate` for it. Moving work in flight to or from
+your tracker (`rebind`) needs nothing more from it: the notes on the two tickets
+are comments.
 
 A complete, working example is `examples/notes-tracker` in stagecraft's
 repository: a tracker that keeps its tickets in its own swamp data, so it runs

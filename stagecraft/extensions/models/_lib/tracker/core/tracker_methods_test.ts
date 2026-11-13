@@ -808,7 +808,7 @@ Deno.test("publish: refuses a work item started against another tracker instance
   await assertRejects(
     () => publish(swamp, ticket().methods),
     Error,
-    `work item '${TRACKED_ITEM}' was started against tracker 'board', not ` +
+    `work item '${TRACKED_ITEM}' reports to tracker 'board', not ` +
       `'${INSTANCE}': publish it there`,
   );
   assertEquals(cursorOf(swamp), undefined);

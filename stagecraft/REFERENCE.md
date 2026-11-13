@@ -20,6 +20,7 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - [Linear](#linear)
 - [Start from a ticket](#start-from-a-ticket)
 - [Tracker workflows](#tracker-workflows)
+- [Moving work to another tracker](#moving-work-to-another-tracker)
 - [A tracker written as a separate extension](#a-tracker-written-as-a-separate-extension)
 - [swamp-club Lab (swamp-club team only)](#swamp-club-lab-swamp-club-team-only)
 
@@ -372,7 +373,7 @@ prints one ready-to-send prompt per subagent instead of the rendered prompt,
 with result files under `resultDir` (a new temporary directory when omitted).
 Writes are `record_artifact`, `record_evidence`, `dispatch`, `record_usage`,
 `record_outcome`, `record_checkpoint`, `approve`, `decline`, `grant_override`,
-`advance`, `reset` and `retarget`. Pass `--literal-inputs` on every write that
+`advance`, `reset`, `retarget` and `rebind`. Pass `--literal-inputs` on every write that
 carries text (a payload, note, reason or title): without it swamp evaluates a
 `${{ }}` in the text. A payload swamp did not store as received (it redacted a
 secret a vault expression resolved to) is refused and not recorded; its stored
@@ -1050,7 +1051,8 @@ factory moves the reservation to it under the same key. Once the work item has
 started, `claim` names it and its stage. Once it has finished, the ticket can
 claim a new one; the record keeps the earlier keys. A work item `retarget` moved
 to another ticket counts as finished here, and the `publish` after the retarget
-moves the index to the new ticket. `factory` is needed only when a new key is
+moves the index to the new ticket. So does a work item a rebind moved to another
+tracker ([Moving work to another tracker](#moving-work-to-another-tracker)). `factory` is needed only when a new key is
 reserved. `--input dryRun=true` reports the ticket's work item, or that it has
 none, and writes nothing. `claim` never writes to the tracker, and a refused
 claim writes nothing. A repeat claim refreshes only the ticket's snapshot, not
@@ -1071,6 +1073,8 @@ factory is bound to as `tracker` (a tracker stagecraft ships, or a publisher):
 | `@swamp/stagecraft/create`       | `title`, `body` (optional), `type`                        | `create`                     |
 | `@swamp/stagecraft/fetch-issue`  | `issue`                                                   | `fetch_issue`                |
 | `@swamp/stagecraft/mark-duplicate` | `issue`, `primary`                                      | `mark_duplicate`             |
+| `@swamp/stagecraft/rebind`       | `workItem`, `issue`, `reason`, the expectations, `onBehalfOf` (optional) | moves a work item to this tracker ([below](#moving-work-to-another-tracker)) |
+| `@swamp/stagecraft/adopt`        | `workItem`, `issue`                                       | rebind's first step          |
 | `@swamp/stagecraft/conformance`  | `statusNames`, `createType`, `missing`, and per capability `entryStatus`, `entryTypes`, `user` | checks the tracker contract |
 
 ```bash
@@ -1088,6 +1092,65 @@ finish; run it again and it carries on from what was delivered. Its writes are
 those of the method it stands for, in the same order. Every tracker model, and
 the publisher, has `round`; every tracker model has `describe` and `operate`.
 See [DESIGN.md](DESIGN.md), "Planned rounds".
+
+## Moving work to another tracker
+
+A work item stays on the tracker its factory was bound to when it started: a
+later change to the factory's binding moves only new work. To move work in
+flight as well (a team moving from the built-in tracker to Linear, or to a
+tracker written as a separate extension, such as built-in tickets that mirrored
+Jira ones), first move the factory: change its definition's `tracker.kind` and
+its `tracker` argument to the new instance, and run `validate`. Then rebind each
+work item:
+
+```bash
+swamp workflow run @swamp/stagecraft/rebind --input tracker=linear \
+  --input workItem=ops-1 --input issue=ABC-12 \
+  --input reason="the team moved to Linear" \
+  --input expectedStage=review --input expectedCycle=1 --input expectedEra=<era>
+```
+
+`issue` is the ticket on the new tracker, by stable id or display id; the
+expectations are the ones `status` prints. The workflow runs four steps, each
+only after the one before succeeded, except that the new ticket is published
+whether or not the old one was:
+
+1. `adopt` (`@swamp/stagecraft/adopt`) reads the ticket and points its ticket
+   index record at the work item, marked as adopting, before the work item names
+   it. A `claim` of the ticket from then on is refused, naming the rebind under
+   way, so no second work item starts there. It is refused for a ticket another
+   work item has (reserved, active or adopted), a duplicate ticket, a finished
+   work item, and a work item already on that tracker.
+2. The work item's `rebind` replaces the tracker it is pinned to and its
+   `externalRefs` together, in one `rebound` journal event. It is refused unless
+   the factory is bound to the named tracker and that tracker passes the check
+   `validate` makes; also for a finished work item, stale expectations, the
+   tracker it is already on, refs with no stable id for the new tracker, and an
+   empty reason. The pinned factory definition stays, so the stages do not
+   change.
+3. `publish` on the old tracker sends the old ticket what it had not been sent,
+   moves its status only as far as the stage the work item was in, and leaves a
+   note naming the new tracker and ticket. Nothing after the rebind reaches it.
+4. `publish` on the new tracker leaves a note naming the old tracker and ticket
+   and the stage, then every later event, and sets the current stage's status.
+   The ticket's history starts at the rebind; earlier entries stay on the old
+   ticket. It also drops the adopting mark from the ticket index.
+
+From then on, publish the work item on the new tracker. `publish` on the old one
+still runs, and reports it up to date once the old ticket has its note. `claim`
+on the old ticket counts the work item as moved, as after a retarget, and claim
+on the new one names it. `status` counts the new tracker's lag from the rebind,
+and names the old tracker too until its ticket has the note. If the `rebind` step
+is refused (stale expectations, say), run the workflow again with fresh ones. If
+a publish step failed, run the workflow again: once the move is made, `adopt`
+and `rebind` write nothing and both publishes run. A ticket adopted for a rebind
+that finished elsewhere (another ticket, a third tracker) or never landed before
+the work item finished is free to claim. Every
+tracker takes notes as comments, so any tracker, built-in, shipped or written as
+a separate extension, can be rebound to or from. A rebind across kinds does not
+change a factory definition that reads `item.externalRefs` under a fixed kind
+(a duplicate gate's CEL, say): that definition is the team's to update. See
+[DESIGN.md](DESIGN.md), "Rebinding".
 
 ## A tracker written as a separate extension
 

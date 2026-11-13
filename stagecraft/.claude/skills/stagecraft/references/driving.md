@@ -23,10 +23,11 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 10. [Human stops](#human-stops)
 11. [What is waiting on a person](#what-is-waiting-on-a-person)
 12. [Keep the ticket in step](#keep-the-ticket-in-step)
-13. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
-14. [Duplicates](#duplicates)
-15. [When something fails](#when-something-fails)
-16. [Resuming](#resuming)
+13. [Move work to another tracker](#move-work-to-another-tracker)
+14. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
+15. [Duplicates](#duplicates)
+16. [When something fails](#when-something-fails)
+17. [Resuming](#resuming)
 
 ## The two model types
 
@@ -807,6 +808,40 @@ so `claim` there finds this work item, and `claim` on the old ticket reserves a
 new one. Publish right after a retarget: a `claim` on the new ticket before then
 reserves a second work item, and `publish` refuses to move the index onto a
 ticket that already has one.
+
+## Move work to another tracker
+
+A work item publishes to the tracker its factory was bound to when it started.
+When the team moves to another tracker (the built-in one to Linear, say, or
+built-in tickets that mirrored Jira ones to a Jira tracker), new work goes to
+the new tracker once the factory is bound to it, and work in flight stays where
+it is until the person says to move it. Before any rebind, the factory's
+definition names the new tracker's kind and its `tracker` argument names the new
+instance, and `validate` passes. Then, for each work item the person names, file
+or find its ticket on the new tracker, and on their word:
+
+```sh
+swamp workflow run @swamp/stagecraft/rebind --input tracker=<new-tracker> \
+  --input workItem=<key> --input issue=<ticket> \
+  --input reason="<their words>" --input onBehalfOf=<person> \
+  --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
+```
+
+It adopts the ticket (so no `claim` starts a second work item there), moves the
+work item, then publishes the old ticket (a note saying where the work went) and
+the new one (a note saying where it came from, the status, then every later
+event). The stage, cycle, products and approvals stay as they were. From then
+on, run `publish` on the new tracker. When the run fails:
+
+- at `adopt`: the ticket has another work item, is a duplicate, or the work item
+  has finished or is already there. Tell the person; nothing moved.
+- at `rebind`: read `status` and run the workflow again with its expectations;
+  the ticket stays adopted for this work item meanwhile, and a `claim` there is
+  refused, naming the rebind.
+- at a publish: run the workflow again; once the move is made, its first two
+  steps write nothing and both publishes run.
+
+`status` names the old tracker too until its ticket has the note.
 
 ## Respect a ticket's dependencies
 

@@ -312,6 +312,72 @@ export function retarget(
   };
 }
 
+export interface RebindInput {
+  /** The tracker the work item reports to from now on. */
+  tracker: TrackerBinding;
+  externalRefs: Record<string, string>;
+  reason: string;
+}
+
+/**
+ * Move the work item to another tracker instance: replace the tracker it
+ * was pinned to at start and its externalRefs together, in one journaled
+ * event. No gate and no stage change. Whether the new instance is the one
+ * the factory is bound to, and is a tracker of its kind, is the caller's to
+ * check (rebindMethod); the ticket index and the two tickets' notes are the
+ * publisher's, worked out from the journal (DESIGN.md, "Rebinding").
+ */
+export function rebind(
+  run: RunRecord,
+  expected: Expected,
+  input: RebindInput,
+  actor: Actor,
+  env: Env,
+): OpResult<{ tracker: TrackerBinding; externalRefs: Record<string, string> }> {
+  const inactive = requireActive(run);
+  if (inactive !== null) return refuse(inactive);
+  const stale = checkExpected(run, expected);
+  if (stale !== null) return refuse(stale);
+  if (input.tracker.instance === run.tracker.instance) {
+    return refuse(
+      `the work item already reports to tracker '${run.tracker.instance}'; ` +
+        "retarget moves it to another ticket there",
+    );
+  }
+  // The new tracker's ticket: a non-empty stable id under its kind. Refs
+  // naming tickets elsewhere only would leave nothing to publish to.
+  const ticket = input.externalRefs[input.tracker.kind];
+  if (ticket === undefined || ticket === "") {
+    return refuse(
+      `rebind needs externalRefs naming the ticket on '${input.tracker.instance}': ` +
+        `a non-empty stable id under '${input.tracker.kind}'`,
+    );
+  }
+  if (input.reason.trim() === "") {
+    return refuse("rebind needs a reason");
+  }
+  const tracker = { ...input.tracker };
+  const to = { ...input.externalRefs };
+  return {
+    ok: true,
+    value: { tracker, externalRefs: to },
+    run: {
+      ...run,
+      tracker,
+      externalRefs: to,
+      journal: [
+        ...run.journal,
+        journal(run, actor, env, {
+          type: "rebound",
+          from: { tracker: { ...run.tracker }, refs: { ...run.externalRefs } },
+          to: { tracker: { ...tracker }, refs: { ...to } },
+          reason: input.reason,
+        }),
+      ],
+    },
+  };
+}
+
 // --- products ----------------------------------------------------------------
 
 const PLURAL = { artifact: "artifacts", evidence: "evidence" } as const;

@@ -412,7 +412,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. builtin_test checks it equals BUILTIN_TYPE.
   type: "@swamp/stagecraft/tracker",
-  version: "2026.11.05.1",
+  version: "2026.11.12.1",
   upgrades: [
     {
       toVersion: "2026.10.12.1",
@@ -430,6 +430,12 @@ export const model = {
       toVersion: "2026.11.05.1",
       description: "Relate to a ticket in another tracker: an optional peers " +
         "argument, and fetch_issue records a relations record (#4376)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.12.1",
+      description: "Rebind (#3292): an adopt round, the rebind resource " +
+        "and claim after a rebind (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

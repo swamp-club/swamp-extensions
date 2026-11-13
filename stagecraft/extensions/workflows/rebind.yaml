@@ -1,0 +1,101 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: 6279e8d6-b3e3-4508-b57c-fab068fbc734
+name: "@swamp/stagecraft/rebind"
+description: "Move a work item to the tracker its factory is bound to now: adopt the ticket there, rebind the work item, then publish the old ticket (a note naming where the work went) and the new one (a note naming where it came from, and the work from here on)."
+version: 1
+inputs:
+  properties:
+    tracker:
+      type: string
+      description: "The tracker instance the work item moves to: the one its factory is bound to now"
+    workItem:
+      type: string
+      description: The work item's key
+    issue:
+      type: string
+      description: "The ticket on that tracker: its stable id, or its display identifier"
+    reason:
+      type: string
+      description: Why the work moves tracker
+    expectedStage:
+      type: string
+      description: The stage status reported
+    expectedCycle:
+      type: integer
+      description: The cycle status reported
+    expectedEra:
+      type: string
+      description: The era status reported
+    onBehalfOf:
+      type: string
+      description: Who the caller acts for; recorded beside the platform principal, unverified
+      default: ""
+  required:
+    - tracker
+    - workItem
+    - issue
+    - reason
+    - expectedStage
+    - expectedCycle
+    - expectedEra
+jobs:
+  - name: adopt
+    description: Point the new ticket's index record at the work item
+    steps:
+      - name: adopt
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/adopt"
+          inputs:
+            tracker: ${{ inputs.tracker }}
+            workItem: ${{ inputs.workItem }}
+            issue: ${{ inputs.issue }}
+  - name: rebind
+    description: Move the work item to the tracker and its ticket
+    dependsOn:
+      - job: adopt
+        condition:
+          type: succeeded
+    steps:
+      - name: rebind
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: rebind
+          inputs:
+            tracker: ${{ inputs.tracker }}
+            externalRefs: ${{ data.latest(inputs.tracker, "rebind-" + inputs.workItem).attributes.externalRefs }}
+            reason: ${{ inputs.reason }}
+            expectedStage: ${{ inputs.expectedStage }}
+            expectedCycle: ${{ inputs.expectedCycle }}
+            expectedEra: ${{ inputs.expectedEra }}
+            onBehalfOf: ${{ inputs.onBehalfOf }}
+  - name: publish-old
+    description: "Publish the old ticket: what it had not been sent, and a note naming where the work went"
+    dependsOn:
+      - job: rebind
+        condition:
+          type: succeeded
+    steps:
+      - name: publish
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/publish"
+          inputs:
+            tracker: ${{ data.latest(inputs.tracker, "rebind-" + inputs.workItem).attributes.from }}
+            workItem: ${{ inputs.workItem }}
+  - name: publish-new
+    description: "Publish the new ticket: a note naming where the work came from, and the work from the rebind on"
+    dependsOn:
+      - job: publish-old
+        condition:
+          type: completed
+    steps:
+      - name: publish
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/publish"
+          inputs:
+            tracker: ${{ inputs.tracker }}
+            workItem: ${{ inputs.workItem }}
