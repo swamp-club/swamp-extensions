@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for a Hetzner Cloud load balancer.
  *
- * Wraps the `/load_balancers` API as a swamp model so create, get, update, delete, sync, list, lookup, adopt, change_protection
+ * Wraps the `/load_balancers` API as a swamp model so create, get, update, delete, sync, list, lookup, adopt, change_protection, metrics
  * can be driven through `swamp model`.
  *
  * @module
@@ -30,10 +30,12 @@
 import { z } from "npm:zod@4.6.7";
 import {
   create,
+  getMetrics,
   listAll,
   postAction,
   read,
   remove,
+  summarizeTimeSeries,
   tryRead,
   update,
 } from "./_lib/hetzner.ts";
@@ -269,7 +271,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud load balancer. Registered at `@swamp/hetzner-cloud/load-balancers`. */
 export const model = {
   type: "@swamp/hetzner-cloud/load-balancers",
-  version: "2026.11.03.1",
+  version: "2026.11.13.1",
   upgrades: [
     {
       toVersion: "2026.04.03.1",
@@ -376,6 +378,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -393,6 +400,30 @@ export const model = {
         filters: z.record(z.string(), z.string()),
         id: z.string().optional(),
       }),
+      lifetime: "infinite",
+      garbageCollection: 10,
+    },
+    metrics: {
+      description:
+        "Metrics time series for the load balancer, with a per-series summary",
+      schema: z.object({
+        start: z.string().optional(),
+        end: z.string().optional(),
+        step: z.number().optional(),
+        time_series: z.record(
+          z.string(),
+          z.object({ values: z.array(z.unknown()).optional() }).passthrough(),
+        ),
+        summary: z.record(
+          z.string(),
+          z.object({
+            max: z.number().nullable(),
+            maxAt: z.string().nullable(),
+            avg: z.number().nullable(),
+            samples: z.number().int(),
+          }),
+        ),
+      }).passthrough(),
       lifetime: "infinite",
       garbageCollection: 10,
     },
@@ -746,6 +777,77 @@ export const model = {
           "state",
           instanceName,
           result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    metrics: {
+      description:
+        "Get metrics for the load balancer over a period (GET /load_balancers/{id}/metrics) and store the time series with a per-series summary (max, maxAt, avg, samples). Hetzner lowers the resolution of long periods whatever step is asked for (a 57-hour period at step 60 came back at about 7-minute resolution), so read short windows one period at a time.",
+      arguments: z.object({
+        type: z.array(
+          z.enum([
+            "bandwidth",
+            "connections_per_second",
+            "open_connections",
+            "requests_per_second",
+          ]),
+        ).min(1).default([
+          "bandwidth",
+          "connections_per_second",
+          "open_connections",
+          "requests_per_second",
+        ]).describe(
+          "Metric types to read (default: all). On the CLI pass JSON, e.g. --input 'type:json=[\"bandwidth\"]'",
+        ),
+        start: z.iso.datetime({ offset: true }).describe(
+          "Start of the period (RFC3339, e.g. 2026-09-25T06:40:00Z)",
+        ),
+        end: z.iso.datetime({ offset: true }).describe(
+          "End of the period (RFC3339)",
+        ),
+        step: z.number().int().positive().describe(
+          "Resolution in seconds; Hetzner may use a coarser one for long periods",
+        ).optional(),
+      }),
+      execute: async (
+        args: { type: string[]; start: string; end: string; step?: number },
+        context: any,
+      ) => {
+        const g = context.globalArgs;
+        if (g.name === undefined || g.name === null || g.name === "") {
+          throw new Error("metrics requires global argument: name");
+        }
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          instanceName,
+        );
+        if (!content) {
+          throw new Error("No data found - run create, lookup, or adopt first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        const metrics = await getMetrics("/load_balancers", existing.id, {
+          type: args.type,
+          start: args.start,
+          end: args.end,
+          step: args.step,
+        }, g.token);
+        const summary = summarizeTimeSeries(
+          metrics.time_series as Record<string, unknown>,
+        );
+        context.logger.info("Metrics summary for {name}: {summary}", {
+          name: instanceName,
+          summary,
+        });
+        const handle = await context.writeResource(
+          "metrics",
+          `metrics-${instanceName}`,
+          { ...metrics, summary },
         );
         return { dataHandles: [handle] };
       },

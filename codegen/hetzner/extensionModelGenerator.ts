@@ -160,6 +160,12 @@ export function generateHetznerExtensionModel(
   const targetsById = !isSyntheticName && !namingFieldInGlobalArgs &&
     resource.handlers.read;
 
+  // metrics reads the resource id from stored state, found by instance name,
+  // like the power methods. A resource targeted by id has no such key, so it
+  // gets no metrics method (none has a metrics endpoint today).
+  const metricTypes = resource.metrics?.types ?? [];
+  const hasMetrics = metricTypes.length > 0 && !targetsById;
+
   const availableOps = [
     resource.handlers.create ? "create" : "",
     resource.handlers.read ? "get" : "",
@@ -170,6 +176,7 @@ export function generateHetznerExtensionModel(
     hasLookup ? "lookup" : "",
     hasAdopt ? "adopt" : "",
     ...resource.actions,
+    hasMetrics ? "metrics" : "",
   ].filter(Boolean);
   lines.push(`/**`);
   lines.push(
@@ -212,6 +219,7 @@ export function generateHetznerExtensionModel(
   ) {
     helperImports.push("waitForAction", "waitForStatus");
   }
+  if (hasMetrics) helperImports.push("getMetrics", "summarizeTimeSeries");
   if (helperImports.length > 0) {
     lines.push(
       `import { ${helperImports.join(", ")} } from "./_lib/hetzner.ts";`,
@@ -303,6 +311,32 @@ export function generateHetznerExtensionModel(
     lines.push(`        filters: z.record(z.string(), z.string()),`);
     lines.push(`        id: z.string().optional(),`);
     lines.push(`      }),`);
+    lines.push(`      lifetime: "infinite",`);
+    lines.push(`      garbageCollection: 10,`);
+    lines.push(`    },`);
+  }
+  if (hasMetrics) {
+    // The API's metrics object plus a per-series summary. Parsing is lenient
+    // like ResourceSchema: getMetrics has already checked time_series exists.
+    lines.push(`    metrics: {`);
+    lines.push(
+      `      description: ${
+        JSON.stringify(
+          `Metrics time series for the ${singular}, with a per-series summary`,
+        )
+      },`,
+    );
+    lines.push(`      schema: z.object({`);
+    lines.push(`        start: z.string().optional(),`);
+    lines.push(`        end: z.string().optional(),`);
+    lines.push(`        step: z.number().optional(),`);
+    lines.push(
+      `        time_series: z.record(z.string(), z.object({ values: z.array(z.unknown()).optional() }).passthrough()),`,
+    );
+    lines.push(
+      `        summary: z.record(z.string(), z.object({ max: z.number().nullable(), maxAt: z.string().nullable(), avg: z.number().nullable(), samples: z.number().int() })),`,
+    );
+    lines.push(`      }).passthrough(),`);
     lines.push(`      lifetime: "infinite",`);
     lines.push(`      garbageCollection: 10,`);
     lines.push(`    },`);
@@ -1113,6 +1147,77 @@ export function generateHetznerExtensionModel(
     );
     lines.push(
       `        const handle = await context.writeResource("state", instanceName, result);`,
+    );
+    lines.push(`        return { dataHandles: [handle] };`);
+    lines.push(`      },`);
+    lines.push(`    },`);
+  }
+
+  // metrics method — resources with GET /{noun}/{id}/metrics. Reads the
+  // id from stored state, fetches the period, and writes the API's metrics
+  // object with a per-series summary to the metrics resource. Swamp keys data
+  // by name across a model's resources, so metrics is written as
+  // metrics-<name>: under the bare instance name it would replace the state
+  // every other method reads its id from. State is not rewritten.
+  if (hasMetrics) {
+    const typeList = JSON.stringify(metricTypes);
+    lines.push(`    metrics: {`);
+    lines.push(
+      `      description: ${
+        JSON.stringify(
+          `Get metrics for the ${singular} over a period (GET ${endpoint}/{id}/metrics) and store the time series with a per-series summary (max, maxAt, avg, samples). Hetzner lowers the resolution of long periods whatever step is asked for (a 57-hour period at step 60 came back at about 7-minute resolution), so read short windows one period at a time.`,
+        )
+      },`,
+    );
+    lines.push(`      arguments: z.object({`);
+    lines.push(
+      `        type: z.array(z.enum(${typeList})).min(1).default(${typeList}).describe(${
+        JSON.stringify(
+          `Metric types to read (default: all). On the CLI pass JSON, e.g. --input 'type:json=["${
+            metricTypes[0]
+          }"]'`,
+        )
+      }),`,
+    );
+    lines.push(
+      `        start: z.iso.datetime({ offset: true }).describe("Start of the period (RFC3339, e.g. 2026-09-25T06:40:00Z)"),`,
+    );
+    lines.push(
+      `        end: z.iso.datetime({ offset: true }).describe("End of the period (RFC3339)"),`,
+    );
+    lines.push(
+      `        step: z.number().int().positive().describe("Resolution in seconds; Hetzner may use a coarser one for long periods").optional(),`,
+    );
+    lines.push(`      }),`);
+    lines.push(
+      `      execute: async (args: { type: string[]; start: string; end: string; step?: number }, context: any) => {`,
+    );
+    lines.push(`        const g = context.globalArgs;`);
+    lines.push(...instanceNameLines("metrics"));
+    lines.push(
+      `        const content = await context.dataRepository.getContent(`,
+    );
+    lines.push(
+      `          context.modelType, context.modelId, instanceName,`,
+    );
+    lines.push(`        );`);
+    lines.push(
+      `        if (!content) throw new Error("No data found - run create, lookup, or adopt first");`,
+    );
+    lines.push(
+      `        const existing = JSON.parse(new TextDecoder().decode(content));`,
+    );
+    lines.push(
+      `        const metrics = await getMetrics("${endpoint}", existing.id, { type: args.type, start: args.start, end: args.end, step: args.step }, g.token);`,
+    );
+    lines.push(
+      `        const summary = summarizeTimeSeries(metrics.time_series as Record<string, unknown>);`,
+    );
+    lines.push(
+      `        context.logger.info("Metrics summary for {name}: {summary}", { name: instanceName, summary });`,
+    );
+    lines.push(
+      `        const handle = await context.writeResource("metrics", \`metrics-\${instanceName}\`, { ...metrics, summary });`,
     );
     lines.push(`        return { dataHandles: [handle] };`);
     lines.push(`      },`);

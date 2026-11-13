@@ -1267,3 +1267,137 @@ async function assertGenerated(
   assertEquals(findBareSpecifiers(source), []);
   await assertSnapshot(t, source);
 }
+
+// ---------------------------------------------------------------------------
+// Behavior: metrics method (GET /{noun}/{id}/metrics)
+// ---------------------------------------------------------------------------
+
+function metricsBlock(out: string): string {
+  const start = out.indexOf(`    metrics: {\n      description: "Get metrics`);
+  assert(start >= 0, "metrics method emitted");
+  const end = out.indexOf("\n    },\n", start);
+  return out.slice(start, end);
+}
+
+Deno.test("metrics: emits the method, resource and imports for servers", () => {
+  const resource = serversResource();
+  resource.metrics = { types: ["cpu", "disk", "network"] };
+  const out = generateHetznerExtensionModel({
+    resource,
+    extensionName: "@swamp/hetzner-cloud",
+    version: "2026.01.01.1",
+  });
+  assertStringIncludes(out, "getMetrics, summarizeTimeSeries }");
+  // resource
+  assertStringIncludes(
+    out,
+    'description: "Metrics time series for the server, with a per-series summary"',
+  );
+  assertStringIncludes(out, "summary: z.record(z.string(), z.object({");
+  // method
+  const block = metricsBlock(out);
+  assertStringIncludes(
+    block,
+    'type: z.array(z.enum(["cpu","disk","network"])).min(1).default(["cpu","disk","network"])',
+  );
+  assertStringIncludes(block, `--input 'type:json=[\\"cpu\\"]'`);
+  assertStringIncludes(block, "start: z.iso.datetime({ offset: true })");
+  assertStringIncludes(block, "end: z.iso.datetime({ offset: true })");
+  assertStringIncludes(block, "step: z.number().int().positive()");
+  assertStringIncludes(block, "lowers the resolution of long periods");
+  assertStringIncludes(block, "GET /servers/{id}/metrics");
+  // servers require a name, so the method guards it before reading state
+  assertStringIncludes(
+    block,
+    'throw new Error("metrics requires global argument: name")',
+  );
+  assertStringIncludes(
+    block,
+    "No data found - run create, lookup, or adopt first",
+  );
+  assertStringIncludes(block, 'await getMetrics("/servers", existing.id,');
+  // metrics-<name>: the bare name would replace the state it reads its id from
+  assertStringIncludes(
+    block,
+    'context.writeResource("metrics", `metrics-${instanceName}`,',
+  );
+  assertFalse(
+    block.includes('writeResource("metrics", instanceName'),
+    "metrics never written under the state's name",
+  );
+  assertFalse(block.includes('writeResource("state"'), "state not rewritten");
+  assertFalse(block.includes("id: z.number()"), "no id argument");
+  // listed in the module doc
+  assertStringIncludes(out, "lookup, adopt, metrics");
+});
+
+Deno.test("metrics: load balancer types come from the resource", () => {
+  const resource = makeResource({
+    noun: "load_balancers",
+    modelSlug: "load-balancers",
+    fileName: "load_balancers.ts",
+    createProperties: { name: stringProp },
+    resourceProperties: { id: intProp, name: stringProp },
+    createRequiredProperties: ["name"],
+    metrics: {
+      types: [
+        "bandwidth",
+        "connections_per_second",
+        "open_connections",
+        "requests_per_second",
+      ],
+    },
+  });
+  const out = generateHetznerExtensionModel({
+    resource,
+    extensionName: "@swamp/hetzner-cloud",
+    version: "2026.01.01.1",
+  });
+  const block = metricsBlock(out);
+  assertStringIncludes(
+    block,
+    'z.enum(["bandwidth","connections_per_second","open_connections","requests_per_second"])',
+  );
+  assertStringIncludes(block, `type:json=[\\"bandwidth\\"]`);
+  assertStringIncludes(
+    block,
+    'await getMetrics("/load_balancers", existing.id,',
+  );
+  assertStringIncludes(out, "Metrics time series for the load balancer");
+});
+
+Deno.test("metrics: nothing emitted without metrics or for an id-targeted resource", () => {
+  const plain = serversResource();
+  for (
+    const resource of [plain, { ...serversResource(), metrics: { types: [] } }]
+  ) {
+    const out = generateHetznerExtensionModel({
+      resource,
+      extensionName: "@swamp/hetzner-cloud",
+      version: "2026.01.01.1",
+    });
+    assertFalse(out.includes("metrics: {"), "no metrics method or resource");
+    assertFalse(out.includes("getMetrics"), "no getMetrics import");
+  }
+  // images-style: naming field not a global argument, so no stored-state key
+  const byId = makeResource({
+    noun: "images",
+    modelSlug: "images",
+    fileName: "images.ts",
+    resourceProperties: { id: intProp, name: stringProp },
+    handlers: {
+      create: false,
+      read: true,
+      update: true,
+      delete: true,
+      list: true,
+    },
+    metrics: { types: ["cpu"] },
+  });
+  const out = generateHetznerExtensionModel({
+    resource: byId,
+    extensionName: "@swamp/hetzner-cloud",
+    version: "2026.01.01.1",
+  });
+  assertFalse(out.includes("getMetrics"), "id-targeted resource skipped");
+});

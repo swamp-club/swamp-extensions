@@ -324,6 +324,113 @@ export async function postAction(
   return unwrap(data);
 }
 
+/** Query for GET {endpoint}/{id}/metrics. */
+export interface MetricsQuery {
+  /** Metric types, sent as a repeated \`type\` query parameter */
+  type: string[];
+  /** Start of the period (RFC3339) */
+  start: string;
+  /** End of the period (RFC3339) */
+  end: string;
+  /** Resolution in seconds; Hetzner may coarsen it for long periods */
+  step?: number;
+}
+
+/**
+ * Reads metrics for a resource (GET {endpoint}/{id}/metrics) and returns the
+ * \`metrics\` object: \`start\`, \`end\`, \`step\` and \`time_series\`. Throws on
+ * 404, and on a reply without a \`metrics\` object or \`time_series\`, so a
+ * malformed reply is never stored as if it held data.
+ */
+export async function getMetrics(
+  endpoint: string,
+  id: number | string,
+  query: MetricsQuery,
+  token?: string,
+): Promise<Record<string, unknown>> {
+  const path = \`\${endpoint}/\${id}/metrics\`;
+  const queryParams: Record<string, string | string[]> = {
+    type: query.type,
+    start: query.start,
+    end: query.end,
+  };
+  if (query.step !== undefined) queryParams.step = String(query.step);
+  const resp = await request("GET", path, undefined, { queryParams, token });
+  if (resp.status === 404) {
+    const text = await resp.text();
+    throw new Error(\`Resource not found: GET \${path} returned 404: \${text}\`);
+  }
+  const data = await resp.json() as Record<string, unknown>;
+  const metrics = data?.metrics;
+  if (!metrics || typeof metrics !== "object" || Array.isArray(metrics)) {
+    throw new Error(
+      \`Hetzner API error: GET \${path} returned no metrics object: \${JSON.stringify(data).slice(0, 500)}\`,
+    );
+  }
+  const series = (metrics as Record<string, unknown>).time_series;
+  if (!series || typeof series !== "object" || Array.isArray(series)) {
+    throw new Error(
+      \`Hetzner API error: GET \${path} returned metrics without time_series: \${JSON.stringify(metrics).slice(0, 500)}\`,
+    );
+  }
+  return metrics as Record<string, unknown>;
+}
+
+/** Peak, time of the peak, mean and sample count of one metrics series. */
+export interface SeriesSummary {
+  max: number | null;
+  /** ISO-8601 time of the first sample that reached max */
+  maxAt: string | null;
+  avg: number | null;
+  /** Number of numeric samples the summary is based on */
+  samples: number;
+}
+
+/**
+ * Summarizes each series of a Hetzner \`time_series\` object. Values arrive as
+ * strings and are converted with Number; non-numeric values, timestamps outside
+ * the Date range and malformed samples are skipped. A series with no numeric
+ * samples (or no \`values\` array) gets null max, maxAt and avg.
+ */
+export function summarizeTimeSeries(
+  timeSeries: Record<string, unknown>,
+): Record<string, SeriesSummary> {
+  const out: Record<string, SeriesSummary> = {};
+  for (const name of Object.keys(timeSeries).sort()) {
+    const entry = timeSeries[name] as { values?: unknown } | null | undefined;
+    const values = Array.isArray(entry?.values) ? entry.values : [];
+    let max: number | null = null;
+    let maxTs = 0;
+    let sum = 0;
+    let samples = 0;
+    for (const sample of values) {
+      if (!Array.isArray(sample) || sample.length < 2) continue;
+      const ts = Number(sample[0]);
+      const raw = sample[1];
+      // Only strings (as Hetzner sends) and numbers count: Number([]) is 0.
+      if (typeof raw !== "string" && typeof raw !== "number") continue;
+      if (typeof raw === "string" && raw.trim() === "") continue;
+      const value = Number(raw);
+      // A timestamp outside the Date range would make maxAt throw.
+      if (!Number.isFinite(ts) || Math.abs(ts * 1000) > 8.64e15) continue;
+      if (!Number.isFinite(value)) continue;
+      sum += value;
+      samples++;
+      if (max === null || value > max) {
+        max = value;
+        maxTs = ts;
+      }
+    }
+    out[name] = {
+      max,
+      maxAt: max === null ? null : new Date(maxTs * 1000).toISOString(),
+      avg: samples === 0 ? null : sum / samples,
+      samples,
+    };
+  }
+  return out;
+}
+
 /**
  * Sleeps for the poll interval, capped at the time left before the deadline.
  */

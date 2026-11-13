@@ -71,6 +71,11 @@ export interface HetznerResource {
   identifyingField: string;
   /** Allowlisted action endpoints available on this resource */
   actions: string[];
+  /**
+   * Set when the spec has GET /{noun}/{id}/metrics with a `type` enum; the
+   * metric types it accepts, sorted. Emitted as a `metrics` method.
+   */
+  metrics?: { types: string[] };
   /** Query filters the collection GET accepts, emitted as `list` arguments */
   listFilters?: HetznerListFilter[];
   /**
@@ -500,6 +505,33 @@ export function extractListFilters(
 }
 
 /**
+ * Read the metric types a GET /{noun}/{id}/metrics operation accepts from its
+ * `type` query parameter (an array of string enums). Returns undefined when the
+ * parameter is missing or has no enum, so no metrics method is generated with
+ * an empty type list.
+ */
+export function extractMetricTypes(
+  operation: OApiOperation,
+  spec: OApiSpec,
+): string[] | undefined {
+  for (const rawParam of operation.parameters ?? []) {
+    const param = resolveRef(
+      rawParam as unknown as OApiSchema,
+      spec,
+    ) as unknown as OApiParameter;
+    if (param.in !== "query" || param.name !== "type") continue;
+    const schema = resolveRef(param.schema ?? {}, spec);
+    if (schema.type !== "array") return undefined;
+    const items = resolveRef(schema.items ?? {}, spec);
+    if (items.type !== "string" || !items.enum || items.enum.length === 0) {
+      return undefined;
+    }
+    return [...new Set(items.enum.map(String))].sort();
+  }
+  return undefined;
+}
+
+/**
  * Parse the Hetzner OpenAPI spec, group endpoints by noun,
  * and extract resource definitions.
  */
@@ -510,6 +542,7 @@ export function parseResources(spec: OApiSpec): HetznerResource[] {
   // Group paths by noun (second URL segment after base)
   const groups = new Map<string, PathGroup>();
   const actionsByNoun = new Map<string, Set<string>>();
+  const metricTypesByNoun = new Map<string, string[]>();
 
   for (const [path, methods] of Object.entries(paths)) {
     const segments = path.split("/").filter(Boolean);
@@ -544,6 +577,23 @@ export function parseResources(spec: OApiSpec): HetznerResource[] {
     }
     const nounIndex = segments.indexOf(noun);
     const afterNoun = segments.slice(nounIndex + 1);
+    // Capture GET /{noun}/{id}/metrics as a metrics method; every other deep
+    // sub-resource stays skipped below.
+    if (
+      afterNoun.length === 2 && /^\{[^}]+\}$/.test(afterNoun[0]) &&
+      afterNoun[1] === "metrics"
+    ) {
+      const getOp = (methods as Record<string, OApiOperation>).get;
+      const types = getOp ? extractMetricTypes(getOp, spec) : undefined;
+      if (types) {
+        metricTypesByNoun.set(noun, types);
+      } else {
+        console.warn(
+          `Skipping ${path}: no GET with a "type" enum query parameter`,
+        );
+      }
+      continue;
+    }
     // Allow /noun and /noun/{id} but skip /noun/{id}/sub_resource
     if (afterNoun.length > 1) continue;
 
@@ -559,6 +609,8 @@ export function parseResources(spec: OApiSpec): HetznerResource[] {
     const resource = mergeResourceOperations(group.noun, group.paths, spec);
     if (resource) {
       resource.actions = [...(actionsByNoun.get(group.noun) ?? [])].sort();
+      const metricTypes = metricTypesByNoun.get(group.noun);
+      if (metricTypes) resource.metrics = { types: metricTypes };
       resources.push(resource);
     }
   }

@@ -42,6 +42,23 @@ interface HetznerLib {
     token?: string,
     pollIntervalMs?: number,
   ) => Promise<Record<string, unknown>>;
+  getMetrics: (
+    endpoint: string,
+    id: number | string,
+    query: { type: string[]; start: string; end: string; step?: number },
+    token?: string,
+  ) => Promise<Record<string, unknown>>;
+  summarizeTimeSeries: (
+    timeSeries: Record<string, unknown>,
+  ) => Record<
+    string,
+    {
+      max: number | null;
+      maxAt: string | null;
+      avg: number | null;
+      samples: number;
+    }
+  >;
 }
 
 async function importFreshHetznerLib(): Promise<
@@ -813,4 +830,218 @@ Deno.test("waitForStatus: keeps polling through a 502 and throws on 404", async 
 
 Deno.test("generateHetznerLibFile - imports only explicit or relative specifiers", () => {
   assertEquals(findBareSpecifiers(generateHetznerLibFile()), []);
+});
+
+const METRICS_QUERY = {
+  type: ["cpu", "network"],
+  start: "2026-09-25T06:40:00Z",
+  end: "2026-09-25T08:15:00Z",
+};
+
+Deno.test("getMetrics: sends repeated type params, start, end and step; returns the metrics object", async () => {
+  const restoreToken = withTestToken();
+  const { mod, cleanup } = await importFreshHetznerLib();
+  const metrics = {
+    start: "2026-09-25T06:40:00Z",
+    end: "2026-09-25T08:15:00Z",
+    step: 60,
+    time_series: { cpu: { values: [[1758782400, "12.5"]] } },
+  };
+  try {
+    await withFetchRouter(
+      (req) =>
+        req.url.endsWith("/locations")
+          ? okLocations()
+          : jsonResponse(200, { metrics }),
+      async (calls) => {
+        const result = await mod.getMetrics(
+          "/servers",
+          42,
+          { ...METRICS_QUERY, step: 60 },
+          "t",
+        );
+        assertEquals(result, metrics);
+        const call = calls.find((r) => r.url.includes("/metrics"))!;
+        assertEquals(call.method, "GET");
+        const url = new URL(call.url);
+        assertEquals(url.pathname, "/v1/servers/42/metrics");
+        assertEquals(url.searchParams.getAll("type"), ["cpu", "network"]);
+        assertEquals(url.searchParams.get("start"), METRICS_QUERY.start);
+        assertEquals(url.searchParams.get("end"), METRICS_QUERY.end);
+        assertEquals(url.searchParams.get("step"), "60");
+      },
+    );
+  } finally {
+    await cleanup();
+    restoreToken();
+  }
+});
+
+Deno.test("getMetrics: omits step when it is not given", async () => {
+  const restoreToken = withTestToken();
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    await withFetchRouter(
+      (req) =>
+        req.url.endsWith("/locations") ? okLocations() : jsonResponse(200, {
+          metrics: { start: "a", end: "b", step: 60, time_series: {} },
+        }),
+      async (calls) => {
+        await mod.getMetrics("/load_balancers", 7, METRICS_QUERY, "t");
+        const call = calls.find((r) => r.url.includes("/metrics"))!;
+        const url = new URL(call.url);
+        assertEquals(url.pathname, "/v1/load_balancers/7/metrics");
+        assertEquals(url.searchParams.has("step"), false);
+      },
+    );
+  } finally {
+    await cleanup();
+    restoreToken();
+  }
+});
+
+Deno.test("getMetrics: throws a not-found error on 404", async () => {
+  const restoreToken = withTestToken();
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    await withFetchRouter(
+      (req) =>
+        req.url.endsWith("/locations") ? okLocations() : jsonResponse(404, {
+          error: { code: "not_found", message: "server not found" },
+        }),
+      async () => {
+        const err = await assertRejects(
+          () => mod.getMetrics("/servers", 42, METRICS_QUERY, "t"),
+          Error,
+        );
+        assertStringIncludes(
+          err.message,
+          "Resource not found: GET /servers/42/metrics returned 404",
+        );
+      },
+    );
+  } finally {
+    await cleanup();
+    restoreToken();
+  }
+});
+
+Deno.test("getMetrics: throws on a 200 reply without a metrics object", async () => {
+  const restoreToken = withTestToken();
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    for (const body of [{}, { metrics: null }, { metrics: [] }, { other: 1 }]) {
+      await withFetchRouter(
+        (req) =>
+          req.url.endsWith("/locations")
+            ? okLocations()
+            : jsonResponse(200, body),
+        async () => {
+          const err = await assertRejects(
+            () => mod.getMetrics("/servers", 42, METRICS_QUERY, "t"),
+            Error,
+          );
+          assertStringIncludes(
+            err.message,
+            "GET /servers/42/metrics returned no metrics object",
+          );
+        },
+      );
+    }
+  } finally {
+    await cleanup();
+    restoreToken();
+  }
+});
+
+Deno.test("getMetrics: throws on a metrics object without time_series", async () => {
+  const restoreToken = withTestToken();
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    for (const ts of [undefined, null, [], "x"]) {
+      await withFetchRouter(
+        (req) =>
+          req.url.endsWith("/locations") ? okLocations() : jsonResponse(200, {
+            metrics: { start: "a", end: "b", step: 60, time_series: ts },
+          }),
+        async () => {
+          const err = await assertRejects(
+            () => mod.getMetrics("/servers", 42, METRICS_QUERY, "t"),
+            Error,
+          );
+          assertStringIncludes(err.message, "without time_series");
+        },
+      );
+    }
+  } finally {
+    await cleanup();
+    restoreToken();
+  }
+});
+
+Deno.test("summarizeTimeSeries: max, time of the first peak, mean and sample count", async () => {
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    const s = mod.summarizeTimeSeries({
+      cpu: { values: [[0, "10"], [60, "90"], [120, "20"], [180, "90"]] },
+    });
+    assertEquals(s.cpu, {
+      max: 90,
+      maxAt: "1970-01-01T00:01:00.000Z",
+      avg: 52.5,
+      samples: 4,
+    });
+  } finally {
+    await cleanup();
+  }
+});
+
+Deno.test("summarizeTimeSeries: skips non-numeric values and malformed samples", async () => {
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    const s = mod.summarizeTimeSeries({
+      "network.0.bandwidth.in": {
+        values: [
+          [0, "NaN"],
+          [60, ""],
+          [120, null],
+          "bad",
+          [180],
+          ["x", "5"],
+          [200, []],
+          [210, ["7"]],
+          [220, { v: 1 }],
+          [1e15, "99"],
+          [230, "  "],
+          [240, "4"],
+          [300, "8"],
+        ],
+      },
+    });
+    assertEquals(s["network.0.bandwidth.in"], {
+      max: 8,
+      maxAt: "1970-01-01T00:05:00.000Z",
+      avg: 6,
+      samples: 2,
+    });
+  } finally {
+    await cleanup();
+  }
+});
+
+Deno.test("summarizeTimeSeries: null stats for an empty series or one without a values array", async () => {
+  const { mod, cleanup } = await importFreshHetznerLib();
+  try {
+    const empty = { max: null, maxAt: null, avg: null, samples: 0 };
+    const s = mod.summarizeTimeSeries({
+      a: { values: [] },
+      b: {},
+      c: { values: "nope" },
+      d: null,
+      e: { values: [[0, "NaN"]] },
+    });
+    assertEquals(s, { a: empty, b: empty, c: empty, d: empty, e: empty });
+  } finally {
+    await cleanup();
+  }
 });

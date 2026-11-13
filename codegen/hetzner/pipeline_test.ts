@@ -130,3 +130,121 @@ Deno.test("parseResources: captures server power actions, skips non-allowlisted 
     console.log = originalLog;
   }
 });
+
+Deno.test("parseResources: captures metric types for servers and load_balancers", () => {
+  const ok = { responses: { "200": {} } };
+  const metricsGet = (types: string[]) => ({
+    get: {
+      parameters: [
+        { name: "id", in: "path", required: true, schema: { type: "integer" } },
+        {
+          name: "type",
+          in: "query",
+          required: true,
+          schema: { type: "array", items: { type: "string", enum: types } },
+        },
+        {
+          name: "start",
+          in: "query",
+          required: true,
+          schema: { type: "string" },
+        },
+      ],
+      responses: { "200": {} },
+    },
+  });
+  const spec = {
+    paths: {
+      "/servers": { get: ok },
+      "/servers/{id}": { get: ok },
+      "/servers/{id}/metrics": metricsGet(["network", "cpu", "disk"]),
+      "/load_balancers": { get: ok },
+      "/load_balancers/{id}": { get: ok },
+      "/load_balancers/{id}/metrics": metricsGet([
+        "requests_per_second",
+        "open_connections",
+        "bandwidth",
+        "connections_per_second",
+      ]),
+      "/ssh_keys": { get: ok },
+      "/ssh_keys/{id}": { get: ok },
+    },
+  };
+  const originalLog = console.log;
+  console.log = () => {};
+  try {
+    const resources = parseResources(
+      spec as unknown as Parameters<typeof parseResources>[0],
+    );
+    const byNoun = (n: string) => resources.find((r) => r.noun === n);
+    assertEquals(byNoun("servers")?.metrics, {
+      types: ["cpu", "disk", "network"],
+    });
+    assertEquals(byNoun("load_balancers")?.metrics, {
+      types: [
+        "bandwidth",
+        "connections_per_second",
+        "open_connections",
+        "requests_per_second",
+      ],
+    });
+    assertEquals(byNoun("ssh_keys")?.metrics, undefined);
+    // The metrics path is not mistaken for a resource of its own
+    assertEquals(resources.map((r) => r.noun).sort(), [
+      "load_balancers",
+      "servers",
+      "ssh_keys",
+    ]);
+  } finally {
+    console.log = originalLog;
+  }
+});
+
+Deno.test("parseResources: skips a metrics path without a type enum, and other deep paths", () => {
+  const ok = { responses: { "200": {} } };
+  const spec = {
+    paths: {
+      "/servers": { get: ok },
+      "/servers/{id}": { get: ok },
+      // type is a free string, not an enum array
+      "/servers/{id}/metrics": {
+        get: {
+          parameters: [
+            { name: "type", in: "query", schema: { type: "string" } },
+          ],
+          responses: { "200": {} },
+        },
+      },
+      "/volumes": { get: ok },
+      "/volumes/{id}": { get: ok },
+      // no type parameter at all
+      "/volumes/{id}/metrics": { get: ok },
+      "/networks": { get: ok },
+      "/networks/{id}": { get: ok },
+      // a deep sub-resource that is not metrics stays skipped
+      "/networks/{id}/routes": { get: ok },
+    },
+  };
+  const originalLog = console.log;
+  const originalWarn = console.warn;
+  const warnings: string[] = [];
+  console.log = () => {};
+  console.warn = (msg: string) => warnings.push(msg);
+  try {
+    const resources = parseResources(
+      spec as unknown as Parameters<typeof parseResources>[0],
+    );
+    for (const r of resources) {
+      assertEquals(r.metrics, undefined, `${r.noun} has no usable metrics`);
+    }
+    assertEquals(resources.map((r) => r.noun).sort(), [
+      "networks",
+      "servers",
+      "volumes",
+    ]);
+    assertEquals(warnings.length, 2);
+  } finally {
+    console.log = originalLog;
+    console.warn = originalWarn;
+  }
+});

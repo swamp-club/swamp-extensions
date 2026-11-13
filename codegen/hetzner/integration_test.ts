@@ -60,6 +60,18 @@ function createMockHetznerServer(): {
       if (req.method === "GET" && path === "/v1/servers/1") {
         return Response.json({ server: { id: 1, name: "web-1" } });
       }
+      if (req.method === "GET" && path === "/v1/servers/1/metrics") {
+        return Response.json({
+          metrics: {
+            start: url.searchParams.get("start"),
+            end: url.searchParams.get("end"),
+            step: 60,
+            time_series: {
+              "cpu": { values: [[1758782400, "10"], [1758782460, "90"]] },
+            },
+          },
+        });
+      }
       // Public images repeat a name across architectures; page 2 holds an
       // unnamed snapshot.
       if (req.method === "GET" && path === "/v1/images") {
@@ -909,6 +921,154 @@ Deno.test({
           assertEquals(mock.requests.length, 0);
         },
       );
+    } finally {
+      // Restore globals first so a failing cleanup cannot leak them.
+      redirect?.restore();
+      if (origToken === undefined) Deno.env.delete("HETZNER_API_TOKEN");
+      else Deno.env.set("HETZNER_API_TOKEN", origToken);
+      try {
+        await cleanup?.();
+      } finally {
+        await mock.close();
+      }
+    }
+  },
+});
+
+// Swamp keys a model's data by name across all its resources, so this store is
+// keyed by name alone: a resource written under the state's name replaces it.
+function createNameKeyedContext(
+  globalArgs: Record<string, unknown>,
+  store: Map<string, { type: string; data: unknown }>,
+) {
+  return {
+    globalArgs,
+    modelType: "@swamp/hetzner-cloud/servers",
+    modelId: "test",
+    logger: { info: () => {} },
+    dataRepository: {
+      getContent: (_type: string, _id: string, name: string) => {
+        const entry = store.get(name);
+        return Promise.resolve(
+          entry
+            ? new TextEncoder().encode(JSON.stringify(entry.data))
+            : undefined,
+        );
+      },
+    },
+    writeResource(type: string, name: string, data: unknown) {
+      store.set(name, { type, data });
+      return { type, name };
+    },
+  };
+}
+
+Deno.test({
+  name: "servers: metrics keeps state intact and validates its period",
+  // The generated lib is imported dynamically and its fetches outlive a single
+  // test step.
+  sanitizeResources: false,
+  async fn(t) {
+    const mock = createMockHetznerServer();
+    const origToken = Deno.env.get("HETZNER_API_TOKEN");
+    let redirect: { restore: () => void } | undefined;
+    let cleanup: (() => Promise<void>) | undefined;
+
+    try {
+      redirect = redirectFetchToMock(mock.port);
+      Deno.env.delete("HETZNER_API_TOKEN");
+      const generated = await importGeneratedModel({
+        ...serversResource,
+        metrics: { types: ["cpu", "disk", "network"] },
+      });
+      cleanup = generated.cleanup;
+      const model = generated.model as GeneratedModel & {
+        methods: Record<
+          string,
+          { arguments: { parse: (v: unknown) => Record<string, unknown> } }
+        >;
+      };
+      const period = {
+        start: "2026-09-25T06:40:00Z",
+        end: "2026-09-25T08:15:00Z",
+      };
+
+      await t.step(
+        "metrics is written apart from state, so state methods still work",
+        async () => {
+          const store = new Map<string, { type: string; data: unknown }>([
+            ["web-1", { type: "state", data: { id: 1, name: "web-1" } }],
+          ]);
+          const context = createNameKeyedContext(
+            { name: "web-1", token: "m1" },
+            store,
+          );
+          const args = model.methods.metrics.arguments.parse(period);
+          assertEquals(args.type, ["cpu", "disk", "network"]);
+
+          await model.methods.metrics.execute(args, context);
+          assertEquals(store.get("web-1"), {
+            type: "state",
+            data: { id: 1, name: "web-1" },
+          });
+          const stored = store.get("metrics-web-1");
+          assertEquals(stored?.type, "metrics");
+          assertEquals(
+            (stored?.data as { summary: unknown }).summary,
+            {
+              cpu: {
+                max: 90,
+                maxAt: "2025-09-25T06:41:00.000Z",
+                avg: 50,
+                samples: 2,
+              },
+            },
+          );
+
+          // A second metrics run and a sync still find the server's id.
+          await model.methods.metrics.execute(args, context);
+          await model.methods.sync.execute({}, context);
+          const paths = mock.requests.map((r) => `${r.method} ${r.path}`);
+          assertEquals(
+            paths.filter((p) => p.includes("/servers/")),
+            [
+              "GET /v1/servers/1/metrics",
+              "GET /v1/servers/1/metrics",
+              "GET /v1/servers/1",
+            ],
+          );
+          const metricsReq = mock.requests.find((r) =>
+            r.path.endsWith("/metrics")
+          )!;
+          assertEquals(metricsReq.query.getAll("type"), [
+            "cpu",
+            "disk",
+            "network",
+          ]);
+          assertEquals(metricsReq.query.get("start"), period.start);
+          assertEquals(store.get("web-1")?.type, "state");
+        },
+      );
+
+      await t.step("start and end must be RFC3339 date-times", () => {
+        const args = model.methods.metrics.arguments;
+        for (
+          const bad of [
+            { ...period, start: "yesterday" },
+            { ...period, end: "" },
+            { ...period, start: "2026-09-25" },
+          ]
+        ) {
+          let threw = false;
+          try {
+            args.parse(bad);
+          } catch {
+            threw = true;
+          }
+          assertEquals(threw, true, JSON.stringify(bad));
+        }
+        args.parse({ ...period, start: "2026-09-25T06:40:00+02:00" });
+      });
     } finally {
       // Restore globals first so a failing cleanup cannot leak them.
       redirect?.restore();

@@ -146,6 +146,10 @@ Hetzner Cloud. Available methods:
   several values); writes one resource per match. Images are named
   \`<name>-<id>\` (or \`<id>\` when unnamed), since public image names repeat
   across CPU architectures
+- **metrics** — servers and load balancers: read metrics for a period (\`type\`,
+  \`start\`, \`end\`, optional \`step\`) and store the time series with a
+  per-series summary (max, maxAt, avg) as \`metrics-<name>\`. Hetzner
+  lowers the resolution of long periods, so read short windows one at a time
 
 Use \`swamp model type describe @swamp/hetzner-cloud/<model>\` to see the full
 list of configurable properties and available methods for a model.

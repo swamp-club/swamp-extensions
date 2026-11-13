@@ -9,10 +9,10 @@ and CRUD methods. A shared `_lib/hetzner.ts` file provides the HTTP client and
 response unwrapping logic.
 
 Compared to the DigitalOcean provider, the Hetzner pipeline is simpler: only an
-allowlist of action methods (see Section 11), no sub-resource methods, no
-discovery endpoints, no identifier mapping. Hetzner's API is more uniform — all
-resources use numeric `id`, updates are always PUT, and the spec is already
-self-contained JSON.
+allowlist of action methods (see Section 11), one sub-resource read (the
+`metrics` method, Section 11), no discovery endpoints, no identifier mapping.
+Hetzner's API is more uniform — all resources use numeric `id`, updates are
+always PUT, and the spec is already self-contained JSON.
 
 **Output**: `outputs/hetzner-cloud/` containing:
 
@@ -114,10 +114,11 @@ operations — a GET-only resource gets `list` and `get` but no `create`,
 
 ### Exclusion rules
 
-| Rule                                      | Rationale                                                                                                                                                                                                                                                                              |
-| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Selectively parse `/actions` paths        | Allowlisted actions (`change_protection`, `set_rules`, `apply_to_resources`, `remove_from_resources`, and the server power actions `poweron`, `shutdown`, `poweroff`, `reboot`, `reset`) are captured per resource; all other action endpoints (e.g., `rebuild`, `rescue`) are skipped |
-| Skip paths with >1 segment after the noun | Deep sub-resources (e.g., `/servers/{id}/metrics`) don't fit the flat model pattern; only `/{noun}` and `/{noun}/{id}` are processed                                                                                                                                                   |
+| Rule                                            | Rationale                                                                                                                                                                                                                                                                              |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Selectively parse `/actions` paths              | Allowlisted actions (`change_protection`, `set_rules`, `apply_to_resources`, `remove_from_resources`, and the server power actions `poweron`, `shutdown`, `poweroff`, `reboot`, `reset`) are captured per resource; all other action endpoints (e.g., `rebuild`, `rescue`) are skipped |
+| Capture `GET /{noun}/{id}/metrics`              | Its `type` query enum becomes the resource's `metrics.types` and a `metrics` method (servers, load balancers; see Section 11). A metrics path without a `type` enum is skipped with a warning                                                                                          |
+| Skip other paths with >1 segment after the noun | Other deep sub-resources (e.g., `/networks/{id}/members`, `/zones/{id_or_name}/rrsets`) don't fit the flat model pattern; only `/{noun}`, `/{noun}/{id}` and the metrics read are processed                                                                                            |
 
 ### What Hetzner doesn't need
 
@@ -126,7 +127,7 @@ Unlike the DigitalOcean pipeline, there is no:
 - **Multi-pass discovery** — allowlisted action endpoints are captured in a
   single pass alongside CRUD endpoints; no sub-resource or discovery matching
 - **Sub-resource detection heuristic** — paths deeper than `/{noun}/{id}` are
-  simply skipped
+  simply skipped, apart from the one named `metrics` read
 - **Top-level exclusion list** — all nouns with any GET/POST/PUT/DELETE are
   candidates
 - **Operation count limits** — Hetzner resources are uniform enough that
@@ -780,10 +781,45 @@ the OpenAPI spec) since there are few action types in the allowlist and their
 schemas are stable. The pipeline only detects which actions each resource
 supports.
 
+### Metrics method
+
+Resources whose spec has `GET /{noun}/{id}/metrics` — today `servers` (`cpu`,
+`disk`, `network`) and `load_balancers` (`bandwidth`, `connections_per_second`,
+`open_connections`, `requests_per_second`) — get a `metrics` method and a
+`metrics` resource (swamp-club #2523). The metric types are not templated: the
+pipeline reads them from the endpoint's `type` query enum
+(`extractMetricTypes`), sorted, so a type Hetzner adds arrives with the next
+`fetch-schema:hetzner`.
+
+- **Arguments:** `type` (array of the spec's types, at least one, default all;
+  on the CLI passed as JSON, `--input 'type:json=["cpu"]'`), `start` and `end`
+  (required RFC3339 date-times with `Z` or an offset, checked by
+  `z.iso.datetime({ offset: true })` so bad input fails before any request),
+  `step` (optional positive integer, seconds).
+- **Target:** the id comes from stored state found by instance name, like the
+  power methods, so `create`, `lookup` or `adopt` runs first. There is no `id`
+  argument. A resource targeted by id (naming field not a global argument) gets
+  no metrics method; none has the endpoint today.
+- **Output:** the API's `metrics` object (`start`, `end`, `step`, `time_series`)
+  plus `summary`, written to the `metrics` resource as `metrics-<name>`, so each
+  run is a new version of the same item. The prefix is required: swamp keys a
+  model's data by name across its resources, so under the bare instance name the
+  metrics would replace the state every other method reads its id from (the same
+  reason `lookup` writes `lookup-<name>`). State is not rewritten. The summary
+  per series is `max`, `maxAt` (ISO time of the first peak), `avg` and
+  `samples`, computed over string or number values that parse as finite numbers,
+  at timestamps inside the Date range; a series with none gets null
+  `max`/`maxAt`/`avg` and `samples: 0`.
+- **Resolution:** Hetzner lowers the resolution of long periods whatever `step`
+  asks for (a 57-hour period at `step=60` came back at about 7-minute
+  resolution). The method description says so; read short windows one period at
+  a time.
+
 ### Shared lib (`_lib/hetzner.ts`)
 
 Exports: `create`, `read`, `tryRead`, `listAll`, `update`, `remove`,
-`postAction`, `waitForAction`, `waitForStatus`
+`postAction`, `waitForAction`, `waitForStatus`, `getMetrics`,
+`summarizeTimeSeries`
 
 Key behaviors:
 
@@ -820,6 +856,13 @@ Key behaviors:
   may still complete on Hetzner's side; a transient status still present at the
   deadline is surfaced. Both cap each sleep at the time left before the
   deadline, and take an optional poll interval that only tests pass
+- `getMetrics()` GETs `/{endpoint}/{id}/metrics` with `type` as a repeated query
+  parameter plus `start`, `end` and optional `step`, and returns the `metrics`
+  object. It reads `metrics` directly rather than through `unwrap()`, and throws
+  on 404 and on a reply without a `metrics` object or `time_series`, so a
+  malformed reply is never stored as if it held data. `summarizeTimeSeries()`
+  builds the per-series summary, converting the API's string values with
+  `Number` and skipping non-numeric values and malformed samples
 - No `subResourceUpdate` or `discover` exports (Hetzner doesn't need them)
 
 #### `remove()` retry on `resource_in_use` (swamp-club #41)
