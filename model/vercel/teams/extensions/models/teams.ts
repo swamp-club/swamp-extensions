@@ -342,6 +342,8 @@ const ResourceSchema = z.object({
     retentionOptOutAt: z.number().optional(),
   }).nullable().optional(),
   description: z.string().nullable().optional(),
+  directorySyncSource: z.string().nullable().optional(),
+  directorySyncType: z.string().nullable().optional(),
   disableRepositoryDispatchEvents: z.boolean().nullable().optional(),
   disjunctiveProductionSecretPolicy: z.string().nullable().optional(),
   dpAccessRequestsMode: z.string().nullable().optional(),
@@ -642,7 +644,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Teams. Registered at `@swamp/vercel/teams/teams`. */
 export const model = {
   type: "@swamp/vercel/teams/teams",
-  version: "2026.11.10.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -786,6 +788,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -969,6 +976,12 @@ export const model = {
             "defaultContinuousUsageKind",
             String(g.defaultContinuousUsageKind),
           ]);
+        }
+        if (g.directorySyncSource !== undefined) {
+          filters.push(["directorySyncSource", String(g.directorySyncSource)]);
+        }
+        if (g.directorySyncType !== undefined) {
+          filters.push(["directorySyncType", String(g.directorySyncType)]);
         }
         if (g.id !== undefined) filters.push(["id", String(g.id)]);
         if (g.integrationTokensInvalidatedAt !== undefined) {

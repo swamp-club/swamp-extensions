@@ -746,7 +746,7 @@ const GlobalArgsSchema = z.object({
       cppSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -759,7 +759,7 @@ const GlobalArgsSchema = z.object({
       dotnetSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -787,7 +787,7 @@ const GlobalArgsSchema = z.object({
       goSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -803,7 +803,7 @@ const GlobalArgsSchema = z.object({
       javaSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -834,7 +834,7 @@ const GlobalArgsSchema = z.object({
       nodeSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -847,7 +847,7 @@ const GlobalArgsSchema = z.object({
       phpSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -863,7 +863,7 @@ const GlobalArgsSchema = z.object({
       pythonSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -892,7 +892,7 @@ const GlobalArgsSchema = z.object({
       rubySettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2434,7 +2434,7 @@ const InputsSchema = z.object({
       cppSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2447,7 +2447,7 @@ const InputsSchema = z.object({
       dotnetSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2475,7 +2475,7 @@ const InputsSchema = z.object({
       goSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2491,7 +2491,7 @@ const InputsSchema = z.object({
       javaSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2522,7 +2522,7 @@ const InputsSchema = z.object({
       nodeSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2535,7 +2535,7 @@ const InputsSchema = z.object({
       phpSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2551,7 +2551,7 @@ const InputsSchema = z.object({
       pythonSettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2580,7 +2580,7 @@ const InputsSchema = z.object({
       rubySettings: z.object({
         common: z.object({
           destinations: z.unknown().describe(
-            "The destination where API teams want this client library to be published.",
+            "Deprecated: Client libraries are published for all supported languages by default when a `library_settings` entry is present with a `version` and `launch_stage`. The destination where API teams want this client library to be published.",
           ).optional(),
           referenceDocsUri: z.unknown().describe(
             "Link to automatically generated reference documentation. Example: https://cloud.google.com/nodejs/docs/reference/asset/latest",
@@ -2967,7 +2967,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Service Management Services.Configs. Registered at `@swamp/gcp/servicemanagement/services-configs`. */
 export const model = {
   type: "@swamp/gcp/servicemanagement/services-configs",
-  version: "2026.11.13.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3164,6 +3164,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

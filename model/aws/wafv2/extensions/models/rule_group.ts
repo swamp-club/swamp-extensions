@@ -621,6 +621,37 @@ const CryptoConfigSchema = z.object({
   ),
 });
 
+const ConnectedAccountPriceSchema = z.object({
+  Amount: z.string().min(1).max(9).regex(
+    new RegExp("^([1-9][0-9]{0,5}(\\.[0-9]{1,2})?|0\\.(0[1-9]|[1-9][0-9]?))$"),
+  ).describe(
+    "The price amount for a connected account. Whole cents only, from 0.01 up to the payment provider's maximum of 999999.99.",
+  ),
+  Currency: z.enum(["USDC"]).describe("The cryptocurrency to use for payment."),
+});
+
+const ConnectedAccountChainConfigSchema = z.object({
+  Chain: z.enum(["BASE", "SOLANA"]).describe(
+    "The blockchain chain to use with a connected account. Connected accounts are mainnet only.",
+  ),
+  Prices: z.array(ConnectedAccountPriceSchema).describe(
+    "List of connected-account price configurations. A single price is supported.",
+  ),
+});
+
+const ConnectedAccountConfigSchema = z.object({
+  ConnectedAccountArn: z.string().min(56).max(140).regex(
+    new RegExp(
+      "^arn:aws(-[a-z]+)*:payments::[0-9]{12}:connectedaccount/[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}-[A-Za-z0-9]{6}$",
+    ),
+  ).describe(
+    "The ARN of the connected account that provisions deposit addresses for this configuration.",
+  ),
+  PaymentNetworks: z.array(ConnectedAccountChainConfigSchema).describe(
+    "List of per-chain configurations for a connected account.",
+  ),
+});
+
 const BodyStateSchema = z.object({
   OversizeHandling: z.string(),
 }).partial();
@@ -977,6 +1008,21 @@ const CryptoConfigStateSchema = z.object({
   PaymentNetworks: z.array(PaymentNetworkStateSchema),
 }).partial();
 
+const ConnectedAccountPriceStateSchema = z.object({
+  Amount: z.string(),
+  Currency: z.string(),
+}).partial();
+
+const ConnectedAccountChainConfigStateSchema = z.object({
+  Chain: z.string(),
+  Prices: z.array(ConnectedAccountPriceStateSchema),
+}).partial();
+
+const ConnectedAccountConfigStateSchema = z.object({
+  ConnectedAccountArn: z.string(),
+  PaymentNetworks: z.array(ConnectedAccountChainConfigStateSchema),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
@@ -1025,6 +1071,9 @@ const GlobalArgsSchema = z.object({
     CryptoConfig: CryptoConfigSchema.describe(
       "Configures cryptocurrency payment settings.",
     ).optional(),
+    ConnectedAccountConfigs: z.array(ConnectedAccountConfigSchema).describe(
+      "List of connected account configurations. A connected account delegates deposit-address provisioning to the payments provider instead of specifying a wallet directly.",
+    ).optional(),
     CurrencyMode: z.enum(["REAL", "TEST"]).describe(
       "The currency mode for monetization. Use REAL for production payments and TEST for testing with testnet currencies.",
     ).optional(),
@@ -1052,6 +1101,7 @@ const StateSchema = z.object({
   ConsumedLabels: z.array(LabelSummaryStateSchema).optional(),
   MonetizationConfig: z.object({
     CryptoConfig: CryptoConfigStateSchema,
+    ConnectedAccountConfigs: z.array(ConnectedAccountConfigStateSchema),
     CurrencyMode: z.string(),
   }).partial().optional(),
 }).passthrough();
@@ -1096,6 +1146,9 @@ const InputsSchema = z.object({
     CryptoConfig: CryptoConfigSchema.describe(
       "Configures cryptocurrency payment settings.",
     ).optional(),
+    ConnectedAccountConfigs: z.array(ConnectedAccountConfigSchema).describe(
+      "List of connected account configurations. A connected account delegates deposit-address provisioning to the payments provider instead of specifying a wallet directly.",
+    ).optional(),
     CurrencyMode: z.enum(["REAL", "TEST"]).describe(
       "The currency mode for monetization. Use REAL for production payments and TEST for testing with testnet currencies.",
     ).optional(),
@@ -1122,7 +1175,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for WAFv2 RuleGroup. Registered at `@swamp/aws/wafv2/rule-group`. */
 export const model = {
   type: "@swamp/aws/wafv2/rule-group",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1206,6 +1259,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

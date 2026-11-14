@@ -304,7 +304,8 @@ const GlobalArgsSchema = z.object({
     SecurityGroups: z.array(z.string()).optional(),
     BrokerAZDistribution: z.string().min(6).max(9).optional(),
     ClientSubnets: z.array(z.string()),
-    InstanceType: z.string().min(5).max(32),
+    InstanceType: z.string().min(5).max(64),
+    TopicReassignment: z.enum(["AUTO", "MANUAL"]).optional(),
   }).optional(),
   EnhancedMonitoring: z.enum([
     "DEFAULT",
@@ -355,6 +356,7 @@ const StateSchema = z.object({
     BrokerAZDistribution: z.string(),
     ClientSubnets: z.array(z.string()),
     InstanceType: z.string(),
+    TopicReassignment: z.string(),
   }).partial().optional(),
   EnhancedMonitoring: z.string().optional(),
   KafkaVersion: z.string().optional(),
@@ -406,7 +408,8 @@ const InputsSchema = z.object({
     SecurityGroups: z.array(z.string()).optional(),
     BrokerAZDistribution: z.string().min(6).max(9).optional(),
     ClientSubnets: z.array(z.string()).optional(),
-    InstanceType: z.string().min(5).max(32).optional(),
+    InstanceType: z.string().min(5).max(64).optional(),
+    TopicReassignment: z.enum(["AUTO", "MANUAL"]).optional(),
   }).optional(),
   EnhancedMonitoring: z.enum([
     "DEFAULT",
@@ -468,7 +471,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MSK Cluster. Registered at `@swamp/aws/msk/cluster`. */
 export const model = {
   type: "@swamp/aws/msk/cluster",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -552,6 +555,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

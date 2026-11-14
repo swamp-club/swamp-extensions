@@ -179,6 +179,15 @@ const GlobalArgsSchema = z.object({
       "^$|arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/contact-flow/[-a-zA-Z0-9]*(:[a-zA-Z0-9-]+)?$",
     ),
   ).describe("The identifier of the contact flow.").optional(),
+  ContactHooks: z.object({
+    WrapUpFlowArn: z.string().regex(
+      new RegExp(
+        "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/flow-module/[-a-zA-Z0-9]*$",
+      ),
+    ).describe(
+      "The identifier (arn) of the flow module that runs when an agent attempts to disconnect from a task created by referencing this template. If no agent ever connects to the task, the flow module runs when the task is terminated.",
+    ).optional(),
+  }).describe("The contact hooks for the task template.").optional(),
   Constraints: z.object({
     InvisibleFields: z.array(InvisibleFieldInfoSchema).describe(
       "The list of the task template's invisible fields",
@@ -211,6 +220,9 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   ContactFlowArn: z.string().optional(),
   SelfAssignContactFlowArn: z.string().optional(),
+  ContactHooks: z.object({
+    WrapUpFlowArn: z.string(),
+  }).partial().optional(),
   Constraints: z.object({
     InvisibleFields: z.array(InvisibleFieldInfoStateSchema),
     RequiredFields: z.array(RequiredFieldInfoStateSchema),
@@ -251,6 +263,15 @@ const InputsSchema = z.object({
       "^$|arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/contact-flow/[-a-zA-Z0-9]*(:[a-zA-Z0-9-]+)?$",
     ),
   ).describe("The identifier of the contact flow.").optional(),
+  ContactHooks: z.object({
+    WrapUpFlowArn: z.string().regex(
+      new RegExp(
+        "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/flow-module/[-a-zA-Z0-9]*$",
+      ),
+    ).describe(
+      "The identifier (arn) of the flow module that runs when an agent attempts to disconnect from a task created by referencing this template. If no agent ever connects to the task, the flow module runs when the task is terminated.",
+    ).optional(),
+  }).describe("The contact hooks for the task template.").optional(),
   Constraints: z.object({
     InvisibleFields: z.array(InvisibleFieldInfoSchema).describe(
       "The list of the task template's invisible fields",
@@ -295,7 +316,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect TaskTemplate. Registered at `@swamp/aws/connect/task-template`. */
 export const model = {
   type: "@swamp/aws/connect/task-template",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -370,6 +391,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
+      description: "Added: ContactHooks",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

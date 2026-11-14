@@ -141,6 +141,9 @@ const ResourceSchema = z.object({
     attempts: z.number().optional(),
     failures: z.number().optional(),
     state: z.string().optional(),
+    totalFailedDeliveries: z.number().optional(),
+    totalRetriedDeliveries: z.number().optional(),
+    totalSuccessfulDeliveries: z.number().optional(),
     window: z.string().optional(),
   }).nullable().optional(),
   filterV2: z.object({
@@ -222,7 +225,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Drains. Registered at `@swamp/vercel/drains/drains`. */
 export const model = {
   type: "@swamp/vercel/drains/drains",
-  version: "2026.10.23.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -286,6 +289,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

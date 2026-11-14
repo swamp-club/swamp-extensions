@@ -119,6 +119,32 @@ const SrtListenerRouterInputConfigurationSchema = z.object({
   ).optional(),
 });
 
+const ManualRtmpPushNamingConfigurationSchema = z.object({
+  ApplicationName: z.string().describe(
+    "The name of the RTMP application. Together with the stream name, the application name forms the RTMP URL path, in the pattern rtmp://ingestAddress/applicationName/streamName.",
+  ),
+  StreamName: z.string().describe(
+    "The name of the RTMP stream. The stream name forms the final segment of the RTMP URL path.",
+  ),
+});
+
+const RtmpPushRouterInputConfigurationSchema = z.object({
+  Port: z.number().int().min(1935).max(1935).describe(
+    "The port number for the RTMP protocol. The only valid value is 1935.",
+  ),
+  NamingType: z.enum(["MANUAL", "AUTOMATIC"]).optional(),
+  NamingConfiguration: z.object({
+    Manual: ManualRtmpPushNamingConfigurationSchema.describe(
+      "The manual RTMP naming configuration, where you specify the application and stream names.",
+    ).optional(),
+    Automatic: z.record(z.string(), z.unknown()).describe(
+      "The automatic RTMP naming configuration, where MediaConnect generates the application and stream names. This type does not require any additional settings.",
+    ).optional(),
+  }).describe(
+    "The configuration settings for the RTMP (Real-Time Messaging Protocol) application and stream names.",
+  ),
+});
+
 const SrtCallerRouterInputConfigurationSchema = z.object({
   SourceAddress: z.string().describe(
     "The source IP address for the SRT protocol in caller mode.",
@@ -159,6 +185,9 @@ const StandardRouterInputConfigurationSchema = z.object({
     SrtListener: SrtListenerRouterInputConfigurationSchema.describe(
       "The configuration settings for a router input using the SRT (Secure Reliable Transport) protocol in listener mode, including the port, minimum latency, and decryption key configuration.",
     ).optional(),
+    RtmpPush: RtmpPushRouterInputConfigurationSchema.describe(
+      "The configuration settings for a router input using the RTMP (Real-Time Messaging Protocol) protocol.",
+    ).optional(),
     SrtCaller: SrtCallerRouterInputConfigurationSchema.describe(
       "The configuration settings for a router input using the SRT (Secure Reliable Transport) protocol in caller mode, including the source address and port, minimum latency, stream ID, and decryption key configuration.",
     ).optional(),
@@ -166,7 +195,8 @@ const StandardRouterInputConfigurationSchema = z.object({
       "The configuration settings for a Router Input using the RTP (Real-Time Transport Protocol) protocol, including the port and forward error correction state.",
     ).optional(),
   }).describe("The protocol configuration settings for a router input."),
-  Protocol: z.enum(["RTP", "RIST", "SRT_CALLER", "SRT_LISTENER"]).optional(),
+  Protocol: z.enum(["RTP", "RIST", "SRT_CALLER", "SRT_LISTENER", "RTMP_PUSH"])
+    .optional(),
 });
 
 const MediaLiveTransitEncryptionSchema = z.object({
@@ -214,6 +244,9 @@ const FailoverRouterInputConfigurationSchema = z.object({
     ).optional(),
     SrtListener: SrtListenerRouterInputConfigurationSchema.describe(
       "The configuration settings for a router input using the SRT (Secure Reliable Transport) protocol in listener mode, including the port, minimum latency, and decryption key configuration.",
+    ).optional(),
+    RtmpPush: RtmpPushRouterInputConfigurationSchema.describe(
+      "The configuration settings for a router input using the RTMP (Real-Time Messaging Protocol) protocol.",
     ).optional(),
     SrtCaller: SrtCallerRouterInputConfigurationSchema.describe(
       "The configuration settings for a router input using the SRT (Secure Reliable Transport) protocol in caller mode, including the source address and port, minimum latency, stream ID, and decryption key configuration.",
@@ -273,6 +306,12 @@ const MergeRouterInputConfigurationSchema = z.object({
     ).optional(),
     Rist: RistRouterInputConfigurationSchema.describe(
       "The configuration settings for a router input using the RIST (Reliable Internet Stream Transport) protocol, including the port and recovery latency.",
+    ).optional(),
+    SrtListener: SrtListenerRouterInputConfigurationSchema.describe(
+      "The configuration settings for a router input using the SRT (Secure Reliable Transport) protocol in listener mode, including the port, minimum latency, and decryption key configuration.",
+    ).optional(),
+    SrtCaller: SrtCallerRouterInputConfigurationSchema.describe(
+      "The configuration settings for a router input using the SRT (Secure Reliable Transport) protocol in caller mode, including the source address and port, minimum latency, stream ID, and decryption key configuration.",
     ).optional(),
   })).describe(
     "A list of exactly two protocol configurations for the merge input sources. Both must use the same protocol type.",
@@ -371,6 +410,20 @@ const SrtListenerRouterInputConfigurationStateSchema = z.object({
   DecryptionConfiguration: SrtDecryptionConfigurationStateSchema,
 }).partial();
 
+const ManualRtmpPushNamingConfigurationStateSchema = z.object({
+  ApplicationName: z.string(),
+  StreamName: z.string(),
+}).partial();
+
+const RtmpPushRouterInputConfigurationStateSchema = z.object({
+  Port: z.number(),
+  NamingType: z.string(),
+  NamingConfiguration: z.object({
+    Manual: ManualRtmpPushNamingConfigurationStateSchema,
+    Automatic: z.record(z.string(), z.unknown()),
+  }).partial(),
+}).partial();
+
 const SrtCallerRouterInputConfigurationStateSchema = z.object({
   SourceAddress: z.string(),
   SourcePort: z.number(),
@@ -389,6 +442,7 @@ const StandardRouterInputConfigurationStateSchema = z.object({
   ProtocolConfiguration: z.object({
     Rist: RistRouterInputConfigurationStateSchema,
     SrtListener: SrtListenerRouterInputConfigurationStateSchema,
+    RtmpPush: RtmpPushRouterInputConfigurationStateSchema,
     SrtCaller: SrtCallerRouterInputConfigurationStateSchema,
     Rtp: RtpRouterInputConfigurationStateSchema,
   }).partial(),
@@ -416,6 +470,7 @@ const FailoverRouterInputConfigurationStateSchema = z.object({
     z.object({
       Rist: RistRouterInputConfigurationStateSchema,
       SrtListener: SrtListenerRouterInputConfigurationStateSchema,
+      RtmpPush: RtmpPushRouterInputConfigurationStateSchema,
       SrtCaller: SrtCallerRouterInputConfigurationStateSchema,
       Rtp: RtpRouterInputConfigurationStateSchema,
     }).partial(),
@@ -444,6 +499,8 @@ const MergeRouterInputConfigurationStateSchema = z.object({
     z.object({
       Rtp: RtpRouterInputConfigurationStateSchema,
       Rist: RistRouterInputConfigurationStateSchema,
+      SrtListener: SrtListenerRouterInputConfigurationStateSchema,
+      SrtCaller: SrtCallerRouterInputConfigurationStateSchema,
     }).partial(),
   ),
   MergeRecoveryWindowMilliseconds: z.number(),
@@ -473,6 +530,36 @@ const ContentQualityAnalysisFeatureConfigurationStateSchema = z.object({
 const PreferredDayTimeMaintenanceConfigurationStateSchema = z.object({
   Day: z.string(),
   Time: z.string(),
+}).partial();
+
+const RtmpPushStreamDetailsStateSchema = z.object({
+  ApplicationName: z.string(),
+  StreamName: z.string(),
+}).partial();
+
+const StandardRouterInputStreamDetailsStateSchema = z.object({
+  RtmpPush: RtmpPushStreamDetailsStateSchema,
+}).partial();
+
+const FailoverRouterInputIndexedStreamDetailsStateSchema = z.object({
+  SourceIndex: z.number(),
+  RtmpPush: RtmpPushStreamDetailsStateSchema,
+}).partial();
+
+const FailoverRouterInputStreamDetailsStateSchema = z.object({
+  SourceIndexZeroStreamDetails:
+    FailoverRouterInputIndexedStreamDetailsStateSchema,
+  SourceIndexOneStreamDetails:
+    FailoverRouterInputIndexedStreamDetailsStateSchema,
+}).partial();
+
+const MergeRouterInputIndexedStreamDetailsStateSchema = z.object({
+  SourceIndex: z.number(),
+}).partial();
+
+const MergeRouterInputStreamDetailsStateSchema = z.object({
+  SourceIndexZeroStreamDetails: MergeRouterInputIndexedStreamDetailsStateSchema,
+  SourceIndexOneStreamDetails: MergeRouterInputIndexedStreamDetailsStateSchema,
 }).partial();
 
 const TagStateSchema = z.object({
@@ -597,6 +684,14 @@ const StateSchema = z.object({
   RoutedOutputs: z.number().optional(),
   RoutingScope: z.string().optional(),
   State: z.string().optional(),
+  StreamDetails: z.object({
+    DestinationEndpoint: z.record(z.string(), z.unknown()),
+    Standard: StandardRouterInputStreamDetailsStateSchema,
+    MediaLiveChannel: z.record(z.string(), z.unknown()),
+    Failover: FailoverRouterInputStreamDetailsStateSchema,
+    MediaConnectFlow: z.record(z.string(), z.unknown()),
+    Merge: MergeRouterInputStreamDetailsStateSchema,
+  }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
   Tier: z.string().optional(),
   TransitEncryption: z.object({
@@ -706,7 +801,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaConnect RouterInput. Registered at `@swamp/aws/mediaconnect/router-input`. */
 export const model = {
   type: "@swamp/aws/mediaconnect/router-input",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -800,6 +895,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

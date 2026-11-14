@@ -70,6 +70,9 @@ const ResourceSchema = z.object({
   peeringConnections: z.object({
     count: z.number().optional(),
   }).nullable().optional(),
+  privateLinks: z.object({
+    count: z.number().optional(),
+  }).nullable().optional(),
   projects: z.object({
     count: z.number().optional(),
     ids: z.array(z.string()).optional(),
@@ -95,7 +98,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Networks. Registered at `@swamp/vercel/networking/networks`. */
 export const model = {
   type: "@swamp/vercel/networking/networks",
-  version: "2026.11.11.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -164,6 +167,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

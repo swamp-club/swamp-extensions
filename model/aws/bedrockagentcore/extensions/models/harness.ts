@@ -39,8 +39,12 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const LifecycleConfigurationSchema = z.object({
-  IdleRuntimeSessionTimeout: z.number().int().min(60).max(1209600).optional(),
-  MaxLifetime: z.number().int().min(60).max(1209600).optional(),
+  IdleRuntimeSessionTimeout: z.number().int().min(60).max(28800).describe(
+    "Timeout in seconds for idle runtime sessions. When a session remains idle for this duration, it will be automatically terminated. Valid range: 60 to 28800 seconds (8 hours), and must be less than or equal to MaxLifetime. Default: 900 seconds (15 minutes).",
+  ).optional(),
+  MaxLifetime: z.number().int().min(60).max(28800).describe(
+    "Maximum lifetime for the instance in seconds. Once reached, instances will be automatically terminated and replaced. Valid range: 60 to 28800 seconds (8 hours). Default: 28800 seconds (8 hours).",
+  ).optional(),
 });
 
 const VpcConfigSchema = z.object({
@@ -266,9 +270,27 @@ const HarnessSystemContentBlockSchema = z.object({
   ),
 });
 
+const IamCredentialProviderSchema = z.object({
+  Service: z.string().min(1).max(64).regex(new RegExp("^[a-zA-Z0-9._-]+$"))
+    .describe("The AWS service name used for SigV4 signing."),
+  Region: z.string().min(1).max(32).regex(new RegExp("^[a-zA-Z0-9-]+$"))
+    .describe("The AWS Region used for SigV4 signing.").optional(),
+});
+
+const HarnessRemoteMcpOutboundAuthSchema = z.object({
+  AwsIam: IamCredentialProviderSchema.describe(
+    "SigV4-sign requests using the harness execution role. Region defaults to the harness Region if omitted.",
+  ).optional(),
+  None: z.record(z.string(), z.unknown()).describe("No authentication.")
+    .optional(),
+});
+
 const HarnessRemoteMcpConfigSchema = z.object({
   Url: z.string().min(1).max(16383),
   Headers: z.record(z.string(), z.string().min(1).max(16383)).optional(),
+  OutboundAuth: HarnessRemoteMcpOutboundAuthSchema.describe(
+    "How the harness authenticates to this MCP endpoint. Defaults to None if omitted.",
+  ).optional(),
 });
 
 const HarnessAgentCoreBrowserConfigSchema = z.object({
@@ -286,7 +308,11 @@ const OAuthCredentialProviderSchema = z.object({
   Scopes: z.array(z.string().min(1).max(64)),
   CustomParameters: z.record(z.string(), z.string().min(1).max(2048))
     .optional(),
-  GrantType: z.enum(["CLIENT_CREDENTIALS", "AUTHORIZATION_CODE"]).optional(),
+  GrantType: z.enum([
+    "CLIENT_CREDENTIALS",
+    "AUTHORIZATION_CODE",
+    "TOKEN_EXCHANGE",
+  ]).optional(),
   DefaultReturnUrl: z.string().min(1).max(2048).regex(
     new RegExp("^\\w+:(\\/?\\/?)[^\\s]+$"),
   ).optional(),
@@ -683,9 +709,20 @@ const HarnessSystemContentBlockStateSchema = z.object({
   Text: z.string(),
 }).partial();
 
+const IamCredentialProviderStateSchema = z.object({
+  Service: z.string(),
+  Region: z.string(),
+}).partial();
+
+const HarnessRemoteMcpOutboundAuthStateSchema = z.object({
+  AwsIam: IamCredentialProviderStateSchema,
+  None: z.record(z.string(), z.unknown()),
+}).partial();
+
 const HarnessRemoteMcpConfigStateSchema = z.object({
   Url: z.string(),
   Headers: z.record(z.string(), z.unknown()),
+  OutboundAuth: HarnessRemoteMcpOutboundAuthStateSchema,
 }).partial();
 
 const HarnessAgentCoreBrowserConfigStateSchema = z.object({
@@ -1086,7 +1123,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Harness. Registered at `@swamp/aws/bedrockagentcore/harness`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/harness",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.05.27.1",
@@ -1170,6 +1207,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

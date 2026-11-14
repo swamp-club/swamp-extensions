@@ -77,6 +77,44 @@ const AzureConfigurationSchema = z.object({
   ).optional(),
 });
 
+const GcpProjectSchema = z.object({
+  ProjectId: z.string().min(6).max(30).regex(
+    new RegExp("^[a-z][a-z0-9-]{4,28}[a-z0-9]$"),
+  ).describe("The GCP project ID."),
+  ProjectDisplayName: z.string().min(0).max(128).regex(
+    new RegExp("^([\\p{L}\\p{Z}\\p{N}\\p{P}\\p{M}]*)$", "u"),
+  ).describe("The display name of the GCP project.").optional(),
+});
+
+const GcpConfigurationTargetsSchema = z.object({
+  Projects: z.array(GcpProjectSchema).describe("List of GCP projects."),
+});
+
+const GcpConfigurationSchema = z.object({
+  OrganizationId: z.string().min(1).max(19).regex(
+    new RegExp("^[1-9][0-9]{0,18}$"),
+  ).describe(
+    "The GCP organization ID. Required when Targets is omitted, which targets the entire organization. Cannot be changed after creation.",
+  ).optional(),
+  WorkloadIdentityPoolProvider: z.string().min(1).max(256).regex(
+    new RegExp(
+      "^projects/[1-9][0-9]{0,18}/locations/global/workloadIdentityPools/[a-z0-9-]{4,32}/providers/[a-z0-9-]{4,32}$",
+    ),
+  ).describe(
+    "The resource name of the workload identity pool provider that trusts the connector's IAM role.",
+  ),
+  ServiceAccountEmail: z.string().min(1).max(256).regex(
+    new RegExp(
+      "^[a-z][a-z0-9\\-]*[a-z0-9]@[a-z][a-z0-9\\-]*[a-z0-9]\\.iam\\.gserviceaccount\\.com$",
+    ),
+  ).describe(
+    "The GCP service account the connector impersonates. Its project is the connector's management project. Cannot be changed after creation.",
+  ),
+  Targets: GcpConfigurationTargetsSchema.describe(
+    "The targets for the cloud connector. If omitted, the entire organization is targeted.",
+  ).optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128),
   Value: z.string().min(0).max(256),
@@ -97,6 +135,22 @@ const AzureConfigurationStateSchema = z.object({
   ApplicationId: z.string(),
   ApplicationDisplayName: z.string(),
   Targets: ConfigurationTargetsStateSchema,
+}).partial();
+
+const GcpProjectStateSchema = z.object({
+  ProjectId: z.string(),
+  ProjectDisplayName: z.string(),
+}).partial();
+
+const GcpConfigurationTargetsStateSchema = z.object({
+  Projects: z.array(GcpProjectStateSchema),
+}).partial();
+
+const GcpConfigurationStateSchema = z.object({
+  OrganizationId: z.string(),
+  WorkloadIdentityPoolProvider: z.string(),
+  ServiceAccountEmail: z.string(),
+  Targets: GcpConfigurationTargetsStateSchema,
 }).partial();
 
 const TagStateSchema = z.object({
@@ -132,7 +186,10 @@ const GlobalArgsSchema = z.object({
   Configuration: z.object({
     AzureConfiguration: AzureConfigurationSchema.describe(
       "Configuration for connecting to Azure.",
-    ),
+    ).optional(),
+    GcpConfiguration: GcpConfigurationSchema.describe(
+      "Configuration for connecting to Google Cloud.",
+    ).optional(),
   }).describe("The configuration for the cloud connector.").optional(),
   ConfigConnectorArn: z.string().min(1).max(512).regex(
     new RegExp(
@@ -151,6 +208,7 @@ const StateSchema = z.object({
   RoleArn: z.string().optional(),
   Configuration: z.object({
     AzureConfiguration: AzureConfigurationStateSchema,
+    GcpConfiguration: GcpConfigurationStateSchema,
   }).partial().optional(),
   ConfigConnectorArn: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
@@ -178,6 +236,9 @@ const InputsSchema = z.object({
   Configuration: z.object({
     AzureConfiguration: AzureConfigurationSchema.describe(
       "Configuration for connecting to Azure.",
+    ).optional(),
+    GcpConfiguration: GcpConfigurationSchema.describe(
+      "Configuration for connecting to Google Cloud.",
     ).optional(),
   }).describe("The configuration for the cloud connector.").optional(),
   ConfigConnectorArn: z.string().min(1).max(512).regex(
@@ -208,7 +269,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SSM CloudConnector. Registered at `@swamp/aws/ssm/cloud-connector`. */
 export const model = {
   type: "@swamp/aws/ssm/cloud-connector",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -242,6 +303,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -367,6 +433,8 @@ export const model = {
             "RoleArn",
             "ConfigConnectorArn",
             "Configuration/AzureConfiguration/TenantId",
+            "Configuration/GcpConfiguration/ServiceAccountEmail",
+            "Configuration/GcpConfiguration/OrganizationId",
           ],
           credentials,
         );

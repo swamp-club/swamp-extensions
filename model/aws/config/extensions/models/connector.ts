@@ -47,12 +47,32 @@ const AzureConnectorConfigurationSchema = z.object({
   ),
 });
 
-const TagSchema = z.object({
-  Value: z.string().min(0).max(256).describe(
-    "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:.",
+const GcpConnectorConfigurationSchema = z.object({
+  GcpOrganizationId: z.string().min(1).max(20).describe(
+    "The ID of the Google Cloud organization that contains the connector's management project, which is the project of the service account in ServiceAccountEmail. Required if the management project belongs to an organization. A connector needs an organization ID to record an entire organization or more than one project. Omit it only if the management project doesn't belong to an organization. In that case, the connector can record only the management project.",
+  ).optional(),
+  ServiceAccountEmail: z.string().min(1).max(256).regex(
+    new RegExp(
+      "^[a-z][a-z0-9\\-]*@[a-z][a-z0-9\\-]*[a-z0-9]\\.iam\\.gserviceaccount\\.com$",
+    ),
+  ).describe(
+    "The email address of the Google Cloud service account that AWS Config uses.",
   ),
+  WorkloadIdentityPoolProvider: z.string().min(1).max(512).regex(
+    new RegExp(
+      "^projects/[0-9]+/locations/global/workloadIdentityPools/[^/]+/providers/[^/]+$",
+    ),
+  ).describe(
+    "The full resource name of the workload identity pool provider that AWS Config uses to federate into Google Cloud.",
+  ),
+});
+
+const TagSchema = z.object({
   Key: z.string().min(1).max(128).describe(
     "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:.",
+  ),
+  Value: z.string().min(0).max(256).describe(
+    "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:.",
   ),
 });
 
@@ -61,9 +81,15 @@ const AzureConnectorConfigurationStateSchema = z.object({
   ClientIdentifier: z.string(),
 }).partial();
 
+const GcpConnectorConfigurationStateSchema = z.object({
+  GcpOrganizationId: z.string(),
+  ServiceAccountEmail: z.string(),
+  WorkloadIdentityPoolProvider: z.string(),
+}).partial();
+
 const TagStateSchema = z.object({
-  Value: z.string(),
   Key: z.string(),
+  Value: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -86,6 +112,9 @@ const GlobalArgsSchema = z.object({
     Azure: AzureConnectorConfigurationSchema.describe(
       "The configuration for connecting to Microsoft Azure.",
     ).optional(),
+    Gcp: GcpConnectorConfigurationSchema.describe(
+      "The configuration for connecting to Google Cloud.",
+    ).optional(),
   }).describe(
     "The configuration for the connector that specifies the third-party cloud provider connection details.",
   ).optional(),
@@ -93,13 +122,14 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
-  CreatedTime: z.string().optional(),
+  Arn: z.string(),
+  Name: z.string().optional(),
   ConnectorConfiguration: z.object({
     Azure: AzureConnectorConfigurationStateSchema,
+    Gcp: GcpConnectorConfigurationStateSchema,
   }).partial().optional(),
-  Arn: z.string(),
+  CreatedTime: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
-  Name: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -113,6 +143,9 @@ const InputsSchema = z.object({
   ConnectorConfiguration: z.object({
     Azure: AzureConnectorConfigurationSchema.describe(
       "The configuration for connecting to Microsoft Azure.",
+    ).optional(),
+    Gcp: GcpConnectorConfigurationSchema.describe(
+      "The configuration for connecting to Google Cloud.",
     ).optional(),
   }).describe(
     "The configuration for the connector that specifies the third-party cloud provider connection details.",
@@ -139,7 +172,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Config Connector. Registered at `@swamp/aws/config/connector`. */
 export const model = {
   type: "@swamp/aws/config/connector",
-  version: "2026.11.10.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -173,6 +206,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/ec2"
-version: "2026.11.11.1"
+version: "2026.11.14.1"
 license: "AGPL-3.0-or-later"
 description: "AWS EC2 infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: transit_gateway_peering_attachment
+  - Added: fca_policy_association
+  - Updated: flow_log
 models:
   - application_status_check.ts
   - capacity_manager_data_export.ts
@@ -29,6 +30,7 @@ models:
   - eip.ts
   - eipassociation.ts
   - enclave_certificate_iam_role_association.ts
+  - fca_policy_association.ts
   - flow_log.ts
   - fpga_image.ts
   - gateway_route_table_association.ts

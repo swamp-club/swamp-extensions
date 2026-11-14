@@ -166,6 +166,20 @@ const GlobalArgsSchema = z.object({
   defaultLeader: z.string().describe(
     "Output only. The read-write region which contains the database's leader replicas. This is the same as the value of default_leader database option set using DatabaseAdmin.CreateDatabase or DatabaseAdmin.UpdateDatabaseDdl. If not explicitly set, this is empty.",
   ).optional(),
+  defaultReadLockMode: z.enum([
+    "READ_LOCK_MODE_UNSPECIFIED",
+    "PESSIMISTIC",
+    "OPTIMISTIC",
+  ]).describe(
+    "Output only. The default read lock mode for transactions. If not configured via DDL, `READ_LOCK_MODE_UNSPECIFIED` will be returned. For transactions, if lock mode is unspecified, it defaults to `PESSIMISTIC` for `SERIALIZABLE` isolation and `OPTIMISTIC` for `REPEATABLE_READ` isolation.",
+  ).optional(),
+  defaultTransactionIsolation: z.enum([
+    "ISOLATION_LEVEL_UNSPECIFIED",
+    "SERIALIZABLE",
+    "REPEATABLE_READ",
+  ]).describe(
+    "Output only. The default isolation level for transactions in this database. If not configured via DDL, `ISOLATION_LEVEL_UNSPECIFIED` will be returned. For transactions, if isolation level is unspecified, it defaults to `SERIALIZABLE`.",
+  ).optional(),
   earliestVersionTime: z.string().describe(
     "Output only. Earliest timestamp at which older versions of the data can be read. This value is continuously updated by Cloud Spanner and becomes stale the moment it is queried. If you are using this value to recover data, make sure to account for the time from the moment when the value is queried to the moment when you initiate the recovery.",
   ).optional(),
@@ -264,6 +278,8 @@ const StateSchema = z.object({
   createTime: z.string().optional(),
   databaseDialect: z.string().optional(),
   defaultLeader: z.string().optional(),
+  defaultReadLockMode: z.string().optional(),
+  defaultTransactionIsolation: z.string().optional(),
   earliestVersionTime: z.string().optional(),
   enableDropProtection: z.boolean().optional(),
   encryptionConfig: z.object({
@@ -346,6 +362,20 @@ const InputsSchema = z.object({
   ).optional(),
   defaultLeader: z.string().describe(
     "Output only. The read-write region which contains the database's leader replicas. This is the same as the value of default_leader database option set using DatabaseAdmin.CreateDatabase or DatabaseAdmin.UpdateDatabaseDdl. If not explicitly set, this is empty.",
+  ).optional(),
+  defaultReadLockMode: z.enum([
+    "READ_LOCK_MODE_UNSPECIFIED",
+    "PESSIMISTIC",
+    "OPTIMISTIC",
+  ]).describe(
+    "Output only. The default read lock mode for transactions. If not configured via DDL, `READ_LOCK_MODE_UNSPECIFIED` will be returned. For transactions, if lock mode is unspecified, it defaults to `PESSIMISTIC` for `SERIALIZABLE` isolation and `OPTIMISTIC` for `REPEATABLE_READ` isolation.",
+  ).optional(),
+  defaultTransactionIsolation: z.enum([
+    "ISOLATION_LEVEL_UNSPECIFIED",
+    "SERIALIZABLE",
+    "REPEATABLE_READ",
+  ]).describe(
+    "Output only. The default isolation level for transactions in this database. If not configured via DDL, `ISOLATION_LEVEL_UNSPECIFIED` will be returned. For transactions, if isolation level is unspecified, it defaults to `SERIALIZABLE`.",
   ).optional(),
   earliestVersionTime: z.string().describe(
     "Output only. Earliest timestamp at which older versions of the data can be read. This value is continuously updated by Cloud Spanner and becomes stale the moment it is queried. If you are using this value to recover data, make sure to account for the time from the moment when the value is queried to the moment when you initiate the recovery.",
@@ -467,7 +497,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Spanner Instances.Databases. Registered at `@swamp/gcp/spanner/instances-databases`. */
 export const model = {
   type: "@swamp/gcp/spanner/instances-databases",
-  version: "2026.11.13.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -627,6 +657,11 @@ export const model = {
     {
       toVersion: "2026.11.13.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
+      description: "Added: defaultReadLockMode, defaultTransactionIsolation",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -801,6 +836,13 @@ export const model = {
         if (g["createTime"] !== undefined) body["createTime"] = g["createTime"];
         if (g["defaultLeader"] !== undefined) {
           body["defaultLeader"] = g["defaultLeader"];
+        }
+        if (g["defaultReadLockMode"] !== undefined) {
+          body["defaultReadLockMode"] = g["defaultReadLockMode"];
+        }
+        if (g["defaultTransactionIsolation"] !== undefined) {
+          body["defaultTransactionIsolation"] =
+            g["defaultTransactionIsolation"];
         }
         if (g["earliestVersionTime"] !== undefined) {
           body["earliestVersionTime"] = g["earliestVersionTime"];

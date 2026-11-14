@@ -41,6 +41,9 @@ const GlobalArgsSchema = z.object({
   resume_on_topoff: z.boolean().describe(
     "Opt the new session in to automatic resumption when the team's prepayment balance is restored. Defaults to false. Session-scoped, not config-scoped: the referenced config never confers this, so one shared config cannot enrol every session created from it. Omit to leave the default (or to let the ?resume_on_topoff= query parameter supply it).",
   ).optional(),
+  manifest_yaml: z.string().describe(
+    "A partial manifest, as YAML, holding only the sections to change: `tools`, `env`, `secrets`. Absent sections are untouched; any other top-level key is 400, and `model` / `permissions` return 501. `tools` is the full replacement list (`tools: []` detaches every MCP server; `tools: null` is 400). `env` and `secrets` are full sets: a key left out is removed. A secret value is a string (set or rotate) or `{}` (keep the current value); per-key `null` is 400. Platform and framework keys and non-plain secrets must be sent back unchanged, or the request is 422. Cannot be combined with `resume_on_topoff`. Requires the team to be enrolled in the config-update feature (403 otherwise).",
+  ).optional(),
   name: z.string().min(1).max(64).describe(
     "Session name, independent of the config name. Must satisfy the existing environment-spec metadata.name rules and must not be UUID-shaped.",
   ),
@@ -94,12 +97,65 @@ const ResourceSchema = z.object({
   openai_environment_id: z.string().optional(),
   region: z.string().optional(),
   workspace_id: z.string().optional(),
+  update: z.object({
+    update_id: z.string().optional(),
+    session_id: z.string().optional(),
+    kind: z.string().optional(),
+    state: z.string().optional(),
+    sections: z.array(z.string()).optional(),
+    changes: z.object({
+      tools: z.object({
+        added: z.array(z.string()).optional(),
+        removed: z.array(z.string()).optional(),
+        changed: z.array(z.string()).optional(),
+      }).optional(),
+      env: z.object({
+        added: z.array(z.string()).optional(),
+        removed: z.array(z.string()).optional(),
+        changed: z.array(z.string()).optional(),
+      }).optional(),
+      secrets: z.object({
+        added: z.array(z.string()).optional(),
+        removed: z.array(z.string()).optional(),
+        changed: z.array(z.string()).optional(),
+      }).optional(),
+    }).optional(),
+    error: z.string().optional(),
+    reverted: z.boolean().optional(),
+    detail: z.string().optional(),
+    manifest_hash: z.string().optional(),
+    previous_hash: z.string().optional(),
+    user_uuid: z.string().optional(),
+    user_email: z.string().optional(),
+    started_at: z.string().optional(),
+    finished_at: z.string().optional(),
+  }).optional(),
+  config_drifted: z.boolean().optional(),
+  config_diff: z.object({
+    tools: z.object({
+      added: z.array(z.string()).optional(),
+      removed: z.array(z.string()).optional(),
+      changed: z.array(z.string()).optional(),
+    }).optional(),
+    env: z.object({
+      added: z.array(z.string()).optional(),
+      removed: z.array(z.string()).optional(),
+      changed: z.array(z.string()).optional(),
+    }).optional(),
+    secrets: z.object({
+      added: z.array(z.string()).optional(),
+      removed: z.array(z.string()).optional(),
+      changed: z.array(z.string()).optional(),
+    }).optional(),
+  }).optional(),
+  manifest: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
 
 const InputsSchema = z.object({
   resume_on_topoff: z.boolean().optional(),
+  manifest_yaml: z.string().optional(),
   name: z.string().min(1).max(64).optional(),
   config_id: z.string().optional(),
   region: z.enum([
@@ -126,7 +182,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean agent session. Registered at `@swamp/digitalocean/agent-session`. */
 export const model = {
   type: "@swamp/digitalocean/agent-session",
-  version: "2026.11.05.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.10.23.1",
@@ -141,6 +197,11 @@ export const model = {
     {
       toVersion: "2026.11.05.1",
       description: "Added: workspace_id",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
+      description: "Added: manifest_yaml",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -258,6 +319,7 @@ export const model = {
         if (g.resume_on_topoff !== undefined) {
           body.resume_on_topoff = g.resume_on_topoff;
         }
+        if (g.manifest_yaml !== undefined) body.manifest_yaml = g.manifest_yaml;
         const result = await update(
           "/v2/agents/sessions",
           storedId,

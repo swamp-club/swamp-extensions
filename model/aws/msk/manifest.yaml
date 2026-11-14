@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/msk"
-version: "2026.11.08.2"
+version: "2026.11.14.1"
 license: "AGPL-3.0-or-later"
 description: "AWS MSK infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: batch_scram_secret, channel, cluster, cluster_policy, configuration, replicator, serverless_cluster, topic, vpc_connection
+  - Updated: cluster
 models:
   - batch_scram_secret.ts
   - channel.ts

@@ -132,6 +132,7 @@ const GlobalArgsSchema = z.object({
       idp_public_certs: z.array(z.string()).optional(),
       issuer_url: z.string().optional(),
       max_sso_url_length: z.number().int().min(512).max(100000).optional(),
+      metadata_url: z.string().optional(),
       sign_request: z.boolean().optional(),
       sso_target_url: z.string().optional(),
     }),
@@ -321,6 +322,7 @@ const ResourceSchema = z.object({
         idp_public_certs: z.array(z.string()).optional(),
         issuer_url: z.string().optional(),
         max_sso_url_length: z.number().optional(),
+        metadata_url: z.string().optional(),
         sign_request: z.boolean().optional(),
         sso_target_url: z.string().optional(),
       }),
@@ -458,6 +460,7 @@ const InputsSchema = z.object({
       idp_public_certs: z.array(z.string()).optional(),
       issuer_url: z.string().optional(),
       max_sso_url_length: z.number().int().min(512).max(100000).optional(),
+      metadata_url: z.string().optional(),
       sign_request: z.boolean().optional(),
       sso_target_url: z.string().optional(),
     }),
@@ -525,7 +528,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Identity Providers. Registered at `@swamp/cloudflare/access/identity-providers`. */
 export const model = {
   type: "@swamp/cloudflare/access/identity-providers",
-  version: "2026.11.05.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -594,6 +597,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

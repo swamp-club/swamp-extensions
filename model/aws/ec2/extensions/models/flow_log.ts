@@ -109,6 +109,9 @@ const GlobalArgsSchema = z.object({
     "TransitGateway",
     "TransitGatewayAttachment",
     "RegionalNatGateway",
+    "CoreNetwork",
+    "CoreNetworkEdge",
+    "CoreNetworkAttachment",
   ]).describe(
     "The type of resource for which to create the flow log. For example, if you specified a VPC ID for the ResourceId property, specify VPC for this property.",
   ).optional(),
@@ -191,6 +194,9 @@ const InputsSchema = z.object({
     "TransitGateway",
     "TransitGatewayAttachment",
     "RegionalNatGateway",
+    "CoreNetwork",
+    "CoreNetworkEdge",
+    "CoreNetworkAttachment",
   ]).describe(
     "The type of resource for which to create the flow log. For example, if you specified a VPC ID for the ResourceId property, specify VPC for this property.",
   ).optional(),
@@ -228,7 +234,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 FlowLog. Registered at `@swamp/aws/ec2/flow-log`. */
 export const model = {
   type: "@swamp/aws/ec2/flow-log",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -302,6 +308,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

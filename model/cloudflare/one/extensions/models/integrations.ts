@@ -39,6 +39,18 @@ import {
 
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
+  config: z.object({
+    gitlab: z.object({
+      group_ids: z.array(
+        z.string().min(1).max(255).regex(new RegExp("^[1-9][0-9]*$")),
+      ).optional(),
+      project_ids: z.array(
+        z.string().min(1).max(255).regex(new RegExp("^[1-9][0-9]*$")),
+      ).optional(),
+    }).optional(),
+  }).describe(
+    "Vendor-specific integration configuration accepted during updates.",
+  ).optional(),
   credentials: z.record(z.string(), z.unknown()).describe(
     "Credentials for the integration.",
   ).optional(),
@@ -94,6 +106,20 @@ const ResourceSchema = z.object({
     components: z.record(z.string(), z.unknown()).optional(),
     link: z.string().optional(),
   }).optional(),
+  config: z.object({
+    gitlab: z.object({
+      groups: z.array(z.object({
+        display_name: z.string().optional(),
+        id: z.string().optional(),
+        path: z.string().optional(),
+      })).optional(),
+      projects: z.array(z.object({
+        display_name: z.string().optional(),
+        id: z.string().optional(),
+        path: z.string().optional(),
+      })).optional(),
+    }).optional(),
+  }).optional(),
   created: z.string().optional(),
   credentials_expiry: z.string().optional(),
   dlp_profiles: z.array(z.string()).optional(),
@@ -111,6 +137,16 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 
 const InputsSchema = z.object({
   account_id: z.string().optional(),
+  config: z.object({
+    gitlab: z.object({
+      group_ids: z.array(
+        z.string().min(1).max(255).regex(new RegExp("^[1-9][0-9]*$")),
+      ).optional(),
+      project_ids: z.array(
+        z.string().min(1).max(255).regex(new RegExp("^[1-9][0-9]*$")),
+      ).optional(),
+    }).optional(),
+  }).optional(),
   credentials: z.record(z.string(), z.unknown()).optional(),
   dlp_profiles: z.array(z.string()).optional(),
   name: z.string().min(1).max(256).optional(),
@@ -143,7 +179,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Integrations. Registered at `@swamp/cloudflare/one/integrations`. */
 export const model = {
   type: "@swamp/cloudflare/one/integrations",
-  version: "2026.10.23.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.07.16.1",
@@ -203,6 +239,11 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
+      description: "Added: config",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -432,6 +473,7 @@ export const model = {
         }
         const existing = JSON.parse(new TextDecoder().decode(content));
         const body: Record<string, unknown> = {};
+        if (g.config !== undefined) body.config = g.config;
         if (g.credentials !== undefined) body.credentials = g.credentials;
         if (g.dlp_profiles !== undefined) body.dlp_profiles = g.dlp_profiles;
         if (g.name !== undefined) body.name = g.name;

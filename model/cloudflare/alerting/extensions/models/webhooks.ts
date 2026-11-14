@@ -85,7 +85,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Webhooks. Registered at `@swamp/cloudflare/alerting/webhooks`. */
 export const model = {
   type: "@swamp/cloudflare/alerting/webhooks",
-  version: "2026.10.23.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -129,6 +129,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -354,9 +359,7 @@ export const model = {
         const existing = JSON.parse(new TextDecoder().decode(content));
         const body: Record<string, unknown> = {};
         if (g.name !== undefined) body.name = g.name;
-        if (g.secret !== undefined) body.secret = g.secret;
-        if (g.url !== undefined) body.url = g.url;
-        const unset = ["name", "url"].filter((k) => body[k] === undefined);
+        const unset = ["name"].filter((k) => body[k] === undefined);
         if (unset.length > 0) {
           const live = await read(endpoint, existing.id, {
             apiToken: g.apiToken,
@@ -367,9 +370,7 @@ export const model = {
             if (live[k] !== undefined && live[k] !== null) body[k] = live[k];
           }
         }
-        const missingForUpdate = ["name", "url"].filter((k) =>
-          body[k] === undefined
-        );
+        const missingForUpdate = ["name"].filter((k) => body[k] === undefined);
         if (missingForUpdate.length > 0) {
           throw new Error(
             "update requires global arguments: " + missingForUpdate.join(", "),

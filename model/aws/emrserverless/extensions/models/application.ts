@@ -371,6 +371,9 @@ const GlobalArgsSchema = z.object({
         "^arn:(aws[a-zA-Z0-9-]*):sso:::instance/(sso)?ins-[a-zA-Z0-9-.]{16}$",
       ),
     ).describe("The IAM IdentityCenter instance arn").optional(),
+    UserBackgroundSessionsEnabled: z.boolean().describe(
+      "Enables user background sessions for this application so sessions can continue running after users log out of their interactive notebook or their Identity Center sessions expire.",
+    ).optional(),
   }).describe(
     "The IAM IdentityCenter configuration for trusted-identity-propagation on this application. Supported with release labels emr-7.8.0 and above.",
   ).optional(),
@@ -426,6 +429,7 @@ const StateSchema = z.object({
   }).partial().optional(),
   IdentityCenterConfiguration: z.object({
     IdentityCenterInstanceArn: z.string(),
+    UserBackgroundSessionsEnabled: z.boolean(),
   }).partial().optional(),
 }).passthrough();
 
@@ -555,6 +559,9 @@ const InputsSchema = z.object({
         "^arn:(aws[a-zA-Z0-9-]*):sso:::instance/(sso)?ins-[a-zA-Z0-9-.]{16}$",
       ),
     ).describe("The IAM IdentityCenter instance arn").optional(),
+    UserBackgroundSessionsEnabled: z.boolean().describe(
+      "Enables user background sessions for this application so sessions can continue running after users log out of their interactive notebook or their Identity Center sessions expire.",
+    ).optional(),
   }).describe(
     "The IAM IdentityCenter configuration for trusted-identity-propagation on this application. Supported with release labels emr-7.8.0 and above.",
   ).optional(),
@@ -579,7 +586,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EMRServerless Application. Registered at `@swamp/aws/emrserverless/application`. */
 export const model = {
   type: "@swamp/aws/emrserverless/application",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -658,6 +665,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

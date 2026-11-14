@@ -124,6 +124,12 @@ const GlobalArgsSchema = z.object({
       SecretsManagerOracleAsmAccessRoleArn: z.string().optional(),
       SecretsManagerSecurityDbEncryptionSecretId: z.string().optional(),
       SecretsManagerSecurityDbEncryptionAccessRoleArn: z.string().optional(),
+      S3Path: z.string().describe(
+        "The path for the Amazon S3 bucket that the application uses for accessing the user-defined schema.",
+      ).optional(),
+      S3AccessRoleArn: z.string().describe(
+        "The ARN for the role the application uses to access its Amazon S3 bucket.",
+      ).optional(),
     }).describe("OracleSettings property identifier.").optional(),
     MicrosoftSqlServerSettings: z.object({
       ServerName: z.string(),
@@ -233,6 +239,8 @@ const StateSchema = z.object({
       SecretsManagerOracleAsmAccessRoleArn: z.string(),
       SecretsManagerSecurityDbEncryptionSecretId: z.string(),
       SecretsManagerSecurityDbEncryptionAccessRoleArn: z.string(),
+      S3Path: z.string(),
+      S3AccessRoleArn: z.string(),
     }).partial(),
     MicrosoftSqlServerSettings: z.object({
       ServerName: z.string(),
@@ -366,6 +374,12 @@ const InputsSchema = z.object({
       SecretsManagerOracleAsmAccessRoleArn: z.string().optional(),
       SecretsManagerSecurityDbEncryptionSecretId: z.string().optional(),
       SecretsManagerSecurityDbEncryptionAccessRoleArn: z.string().optional(),
+      S3Path: z.string().describe(
+        "The path for the Amazon S3 bucket that the application uses for accessing the user-defined schema.",
+      ).optional(),
+      S3AccessRoleArn: z.string().describe(
+        "The ARN for the role the application uses to access its Amazon S3 bucket.",
+      ).optional(),
     }).describe("OracleSettings property identifier.").optional(),
     MicrosoftSqlServerSettings: z.object({
       ServerName: z.string().optional(),
@@ -462,7 +476,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DMS DataProvider. Registered at `@swamp/aws/dms/data-provider`. */
 export const model = {
   type: "@swamp/aws/dms/data-provider",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -541,6 +555,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

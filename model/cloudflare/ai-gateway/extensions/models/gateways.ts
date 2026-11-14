@@ -236,6 +236,7 @@ const ResourceSchema = z.object({
   logpush: z.boolean().optional(),
   logpush_public_key: z.string().optional(),
   modified_at: z.string().optional(),
+  multiprovider_enabled: z.boolean().optional(),
   otel: z.array(z.object({
     authorization: z.string().optional(),
     content_type: z.string().optional(),
@@ -395,7 +396,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Gateways. Registered at `@swamp/cloudflare/ai-gateway/gateways`. */
 export const model = {
   type: "@swamp/cloudflare/ai-gateway/gateways",
-  version: "2026.10.30.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -494,6 +495,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.30.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

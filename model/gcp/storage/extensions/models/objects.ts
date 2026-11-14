@@ -455,6 +455,13 @@ const GlobalArgsSchema = z.object({
   updated: z.string().describe(
     "The modification time of the object metadata in RFC 3339 format. Set initially to object creation time and then updated whenever any metadata of the object changes. This includes changes made by a requester, such as modifying custom metadata, as well as changes made by Cloud Storage on behalf of a requester, such as changing the storage class based on an Object Lifecycle Configuration.",
   ).optional(),
+  zonalAvailabilityInfo: z.object({
+    availableZones: z.array(z.string()).describe(
+      "A list of zones where the object has a zonal copy. The zone names are expected to be in lower-dash case format (e.g., 'us-central1-a').",
+    ).optional(),
+  }).describe(
+    "Information about the object's availability in Rapid Cache Ultra (RCU) zonal caches. This field will only populate once the object is loaded into the cache.",
+  ).optional(),
   ifGenerationMatch: z.string().describe(
     "Makes the operation conditional on whether the object's current generation matches the given value. Setting to 0 makes the operation succeed only if there are no live versions of the object.",
   ).optional(),
@@ -550,6 +557,9 @@ const StateSchema = z.object({
   timeFinalized: z.string().optional(),
   timeStorageClassUpdated: z.string().optional(),
   updated: z.string().optional(),
+  zonalAvailabilityInfo: z.object({
+    availableZones: z.array(z.string()),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -719,6 +729,13 @@ const InputsSchema = z.object({
   updated: z.string().describe(
     "The modification time of the object metadata in RFC 3339 format. Set initially to object creation time and then updated whenever any metadata of the object changes. This includes changes made by a requester, such as modifying custom metadata, as well as changes made by Cloud Storage on behalf of a requester, such as changing the storage class based on an Object Lifecycle Configuration.",
   ).optional(),
+  zonalAvailabilityInfo: z.object({
+    availableZones: z.array(z.string()).describe(
+      "A list of zones where the object has a zonal copy. The zone names are expected to be in lower-dash case format (e.g., 'us-central1-a').",
+    ).optional(),
+  }).describe(
+    "Information about the object's availability in Rapid Cache Ultra (RCU) zonal caches. This field will only populate once the object is loaded into the cache.",
+  ).optional(),
   ifGenerationMatch: z.string().describe(
     "Makes the operation conditional on whether the object's current generation matches the given value. Setting to 0 makes the operation succeed only if there are no live versions of the object.",
   ).optional(),
@@ -771,7 +788,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Storage JSON Objects. Registered at `@swamp/gcp/storage/objects`. */
 export const model = {
   type: "@swamp/gcp/storage/objects",
-  version: "2026.11.13.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -958,6 +975,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.14.1",
+      description: "Added: zonalAvailabilityInfo",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1065,6 +1087,9 @@ export const model = {
           body["timeStorageClassUpdated"] = g["timeStorageClassUpdated"];
         }
         if (g["updated"] !== undefined) body["updated"] = g["updated"];
+        if (g["zonalAvailabilityInfo"] !== undefined) {
+          body["zonalAvailabilityInfo"] = g["zonalAvailabilityInfo"];
+        }
         if (g["ifGenerationMatch"] !== undefined) {
           params["ifGenerationMatch"] = String(g["ifGenerationMatch"]);
         }
@@ -1266,6 +1291,9 @@ export const model = {
           body["timeStorageClassUpdated"] = g["timeStorageClassUpdated"];
         }
         if (g["updated"] !== undefined) body["updated"] = g["updated"];
+        if (g["zonalAvailabilityInfo"] !== undefined) {
+          body["zonalAvailabilityInfo"] = g["zonalAvailabilityInfo"];
+        }
         if (g["overrideUnlockedRetention"] !== undefined) {
           params["overrideUnlockedRetention"] = String(
             g["overrideUnlockedRetention"],
@@ -1309,6 +1337,7 @@ export const model = {
           "timeFinalized",
           "timeStorageClassUpdated",
           "updated",
+          "zonalAvailabilityInfo",
         ].filter((k) => body[k] === undefined);
         if (unset.length > 0) {
           live = await readResource(
@@ -1770,6 +1799,7 @@ export const model = {
         timeFinalized: z.any().optional(),
         timeStorageClassUpdated: z.any().optional(),
         updated: z.any().optional(),
+        zonalAvailabilityInfo: z.any().optional(),
         destinationKmsKeyName: z.any().optional(),
         destinationPredefinedAcl: z.any().optional(),
         ifGenerationMatch: z.any().optional(),
@@ -1954,6 +1984,9 @@ export const model = {
           body["timeStorageClassUpdated"] = args["timeStorageClassUpdated"];
         }
         if (args["updated"] !== undefined) body["updated"] = args["updated"];
+        if (args["zonalAvailabilityInfo"] !== undefined) {
+          body["zonalAvailabilityInfo"] = args["zonalAvailabilityInfo"];
+        }
         const result = await createResource(
           baseUrl,
           {
@@ -2305,6 +2338,7 @@ export const model = {
         timeFinalized: z.any().optional(),
         timeStorageClassUpdated: z.any().optional(),
         updated: z.any().optional(),
+        zonalAvailabilityInfo: z.any().optional(),
         destinationKmsKeyName: z.any().optional(),
         destinationPredefinedAcl: z.any().optional(),
         dropContextGroups: z.any().optional(),
@@ -2503,6 +2537,9 @@ export const model = {
           body["timeStorageClassUpdated"] = args["timeStorageClassUpdated"];
         }
         if (args["updated"] !== undefined) body["updated"] = args["updated"];
+        if (args["zonalAvailabilityInfo"] !== undefined) {
+          body["zonalAvailabilityInfo"] = args["zonalAvailabilityInfo"];
+        }
         const result = await createResource(
           baseUrl,
           {
@@ -2897,6 +2934,9 @@ export const model = {
           body["timeStorageClassUpdated"] = g["timeStorageClassUpdated"];
         }
         if (g["updated"] !== undefined) body["updated"] = g["updated"];
+        if (g["zonalAvailabilityInfo"] !== undefined) {
+          body["zonalAvailabilityInfo"] = g["zonalAvailabilityInfo"];
+        }
         if (
           params["ifGenerationMatch"] === undefined &&
           g["ifGenerationMatch"] !== undefined

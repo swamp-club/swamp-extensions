@@ -50,8 +50,12 @@ const Oauth2AuthorizationServerMetadataSchema = z.object({
 
 const Oauth2DiscoverySchema = z.object({
   DiscoveryUrl: z.string().regex(
-    new RegExp("^.+/\\.well-known/openid-configuration$"),
-  ).describe("The discovery URL for the OAuth2 provider").optional(),
+    new RegExp(
+      "^[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?$",
+    ),
+  ).describe(
+    "OpenID Connect discovery URL or OAuth 2.0 authorization server metadata URL",
+  ).optional(),
   AuthorizationServerMetadata: Oauth2AuthorizationServerMetadataSchema.describe(
     "Authorization server metadata for the OAuth2 provider",
   ).optional(),
@@ -169,6 +173,34 @@ const PrivateEndpointOverrideSchema = z.object({
   ),
 });
 
+const S3CertificateConfigurationSchema = z.object({
+  Uri: z.string().regex(new RegExp("^s3://.{1,2043}$")).describe(
+    "The URI of the Amazon S3 object that contains the PEM-encoded certificate",
+  ),
+  BucketOwnerAccountId: z.string().regex(new RegExp("^[0-9]{12}$")).describe(
+    "The account ID of the Amazon S3 bucket owner, used for cross-account access to the bucket",
+  ).optional(),
+});
+
+const SecretsManagerCertificateConfigurationSchema = z.object({
+  SecretArn: z.string().regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$",
+    ),
+  ).describe(
+    "The ARN of the AWS Secrets Manager secret that contains the PEM-encoded certificate",
+  ),
+});
+
+const CertificateConfigurationSchema = z.object({
+  S3: S3CertificateConfigurationSchema.describe(
+    "A reference to a PEM-encoded private CA certificate stored as an Amazon S3 object",
+  ).optional(),
+  SecretsManager: SecretsManagerCertificateConfigurationSchema.describe(
+    "A reference to a PEM-encoded private CA certificate stored in an AWS Secrets Manager secret",
+  ).optional(),
+});
+
 const CustomOauth2ProviderConfigInputSchema = z.object({
   OauthDiscovery: Oauth2DiscoverySchema.describe(
     "Discovery information for an OAuth2 provider",
@@ -204,6 +236,9 @@ const CustomOauth2ProviderConfigInputSchema = z.object({
   ).optional(),
   PrivateEndpointOverrides: z.array(PrivateEndpointOverrideSchema).describe(
     "A list of private endpoint overrides. Each override maps a specific domain to a private endpoint, enabling secure connectivity through VPC Lattice resource configurations.",
+  ).optional(),
+  CertificateConfigurations: z.array(CertificateConfigurationSchema).describe(
+    "Private certificate authority (CA) configurations for the identity provider, referenced by Amazon S3 object or AWS Secrets Manager secret",
   ).optional(),
 });
 
@@ -365,6 +400,20 @@ const PrivateEndpointOverrideStateSchema = z.object({
   PrivateEndpoint: PrivateEndpointStateSchema,
 }).partial();
 
+const S3CertificateConfigurationStateSchema = z.object({
+  Uri: z.string(),
+  BucketOwnerAccountId: z.string(),
+}).partial();
+
+const SecretsManagerCertificateConfigurationStateSchema = z.object({
+  SecretArn: z.string(),
+}).partial();
+
+const CertificateConfigurationStateSchema = z.object({
+  S3: S3CertificateConfigurationStateSchema,
+  SecretsManager: SecretsManagerCertificateConfigurationStateSchema,
+}).partial();
+
 const CustomOauth2ProviderConfigInputStateSchema = z.object({
   OauthDiscovery: Oauth2DiscoveryStateSchema,
   ClientId: z.string(),
@@ -376,6 +425,7 @@ const CustomOauth2ProviderConfigInputStateSchema = z.object({
   PrivateKeyJwtConfig: PrivateKeyJwtConfigStateSchema,
   PrivateEndpoint: PrivateEndpointStateSchema,
   PrivateEndpointOverrides: z.array(PrivateEndpointOverrideStateSchema),
+  CertificateConfigurations: z.array(CertificateConfigurationStateSchema),
 }).partial();
 
 const GoogleOauth2ProviderConfigInputStateSchema = z.object({
@@ -550,6 +600,9 @@ const GlobalArgsSchema = z.object({
     PrivateEndpointOverrides: z.array(PrivateEndpointOverrideSchema).describe(
       "The list of private endpoint overrides for the OAuth2 provider. Each override maps a specific domain to a private endpoint, enabling secure connectivity through VPC Lattice resource configurations.",
     ).optional(),
+    CertificateConfigurations: z.array(CertificateConfigurationSchema).describe(
+      "Private certificate authority (CA) configurations for the identity provider, referenced by Amazon S3 object or AWS Secrets Manager secret",
+    ).optional(),
   }).describe("The output configuration for the OAuth2 provider").optional(),
   Tags: z.array(TagSchema).describe(
     "Tags to assign to the OAuth2 credential provider",
@@ -588,6 +641,7 @@ const StateSchema = z.object({
     PrivateKeyJwtConfig: PrivateKeyJwtConfigStateSchema,
     PrivateEndpoint: PrivateEndpointStateSchema,
     PrivateEndpointOverrides: z.array(PrivateEndpointOverrideStateSchema),
+    CertificateConfigurations: z.array(CertificateConfigurationStateSchema),
   }).partial().optional(),
   CreatedTime: z.string().optional(),
   LastUpdatedTime: z.string().optional(),
@@ -694,6 +748,9 @@ const InputsSchema = z.object({
     PrivateEndpointOverrides: z.array(PrivateEndpointOverrideSchema).describe(
       "The list of private endpoint overrides for the OAuth2 provider. Each override maps a specific domain to a private endpoint, enabling secure connectivity through VPC Lattice resource configurations.",
     ).optional(),
+    CertificateConfigurations: z.array(CertificateConfigurationSchema).describe(
+      "Private certificate authority (CA) configurations for the identity provider, referenced by Amazon S3 object or AWS Secrets Manager secret",
+    ).optional(),
   }).describe("The output configuration for the OAuth2 provider").optional(),
   Tags: z.array(TagSchema).describe(
     "Tags to assign to the OAuth2 credential provider",
@@ -719,7 +776,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore OAuth2CredentialProvider. Registered at `@swamp/aws/bedrockagentcore/oauth2credential-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/oauth2credential-provider",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.23.1",
@@ -798,6 +855,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

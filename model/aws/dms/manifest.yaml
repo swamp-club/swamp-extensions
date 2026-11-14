@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/dms"
-version: "2026.11.08.2"
+version: "2026.11.14.1"
 license: "AGPL-3.0-or-later"
 description: "AWS DMS infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: certificate, data_migration, data_provider, endpoint, event_subscription, instance_profile, migration_project, replication_config, replication_subnet_group, replication_task
+  - Added: replication_instance
+  - Updated: data_provider
 models:
   - certificate.ts
   - data_migration.ts
@@ -21,6 +22,7 @@ models:
   - instance_profile.ts
   - migration_project.ts
   - replication_config.ts
+  - replication_instance.ts
   - replication_subnet_group.ts
   - replication_task.ts
 additionalFiles:

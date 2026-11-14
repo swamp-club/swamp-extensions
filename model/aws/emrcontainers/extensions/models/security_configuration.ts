@@ -60,9 +60,7 @@ const LakeFormationConfigurationSchema = z.object({
     "Secure namespace information for Lake Formation.",
   ).optional(),
   QueryEngineRoleArn: z.string().regex(
-    new RegExp(
-      "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):iam::\\d{12}:role/.+$",
-    ),
+    new RegExp("^arn:aws[a-z0-9-]*:iam::\\d{12}:role/.+$"),
   ).describe("The ARN of the query engine role.").optional(),
   QueryAccessControlEnabled: z.boolean().describe(
     "Whether query access control is enabled.",
@@ -84,16 +82,14 @@ const IdentityCenterConfigurationSchema = z.object({
   ).optional(),
   IdentityCenterInstanceARN: z.string().regex(
     new RegExp(
-      "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):sso:::instance/(sso)?ins-[a-zA-Z0-9-.]{16}$",
+      "^arn:aws[a-z0-9-]*:sso:::instance/(sso)?ins-[a-zA-Z0-9-.]{16}$",
     ),
   ).describe("The ARN of the Identity Center instance.").optional(),
 });
 
 const IAMConfigurationSchema = z.object({
   SystemRole: z.string().regex(
-    new RegExp(
-      "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b):iam::\\d{12}:role/.+$",
-    ),
+    new RegExp("^arn:aws[a-z0-9-]*:iam::\\d{12}:role/.+$"),
   ).describe("The system role ARN.").optional(),
 });
 
@@ -340,7 +336,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EMRContainers SecurityConfiguration. Registered at `@swamp/aws/emrcontainers/security-configuration`. */
 export const model = {
   type: "@swamp/aws/emrcontainers/security-configuration",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -414,6 +410,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

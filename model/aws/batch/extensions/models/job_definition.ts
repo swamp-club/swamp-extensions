@@ -38,20 +38,195 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const EksContainerVolumeMountSchema = z.object({
-  MountPath: z.string().optional(),
+const EnvironmentSchema = z.object({
+  Name: z.string().optional(),
+  Value: z.string().optional(),
+});
+
+const MountPointSchema = z.object({
+  ContainerPath: z.string().optional(),
   ReadOnly: z.boolean().optional(),
-  SubPath: z.string().optional(),
+  SourceVolume: z.string().optional(),
+});
+
+const UlimitSchema = z.object({
+  HardLimit: z.number().int(),
+  Name: z.string(),
+  SoftLimit: z.number().int(),
+});
+
+const HostSchema = z.object({
+  SourcePath: z.string().optional(),
+});
+
+const EFSAuthorizationConfigSchema = z.object({
+  AccessPointId: z.string().optional(),
+  Iam: z.string().optional(),
+});
+
+const EFSVolumeConfigurationSchema = z.object({
+  FileSystemId: z.string(),
+  RootDirectory: z.string().optional(),
+  TransitEncryption: z.string().optional(),
+  TransitEncryptionPort: z.number().int().optional(),
+  AuthorizationConfig: EFSAuthorizationConfigSchema.optional(),
+});
+
+const S3FilesVolumeConfigurationSchema = z.object({
+  FileSystemArn: z.string(),
+  RootDirectory: z.string().optional(),
+  TransitEncryptionPort: z.number().int().optional(),
+  AccessPointArn: z.string().optional(),
+});
+
+const VolumeSchema = z.object({
+  Host: HostSchema.optional(),
+  EfsVolumeConfiguration: EFSVolumeConfigurationSchema.optional(),
+  S3FilesVolumeConfiguration: S3FilesVolumeConfigurationSchema.optional(),
   Name: z.string().optional(),
 });
 
-const EksContainerSecurityContextSchema = z.object({
-  RunAsUser: z.number().int().optional(),
-  AllowPrivilegeEscalation: z.boolean().optional(),
-  RunAsNonRoot: z.boolean().optional(),
+const ResourceRequirementSchema = z.object({
+  Type: z.string().optional(),
+  Value: z.string().optional(),
+});
+
+const DeviceSchema = z.object({
+  HostPath: z.string().optional(),
+  ContainerPath: z.string().optional(),
+  Permissions: z.array(z.string()).optional(),
+});
+
+const TmpfsSchema = z.object({
+  ContainerPath: z.string(),
+  Size: z.number().int(),
+  MountOptions: z.array(z.string()).optional(),
+});
+
+const LinuxParametersSchema = z.object({
+  Devices: z.array(DeviceSchema).optional(),
+  InitProcessEnabled: z.boolean().optional(),
+  MaxSwap: z.number().int().optional(),
+  Swappiness: z.number().int().optional(),
+  SharedMemorySize: z.number().int().optional(),
+  Tmpfs: z.array(TmpfsSchema).optional(),
+});
+
+const SecretSchema = z.object({
+  Name: z.string(),
+  ValueFrom: z.string(),
+});
+
+const LogConfigurationSchema = z.object({
+  LogDriver: z.string(),
+  Options: z.record(z.string(), z.string()).optional(),
+  SecretOptions: z.array(SecretSchema).optional(),
+});
+
+const NetworkConfigurationSchema = z.object({
+  AssignPublicIp: z.string().optional(),
+});
+
+const EphemeralStorageSchema = z.object({
+  SizeInGiB: z.number().int(),
+});
+
+const RuntimePlatformSchema = z.object({
+  OperatingSystemFamily: z.string().optional(),
+  CpuArchitecture: z.string().optional(),
+});
+
+const RepositoryCredentialsSchema = z.object({
+  CredentialsParameter: z.string(),
+});
+
+const TaskContainerDependencySchema = z.object({
+  ContainerName: z.string(),
+  Condition: z.string(),
+});
+
+const TaskContainerPropertiesSchema = z.object({
+  Command: z.array(z.string()).optional(),
+  Environment: z.array(EnvironmentSchema).optional(),
+  DependsOn: z.array(TaskContainerDependencySchema).optional(),
+  Name: z.string().optional(),
+  Image: z.string(),
+  LinuxParameters: LinuxParametersSchema.optional(),
+  LogConfiguration: LogConfigurationSchema.optional(),
+  MountPoints: z.array(MountPointSchema).optional(),
+  Essential: z.boolean().optional(),
   Privileged: z.boolean().optional(),
-  ReadOnlyRootFilesystem: z.boolean().optional(),
-  RunAsGroup: z.number().int().optional(),
+  ReadonlyRootFilesystem: z.boolean().optional(),
+  Ulimits: z.array(UlimitSchema).optional(),
+  User: z.string().optional(),
+  Secrets: z.array(SecretSchema).optional(),
+  RepositoryCredentials: RepositoryCredentialsSchema.optional(),
+  ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
+  FirelensConfiguration: z.object({
+    Type: z.string(),
+    Options: z.record(z.string(), z.string()).optional(),
+  }).optional(),
+  StopTimeout: z.number().int().optional(),
+  StartTimeout: z.number().int().optional(),
+});
+
+const EcsTaskPropertiesSchema = z.object({
+  Containers: z.array(TaskContainerPropertiesSchema).optional(),
+  EphemeralStorage: EphemeralStorageSchema.optional(),
+  ExecutionRoleArn: z.string().optional(),
+  RuntimePlatform: RuntimePlatformSchema.optional(),
+  NetworkConfiguration: NetworkConfigurationSchema.optional(),
+  Volumes: z.array(VolumeSchema).optional(),
+  PidMode: z.string().optional(),
+  IpcMode: z.string().optional(),
+  PlatformVersion: z.string().optional(),
+  TaskRoleArn: z.string().optional(),
+  EnableExecuteCommand: z.boolean().optional(),
+  NetworkMode: z.string().optional(),
+});
+
+const MultiNodeContainerPropertiesSchema = z.object({
+  Command: z.array(z.string()).optional(),
+  Environment: z.array(EnvironmentSchema).optional(),
+  Image: z.string(),
+  JobRoleArn: z.string().optional(),
+  Memory: z.number().int().optional(),
+  MountPoints: z.array(MountPointSchema).optional(),
+  Privileged: z.boolean().optional(),
+  ReadonlyRootFilesystem: z.boolean().optional(),
+  Ulimits: z.array(UlimitSchema).optional(),
+  User: z.string().optional(),
+  Vcpus: z.number().int().optional(),
+  Volumes: z.array(VolumeSchema).optional(),
+  InstanceType: z.string().optional(),
+  ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
+  LinuxParameters: LinuxParametersSchema.optional(),
+  LogConfiguration: LogConfigurationSchema.optional(),
+  ExecutionRoleArn: z.string().optional(),
+  Secrets: z.array(SecretSchema).optional(),
+  EphemeralStorage: EphemeralStorageSchema.optional(),
+  RuntimePlatform: RuntimePlatformSchema.optional(),
+  RepositoryCredentials: RepositoryCredentialsSchema.optional(),
+  EnableExecuteCommand: z.boolean().optional(),
+});
+
+const MultiNodeEcsTaskPropertiesSchema = z.object({
+  Containers: z.array(TaskContainerPropertiesSchema).optional(),
+  ExecutionRoleArn: z.string().optional(),
+  Volumes: z.array(VolumeSchema).optional(),
+  PidMode: z.string().optional(),
+  IpcMode: z.string().optional(),
+  TaskRoleArn: z.string().optional(),
+  EnableExecuteCommand: z.boolean().optional(),
+});
+
+const MultiNodeEcsPropertiesSchema = z.object({
+  TaskProperties: z.array(MultiNodeEcsTaskPropertiesSchema),
+});
+
+const EksContainerEnvironmentVariableSchema = z.object({
+  Name: z.string(),
+  Value: z.string().optional(),
 });
 
 const EksContainerResourceRequirementsSchema = z.object({
@@ -59,26 +234,48 @@ const EksContainerResourceRequirementsSchema = z.object({
   Requests: z.record(z.string(), z.string()).optional(),
 });
 
-const EksContainerEnvironmentVariableSchema = z.object({
-  Value: z.string().optional(),
-  Name: z.string(),
+const EksContainerVolumeMountSchema = z.object({
+  Name: z.string().optional(),
+  MountPath: z.string().optional(),
+  SubPath: z.string().optional(),
+  ReadOnly: z.boolean().optional(),
+});
+
+const EksContainerLinuxCapabilitiesSchema = z.object({
+  Add: z.array(z.string()).optional(),
+  Drop: z.array(z.string()).optional(),
+});
+
+const EksSeccompProfileSchema = z.object({
+  Type: z.string(),
+  LocalhostProfile: z.string().optional(),
+});
+
+const EksContainerSecurityContextSchema = z.object({
+  RunAsUser: z.number().int().optional(),
+  RunAsGroup: z.number().int().optional(),
+  Privileged: z.boolean().optional(),
+  AllowPrivilegeEscalation: z.boolean().optional(),
+  ReadOnlyRootFilesystem: z.boolean().optional(),
+  RunAsNonRoot: z.boolean().optional(),
+  Capabilities: EksContainerLinuxCapabilitiesSchema.optional(),
+  SeccompProfile: EksSeccompProfileSchema.optional(),
 });
 
 const EksContainerSchema = z.object({
-  Args: z.array(z.string()).optional(),
-  VolumeMounts: z.array(EksContainerVolumeMountSchema).optional(),
+  Name: z.string().optional(),
+  Image: z.string(),
   ImagePullPolicy: z.string().optional(),
   Command: z.array(z.string()).optional(),
-  SecurityContext: EksContainerSecurityContextSchema.optional(),
-  Resources: EksContainerResourceRequirementsSchema.optional(),
-  Image: z.string(),
+  Args: z.array(z.string()).optional(),
   Env: z.array(EksContainerEnvironmentVariableSchema).optional(),
-  Name: z.string().optional(),
+  Resources: EksContainerResourceRequirementsSchema.optional(),
+  VolumeMounts: z.array(EksContainerVolumeMountSchema).optional(),
+  SecurityContext: EksContainerSecurityContextSchema.optional(),
 });
 
-const EksSecretSchema = z.object({
-  SecretName: z.string(),
-  Optional: z.boolean().optional(),
+const EksHostPathSchema = z.object({
+  Path: z.string().optional(),
 });
 
 const EksEmptyDirSchema = z.object({
@@ -86,43 +283,57 @@ const EksEmptyDirSchema = z.object({
   SizeLimit: z.string().optional(),
 });
 
-const EksHostPathSchema = z.object({
-  Path: z.string().optional(),
+const EksSecretSchema = z.object({
+  SecretName: z.string(),
+  Optional: z.boolean().optional(),
 });
 
 const EksPersistentVolumeClaimSchema = z.object({
-  ReadOnly: z.boolean().optional(),
   ClaimName: z.string(),
+  ReadOnly: z.boolean().optional(),
 });
 
 const EksVolumeSchema = z.object({
-  Secret: EksSecretSchema.optional(),
-  EmptyDir: EksEmptyDirSchema.optional(),
-  HostPath: EksHostPathSchema.optional(),
-  PersistentVolumeClaim: EksPersistentVolumeClaimSchema.optional(),
   Name: z.string(),
-});
-
-const EksMetadataSchema = z.object({
-  Annotations: z.record(z.string(), z.string()).optional(),
-  Labels: z.record(z.string(), z.string()).optional(),
-  Namespace: z.string().optional(),
+  HostPath: EksHostPathSchema.optional(),
+  EmptyDir: EksEmptyDirSchema.optional(),
+  Secret: EksSecretSchema.optional(),
+  PersistentVolumeClaim: EksPersistentVolumeClaimSchema.optional(),
 });
 
 const ImagePullSecretSchema = z.object({
   Name: z.string().optional(),
 });
 
+const EksMetadataSchema = z.object({
+  Labels: z.record(z.string(), z.string()).optional(),
+  Annotations: z.record(z.string(), z.string()).optional(),
+  Namespace: z.string().optional(),
+});
+
+const EksPodSecurityContextSchema = z.object({
+  RunAsUser: z.number().int().optional(),
+  RunAsGroup: z.number().int().optional(),
+  RunAsNonRoot: z.boolean().optional(),
+  SeccompProfile: EksSeccompProfileSchema.optional(),
+  FsGroup: z.number().int().optional(),
+});
+
 const EksPodPropertiesSchema = z.object({
-  InitContainers: z.array(EksContainerSchema).optional(),
-  Volumes: z.array(EksVolumeSchema).optional(),
-  DnsPolicy: z.string().optional(),
-  Containers: z.array(EksContainerSchema).optional(),
-  Metadata: EksMetadataSchema.optional(),
   ServiceAccountName: z.string().optional(),
-  ImagePullSecrets: z.array(ImagePullSecretSchema).optional(),
   HostNetwork: z.boolean().optional(),
+  DnsPolicy: z.string().optional(),
+  InitContainers: z.array(EksContainerSchema).optional(),
+  Containers: z.array(EksContainerSchema).optional(),
+  Volumes: z.array(EksVolumeSchema).optional(),
+  ImagePullSecrets: z.array(ImagePullSecretSchema).optional(),
+  Metadata: EksMetadataSchema.optional(),
   ShareProcessNamespace: z.boolean().optional(),
+  SecurityContext: EksPodSecurityContextSchema.optional(),
+});
+
+const EksPropertiesSchema = z.object({
+  PodProperties: EksPodPropertiesSchema.optional(),
 });
 
 const ConsumableResourceRequirementSchema = z.object({
@@ -136,365 +347,41 @@ const ConsumableResourceRequirementSchema = z.object({
   Quantity: z.number().int(),
 });
 
-const RepositoryCredentialsSchema = z.object({
-  CredentialsParameter: z.string(),
-});
-
-const SecretSchema = z.object({
-  ValueFrom: z.string(),
-  Name: z.string(),
-});
-
-const TmpfsSchema = z.object({
-  Size: z.number().int(),
-  ContainerPath: z.string(),
-  MountOptions: z.array(z.string()).optional(),
-});
-
-const DeviceSchema = z.object({
-  HostPath: z.string().optional(),
-  Permissions: z.array(z.string()).optional(),
-  ContainerPath: z.string().optional(),
-});
-
-const LinuxParametersSchema = z.object({
-  Swappiness: z.number().int().optional(),
-  Tmpfs: z.array(TmpfsSchema).optional(),
-  SharedMemorySize: z.number().int().optional(),
-  Devices: z.array(DeviceSchema).optional(),
-  InitProcessEnabled: z.boolean().optional(),
-  MaxSwap: z.number().int().optional(),
-});
-
-const ResourceRequirementSchema = z.object({
-  Type: z.string().optional(),
-  Value: z.string().optional(),
-});
-
-const LogConfigurationSchema = z.object({
-  SecretOptions: z.array(SecretSchema).optional(),
-  Options: z.record(z.string(), z.string()).optional(),
-  LogDriver: z.string(),
-});
-
-const MountPointSchema = z.object({
-  ReadOnly: z.boolean().optional(),
-  SourceVolume: z.string().optional(),
-  ContainerPath: z.string().optional(),
-});
-
-const RuntimePlatformSchema = z.object({
-  OperatingSystemFamily: z.string().optional(),
-  CpuArchitecture: z.string().optional(),
-});
-
-const S3FilesVolumeConfigurationSchema = z.object({
-  FileSystemArn: z.string(),
-  AccessPointArn: z.string().optional(),
-  RootDirectory: z.string().optional(),
-  TransitEncryptionPort: z.number().int().optional(),
-});
-
-const HostSchema = z.object({
-  SourcePath: z.string().optional(),
-});
-
-const EFSAuthorizationConfigSchema = z.object({
-  Iam: z.string().optional(),
-  AccessPointId: z.string().optional(),
-});
-
-const EFSVolumeConfigurationSchema = z.object({
-  TransitEncryption: z.string().optional(),
-  AuthorizationConfig: EFSAuthorizationConfigSchema.optional(),
-  FileSystemId: z.string(),
-  RootDirectory: z.string().optional(),
-  TransitEncryptionPort: z.number().int().optional(),
-});
-
-const VolumeSchema = z.object({
-  S3FilesVolumeConfiguration: S3FilesVolumeConfigurationSchema.optional(),
-  Host: HostSchema.optional(),
-  EfsVolumeConfiguration: EFSVolumeConfigurationSchema.optional(),
-  Name: z.string().optional(),
-});
-
-const EnvironmentSchema = z.object({
-  Value: z.string().optional(),
-  Name: z.string().optional(),
-});
-
-const UlimitSchema = z.object({
-  SoftLimit: z.number().int(),
-  HardLimit: z.number().int(),
-  Name: z.string(),
-});
-
-const EphemeralStorageSchema = z.object({
-  SizeInGiB: z.number().int(),
-});
-
-const MultiNodeContainerPropertiesSchema = z.object({
-  RepositoryCredentials: RepositoryCredentialsSchema.optional(),
-  User: z.string().optional(),
-  Secrets: z.array(SecretSchema).optional(),
-  Memory: z.number().int().optional(),
-  Privileged: z.boolean().optional(),
-  EnableExecuteCommand: z.boolean().optional(),
-  LinuxParameters: LinuxParametersSchema.optional(),
-  JobRoleArn: z.string().optional(),
-  ReadonlyRootFilesystem: z.boolean().optional(),
-  Vcpus: z.number().int().optional(),
-  Image: z.string(),
-  ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
-  LogConfiguration: LogConfigurationSchema.optional(),
-  MountPoints: z.array(MountPointSchema).optional(),
-  ExecutionRoleArn: z.string().optional(),
-  RuntimePlatform: RuntimePlatformSchema.optional(),
-  Volumes: z.array(VolumeSchema).optional(),
-  Command: z.array(z.string()).optional(),
-  Environment: z.array(EnvironmentSchema).optional(),
-  Ulimits: z.array(UlimitSchema).optional(),
-  InstanceType: z.string().optional(),
-  EphemeralStorage: EphemeralStorageSchema.optional(),
-});
-
-const TaskContainerDependencySchema = z.object({
-  Condition: z.string(),
-  ContainerName: z.string(),
-});
-
-const TaskContainerPropertiesSchema = z.object({
-  RepositoryCredentials: RepositoryCredentialsSchema.optional(),
-  User: z.string().optional(),
-  Secrets: z.array(SecretSchema).optional(),
-  Privileged: z.boolean().optional(),
-  LinuxParameters: LinuxParametersSchema.optional(),
-  StartTimeout: z.number().int().optional(),
-  ReadonlyRootFilesystem: z.boolean().optional(),
-  Image: z.string(),
-  LogConfiguration: LogConfigurationSchema.optional(),
-  Essential: z.boolean().optional(),
-  ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
-  Name: z.string().optional(),
-  MountPoints: z.array(MountPointSchema).optional(),
-  FirelensConfiguration: z.object({
-    Options: z.record(z.string(), z.string()).optional(),
-    Type: z.string(),
-  }).optional(),
-  DependsOn: z.array(TaskContainerDependencySchema).optional(),
-  Command: z.array(z.string()).optional(),
-  Environment: z.array(EnvironmentSchema).optional(),
-  Ulimits: z.array(UlimitSchema).optional(),
-  StopTimeout: z.number().int().optional(),
-});
-
-const MultiNodeEcsTaskPropertiesSchema = z.object({
-  ExecutionRoleArn: z.string().optional(),
-  TaskRoleArn: z.string().optional(),
-  IpcMode: z.string().optional(),
-  Volumes: z.array(VolumeSchema).optional(),
-  EnableExecuteCommand: z.boolean().optional(),
-  Containers: z.array(TaskContainerPropertiesSchema).optional(),
-  PidMode: z.string().optional(),
-});
-
-const MultiNodeEcsPropertiesSchema = z.object({
-  TaskProperties: z.array(MultiNodeEcsTaskPropertiesSchema),
-});
-
-const EksPropertiesSchema = z.object({
-  PodProperties: EksPodPropertiesSchema.optional(),
-});
-
 const ConsumableResourcePropertiesSchema = z.object({
   ConsumableResourceList: z.array(ConsumableResourceRequirementSchema),
 });
 
 const NodeRangePropertySchema = z.object({
-  Container: MultiNodeContainerPropertiesSchema.optional(),
   TargetNodes: z.string(),
+  Container: MultiNodeContainerPropertiesSchema.optional(),
   EcsProperties: MultiNodeEcsPropertiesSchema.optional(),
-  InstanceTypes: z.array(z.string()).optional(),
   EksProperties: EksPropertiesSchema.optional(),
   ConsumableResourceProperties: ConsumableResourcePropertiesSchema.optional(),
-});
-
-const NetworkConfigurationSchema = z.object({
-  AssignPublicIp: z.string().optional(),
-});
-
-const EcsTaskPropertiesSchema = z.object({
-  PlatformVersion: z.string().optional(),
-  ExecutionRoleArn: z.string().optional(),
-  RuntimePlatform: RuntimePlatformSchema.optional(),
-  TaskRoleArn: z.string().optional(),
-  IpcMode: z.string().optional(),
-  Volumes: z.array(VolumeSchema).optional(),
-  EnableExecuteCommand: z.boolean().optional(),
-  Containers: z.array(TaskContainerPropertiesSchema).optional(),
-  NetworkConfiguration: NetworkConfigurationSchema.optional(),
-  PidMode: z.string().optional(),
-  NetworkMode: z.string().optional(),
-  EphemeralStorage: EphemeralStorageSchema.optional(),
+  InstanceTypes: z.array(z.string()).optional(),
 });
 
 const EvaluateOnExitSchema = z.object({
-  Action: z.string(),
   OnExitCode: z.string().optional(),
-  OnReason: z.string().optional(),
   OnStatusReason: z.string().optional(),
+  OnReason: z.string().optional(),
+  Action: z.string(),
 });
 
-const EksContainerVolumeMountStateSchema = z.object({
-  MountPath: z.string(),
-  ReadOnly: z.boolean(),
-  SubPath: z.string(),
+const EnvironmentStateSchema = z.object({
   Name: z.string(),
-}).partial();
-
-const EksContainerSecurityContextStateSchema = z.object({
-  RunAsUser: z.number(),
-  AllowPrivilegeEscalation: z.boolean(),
-  RunAsNonRoot: z.boolean(),
-  Privileged: z.boolean(),
-  ReadOnlyRootFilesystem: z.boolean(),
-  RunAsGroup: z.number(),
-}).partial();
-
-const EksContainerResourceRequirementsStateSchema = z.object({
-  Limits: z.record(z.string(), z.unknown()),
-  Requests: z.record(z.string(), z.unknown()),
-}).partial();
-
-const EksContainerEnvironmentVariableStateSchema = z.object({
   Value: z.string(),
-  Name: z.string(),
-}).partial();
-
-const EksContainerStateSchema = z.object({
-  Args: z.array(z.string()),
-  VolumeMounts: z.array(EksContainerVolumeMountStateSchema),
-  ImagePullPolicy: z.string(),
-  Command: z.array(z.string()),
-  SecurityContext: EksContainerSecurityContextStateSchema,
-  Resources: EksContainerResourceRequirementsStateSchema,
-  Image: z.string(),
-  Env: z.array(EksContainerEnvironmentVariableStateSchema),
-  Name: z.string(),
-}).partial();
-
-const EksSecretStateSchema = z.object({
-  SecretName: z.string(),
-  Optional: z.boolean(),
-}).partial();
-
-const EksEmptyDirStateSchema = z.object({
-  Medium: z.string(),
-  SizeLimit: z.string(),
-}).partial();
-
-const EksHostPathStateSchema = z.object({
-  Path: z.string(),
-}).partial();
-
-const EksPersistentVolumeClaimStateSchema = z.object({
-  ReadOnly: z.boolean(),
-  ClaimName: z.string(),
-}).partial();
-
-const EksVolumeStateSchema = z.object({
-  Secret: EksSecretStateSchema,
-  EmptyDir: EksEmptyDirStateSchema,
-  HostPath: EksHostPathStateSchema,
-  PersistentVolumeClaim: EksPersistentVolumeClaimStateSchema,
-  Name: z.string(),
-}).partial();
-
-const EksMetadataStateSchema = z.object({
-  Annotations: z.record(z.string(), z.unknown()),
-  Labels: z.record(z.string(), z.unknown()),
-  Namespace: z.string(),
-}).partial();
-
-const ImagePullSecretStateSchema = z.object({
-  Name: z.string(),
-}).partial();
-
-const EksPodPropertiesStateSchema = z.object({
-  InitContainers: z.array(EksContainerStateSchema),
-  Volumes: z.array(EksVolumeStateSchema),
-  DnsPolicy: z.string(),
-  Containers: z.array(EksContainerStateSchema),
-  Metadata: EksMetadataStateSchema,
-  ServiceAccountName: z.string(),
-  ImagePullSecrets: z.array(ImagePullSecretStateSchema),
-  HostNetwork: z.boolean(),
-  ShareProcessNamespace: z.boolean(),
-}).partial();
-
-const ConsumableResourceRequirementStateSchema = z.object({
-  ConsumableResource: z.string(),
-  Quantity: z.number(),
-}).partial();
-
-const RepositoryCredentialsStateSchema = z.object({
-  CredentialsParameter: z.string(),
-}).partial();
-
-const SecretStateSchema = z.object({
-  ValueFrom: z.string(),
-  Name: z.string(),
-}).partial();
-
-const TmpfsStateSchema = z.object({
-  Size: z.number(),
-  ContainerPath: z.string(),
-  MountOptions: z.array(z.string()),
-}).partial();
-
-const DeviceStateSchema = z.object({
-  HostPath: z.string(),
-  Permissions: z.array(z.string()),
-  ContainerPath: z.string(),
-}).partial();
-
-const LinuxParametersStateSchema = z.object({
-  Swappiness: z.number(),
-  Tmpfs: z.array(TmpfsStateSchema),
-  SharedMemorySize: z.number(),
-  Devices: z.array(DeviceStateSchema),
-  InitProcessEnabled: z.boolean(),
-  MaxSwap: z.number(),
-}).partial();
-
-const ResourceRequirementStateSchema = z.object({
-  Type: z.string(),
-  Value: z.string(),
-}).partial();
-
-const LogConfigurationStateSchema = z.object({
-  SecretOptions: z.array(SecretStateSchema),
-  Options: z.record(z.string(), z.unknown()),
-  LogDriver: z.string(),
 }).partial();
 
 const MountPointStateSchema = z.object({
+  ContainerPath: z.string(),
   ReadOnly: z.boolean(),
   SourceVolume: z.string(),
-  ContainerPath: z.string(),
 }).partial();
 
-const RuntimePlatformStateSchema = z.object({
-  OperatingSystemFamily: z.string(),
-  CpuArchitecture: z.string(),
-}).partial();
-
-const S3FilesVolumeConfigurationStateSchema = z.object({
-  FileSystemArn: z.string(),
-  AccessPointArn: z.string(),
-  RootDirectory: z.string(),
-  TransitEncryptionPort: z.number(),
+const UlimitStateSchema = z.object({
+  HardLimit: z.number(),
+  Name: z.string(),
+  SoftLimit: z.number(),
 }).partial();
 
 const HostStateSchema = z.object({
@@ -502,111 +389,285 @@ const HostStateSchema = z.object({
 }).partial();
 
 const EFSAuthorizationConfigStateSchema = z.object({
-  Iam: z.string(),
   AccessPointId: z.string(),
+  Iam: z.string(),
 }).partial();
 
 const EFSVolumeConfigurationStateSchema = z.object({
-  TransitEncryption: z.string(),
-  AuthorizationConfig: EFSAuthorizationConfigStateSchema,
   FileSystemId: z.string(),
   RootDirectory: z.string(),
+  TransitEncryption: z.string(),
   TransitEncryptionPort: z.number(),
+  AuthorizationConfig: EFSAuthorizationConfigStateSchema,
+}).partial();
+
+const S3FilesVolumeConfigurationStateSchema = z.object({
+  FileSystemArn: z.string(),
+  RootDirectory: z.string(),
+  TransitEncryptionPort: z.number(),
+  AccessPointArn: z.string(),
 }).partial();
 
 const VolumeStateSchema = z.object({
-  S3FilesVolumeConfiguration: S3FilesVolumeConfigurationStateSchema,
   Host: HostStateSchema,
   EfsVolumeConfiguration: EFSVolumeConfigurationStateSchema,
+  S3FilesVolumeConfiguration: S3FilesVolumeConfigurationStateSchema,
   Name: z.string(),
 }).partial();
 
-const EnvironmentStateSchema = z.object({
+const ResourceRequirementStateSchema = z.object({
+  Type: z.string(),
   Value: z.string(),
-  Name: z.string(),
 }).partial();
 
-const UlimitStateSchema = z.object({
-  SoftLimit: z.number(),
-  HardLimit: z.number(),
+const DeviceStateSchema = z.object({
+  HostPath: z.string(),
+  ContainerPath: z.string(),
+  Permissions: z.array(z.string()),
+}).partial();
+
+const TmpfsStateSchema = z.object({
+  ContainerPath: z.string(),
+  Size: z.number(),
+  MountOptions: z.array(z.string()),
+}).partial();
+
+const LinuxParametersStateSchema = z.object({
+  Devices: z.array(DeviceStateSchema),
+  InitProcessEnabled: z.boolean(),
+  MaxSwap: z.number(),
+  Swappiness: z.number(),
+  SharedMemorySize: z.number(),
+  Tmpfs: z.array(TmpfsStateSchema),
+}).partial();
+
+const SecretStateSchema = z.object({
   Name: z.string(),
+  ValueFrom: z.string(),
+}).partial();
+
+const LogConfigurationStateSchema = z.object({
+  LogDriver: z.string(),
+  Options: z.record(z.string(), z.unknown()),
+  SecretOptions: z.array(SecretStateSchema),
+}).partial();
+
+const NetworkConfigurationStateSchema = z.object({
+  AssignPublicIp: z.string(),
 }).partial();
 
 const EphemeralStorageStateSchema = z.object({
   SizeInGiB: z.number(),
 }).partial();
 
-const MultiNodeContainerPropertiesStateSchema = z.object({
-  RepositoryCredentials: RepositoryCredentialsStateSchema,
-  User: z.string(),
-  Secrets: z.array(SecretStateSchema),
-  Memory: z.number(),
-  Privileged: z.boolean(),
-  EnableExecuteCommand: z.boolean(),
-  LinuxParameters: LinuxParametersStateSchema,
-  JobRoleArn: z.string(),
-  ReadonlyRootFilesystem: z.boolean(),
-  Vcpus: z.number(),
-  Image: z.string(),
-  ResourceRequirements: z.array(ResourceRequirementStateSchema),
-  LogConfiguration: LogConfigurationStateSchema,
-  MountPoints: z.array(MountPointStateSchema),
-  ExecutionRoleArn: z.string(),
-  RuntimePlatform: RuntimePlatformStateSchema,
-  Volumes: z.array(VolumeStateSchema),
-  Command: z.array(z.string()),
-  Environment: z.array(EnvironmentStateSchema),
-  Ulimits: z.array(UlimitStateSchema),
-  InstanceType: z.string(),
-  EphemeralStorage: EphemeralStorageStateSchema,
+const RuntimePlatformStateSchema = z.object({
+  OperatingSystemFamily: z.string(),
+  CpuArchitecture: z.string(),
+}).partial();
+
+const RepositoryCredentialsStateSchema = z.object({
+  CredentialsParameter: z.string(),
 }).partial();
 
 const TaskContainerDependencyStateSchema = z.object({
-  Condition: z.string(),
   ContainerName: z.string(),
+  Condition: z.string(),
 }).partial();
 
 const TaskContainerPropertiesStateSchema = z.object({
-  RepositoryCredentials: RepositoryCredentialsStateSchema,
-  User: z.string(),
-  Secrets: z.array(SecretStateSchema),
-  Privileged: z.boolean(),
-  LinuxParameters: LinuxParametersStateSchema,
-  StartTimeout: z.number(),
-  ReadonlyRootFilesystem: z.boolean(),
-  Image: z.string(),
-  LogConfiguration: LogConfigurationStateSchema,
-  Essential: z.boolean(),
-  ResourceRequirements: z.array(ResourceRequirementStateSchema),
-  Name: z.string(),
-  MountPoints: z.array(MountPointStateSchema),
-  FirelensConfiguration: z.object({
-    Options: z.record(z.string(), z.unknown()),
-    Type: z.string(),
-  }).partial(),
-  DependsOn: z.array(TaskContainerDependencyStateSchema),
   Command: z.array(z.string()),
   Environment: z.array(EnvironmentStateSchema),
+  DependsOn: z.array(TaskContainerDependencyStateSchema),
+  Name: z.string(),
+  Image: z.string(),
+  LinuxParameters: LinuxParametersStateSchema,
+  LogConfiguration: LogConfigurationStateSchema,
+  MountPoints: z.array(MountPointStateSchema),
+  Essential: z.boolean(),
+  Privileged: z.boolean(),
+  ReadonlyRootFilesystem: z.boolean(),
   Ulimits: z.array(UlimitStateSchema),
+  User: z.string(),
+  Secrets: z.array(SecretStateSchema),
+  RepositoryCredentials: RepositoryCredentialsStateSchema,
+  ResourceRequirements: z.array(ResourceRequirementStateSchema),
+  FirelensConfiguration: z.object({
+    Type: z.string(),
+    Options: z.record(z.string(), z.unknown()),
+  }).partial(),
   StopTimeout: z.number(),
+  StartTimeout: z.number(),
+}).partial();
+
+const EcsTaskPropertiesStateSchema = z.object({
+  Containers: z.array(TaskContainerPropertiesStateSchema),
+  EphemeralStorage: EphemeralStorageStateSchema,
+  ExecutionRoleArn: z.string(),
+  RuntimePlatform: RuntimePlatformStateSchema,
+  NetworkConfiguration: NetworkConfigurationStateSchema,
+  Volumes: z.array(VolumeStateSchema),
+  PidMode: z.string(),
+  IpcMode: z.string(),
+  PlatformVersion: z.string(),
+  TaskRoleArn: z.string(),
+  EnableExecuteCommand: z.boolean(),
+  NetworkMode: z.string(),
+}).partial();
+
+const MultiNodeContainerPropertiesStateSchema = z.object({
+  Command: z.array(z.string()),
+  Environment: z.array(EnvironmentStateSchema),
+  Image: z.string(),
+  JobRoleArn: z.string(),
+  Memory: z.number(),
+  MountPoints: z.array(MountPointStateSchema),
+  Privileged: z.boolean(),
+  ReadonlyRootFilesystem: z.boolean(),
+  Ulimits: z.array(UlimitStateSchema),
+  User: z.string(),
+  Vcpus: z.number(),
+  Volumes: z.array(VolumeStateSchema),
+  InstanceType: z.string(),
+  ResourceRequirements: z.array(ResourceRequirementStateSchema),
+  LinuxParameters: LinuxParametersStateSchema,
+  LogConfiguration: LogConfigurationStateSchema,
+  ExecutionRoleArn: z.string(),
+  Secrets: z.array(SecretStateSchema),
+  EphemeralStorage: EphemeralStorageStateSchema,
+  RuntimePlatform: RuntimePlatformStateSchema,
+  RepositoryCredentials: RepositoryCredentialsStateSchema,
+  EnableExecuteCommand: z.boolean(),
 }).partial();
 
 const MultiNodeEcsTaskPropertiesStateSchema = z.object({
-  ExecutionRoleArn: z.string(),
-  TaskRoleArn: z.string(),
-  IpcMode: z.string(),
-  Volumes: z.array(VolumeStateSchema),
-  EnableExecuteCommand: z.boolean(),
   Containers: z.array(TaskContainerPropertiesStateSchema),
+  ExecutionRoleArn: z.string(),
+  Volumes: z.array(VolumeStateSchema),
   PidMode: z.string(),
+  IpcMode: z.string(),
+  TaskRoleArn: z.string(),
+  EnableExecuteCommand: z.boolean(),
 }).partial();
 
 const MultiNodeEcsPropertiesStateSchema = z.object({
   TaskProperties: z.array(MultiNodeEcsTaskPropertiesStateSchema),
 }).partial();
 
+const EksContainerEnvironmentVariableStateSchema = z.object({
+  Name: z.string(),
+  Value: z.string(),
+}).partial();
+
+const EksContainerResourceRequirementsStateSchema = z.object({
+  Limits: z.record(z.string(), z.unknown()),
+  Requests: z.record(z.string(), z.unknown()),
+}).partial();
+
+const EksContainerVolumeMountStateSchema = z.object({
+  Name: z.string(),
+  MountPath: z.string(),
+  SubPath: z.string(),
+  ReadOnly: z.boolean(),
+}).partial();
+
+const EksContainerLinuxCapabilitiesStateSchema = z.object({
+  Add: z.array(z.string()),
+  Drop: z.array(z.string()),
+}).partial();
+
+const EksSeccompProfileStateSchema = z.object({
+  Type: z.string(),
+  LocalhostProfile: z.string(),
+}).partial();
+
+const EksContainerSecurityContextStateSchema = z.object({
+  RunAsUser: z.number(),
+  RunAsGroup: z.number(),
+  Privileged: z.boolean(),
+  AllowPrivilegeEscalation: z.boolean(),
+  ReadOnlyRootFilesystem: z.boolean(),
+  RunAsNonRoot: z.boolean(),
+  Capabilities: EksContainerLinuxCapabilitiesStateSchema,
+  SeccompProfile: EksSeccompProfileStateSchema,
+}).partial();
+
+const EksContainerStateSchema = z.object({
+  Name: z.string(),
+  Image: z.string(),
+  ImagePullPolicy: z.string(),
+  Command: z.array(z.string()),
+  Args: z.array(z.string()),
+  Env: z.array(EksContainerEnvironmentVariableStateSchema),
+  Resources: EksContainerResourceRequirementsStateSchema,
+  VolumeMounts: z.array(EksContainerVolumeMountStateSchema),
+  SecurityContext: EksContainerSecurityContextStateSchema,
+}).partial();
+
+const EksHostPathStateSchema = z.object({
+  Path: z.string(),
+}).partial();
+
+const EksEmptyDirStateSchema = z.object({
+  Medium: z.string(),
+  SizeLimit: z.string(),
+}).partial();
+
+const EksSecretStateSchema = z.object({
+  SecretName: z.string(),
+  Optional: z.boolean(),
+}).partial();
+
+const EksPersistentVolumeClaimStateSchema = z.object({
+  ClaimName: z.string(),
+  ReadOnly: z.boolean(),
+}).partial();
+
+const EksVolumeStateSchema = z.object({
+  Name: z.string(),
+  HostPath: EksHostPathStateSchema,
+  EmptyDir: EksEmptyDirStateSchema,
+  Secret: EksSecretStateSchema,
+  PersistentVolumeClaim: EksPersistentVolumeClaimStateSchema,
+}).partial();
+
+const ImagePullSecretStateSchema = z.object({
+  Name: z.string(),
+}).partial();
+
+const EksMetadataStateSchema = z.object({
+  Labels: z.record(z.string(), z.unknown()),
+  Annotations: z.record(z.string(), z.unknown()),
+  Namespace: z.string(),
+}).partial();
+
+const EksPodSecurityContextStateSchema = z.object({
+  RunAsUser: z.number(),
+  RunAsGroup: z.number(),
+  RunAsNonRoot: z.boolean(),
+  SeccompProfile: EksSeccompProfileStateSchema,
+  FsGroup: z.number(),
+}).partial();
+
+const EksPodPropertiesStateSchema = z.object({
+  ServiceAccountName: z.string(),
+  HostNetwork: z.boolean(),
+  DnsPolicy: z.string(),
+  InitContainers: z.array(EksContainerStateSchema),
+  Containers: z.array(EksContainerStateSchema),
+  Volumes: z.array(EksVolumeStateSchema),
+  ImagePullSecrets: z.array(ImagePullSecretStateSchema),
+  Metadata: EksMetadataStateSchema,
+  ShareProcessNamespace: z.boolean(),
+  SecurityContext: EksPodSecurityContextStateSchema,
+}).partial();
+
 const EksPropertiesStateSchema = z.object({
   PodProperties: EksPodPropertiesStateSchema,
+}).partial();
+
+const ConsumableResourceRequirementStateSchema = z.object({
+  ConsumableResource: z.string(),
+  Quantity: z.number(),
 }).partial();
 
 const ConsumableResourcePropertiesStateSchema = z.object({
@@ -614,38 +675,19 @@ const ConsumableResourcePropertiesStateSchema = z.object({
 }).partial();
 
 const NodeRangePropertyStateSchema = z.object({
-  Container: MultiNodeContainerPropertiesStateSchema,
   TargetNodes: z.string(),
+  Container: MultiNodeContainerPropertiesStateSchema,
   EcsProperties: MultiNodeEcsPropertiesStateSchema,
-  InstanceTypes: z.array(z.string()),
   EksProperties: EksPropertiesStateSchema,
   ConsumableResourceProperties: ConsumableResourcePropertiesStateSchema,
-}).partial();
-
-const NetworkConfigurationStateSchema = z.object({
-  AssignPublicIp: z.string(),
-}).partial();
-
-const EcsTaskPropertiesStateSchema = z.object({
-  PlatformVersion: z.string(),
-  ExecutionRoleArn: z.string(),
-  RuntimePlatform: RuntimePlatformStateSchema,
-  TaskRoleArn: z.string(),
-  IpcMode: z.string(),
-  Volumes: z.array(VolumeStateSchema),
-  EnableExecuteCommand: z.boolean(),
-  Containers: z.array(TaskContainerPropertiesStateSchema),
-  NetworkConfiguration: NetworkConfigurationStateSchema,
-  PidMode: z.string(),
-  NetworkMode: z.string(),
-  EphemeralStorage: EphemeralStorageStateSchema,
+  InstanceTypes: z.array(z.string()),
 }).partial();
 
 const EvaluateOnExitStateSchema = z.object({
-  Action: z.string(),
   OnExitCode: z.string(),
-  OnReason: z.string(),
   OnStatusReason: z.string(),
+  OnReason: z.string(),
+  Action: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -661,128 +703,128 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  ContainerProperties: z.object({
+    Command: z.array(z.string()).optional(),
+    Environment: z.array(EnvironmentSchema).optional(),
+    Image: z.string(),
+    JobRoleArn: z.string().optional(),
+    Memory: z.number().int().optional(),
+    MountPoints: z.array(MountPointSchema).optional(),
+    Privileged: z.boolean().optional(),
+    ReadonlyRootFilesystem: z.boolean().optional(),
+    Ulimits: z.array(UlimitSchema).optional(),
+    User: z.string().optional(),
+    Vcpus: z.number().int().optional(),
+    Volumes: z.array(VolumeSchema).optional(),
+    ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
+    LinuxParameters: LinuxParametersSchema.optional(),
+    LogConfiguration: LogConfigurationSchema.optional(),
+    ExecutionRoleArn: z.string().optional(),
+    Secrets: z.array(SecretSchema).optional(),
+    NetworkConfiguration: NetworkConfigurationSchema.optional(),
+    FargatePlatformConfiguration: z.object({
+      PlatformVersion: z.string().optional(),
+    }).optional(),
+    EphemeralStorage: EphemeralStorageSchema.optional(),
+    RuntimePlatform: RuntimePlatformSchema.optional(),
+    RepositoryCredentials: RepositoryCredentialsSchema.optional(),
+    EnableExecuteCommand: z.boolean().optional(),
+  }).optional(),
+  EcsProperties: z.object({
+    TaskProperties: z.array(EcsTaskPropertiesSchema),
+  }).optional(),
+  NodeProperties: z.object({
+    NumNodes: z.number().int(),
+    MainNode: z.number().int(),
+    NodeRangeProperties: z.array(NodeRangePropertySchema),
+  }).optional(),
+  JobDefinitionName: z.string().max(128).optional(),
+  SchedulingPriority: z.number().int().optional(),
   Parameters: z.record(z.string(), z.string()).optional(),
+  PlatformCapabilities: z.array(z.string()).optional(),
+  PropagateTags: z.boolean().optional(),
+  RetryStrategy: z.object({
+    Attempts: z.number().int().optional(),
+    EvaluateOnExit: z.array(EvaluateOnExitSchema).optional(),
+  }).optional(),
+  ResourceRetentionPolicy: z.object({
+    SkipDeregisterOnUpdate: z.boolean().optional(),
+  }).optional(),
   Timeout: z.object({
     AttemptDurationSeconds: z.number().int().optional(),
   }).optional(),
-  JobDefinitionName: z.string().max(128).optional(),
-  PropagateTags: z.boolean().optional(),
-  PlatformCapabilities: z.array(z.string()).optional(),
+  Type: z.string().optional(),
+  Tags: z.record(z.string(), z.string()).describe(
+    "A key-value pair to associate with a resource.",
+  ).optional(),
   EksProperties: z.object({
     PodProperties: EksPodPropertiesSchema.optional(),
   }).optional(),
   ConsumableResourceProperties: z.object({
     ConsumableResourceList: z.array(ConsumableResourceRequirementSchema),
   }).optional(),
-  Type: z.string().optional(),
-  NodeProperties: z.object({
-    MainNode: z.number().int(),
-    NodeRangeProperties: z.array(NodeRangePropertySchema),
-    NumNodes: z.number().int(),
-  }).optional(),
-  SchedulingPriority: z.number().int().optional(),
-  ContainerProperties: z.object({
-    RepositoryCredentials: RepositoryCredentialsSchema.optional(),
-    User: z.string().optional(),
-    Secrets: z.array(SecretSchema).optional(),
-    Memory: z.number().int().optional(),
-    Privileged: z.boolean().optional(),
-    EnableExecuteCommand: z.boolean().optional(),
-    LinuxParameters: LinuxParametersSchema.optional(),
-    FargatePlatformConfiguration: z.object({
-      PlatformVersion: z.string().optional(),
-    }).optional(),
-    JobRoleArn: z.string().optional(),
-    ReadonlyRootFilesystem: z.boolean().optional(),
-    Vcpus: z.number().int().optional(),
-    Image: z.string(),
-    ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
-    LogConfiguration: LogConfigurationSchema.optional(),
-    MountPoints: z.array(MountPointSchema).optional(),
-    ExecutionRoleArn: z.string().optional(),
-    RuntimePlatform: RuntimePlatformSchema.optional(),
-    Volumes: z.array(VolumeSchema).optional(),
-    Command: z.array(z.string()).optional(),
-    Environment: z.array(EnvironmentSchema).optional(),
-    Ulimits: z.array(UlimitSchema).optional(),
-    NetworkConfiguration: NetworkConfigurationSchema.optional(),
-    EphemeralStorage: EphemeralStorageSchema.optional(),
-  }).optional(),
-  EcsProperties: z.object({
-    TaskProperties: z.array(EcsTaskPropertiesSchema),
-  }).optional(),
-  ResourceRetentionPolicy: z.object({
-    SkipDeregisterOnUpdate: z.boolean().optional(),
-  }).optional(),
-  RetryStrategy: z.object({
-    EvaluateOnExit: z.array(EvaluateOnExitSchema).optional(),
-    Attempts: z.number().int().optional(),
-  }).optional(),
-  Tags: z.record(z.string(), z.string()).describe(
-    "A key-value pair to associate with a resource.",
-  ).optional(),
 });
 
 const StateSchema = z.object({
-  Parameters: z.record(z.string(), z.unknown()).optional(),
+  ContainerProperties: z.object({
+    Command: z.array(z.string()),
+    Environment: z.array(EnvironmentStateSchema),
+    Image: z.string(),
+    JobRoleArn: z.string(),
+    Memory: z.number(),
+    MountPoints: z.array(MountPointStateSchema),
+    Privileged: z.boolean(),
+    ReadonlyRootFilesystem: z.boolean(),
+    Ulimits: z.array(UlimitStateSchema),
+    User: z.string(),
+    Vcpus: z.number(),
+    Volumes: z.array(VolumeStateSchema),
+    ResourceRequirements: z.array(ResourceRequirementStateSchema),
+    LinuxParameters: LinuxParametersStateSchema,
+    LogConfiguration: LogConfigurationStateSchema,
+    ExecutionRoleArn: z.string(),
+    Secrets: z.array(SecretStateSchema),
+    NetworkConfiguration: NetworkConfigurationStateSchema,
+    FargatePlatformConfiguration: z.object({
+      PlatformVersion: z.string(),
+    }).partial(),
+    EphemeralStorage: EphemeralStorageStateSchema,
+    RuntimePlatform: RuntimePlatformStateSchema,
+    RepositoryCredentials: RepositoryCredentialsStateSchema,
+    EnableExecuteCommand: z.boolean(),
+  }).partial().optional(),
+  EcsProperties: z.object({
+    TaskProperties: z.array(EcsTaskPropertiesStateSchema),
+  }).partial().optional(),
+  NodeProperties: z.object({
+    NumNodes: z.number(),
+    MainNode: z.number(),
+    NodeRangeProperties: z.array(NodeRangePropertyStateSchema),
+  }).partial().optional(),
+  JobDefinitionName: z.string(),
   JobDefinitionArn: z.string().optional(),
+  SchedulingPriority: z.number().optional(),
+  Parameters: z.record(z.string(), z.unknown()).optional(),
+  PlatformCapabilities: z.array(z.string()).optional(),
+  PropagateTags: z.boolean().optional(),
+  RetryStrategy: z.object({
+    Attempts: z.number(),
+    EvaluateOnExit: z.array(EvaluateOnExitStateSchema),
+  }).partial().optional(),
+  ResourceRetentionPolicy: z.object({
+    SkipDeregisterOnUpdate: z.boolean(),
+  }).partial().optional(),
   Timeout: z.object({
     AttemptDurationSeconds: z.number(),
   }).partial().optional(),
-  JobDefinitionName: z.string(),
-  PropagateTags: z.boolean().optional(),
-  PlatformCapabilities: z.array(z.string()).optional(),
+  Type: z.string().optional(),
+  Tags: z.record(z.string(), z.unknown()).optional(),
   EksProperties: z.object({
     PodProperties: EksPodPropertiesStateSchema,
   }).partial().optional(),
   ConsumableResourceProperties: z.object({
     ConsumableResourceList: z.array(ConsumableResourceRequirementStateSchema),
   }).partial().optional(),
-  Type: z.string().optional(),
-  NodeProperties: z.object({
-    MainNode: z.number(),
-    NodeRangeProperties: z.array(NodeRangePropertyStateSchema),
-    NumNodes: z.number(),
-  }).partial().optional(),
-  SchedulingPriority: z.number().optional(),
-  ContainerProperties: z.object({
-    RepositoryCredentials: RepositoryCredentialsStateSchema,
-    User: z.string(),
-    Secrets: z.array(SecretStateSchema),
-    Memory: z.number(),
-    Privileged: z.boolean(),
-    EnableExecuteCommand: z.boolean(),
-    LinuxParameters: LinuxParametersStateSchema,
-    FargatePlatformConfiguration: z.object({
-      PlatformVersion: z.string(),
-    }).partial(),
-    JobRoleArn: z.string(),
-    ReadonlyRootFilesystem: z.boolean(),
-    Vcpus: z.number(),
-    Image: z.string(),
-    ResourceRequirements: z.array(ResourceRequirementStateSchema),
-    LogConfiguration: LogConfigurationStateSchema,
-    MountPoints: z.array(MountPointStateSchema),
-    ExecutionRoleArn: z.string(),
-    RuntimePlatform: RuntimePlatformStateSchema,
-    Volumes: z.array(VolumeStateSchema),
-    Command: z.array(z.string()),
-    Environment: z.array(EnvironmentStateSchema),
-    Ulimits: z.array(UlimitStateSchema),
-    NetworkConfiguration: NetworkConfigurationStateSchema,
-    EphemeralStorage: EphemeralStorageStateSchema,
-  }).partial().optional(),
-  EcsProperties: z.object({
-    TaskProperties: z.array(EcsTaskPropertiesStateSchema),
-  }).partial().optional(),
-  ResourceRetentionPolicy: z.object({
-    SkipDeregisterOnUpdate: z.boolean(),
-  }).partial().optional(),
-  RetryStrategy: z.object({
-    EvaluateOnExit: z.array(EvaluateOnExitStateSchema),
-    Attempts: z.number(),
-  }).partial().optional(),
-  Tags: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -792,13 +834,60 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  ContainerProperties: z.object({
+    Command: z.array(z.string()).optional(),
+    Environment: z.array(EnvironmentSchema).optional(),
+    Image: z.string().optional(),
+    JobRoleArn: z.string().optional(),
+    Memory: z.number().int().optional(),
+    MountPoints: z.array(MountPointSchema).optional(),
+    Privileged: z.boolean().optional(),
+    ReadonlyRootFilesystem: z.boolean().optional(),
+    Ulimits: z.array(UlimitSchema).optional(),
+    User: z.string().optional(),
+    Vcpus: z.number().int().optional(),
+    Volumes: z.array(VolumeSchema).optional(),
+    ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
+    LinuxParameters: LinuxParametersSchema.optional(),
+    LogConfiguration: LogConfigurationSchema.optional(),
+    ExecutionRoleArn: z.string().optional(),
+    Secrets: z.array(SecretSchema).optional(),
+    NetworkConfiguration: NetworkConfigurationSchema.optional(),
+    FargatePlatformConfiguration: z.object({
+      PlatformVersion: z.string().optional(),
+    }).optional(),
+    EphemeralStorage: EphemeralStorageSchema.optional(),
+    RuntimePlatform: RuntimePlatformSchema.optional(),
+    RepositoryCredentials: RepositoryCredentialsSchema.optional(),
+    EnableExecuteCommand: z.boolean().optional(),
+  }).optional(),
+  EcsProperties: z.object({
+    TaskProperties: z.array(EcsTaskPropertiesSchema).optional(),
+  }).optional(),
+  NodeProperties: z.object({
+    NumNodes: z.number().int().optional(),
+    MainNode: z.number().int().optional(),
+    NodeRangeProperties: z.array(NodeRangePropertySchema).optional(),
+  }).optional(),
+  JobDefinitionName: z.string().max(128).optional(),
+  SchedulingPriority: z.number().int().optional(),
   Parameters: z.record(z.string(), z.string()).optional(),
+  PlatformCapabilities: z.array(z.string()).optional(),
+  PropagateTags: z.boolean().optional(),
+  RetryStrategy: z.object({
+    Attempts: z.number().int().optional(),
+    EvaluateOnExit: z.array(EvaluateOnExitSchema).optional(),
+  }).optional(),
+  ResourceRetentionPolicy: z.object({
+    SkipDeregisterOnUpdate: z.boolean().optional(),
+  }).optional(),
   Timeout: z.object({
     AttemptDurationSeconds: z.number().int().optional(),
   }).optional(),
-  JobDefinitionName: z.string().max(128).optional(),
-  PropagateTags: z.boolean().optional(),
-  PlatformCapabilities: z.array(z.string()).optional(),
+  Type: z.string().optional(),
+  Tags: z.record(z.string(), z.string()).describe(
+    "A key-value pair to associate with a resource.",
+  ).optional(),
   EksProperties: z.object({
     PodProperties: EksPodPropertiesSchema.optional(),
   }).optional(),
@@ -806,53 +895,6 @@ const InputsSchema = z.object({
     ConsumableResourceList: z.array(ConsumableResourceRequirementSchema)
       .optional(),
   }).optional(),
-  Type: z.string().optional(),
-  NodeProperties: z.object({
-    MainNode: z.number().int().optional(),
-    NodeRangeProperties: z.array(NodeRangePropertySchema).optional(),
-    NumNodes: z.number().int().optional(),
-  }).optional(),
-  SchedulingPriority: z.number().int().optional(),
-  ContainerProperties: z.object({
-    RepositoryCredentials: RepositoryCredentialsSchema.optional(),
-    User: z.string().optional(),
-    Secrets: z.array(SecretSchema).optional(),
-    Memory: z.number().int().optional(),
-    Privileged: z.boolean().optional(),
-    EnableExecuteCommand: z.boolean().optional(),
-    LinuxParameters: LinuxParametersSchema.optional(),
-    FargatePlatformConfiguration: z.object({
-      PlatformVersion: z.string().optional(),
-    }).optional(),
-    JobRoleArn: z.string().optional(),
-    ReadonlyRootFilesystem: z.boolean().optional(),
-    Vcpus: z.number().int().optional(),
-    Image: z.string().optional(),
-    ResourceRequirements: z.array(ResourceRequirementSchema).optional(),
-    LogConfiguration: LogConfigurationSchema.optional(),
-    MountPoints: z.array(MountPointSchema).optional(),
-    ExecutionRoleArn: z.string().optional(),
-    RuntimePlatform: RuntimePlatformSchema.optional(),
-    Volumes: z.array(VolumeSchema).optional(),
-    Command: z.array(z.string()).optional(),
-    Environment: z.array(EnvironmentSchema).optional(),
-    Ulimits: z.array(UlimitSchema).optional(),
-    NetworkConfiguration: NetworkConfigurationSchema.optional(),
-    EphemeralStorage: EphemeralStorageSchema.optional(),
-  }).optional(),
-  EcsProperties: z.object({
-    TaskProperties: z.array(EcsTaskPropertiesSchema).optional(),
-  }).optional(),
-  ResourceRetentionPolicy: z.object({
-    SkipDeregisterOnUpdate: z.boolean().optional(),
-  }).optional(),
-  RetryStrategy: z.object({
-    EvaluateOnExit: z.array(EvaluateOnExitSchema).optional(),
-    Attempts: z.number().int().optional(),
-  }).optional(),
-  Tags: z.record(z.string(), z.string()).describe(
-    "A key-value pair to associate with a resource.",
-  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -874,7 +916,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Batch JobDefinition. Registered at `@swamp/aws/batch/job-definition`. */
 export const model = {
   type: "@swamp/aws/batch/job-definition",
-  version: "2026.11.08.2",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -958,6 +1000,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
