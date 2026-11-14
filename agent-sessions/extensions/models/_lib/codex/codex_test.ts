@@ -17,7 +17,7 @@ import {
   assertFalse,
   assertRejects,
 } from "jsr:@std/assert@1.0.19";
-import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
+import { basename, dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
 import {
   type AgentSessionRecord,
   readAgentSessionRecord,
@@ -37,6 +37,7 @@ import {
 } from "../testdata/sessions/trim.ts";
 import { commandLine, invocationOf, parseRollout } from "./parse.ts";
 import { defaultCodexDir, discoverCodexSessions } from "./discover.ts";
+import { transcriptLines } from "../sessions/lines.ts";
 
 const TESTDATA = join(dirname(fromFileUrl(import.meta.url)), "..", "testdata");
 const DAY = join("2026", "11", "02");
@@ -607,6 +608,83 @@ gitTest(
         [scratch],
       );
       assertEquals(kept.unresolved, plain.unresolved);
+    });
+  },
+);
+
+Deno.test("parseRollout: reads a file's lines as it reads its text, history skipped alike (swamp-club#4742)", async () => {
+  const options = {
+    redact: { home: HOME, logDirs: [] },
+    root: ROOT,
+    prompts: true,
+  };
+  for (const id of [A, PARENT, SWAMP_AGENT, GIT_AGENT, MODELS_AGENT]) {
+    const name = [...Deno.readDirSync(join(TESTDATA, "codex", DAY))]
+      .find((e) => e.name.includes(id))!.name;
+    const path = join(TESTDATA, "codex", DAY, name);
+    const fromText = parseRollout(await Deno.readTextFile(path), options);
+    assertEquals(parseRollout(transcriptLines(path), options), fromText);
+    assertEquals(
+      parseRollout(transcriptLines(path, { chunkBytes: 7 }), options),
+      fromText,
+    );
+  }
+  // The subagent's first 21 lines are its parent's history, skipped by line
+  // index; read line by line, the index still lines up.
+  const swamp = [...Deno.readDirSync(join(TESTDATA, "codex", DAY))]
+    .find((e) => e.name.includes(SWAMP_AGENT))!.name;
+  const parsed = parseRollout(
+    transcriptLines(join(TESTDATA, "codex", DAY, swamp)),
+    options,
+  );
+  assertEquals(parsed.meta?.historyStart, 21);
+});
+
+gitTest(
+  "discoverCodexSessions: follows symlinked rollouts and day folders, skips dangling links (swamp-club#4742)",
+  async () => {
+    await withTree(async (t) => {
+      const resolver = () =>
+        new RepoResolver(t.home, [join(t.home, "worktrees", "*", "<repo>")]);
+      const discover = (sessionsDir: string) =>
+        discoverCodexSessions({
+          sessionsDir,
+          resolver: resolver(),
+          selects: () => true,
+          mayHold: () => true,
+        });
+      const ids = (found: { sessions: readonly { sessionId: string }[] }) =>
+        found.sessions.map((s) => s.sessionId);
+      // Each rollout a symlink to the real file, plus one dangling link.
+      const fileLinks = join(t.home, "file-links");
+      await Deno.mkdir(join(fileLinks, DAY), { recursive: true });
+      for (const path of t.files.values()) {
+        await Deno.symlink(path, join(fileLinks, DAY, basename(path)));
+      }
+      await Deno.symlink(
+        join(t.home, "missing.jsonl"),
+        join(
+          fileLinks,
+          DAY,
+          "rollout-2026-11-02T00-00-00-00000000-0000-0000-0000-000000000000.jsonl",
+        ),
+      );
+      assertEquals(ids(await discover(fileLinks)), [A, B, PARENT]);
+      // The day folder a symlink to the real one.
+      const dayLink = join(t.home, "day-link");
+      await Deno.mkdir(join(dayLink, "2026", "11"), { recursive: true });
+      await Deno.symlink(
+        join(t.codexDir, DAY),
+        join(dayLink, "2026", "11", "02"),
+      );
+      const found = await discover(dayLink);
+      assertEquals(ids(found), [A, B, PARENT]);
+      // The children are found through the link too.
+      assertEquals(
+        found.sessions.find((s) => s.sessionId === PARENT)!.children
+          .map((c) => c.threadId).sort(),
+        [SWAMP_AGENT, GIT_AGENT, MODELS_AGENT].sort(),
+      );
     });
   },
 );

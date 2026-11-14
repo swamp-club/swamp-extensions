@@ -13,6 +13,7 @@
 import { join } from "jsr:@std/path@1.1.4";
 import { agentSessionChildId } from "../contract/session_record.ts";
 import type { ParsedTranscript } from "./parse.ts";
+import { entryKind } from "../sessions/place.ts";
 
 /** One subagent's files and what its meta says. */
 export interface SubagentSource {
@@ -33,8 +34,8 @@ export async function listSubagents(
   const found: SubagentSource[] = [];
   try {
     for await (const entry of Deno.readDir(dir)) {
-      const m = entry.isFile ? AGENT_FILE.exec(entry.name) : null;
-      if (!m) continue;
+      const m = AGENT_FILE.exec(entry.name);
+      if (!m || await entryKind(dir, entry) !== "file") continue;
       const agentId = m[1];
       let agentType: string | undefined;
       let toolUseId: string | undefined;

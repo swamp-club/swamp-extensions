@@ -10,6 +10,7 @@
  * @module
  */
 
+import { join } from "jsr:@std/path@1.1.4";
 import type { RepoResolver, Resolved } from "./resolve.ts";
 
 /** The error a host with no coding-agent transcripts gets. */
@@ -50,6 +51,33 @@ export async function pathKey(path: string): Promise<string> {
 export function isFileGone(error: unknown): boolean {
   return error instanceof Deno.errors.NotFound ||
     error instanceof Deno.errors.PermissionDenied;
+}
+
+/**
+ * Whether a directory entry is a file or a directory, following a symlink to
+ * what it points at (swamp-club#4742). A link whose target is gone, cannot be
+ * read, loops or runs through a file is neither, and is skipped like a file
+ * deleted mid-scan.
+ */
+export async function entryKind(
+  dir: string,
+  entry: Deno.DirEntry,
+): Promise<"file" | "directory" | undefined> {
+  if (entry.isFile) return "file";
+  if (entry.isDirectory) return "directory";
+  if (!entry.isSymlink) return undefined;
+  try {
+    const info = await Deno.stat(join(dir, entry.name));
+    return info.isFile ? "file" : info.isDirectory ? "directory" : undefined;
+  } catch (error) {
+    if (
+      isFileGone(error) || error instanceof Deno.errors.FilesystemLoop ||
+      error instanceof Deno.errors.NotADirectory
+    ) {
+      return undefined;
+    }
+    throw error;
+  }
 }
 
 /**

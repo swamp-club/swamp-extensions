@@ -18,6 +18,7 @@ import { callText, type RedactContext } from "../redact.ts";
 import type { CallAction } from "../classify/action.ts";
 import type { CallLabel } from "../classify/label.ts";
 import { claudeAction } from "./actions.ts";
+import { linesOf } from "../sessions/lines.ts";
 
 /** The harness slug every Claude Code record is written under. */
 export const CLAUDE_CODE_HARNESS = "claude-code";
@@ -220,12 +221,12 @@ function resultText(content: unknown): string {
   return "";
 }
 
-/** Splits text into lines and parses each JSON line, counting the rest. */
+/** Parses each JSON line of text or of lines read, counting the rest. */
 export function* jsonLines(
-  text: string,
+  input: string | Iterable<string>,
   skipped: { count: number },
 ): Generator<Json> {
-  for (const line of text.split("\n")) {
+  for (const line of linesOf(input)) {
     if (line.trim() === "") continue;
     try {
       const parsed = obj(JSON.parse(line));
@@ -245,9 +246,9 @@ interface OpenCall {
   readonly startMs: number;
 }
 
-/** Parses one transcript's text. */
+/** Parses one transcript: its text, or its lines as read from the file. */
 export function parseTranscript(
-  text: string,
+  text: string | Iterable<string>,
   options: ParseOptions,
 ): ParsedTranscript {
   const skipped = { count: 0 };

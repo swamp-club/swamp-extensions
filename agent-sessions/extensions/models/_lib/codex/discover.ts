@@ -11,7 +11,12 @@
 
 import { basename, join } from "jsr:@std/path@1.1.4";
 import type { Repo, RepoResolver, Resolved } from "../sessions/resolve.ts";
-import { isFileGone, Placer, type TranscriptHead } from "../sessions/place.ts";
+import {
+  entryKind,
+  isFileGone,
+  Placer,
+  type TranscriptHead,
+} from "../sessions/place.ts";
 import { metaOf, type RolloutMeta } from "./parse.ts";
 
 export interface CodexDiscoverOptions {
@@ -119,9 +124,11 @@ async function rollouts(dir: string): Promise<string[]> {
       throw error;
     }
     for (const e of entries) {
-      if (e.isDirectory && depth < 3) await walk(join(d, e.name), depth + 1);
-      else if (
-        e.isFile && depth === 3 && e.name.startsWith("rollout-") &&
+      const kind = await entryKind(d, e);
+      if (kind === "directory" && depth < 3) {
+        await walk(join(d, e.name), depth + 1);
+      } else if (
+        kind === "file" && depth === 3 && e.name.startsWith("rollout-") &&
         e.name.endsWith(".jsonl")
       ) {
         found.push(join(d, e.name));

@@ -36,6 +36,7 @@ import {
   parseTranscript,
 } from "../claude_code/parse.ts";
 import { discoverSessions } from "../claude_code/discover.ts";
+import { transcriptLines } from "../sessions/lines.ts";
 import type { SubagentSource } from "../claude_code/subagents.ts";
 import { linkSubagents } from "../claude_code/subagents.ts";
 import {
@@ -232,7 +233,7 @@ function claudeSource(
     read: async () => {
       const redact = redactFor(settings, root);
       const options = { redact, root, prompts: true };
-      const top = parseTranscript(await Deno.readTextFile(s.transcript), {
+      const top = parseTranscript(transcriptLines(s.transcript), {
         ...options,
         sidechain: false,
       });
@@ -240,7 +241,7 @@ function claudeSource(
       for (const source of s.subagents) {
         subagents.push({
           source,
-          parsed: parseTranscript(await Deno.readTextFile(source.transcript), {
+          parsed: parseTranscript(transcriptLines(source.transcript), {
             redact,
             root,
             sidechain: true,
@@ -281,7 +282,7 @@ function codexSource(
     mainCheckout,
     read: async () => {
       const redact = redactFor(settings, root);
-      const top = parseRollout(await Deno.readTextFile(s.transcript), {
+      const top = parseRollout(transcriptLines(s.transcript), {
         redact,
         root,
         prompts: true,
@@ -290,7 +291,7 @@ function codexSource(
       for (const child of s.children) {
         parsed.set(
           child.threadId,
-          parseRollout(await Deno.readTextFile(child.transcript), {
+          parseRollout(transcriptLines(child.transcript), {
             redact,
             root,
           }),

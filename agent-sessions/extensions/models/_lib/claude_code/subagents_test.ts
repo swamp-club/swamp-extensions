@@ -128,3 +128,23 @@ Deno.test("linkSubagents: two subagents naming each other's calls are each place
   );
   assertEquals(children.map((c) => c.source.agentId).sort(), ["a", "b"]);
 });
+
+Deno.test("listSubagents: follows a symlinked subagent transcript, skips a dangling one (swamp-club#4742)", async () => {
+  const sessionDir = await Deno.makeTempDir();
+  const store = await Deno.makeTempDir();
+  try {
+    const dir = join(sessionDir, "subagents");
+    await Deno.mkdir(dir);
+    await Deno.writeTextFile(join(store, "real.jsonl"), "{}\n");
+    await Deno.symlink(join(store, "real.jsonl"), join(dir, "agent-a1.jsonl"));
+    await Deno.symlink(join(store, "gone.jsonl"), join(dir, "agent-a2.jsonl"));
+    await Deno.writeTextFile(join(dir, "agent-a3.jsonl"), "{}\n");
+    assertEquals(
+      (await listSubagents(sessionDir)).map((s) => s.agentId),
+      ["a1", "a3"],
+    );
+  } finally {
+    await Deno.remove(sessionDir, { recursive: true });
+    await Deno.remove(store, { recursive: true });
+  }
+});

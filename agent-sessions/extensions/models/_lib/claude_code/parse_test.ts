@@ -1,5 +1,7 @@
-import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
+import { dirname, fromFileUrl, join } from "jsr:@std/path@1.1.4";
 import { invocationOf, parseTranscript, toolKind } from "./parse.ts";
+import { OVERSIZE_LINE, transcriptLines } from "../sessions/lines.ts";
 
 const lines = (...records: unknown[]) =>
   records.map((r) => typeof r === "string" ? r : JSON.stringify(r)).join("\n");
@@ -346,4 +348,42 @@ Deno.test("parseTranscript: keeps each turn's prompt and cwd only when asked", (
     { text: "Deploy the site", cwd: "/w" },
     { text: "line one\nline two", cwd: "/w/sub" },
   ]);
+});
+
+Deno.test("parseTranscript: reads a file's lines as it reads its text (swamp-club#4742)", async () => {
+  const dir = join(dirname(fromFileUrl(import.meta.url)), "..", "testdata");
+  const fixtures: Array<[string, boolean]> = [
+    ["track-star.jsonl", false],
+    ["track-star-subagent.jsonl", true],
+    ["gatorwalk.jsonl", false],
+    ["status-checker.jsonl", false],
+  ];
+  for (const [name, sidechain] of fixtures) {
+    const path = join(dir, "sessions", name);
+    const options = {
+      sidechain,
+      redact: { home: "${HOME}", logDirs: [] },
+      root: "${ROOT}",
+      prompts: true,
+    };
+    const fromText = parseTranscript(await Deno.readTextFile(path), options);
+    assert(fromText.turns.length > 0, name);
+    assertEquals(parseTranscript(transcriptLines(path), options), fromText);
+    assertEquals(
+      parseTranscript(transcriptLines(path, { chunkBytes: 7 }), options),
+      fromText,
+    );
+  }
+});
+
+Deno.test("parseTranscript: a line too long to keep counts as skipped", () => {
+  const parsed = parseTranscript(
+    [
+      JSON.stringify({ ...base, type: "user", message: { content: "hi" } }),
+      OVERSIZE_LINE,
+    ],
+    { sidechain: false, redact: { home: "/h", logDirs: [] } },
+  );
+  assertEquals(parsed.turns.length, 1);
+  assertEquals(parsed.skippedLines, 1);
 });

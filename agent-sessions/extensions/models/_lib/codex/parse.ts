@@ -26,6 +26,7 @@ import type { CallAction } from "../classify/action.ts";
 import type { CallLabel } from "../classify/label.ts";
 import { callText, type RedactContext } from "../redact.ts";
 import type { TurnPrompt } from "../claude_code/parse.ts";
+import { linesOf } from "../sessions/lines.ts";
 
 export const CODEX_HARNESS = "codex";
 
@@ -207,9 +208,9 @@ export function commandLine(argv: unknown): string {
   return a.map(shellWord).join(" ");
 }
 
-/** Parses one rollout file's text. */
+/** Parses one rollout file: its text, or its lines as read from the file. */
 export function parseRollout(
-  text: string,
+  text: string | Iterable<string>,
   options: RolloutParseOptions,
 ): ParsedRollout {
   let meta: RolloutMeta | undefined;
@@ -296,9 +297,10 @@ export function parseRollout(
     return call;
   };
 
-  const lines = text.split("\n");
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+  // The index of the line, blank lines counted, as historyStart counts.
+  let i = -1;
+  for (const line of linesOf(text)) {
+    i++;
     if (line.trim() === "") continue;
     let record: Json | undefined;
     try {

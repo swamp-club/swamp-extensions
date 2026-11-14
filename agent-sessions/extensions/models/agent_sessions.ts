@@ -58,7 +58,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.13.1";
+export const VERSION = "2026.11.14.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -120,7 +120,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.13.1",
+  version: "2026.11.14.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -162,6 +162,12 @@ export const model = {
       toVersion: "2026.11.13.1",
       description:
         "Add the compare method, which writes a Swampify comparison per built option; assess also writes per-occurrence figures for it; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.1",
+      description:
+        "Read transcripts line by line, so ones over 512 MB are read, and follow symlinks in projectsDir and codexDir; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

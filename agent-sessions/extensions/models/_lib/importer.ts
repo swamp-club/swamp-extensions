@@ -35,6 +35,7 @@ import {
   identityKey,
   NoTranscriptsError,
 } from "./sessions/place.ts";
+import { transcriptLines } from "./sessions/lines.ts";
 import {
   type CodexSession,
   discoverCodexSessions,
@@ -246,7 +247,7 @@ async function sessionRecords(
     labelCall(tool, action, { root: session.root, coverage });
   const mtime = (await Deno.stat(session.transcript)).mtime?.getTime() ??
     Date.now();
-  const top = parseTranscript(await Deno.readTextFile(session.transcript), {
+  const top = parseTranscript(transcriptLines(session.transcript), {
     sidechain: false,
     redact,
     root: session.root,
@@ -256,7 +257,7 @@ async function sessionRecords(
   for (const source of session.subagents) {
     subagents.push({
       source,
-      parsed: parseTranscript(await Deno.readTextFile(source.transcript), {
+      parsed: parseTranscript(transcriptLines(source.transcript), {
         sidechain: true,
         redact,
         root: session.root,
@@ -386,14 +387,14 @@ async function codexRecords(
   const mtime = (await Deno.stat(session.transcript)).mtime?.getTime() ??
     Date.now();
   const top = parseRollout(
-    await Deno.readTextFile(session.transcript),
+    transcriptLines(session.transcript),
     options,
   );
   const parsed = new Map<string, ParsedRollout>([[id, top]]);
   for (const child of session.children) {
     parsed.set(
       child.threadId,
-      parseRollout(await Deno.readTextFile(child.transcript), options),
+      parseRollout(transcriptLines(child.transcript), options),
     );
   }
   const dropped = [...parsed.values()].reduce((n, p) => n + p.droppedCalls, 0);

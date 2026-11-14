@@ -481,6 +481,13 @@ swamp behavior run sessions import --input all=true \
 | `all` | `false` | Import every session whose repo can be found, every project's (see above). |
 | `exclude` | `[]` | Repos to leave out, as paths or remote URLs. |
 
+`projectsDir` and `codexDir` may hold symlinks to transcripts, rollouts or
+whole folders; they are followed, and a link whose target is gone is skipped.
+A symlinked Claude Code transcript has its subagents looked up next to the
+link, not next to the file it points to, so link the whole project folder to
+keep them. Transcripts are read line by line, so there is no limit on a
+file's size; a single line over 256 MiB is skipped as unreadable.
+
 When you are logged in to swamp-club, each record carries your swamp-club
 user id and username, taken once per import from `swamp auth whoami`.
 Logged out, or with a collective API key, records carry no identity. If

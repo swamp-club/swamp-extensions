@@ -13,6 +13,7 @@ import { basename, join } from "jsr:@std/path@1.1.4";
 import { listSubagents, type SubagentSource } from "./subagents.ts";
 import type { Repo, RepoResolver, Resolved } from "../sessions/resolve.ts";
 import {
+  entryKind,
   isFileGone,
   NoTranscriptsError,
   Placer,
@@ -207,7 +208,9 @@ export async function discoverSessions(
   });
 
   for await (const project of Deno.readDir(options.projectsDir)) {
-    if (!project.isDirectory) continue;
+    if (await entryKind(options.projectsDir, project) !== "directory") {
+      continue;
+    }
     const projectDir = join(options.projectsDir, project.name);
     let entries: Deno.DirEntry[];
     try {
@@ -217,7 +220,8 @@ export async function discoverSessions(
       throw error;
     }
     for (const entry of entries) {
-      if (!entry.isFile || !entry.name.endsWith(".jsonl")) continue;
+      if (!entry.name.endsWith(".jsonl")) continue;
+      if (await entryKind(projectDir, entry) !== "file") continue;
       seen.add(idOf(entry.name).toLowerCase());
       // Claude Code's cleanup can delete a transcript mid-scan: skip that one
       // file, not the whole import.

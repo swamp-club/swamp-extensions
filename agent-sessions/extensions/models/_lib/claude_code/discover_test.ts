@@ -192,3 +192,48 @@ gitTest(
     }
   },
 );
+
+Deno.test("discoverSessions: follows symlinked transcripts and project folders, skips dangling links (swamp-club#4742)", async () => {
+  const root = await Deno.makeTempDir();
+  const store = await Deno.makeTempDir();
+  const work = await Deno.makeTempDir();
+  try {
+    const demo = join(work, "demo");
+    await Deno.mkdir(demo);
+    const record = (id: string) =>
+      JSON.stringify({ type: "user", cwd: demo, message: { content: id } }) +
+      "\n";
+    // A transcript linked into a real project folder, beside a dangling link.
+    await Deno.writeTextFile(join(store, "s1.jsonl"), record("s1"));
+    await Deno.mkdir(join(root, "p"));
+    await Deno.symlink(join(store, "s1.jsonl"), join(root, "p", "s1.jsonl"));
+    await Deno.symlink(join(store, "gone.jsonl"), join(root, "p", "s2.jsonl"));
+    // A whole project folder linked in, its subagents with it.
+    const linked = join(store, "linked-project");
+    await Deno.mkdir(join(linked, "s3", "subagents"), { recursive: true });
+    await Deno.writeTextFile(join(linked, "s3.jsonl"), record("s3"));
+    await Deno.writeTextFile(
+      join(linked, "s3", "subagents", "agent-a1.jsonl"),
+      "{}\n",
+    );
+    await Deno.symlink(linked, join(root, "q"));
+    // A link to a folder that is gone, one that loops, and one whose target
+    // runs through a file.
+    await Deno.symlink(join(store, "gone-project"), join(root, "r"));
+    await Deno.symlink(join(root, "loop"), join(root, "loop"));
+    await Deno.symlink(
+      join(store, "s1.jsonl", "x"),
+      join(root, "p", "s4.jsonl"),
+    );
+    const { sessions: found } = await discoverSessions(plainRepo(root, demo));
+    assertEquals(found.map((s) => s.sessionId), ["s1", "s3"]);
+    assertEquals(
+      found[1].subagents.map((s) => s.agentId),
+      ["a1"],
+    );
+  } finally {
+    for (const d of [root, store, work]) {
+      await Deno.remove(d, { recursive: true });
+    }
+  }
+});
