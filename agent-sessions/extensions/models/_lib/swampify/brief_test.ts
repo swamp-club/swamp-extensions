@@ -9,6 +9,7 @@ import {
 import {
   classifySwampifyBrief,
   readSwampifyPageLink,
+  SWAMPIFY_KICKOFF_ALL_HISTORY_LINE,
   SWAMPIFY_KICKOFF_MARKER,
   SWAMPIFY_KICKOFF_SCOPE_LINE,
   SWAMPIFY_PAGE_LINK_LABEL,
@@ -97,12 +98,17 @@ const PAGE_URL = "http://127.0.0.1:41929/dashboard/w/swampify/swampify";
  * contract, matched wherever they sit; core's kick-off test pins the same
  * lines, and the steps around them may change freely.
  */
-function kickoffText(windowDays: number, exclude: readonly string[]): string {
+function kickoffText(
+  windowDays: number | "all",
+  exclude: readonly string[],
+): string {
   return [
     "Swampify kick-off: start from your past sessions",
     SWAMPIFY_KICKOFF_MARKER,
     "",
-    `Window: last ${windowDays} days`,
+    windowDays === "all"
+      ? SWAMPIFY_KICKOFF_ALL_HISTORY_LINE
+      : `Window: last ${windowDays} days`,
     SWAMPIFY_KICKOFF_SCOPE_LINE,
     ...(exclude.length === 0
       ? ["Excluded paths: none"]
@@ -147,7 +153,7 @@ Deno.test("brief: core's build task under start's swampify layout is a build bri
 Deno.test("brief: a kick-off brief gives its window and no excluded paths", () => {
   assertEquals(classifySwampifyBrief(startBrief(kickoffText(30, []))), {
     kind: "kickoff",
-    windowDays: 30,
+    window: { days: 30 },
     exclude: [],
   });
 });
@@ -156,7 +162,7 @@ Deno.test("brief: a kick-off brief gives its excluded paths verbatim", () => {
   const exclude = ["~/src/client-repo", "/srv/other"];
   assertEquals(classifySwampifyBrief(startBrief(kickoffText(7, exclude))), {
     kind: "kickoff",
-    windowDays: 7,
+    window: { days: 7 },
     exclude,
   });
 });
@@ -165,7 +171,7 @@ Deno.test("brief: a kick-off brief written with CRLF reads the same", () => {
   const text = startBrief(kickoffText(90, ["~/a"])).replaceAll("\n", "\r\n");
   assertEquals(classifySwampifyBrief(text), {
     kind: "kickoff",
-    windowDays: 90,
+    window: { days: 90 },
     exclude: ["~/a"],
   });
 });
@@ -241,6 +247,7 @@ Deno.test("brief: the skill's Brief entry quotes the lines this reader matches",
       SWAMPIFY_BRIEF_HEADER,
       SWAMPIFY_KICKOFF_MARKER,
       "Window: last N days",
+      SWAMPIFY_KICKOFF_ALL_HISTORY_LINE,
       SWAMPIFY_KICKOFF_SCOPE_LINE,
       "Excluded paths:",
       "pick --input optionId=",
@@ -262,7 +269,7 @@ Deno.test("brief: a kick-off brief with the page line keeps its kind and gives t
   );
   assertEquals(classifySwampifyBrief(brief), {
     kind: "kickoff",
-    windowDays: 7,
+    window: { days: 7 },
     exclude: ["~/src/client-repo"],
   });
   assertEquals(readSwampifyPageLink(brief), PAGE_URL);
@@ -349,4 +356,44 @@ Deno.test("brief: the page link reads through CRLF line ends", () => {
 
 Deno.test("brief: a page line outside a start brief gives no link", () => {
   assertEquals(readSwampifyPageLink(`notes\n${PINNED_PAGE_LINE}\n`), null);
+});
+
+/**
+ * The all-history window line, pinned word for word: swamp core's kick-off
+ * test pins the same text (swamp-club#4751). The marker stays
+ * `<!-- swampify kick-off v1 -->` on purpose: a skill older than this line
+ * reads such a brief as an unreadable kick-off and asks for the window, where
+ * a v2 marker would hand the brief to getting-started.
+ */
+Deno.test("brief: the all-history window line is the pinned text and reads as all history", () => {
+  assertEquals(SWAMPIFY_KICKOFF_ALL_HISTORY_LINE, "Window: all history");
+  assertEquals(SWAMPIFY_KICKOFF_MARKER, "<!-- swampify kick-off v1 -->");
+  const brief = startBrief(kickoffText("all", ["~/src/client-repo"]));
+  assert(brief.includes("\nWindow: all history\n"));
+  assertEquals(classifySwampifyBrief(brief), {
+    kind: "kickoff",
+    window: "all",
+    exclude: ["~/src/client-repo"],
+  });
+  // 180 and 365 days keep the day-count line.
+  for (const days of [180, 365]) {
+    assertEquals(
+      classifySwampifyBrief(startBrief(kickoffText(days, []))),
+      { kind: "kickoff", window: { days }, exclude: [] },
+    );
+  }
+  // Only the exact line counts: anything else is unreadable, never guessed.
+  for (
+    const line of ["Window: all", "Window: All history", "Window: all history."]
+  ) {
+    assertEquals(
+      classifySwampifyBrief(
+        startBrief(kickoffText("all", [])).replace(
+          SWAMPIFY_KICKOFF_ALL_HISTORY_LINE,
+          line,
+        ),
+      ),
+      { kind: "kickoff-unreadable", reason: "no Window line" },
+    );
+  }
 });

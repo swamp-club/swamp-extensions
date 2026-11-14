@@ -3,7 +3,10 @@
     "query": "import my claude code sessions into swamp",
     "should_trigger": true
   },
-  { "query": "set up agent sessions for this repo", "should_trigger": true },
+  {
+    "query": "set up agent sessions for this repo",
+    "should_trigger": true
+  },
   {
     "query": "I want to see what my agents did in this repo",
     "should_trigger": true
@@ -16,9 +19,18 @@
     "query": "which of my agent's calls bypassed swamp?",
     "should_trigger": true
   },
-  { "query": "create a new aws ec2 behavior", "should_trigger": false },
-  { "query": "run the verify-build workflow", "should_trigger": false },
-  { "query": "store a secret in the vault", "should_trigger": false },
+  {
+    "query": "create a new aws ec2 behavior",
+    "should_trigger": false
+  },
+  {
+    "query": "run the verify-build workflow",
+    "should_trigger": false
+  },
+  {
+    "query": "store a secret in the vault",
+    "should_trigger": false
+  },
   {
     "query": "what should I automate?",
     "should_trigger": false,
@@ -33,5 +45,20 @@
     "query": "find repeated work in my Claude sessions",
     "should_trigger": false,
     "note": "swampify"
+  },
+  {
+    "query": "can swamp read my pi sessions?",
+    "should_trigger": true,
+    "note": "probe"
+  },
+  {
+    "query": "I use Amp and Windsurf, not Claude Code. How do I get swamp to support them?",
+    "should_trigger": true,
+    "note": "probe"
+  },
+  {
+    "query": "probe my Codeium history so the swamp team can add it",
+    "should_trigger": true,
+    "note": "probe"
   }
 ]

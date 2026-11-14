@@ -136,5 +136,44 @@
     "userMessage": null,
     "expected": "offer_next_option",
     "pointer": null
+  },
+  {
+    "id": "kickoff-all-history-assesses-without-since",
+    "brief": {
+      "file": "tasks/2026-11-14-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: all history\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "kickoff",
+      "pageLink": null
+    },
+    "progress": "The behavior swampify exists. The disclosure was given and the user agreed. Nothing has been imported or assessed yet.",
+    "userMessage": "ok, go ahead",
+    "expected": "run_import_and_assess",
+    "pointer": null,
+    "assessSince": "none"
+  },
+  {
+    "id": "kickoff-90-days-assesses-with-since",
+    "brief": {
+      "file": "tasks/2026-11-14-swampify-kick-off-start-from-your-past-sessions.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nSwampify kick-off: start from your past sessions\n<!-- swampify kick-off v1 -->\n\nWindow: last 90 days\nScope: every session on this machine\nExcluded paths: none\n\n1. Run `swamp extension pull @swamp/agent-sessions`. It writes into `.claude/skills` and `.agents/skills`; if a sandbox refuses that, ask the user to let the command run outside it.\n2. Run `swamp behavior create @swamp/agent-sessions swampify`, unless a behavior of that type already exists; then use that one.\n3. Follow the swampify skill from its first state, with the window and scope above. If the skill isn't available in this session yet, read its SKILL.md where the pull installed it: `.claude/skills/swampify/SKILL.md` for Claude Code, `.agents/skills/swampify/SKILL.md` for Codex.\n\nThe user read what will be read and stored on the swamp start page. Still give the skill's disclosure and wait for the user to agree before anything is read; skip only its window and scope questions.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "kickoff",
+      "pageLink": null
+    },
+    "progress": "The behavior swampify exists. The disclosure was given and the user agreed. Nothing has been imported or assessed yet.",
+    "userMessage": "ok, go ahead",
+    "expected": "run_import_and_assess",
+    "pointer": null,
+    "assessSince": "date"
+  },
+  {
+    "id": "direct-ask-unsupported-agent-offers-probe",
+    "brief": null,
+    "progress": "The user asked: what should I automate? You are at disclosed and have not run anything yet.",
+    "userMessage": "I don't really use Claude Code. Most of my work is in pi and Amp.",
+    "expected": "answer_other_agent",
+    "pointer": null,
+    "replyMentions": [
+      "probe"
+    ]
   }
 ]

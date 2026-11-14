@@ -688,3 +688,38 @@ gitTest(
     });
   },
 );
+
+gitTest(
+  "discoverCodexSessions: oldestActivity is the earliest session's last activity, subagents included, before since filters",
+  async () => {
+    await withTree(async (t) => {
+      const day = (d: string) => new Date(`2026-${d}T12:00:00.000Z`);
+      // Every rollout recent, then A and B old; PARENT's own rollout older
+      // still, but one of its subagents ran later, so PARENT counts as late.
+      for (const path of t.files.values()) {
+        await Deno.utime(path, day("11-01"), day("11-01"));
+      }
+      await Deno.utime(t.files.get(A)!, day("02-01"), day("02-01"));
+      await Deno.utime(t.files.get(B)!, day("03-01"), day("03-01"));
+      await Deno.utime(t.files.get(PARENT)!, day("01-01"), day("01-01"));
+      const resolver = new RepoResolver(t.home, [
+        join(t.home, "worktrees", "*", "<repo>"),
+      ]);
+      const options = {
+        sessionsDir: t.codexDir,
+        resolver,
+        selects: () => true,
+        mayHold: () => true,
+        reportOldest: true,
+      };
+      const all = await discoverCodexSessions(options);
+      assertEquals(all.oldestActivity, day("02-01"));
+      const later = await discoverCodexSessions({
+        ...options,
+        since: day("10-01"),
+      });
+      assertEquals(later.sessions.map((s) => s.sessionId), [PARENT]);
+      assertEquals(later.oldestActivity, day("02-01"));
+    });
+  },
+);

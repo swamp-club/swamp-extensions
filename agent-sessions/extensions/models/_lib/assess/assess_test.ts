@@ -21,7 +21,7 @@ import {
   UNPLACED_ID,
   writeAssessFixture,
 } from "../testdata/assess_fixtures.ts";
-import { assessSessions, type AssessSettings } from "./assess.ts";
+import { assessSessions, type AssessSettings, localDay } from "./assess.ts";
 import { REGISTRY_INDEX_NAME } from "./registry.ts";
 import {
   readSwampifyOccurrences,
@@ -416,6 +416,61 @@ gitTest(
           }
         }
       }
+    });
+  },
+);
+
+gitTest(
+  "with no since, every session on disk is read and the window starts at the oldest session",
+  async () => {
+    await withFixture(async (f) => {
+      const all = harness();
+      const { summary } = await assessSessions(
+        all.ctx,
+        settings(f, { since: undefined }),
+      );
+      const wide = harness();
+      await assessSessions(
+        wide.ctx,
+        settings(f, { since: new Date("1970-01-02T00:00:00.000Z") }),
+      );
+      const set = written(all.store);
+      // Reading everything finds what the widest since finds.
+      assertEquals(
+        JSON.stringify(set.candidates),
+        JSON.stringify(written(wide.store).candidates),
+      );
+      const since = Date.parse(set.window.since);
+      assert(since > Date.parse("2026-01-01T00:00:00.000Z"));
+      for (const c of set.candidates) {
+        assert(Date.parse(c.firstSeen) >= since, c.label);
+      }
+      assert(summary.oldestOnDisk !== undefined);
+      assert(
+        all.logs.some((l) =>
+          l.includes(`on disk back to ${summary.oldestOnDisk}`)
+        ),
+      );
+    });
+  },
+);
+
+gitTest(
+  "the summary names how far back the disk goes even when since leaves it out",
+  async () => {
+    await withFixture(async (f) => {
+      // The fixture's files are written now, so a since after now reads no
+      // session, yet the disk still goes back to today.
+      const after = new Date(Date.now() + 2 * 24 * 60 * 60 * 1000);
+      const h = harness();
+      const { summary, set } = await assessSessions(
+        h.ctx,
+        settings(f, { since: after }),
+      );
+      assertEquals(set.window.since, after.toISOString());
+      assertEquals(set.candidates, []);
+      assert(summary.oldestOnDisk !== undefined);
+      assert(summary.oldestOnDisk! <= localDay(Date.now()));
     });
   },
 );

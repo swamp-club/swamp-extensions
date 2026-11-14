@@ -46,6 +46,16 @@ export interface DiscoverOptions {
    * assessment reads them; the import never sets it.
    */
   readonly keepUnplaced?: boolean;
+  /**
+   * Of the sessions with no repo, which are in scope (outside every excluded
+   * path); all of them when unset. Only `oldestActivity` reads it.
+   */
+  readonly unplacedInScope?: (cwd: string) => boolean;
+  /**
+   * Report `oldestActivity`, which stats every subagent file even with no
+   * `since`. The assessment sets it; the import does not need it.
+   */
+  readonly reportOldest?: boolean;
 }
 
 /** What a scan found: the sessions to import, and every transcript resolved. */
@@ -61,6 +71,12 @@ export interface DiscoveryResult {
   readonly seen: Set<string>;
   /** Sessions with no repo, when `keepUnplaced` is set; otherwise empty. */
   readonly unplaced: UnplacedSession[];
+  /**
+   * The earliest last activity (transcript or any subagent changed) of the
+   * sessions in scope, before `since` filters them; undefined when there are
+   * none. The oldest history a wider window could reach.
+   */
+  readonly oldestActivity?: Date;
 }
 
 /** A session no repo could be found for: its folder is gone or is not a repo. */
@@ -230,9 +246,11 @@ export async function discoverSessions(
   }
 
   const { placed, unresolved, unplaced } = await placer.place();
+  let oldest = Infinity;
   // A session's subagents, or undefined when it is not active since `since`.
   const sessionFiles = async (
     p: { id: string; transcript: string; mtime: number },
+    inScope: boolean,
   ): Promise<
     { sessionDir: string; subagents: SubagentSource[] } | undefined
   > => {
@@ -247,25 +265,25 @@ export async function discoverSessions(
         if (!isFileGone(error)) throw error;
       }
     }
-    if (options.since) {
-      // A session is active since `since` if its transcript or any
-      // subagent changed since then.
-      let newest = p.mtime;
-      for (const s of subagents) {
-        newest = Math.max(
-          newest,
-          (await Deno.stat(s.transcript)).mtime?.getTime() ?? 0,
-        );
-      }
-      if (newest < options.since.getTime()) return undefined;
+    // A session is active since `since` if its transcript or any subagent
+    // changed since then; the same last activity sets `oldestActivity`.
+    let newest = p.mtime;
+    const needStat = options.since !== undefined || options.reportOldest;
+    for (const s of needStat ? subagents : []) {
+      newest = Math.max(
+        newest,
+        (await Deno.stat(s.transcript)).mtime?.getTime() ?? 0,
+      );
     }
+    if (inScope && needStat) oldest = Math.min(oldest, newest);
+    if (options.since && newest < options.since.getTime()) return undefined;
     return { sessionDir, subagents };
   };
   const found: DiscoveredSession[] = [];
   for (const p of placed) {
     if (!options.selects(p.place)) continue;
     try {
-      const files = await sessionFiles(p);
+      const files = await sessionFiles(p, true);
       if (!files) continue;
       found.push({
         sessionId: p.id,
@@ -284,7 +302,10 @@ export async function discoverSessions(
   const kept: UnplacedSession[] = [];
   for (const p of options.keepUnplaced ? unplaced : []) {
     try {
-      const files = await sessionFiles(p);
+      const files = await sessionFiles(
+        p,
+        options.unplacedInScope?.(p.cwd) ?? true,
+      );
       if (!files) continue;
       kept.push({
         sessionId: p.id,
@@ -304,5 +325,6 @@ export async function discoverSessions(
     unreadable: placer.unreadable,
     seen,
     unplaced: kept.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
+    ...(oldest < Infinity ? { oldestActivity: new Date(oldest) } : {}),
   };
 }

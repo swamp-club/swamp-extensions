@@ -30,6 +30,10 @@ export interface CodexDiscoverOptions {
   readonly knownResolved?: ReadonlyMap<string, string>;
   /** Also list sessions no repo could be found for, in `unplaced`; the import never sets it. */
   readonly keepUnplaced?: boolean;
+  /** Of the sessions with no repo, which are in scope; all when unset. Only `oldestActivity` reads it. */
+  readonly unplacedInScope?: (cwd: string) => boolean;
+  /** Report `oldestActivity`, which stats every rollout even with no `since`; only the assessment sets it. */
+  readonly reportOldest?: boolean;
 }
 
 /** A subagent's rollout. */
@@ -63,6 +67,8 @@ export interface CodexDiscoveryResult {
   readonly seen: Set<string>;
   /** Sessions with no repo, when `keepUnplaced` is set; otherwise empty. */
   readonly unplaced: CodexUnplacedSession[];
+  /** The earliest last activity of the sessions in scope, before `since` filters them. */
+  readonly oldestActivity?: Date;
 }
 
 /** A top-level Codex session no repo could be found for. */
@@ -245,28 +251,30 @@ export async function discoverCodexSessions(
   }
 
   const { placed, unresolved, unplaced } = await placer.place();
+  let oldest = Infinity;
   // A session's subagents and files, or undefined when not active since `since`.
   const sessionFiles = async (
     p: { id: string; transcript: string },
+    inScope: boolean,
   ): Promise<{ children: CodexChild[]; files: string[] } | undefined> => {
     const children = (childrenOf.get(p.id) ?? []).sort((a, b) =>
       a.threadId.localeCompare(b.threadId)
     );
     const files = [p.transcript, ...children.map((c) => c.transcript)];
-    if (options.since) {
-      let newest = 0;
-      for (const f of files) {
-        newest = Math.max(newest, (await Deno.stat(f)).mtime?.getTime() ?? 0);
-      }
-      if (newest < options.since.getTime()) return undefined;
+    let newest = 0;
+    const needStat = options.since !== undefined || options.reportOldest;
+    for (const f of needStat ? files : []) {
+      newest = Math.max(newest, (await Deno.stat(f)).mtime?.getTime() ?? 0);
     }
+    if (inScope && needStat) oldest = Math.min(oldest, newest);
+    if (options.since && newest < options.since.getTime()) return undefined;
     return { children, files };
   };
   const found: CodexSession[] = [];
   for (const p of placed) {
     if (!options.selects(p.place)) continue;
     try {
-      const active = await sessionFiles(p);
+      const active = await sessionFiles(p, true);
       if (!active) continue;
       const { children, files } = active;
       found.push({
@@ -285,7 +293,10 @@ export async function discoverCodexSessions(
   const kept: CodexUnplacedSession[] = [];
   for (const p of options.keepUnplaced ? unplaced : []) {
     try {
-      const active = await sessionFiles(p);
+      const active = await sessionFiles(
+        p,
+        options.unplacedInScope?.(p.cwd) ?? true,
+      );
       if (!active) continue;
       kept.push({
         sessionId: p.id,
@@ -305,5 +316,6 @@ export async function discoverCodexSessions(
     unreadable,
     seen,
     unplaced: kept.sort((a, b) => a.sessionId.localeCompare(b.sessionId)),
+    ...(oldest < Infinity ? { oldestActivity: new Date(oldest) } : {}),
   };
 }

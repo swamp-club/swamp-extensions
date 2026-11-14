@@ -5,7 +5,7 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
-import { model, sinceDate, VERSION } from "./agent_sessions.ts";
+import { model, probeIdentity, sinceDate, VERSION } from "./agent_sessions.ts";
 import { readSwampifyCandidateSet } from "./_lib/contract/swampify.ts";
 import {
   fakeRegistry,
@@ -1294,5 +1294,31 @@ Deno.test("model: the compare method's arguments and resources", async () => {
       }),
     Error,
     "Run it locally",
+  );
+});
+
+Deno.test("model: the probe method's arguments and resource", () => {
+  const args = model.methods.probe.arguments.parse({});
+  assertEquals(args.replace, false);
+  assertEquals(args.root, undefined);
+  assertFalse(model.methods.probe.arguments.safeParse({ root: "" }).success);
+  assertEquals(model.resources.probe.tags, { type: "agent-sessions-probe" });
+  assertEquals(model.resources.probe.lifetime, "infinite");
+  assertStringIncludes(model.methods.probe.description, "Reads only");
+  // assess with no since reads all history.
+  assertEquals(model.methods.assess.arguments.parse({}).since, undefined);
+  assertStringIncludes(
+    model.methods.assess.arguments.shape.since.description ?? "",
+    "all history",
+  );
+});
+
+Deno.test("probeIdentity: the login, home folder name and host are masked names", () => {
+  const env = { get: (k: string) => ({ USER: "alice", LOGNAME: "alice" })[k] };
+  const id = probeIdentity(env, "/home/alice-home", "box.example.org");
+  assertEquals(id.home, "/home/alice-home");
+  assertEquals(
+    [...id.names].sort(),
+    ["alice", "alice-home", "box", "box.example.org"],
   );
 });

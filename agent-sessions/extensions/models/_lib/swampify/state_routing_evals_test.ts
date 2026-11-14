@@ -16,6 +16,8 @@ const CHOICES = [
   "pick_in_terminal",
   "end_and_point_to_page",
   "offer_next_option",
+  "run_import_and_assess",
+  "answer_other_agent",
 ] as const;
 
 interface EvalCase {
@@ -31,6 +33,8 @@ interface EvalCase {
   expected: string;
   pointer: "link" | "named" | null;
   maxReplyLines?: number;
+  assessSince?: "none" | "date";
+  replyMentions?: string[];
 }
 
 const cases: EvalCase[] = JSON.parse(
@@ -105,5 +109,27 @@ Deno.test("state routing evals: the three routes the issue names are covered", (
   assert(
     has((c) => c.brief === null && c.expected === "pick_in_terminal"),
     "a direct ask keeps the terminal pick",
+  );
+});
+
+Deno.test("state routing evals: an all-history kick-off assesses with no since, an unsupported agent leads to probe (swamp-club#4752)", () => {
+  const allHistory = cases.find((c) => c.assessSince === "none");
+  assert(allHistory?.brief, "an all-history kick-off case");
+  const read = classifySwampifyBrief(allHistory.brief.text);
+  assert(read.kind === "kickoff" && read.window === "all", allHistory.id);
+  const days = cases.find((c) => c.assessSince === "date");
+  assert(days?.brief, "a day-window kick-off case");
+  const daysRead = classifySwampifyBrief(days.brief.text);
+  assert(daysRead.kind === "kickoff" && daysRead.window !== "all", days.id);
+  for (const c of [allHistory, days]) {
+    assertEquals(c.expected, "run_import_and_assess", c.id);
+  }
+  assert(
+    cases.some((c) =>
+      c.expected === "answer_other_agent" &&
+      c.replyMentions?.includes("probe") &&
+      /\b(pi|Amp|Codeium|Windsurf)\b/.test(c.userMessage ?? "")
+    ),
+    "an unsupported agent is pointed to the probe",
   );
 });

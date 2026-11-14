@@ -8,6 +8,10 @@ and writes one candidate set, and the `swampify` skill turns one of them into
 a behavior or workflow (see [Assess](#assess), [Swampify](#swampify) and
 `swampify.md`).
 
+For agents it does not read yet (pi, Amp, Windsurf, Devin), the `probe`
+method describes their history without its content, to share privately with
+the swamp team (see [Probe](#probe)).
+
 Session records never hold prompts. The candidate set does keep short,
 redacted excerpts of the prompts that repeat, as evidence.
 
@@ -51,8 +55,8 @@ outlines your agent wrote.
 ## Assess
 
 The `assess` method reads Claude Code's transcripts and Codex's rollouts on
-this machine, in a window (the last 30 days unless `since` says otherwise)
-and the same scope `import` takes, and writes one data item,
+this machine, in a window (all history on disk unless `since` says
+otherwise) and the same scope `import` takes, and writes one data item,
 `swampify-candidates`: the repeated chores worth automating, ranked. It calls
 no model. The same transcripts and registry list give the same set and the
 same candidate ids. The Swampify skill runs `import`, then `assess`, then has
@@ -118,21 +122,126 @@ cache writes, plus a tenth of cache reads) × (1 + failure rate) × log2(1 +
 sessions). Interactive and headless candidates are ranked apart and
 interleaved, two interactive to one headless, up to 100. Fewer than 3
 candidates is a thin set: it is still written, and the log says so. The log
-names counts only, never excerpt text.
+names counts only, never excerpt text. It also ends `on disk back to
+YYYY-MM-DD`: the earliest last activity of any session in scope, whatever
+`since` was, so a thin set can be widened to everything on disk.
 
 | Argument | Default | Meaning |
 | -------- | ------- | ------- |
-| `since` | 30 days ago | Sessions active on or after this date or ISO 8601 time. |
+| `since` | none: all history | Sessions active on or after this date or ISO 8601 time. Left out, every session on disk is read, and the window starts at the oldest one. |
 | `all` | `false` | Every session on the machine, with or without a repo. |
 | `repos`, `exclude`, `worktreeGlobs`, `projectsDir`, `codexDir` | as for `import` | The same scope, so one scope serves both methods. An `exclude` path also leaves out sessions with no repo below it. |
+
+## Probe
+
+The import and the assessment read Claude Code and Codex only. For any other
+agent, the `probe` method describes where and how it keeps its history,
+never what it says, so you can send that description to the swamp team and
+support can be added (see [Agent support](#agent-support)).
+
+```bash
+swamp behavior run sessions probe                          # built-in roots
+swamp behavior run sessions probe --input root=~/elsewhere # any other root
+```
+
+For each root it finds, it writes one `agent-sessions-probe-<agent>` data
+item and `agent-sessions-probe-<agent>.md` in the workspace root, holding:
+
+- **Layout.** File counts, extensions and size, the date range, and each
+  file's path as a pattern: ids, dates and timestamps replaced
+  (`<cwd>/<timestamp>_<uuid>.jsonl`), a folder named for a working
+  directory as `<cwd>`, and every other name as `<name>` unless it repeats
+  under 3 or more different folders (`<uuid>/chats/…`). Deep paths collapse
+  their folders (`~/<12 dirs>/<file>.java`).
+- **Format.** JSONL, JSON, SQLite (tables, columns and declared types),
+  Markdown, text or binary, read from each file's content. For records,
+  every key path with its types, how often it appears and in how many
+  sessions; strings as shape (timestamp, uuid, path, URL, free text …) and
+  length bucket; numbers as a range.
+- **Kept tokens.** A short token with no spaces (an event type, a role, a
+  model name) is kept verbatim only where it repeats as structure: at the
+  same key path in 3 or more sessions (5 rows when a SQLite table has no
+  session column), on a path with at most 20 distinct values. A token that
+  names the user or host, or that appears as a folder in any path, is never
+  kept. A key is kept when it is identifier-shaped and repeats in 3 or more
+  sessions; an object with many keys is a map, shown as `*`. Versions are
+  kept wherever a version key holds one.
+- **Samples.** Up to 3 records per record type from different sessions, and
+  one turn in file order. Every string goes through the extension's prose
+  redaction (secrets, tokens, emails, heredoc bodies, home), then paths, URLs
+  and file names become their shape, the login and host become `<user>`,
+  and free text is cut to its first 60 characters with its length noted.
+  Keys, numbers, timestamps and kept tokens stay whole.
+- **Binary formats.** Layout and size only, saying samples need the format
+  first.
+
+The Markdown is capped at 100 KB: the turn goes first, then samples, then the
+rarest key paths, then the extension list, SQLite tables and layout patterns. Before anything is
+written, the probe refuses to write any string longer than a cut sample. It
+never opens credentials or settings (`secrets.json`, `user_token`,
+`settings.json` …), a symlink to one or out of the root (a linked folder
+included), memories and rules folders, or Codeium's code index
+(`.codeium/database`). Every root is checked before anything is written, and a write that
+fails removes the files this run wrote. A SQLite file is read up to 8 MB of
+rows; a cell over 256 KB is known only by its size.
+
+`probe` reads only: it calls no model and sends nothing anywhere. It reads up
+to 60 files per root, spread from oldest to newest, at most 8 MB of each.
+A Markdown file already in the workspace may hold your edits, so it is never
+replaced unless you pass `replace=true`.
+
+Review the file before sharing it: the `agent-sessions` skill goes through it
+with you. Then share it privately and directly with the swamp team; don't
+attach it to a Lab issue or post it in a public thread, since issues are
+public, and don't commit it.
+
+| Argument | Default | Meaning |
+| -------- | ------- | ------- |
+| `root` | the built-in roots | Probe this folder, or one database file, instead. |
+| `replace` | `false` | Overwrite `agent-sessions-probe-<agent>.md` files already in the workspace. |
+
+## Agent support
+
+Read today: Claude Code (`~/.claude/projects`) and Codex
+(`~/.codex/sessions`). For four more agents, this is where they keep history
+and in what format, as of November 2026. These are the probe's built-in
+roots.
+
+| Agent | Where | Format | How sure |
+| ----- | ----- | ------ | -------- |
+| pi | `~/.pi/agent/sessions/--<cwd>--/<timestamp>_<uuid>.jsonl` on every OS; `PI_CODING_AGENT_SESSION_DIR`, or `PI_CODING_AGENT_DIR/sessions`, moves it | JSONL. The first line is a header (`type: "session"`, `version`, `id`, `cwd`); every other line has `type`, `id`, `parentId` and `timestamp`, so entries form a tree. `message` entries carry a role (user, assistant, toolResult …) and, for replies, provider, model and usage. The agent's own version is not recorded, only the format's. | Confirmed from source |
+| Amp | `$XDG_DATA_HOME/amp`, else `~/.local/share/amp` (also on macOS and Windows); threads in `threads/T-<uuid>.json` | One JSON document per thread: `v`, `id`, `created`, `title`, `messages[]` (role, content blocks of text, thinking, tool_use and tool_result, usage) and `env.initial.platform.clientVersion`. Threads live on Amp's servers; the local copy may be a partial cache, and `amp threads export` writes a thread whole. | Data folder from the CLI binary; threads from community readers |
+| Windsurf (now Devin Desktop) | `~/.codeium/windsurf/cascade/<uuid>.pb` (Windows: `%USERPROFILE%\.codeium\windsurf\cascade`) | Encrypted protobuf, one file per conversation, capped and pruned: unreadable without the key. With a transcript hook set up, `~/.windsurf/transcripts/<id>.jsonl` holds readable JSONL steps (at most 100 files). Devin Desktop keeps local sessions in SQLite at `~/.local/share/devin/cli/sessions.db` (or `DEVIN_SESSIONS_DIR`). | Encryption: high (the language server and Amp's importer agree). Transcripts: Devin's hook docs. Devin database: path only, schema unknown |
+| Codeium (IDE plugins) | No history folder of its own known: the plugins run Windsurf's language server, whose Cascade store is the one above. `~/.codeium/database` is the code index, not history | — | Inferred from the language server; low |
+
+Not history, and never probed: Amp's `secrets.json`, `session.json` and
+`history.jsonl` (typed prompts; no agent's `history.jsonl` is opened),
+`~/.codeium/user_token`, Windsurf's `memories/` and rules, and MCP
+configuration (`mcp_config.json`, `mcp.json`).
+
+Sources:
+
+- pi: [pi-mono](https://github.com/badlogic/pi-mono)
+  `packages/coding-agent` (`src/config.ts`, `src/core/session-manager.ts`,
+  `docs/session-format.md`), commit c1d4b0ac.
+- Amp: strings of the `@ampcode/cli` binary; the
+  [sidecar Amp adapter](https://pkg.go.dev/github.com/marcus/sidecar/internal/adapter/amp)
+  and [lore-cli's Amp watcher](https://docs.rs/crate/lore-cli/latest/source/src/capture/watchers/amp.rs).
+- Windsurf and Codeium: strings of the
+  [Codeium language server](https://github.com/Exafunction/codeium/releases)
+  1.48.2 and the [Codeium extension](https://open-vsx.org/extension/Codeium/codeium);
+  [Devin Desktop's hook docs](https://docs.devin.ai/de/desktop/cascade/hooks).
 
 ## Swampify
 
 Ask your agent "what should I automate?" (or "swampify my sessions") in a
 swamp repo that has this extension. The `swampify` skill:
 
-1. says what is read and stored, and asks for the window (30 days) and the
-   scope (every session, minus any you name);
+1. says what is read and stored, and asks for the window (30 days
+   suggested; 180, 365 days or all history work too) and the scope (every
+   session, minus any you name). A `swamp start` kick-off brief carries both:
+   `Window: last N days` or `Window: all history`, which runs `assess` with
+   no `since`;
 2. runs `import` and `assess`;
 3. asks which harness (Claude Code or Codex) and which model read example
    sessions, says how many (at most 3 for each of the top 10 candidates), and

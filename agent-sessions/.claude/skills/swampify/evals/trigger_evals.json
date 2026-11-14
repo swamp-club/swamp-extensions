@@ -75,5 +75,10 @@
     "query": "Read the swamp start brief at tasks/2026-11-12-list-the-pods-in-my-cluster.md and start",
     "should_trigger": false,
     "note": "a typed-task start brief: getting-started"
+  },
+  {
+    "query": "swampify my sessions, but go back through all my history, not just the last month",
+    "should_trigger": true,
+    "note": "all-history window"
   }
 ]

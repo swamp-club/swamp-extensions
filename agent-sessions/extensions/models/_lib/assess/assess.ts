@@ -80,9 +80,6 @@ import {
   ZERO_COST,
 } from "./sessions.ts";
 
-/** The window when no `since` is given: Claude Code's usual retention. */
-export const DEFAULT_WINDOW_DAYS = 30;
-
 /** Where to look, and how, resolved by the method. */
 export interface AssessSettings {
   readonly repoDir: string;
@@ -92,10 +89,11 @@ export interface AssessSettings {
   readonly all: boolean;
   readonly exclude: readonly string[];
   readonly worktreeGlobs: readonly string[];
+  /** Sessions active on or after this; every session on disk when unset. */
   readonly since?: Date;
   readonly home?: string;
   readonly importerVersion: string;
-  /** The run's time: `generatedAt`, and the default window's end. */
+  /** The run's time: `generatedAt`, and an empty window's start and end. */
   readonly now: Date;
   /** The registry's base URL. */
   readonly registryUrl?: string;
@@ -110,6 +108,11 @@ export interface AssessSummary {
   readonly candidates: number;
   readonly thin: boolean;
   readonly registry: RegistrySource;
+  /**
+   * The earliest last activity of the sessions in scope, whatever the
+   * window: how far back a wider window could reach.
+   */
+  readonly oldestOnDisk?: string;
 }
 
 /** One session to read, from either harness, placed or not. */
@@ -471,19 +474,11 @@ export async function assessSessions(
     ]);
   }
 
-  const since = settings.since ??
-    new Date(
-      settings.now.getTime() - DEFAULT_WINDOW_DAYS * 24 * 60 * 60 * 1000,
-    );
+  // With no since, every session on disk is read: the window then starts at
+  // the oldest session read.
+  const sinceMs = settings.since?.getTime() ?? -Infinity;
   const resolver = new RepoResolver(settings.home, settings.worktreeGlobs);
   const { selects, mayHold } = await selection(settings, resolver, ctx);
-  const common = {
-    resolver,
-    selects,
-    mayHold,
-    since,
-    keepUnplaced: settings.all,
-  };
   // Sessions with no repo are read only with all, and only outside every
   // excluded path.
   const excludedPaths = settings.exclude.filter(isPathLike).map((e) => {
@@ -492,6 +487,21 @@ export async function assessSessions(
   });
   const outsideExcluded = (cwd: string) =>
     !excludedPaths.some((p) => isUnder(cwd, p));
+  const common = {
+    resolver,
+    selects,
+    mayHold,
+    ...(settings.since ? { since: settings.since } : {}),
+    keepUnplaced: settings.all,
+    unplacedInScope: outsideExcluded,
+    reportOldest: true,
+  };
+  let oldestOnDisk = Infinity;
+  const onDisk = (found: { oldestActivity?: Date }) => {
+    if (found.oldestActivity) {
+      oldestOnDisk = Math.min(oldestOnDisk, found.oldestActivity.getTime());
+    }
+  };
 
   const sources: Source[] = [];
   if (claudeThere) {
@@ -499,6 +509,7 @@ export async function assessSessions(
       projectsDir: settings.projectsDir,
       ...common,
     });
+    onDisk(found);
     for (const s of found.sessions) {
       sources.push(claudeSource(settings, s, s.root, s.repo.mainCheckout));
     }
@@ -513,6 +524,7 @@ export async function assessSessions(
       sessionsDir: settings.codexDir!,
       ...common,
     });
+    onDisk(found);
     for (const s of found.sessions) {
       sources.push(codexSource(settings, s, s.root, s.repo.mainCheckout));
     }
@@ -556,11 +568,19 @@ export async function assessSessions(
   const note = registryNote(registry.source, fromRegistry.size);
   if (note) logger.warn(note);
 
+  logger.info(
+    `Reading ${sources.length} sessions ${
+      settings.since
+        ? `active since ${settings.since.toISOString()}`
+        : "(all history on disk)"
+    }`,
+  );
   const reader = new CoverageReader();
   const collector = new CandidateCollector();
   let interactive = 0;
   let headless = 0;
   let newest = 0;
+  let oldest = Infinity;
   let unreadable = 0;
   for (const source of sources) {
     const installed = await reader.read(source.root, source.mainCheckout);
@@ -580,9 +600,10 @@ export async function assessSessions(
     }
     if (session.invocation === "headless") headless++;
     else interactive++;
+    oldest = Math.min(oldest, session.startedAtMs);
     newest = Math.max(
       newest,
-      mineSession(session, settings, since.getTime(), covered, collector),
+      mineSession(session, settings, sinceMs, covered, collector),
     );
   }
   if (unreadable > 0) {
@@ -594,6 +615,10 @@ export async function assessSessions(
     ...(claudeThere ? [CLAUDE_CODE_HARNESS] : []),
     ...(codexThere ? [CODEX_HARNESS] : []),
   ];
+  // An all-history window starts at the oldest session read, or at the run's
+  // time when none was read.
+  const since = settings.since ??
+    new Date(oldest < Infinity ? oldest : settings.now.getTime());
   const until = new Date(Math.max(since.getTime(), newest));
   const scopeList = (list: readonly string[]) =>
     list.slice(0, SWAMPIFY_LIMITS.scopePaths).map((p) =>
@@ -673,6 +698,9 @@ export async function assessSessions(
     kinds.set(c.kind, (kinds.get(c.kind) ?? 0) + 1);
   }
   const thin = set.candidates.length < SWAMPIFY_THIN_BELOW;
+  const oldestDay = oldestOnDisk < Infinity
+    ? localDay(oldestOnDisk)
+    : undefined;
   logger.info(
     `Assessed ${
       sources.length - unreadable
@@ -680,8 +708,9 @@ export async function assessSessions(
       (kinds.size > 0
         ? ` (${[...kinds].map(([k, n]) => `${n} ${k}`).join(", ")})`
         : "") +
+      (oldestDay ? `; on disk back to ${oldestDay}` : "") +
       (thin
-        ? "; thin: fewer than 3 repeated chores, widen the window or start from a typed task"
+        ? "; thin: fewer than 3 repeated chores, widen the window (leave since out to read everything on disk) or start from a typed task"
         : ""),
   );
   return {
@@ -694,6 +723,14 @@ export async function assessSessions(
       candidates: set.candidates.length,
       thin,
       registry: registry.source,
+      ...(oldestDay ? { oldestOnDisk: oldestDay } : {}),
     },
   };
+}
+
+/** A time's local calendar day, YYYY-MM-DD, as `since` reads a date. */
+export function localDay(ms: number): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }

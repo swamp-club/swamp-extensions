@@ -4,15 +4,22 @@ description: >
   Set up @swamp/agent-sessions and import what coding agents (Claude Code,
   Codex) did in this repo, then open the dashboard's Agent sessions page.
   Asks which sessions to import: this repo only, a few named repos, or every
-  repo on the machine. Use when the user wants to see, import, track or
-  review their agent sessions, what their agents did, which calls bypassed
-  swamp, or to get started with agent observation. Triggers on "import my
-  sessions", "agent sessions", "set up agent sessions", "what did my agents
-  do", "show my Claude Code sessions", "import Codex sessions". To find
-  repeated chores worth automating, use the swampify skill instead.
+  repo on the machine. Also probes an agent it does not read yet (pi, Amp,
+  Codeium, Windsurf) and reviews the result with the user before they share
+  it privately. Use when the user wants to see, import, track or review their
+  agent sessions, what their agents did, which calls bypassed swamp, or to get
+  started with agent observation; or uses another agent and asks for support.
+  Triggers on "import my sessions", "agent sessions", "set up agent sessions",
+  "what did my agents do", "show my Claude Code sessions", "import Codex
+  sessions", "can swamp read my pi sessions?", "I use Amp", "probe my Windsurf
+  history". To find repeated chores worth automating, use the swampify skill
+  instead.
 ---
 
 # Agent sessions: first import
+
+If the user's agent is not Claude Code or Codex, skip to
+[Probe another agent](#probe-another-agent).
 
 Walk the user through one import and open the page. Run each command yourself,
 in the swamp repo the user is in, on the machine where their agent transcripts
@@ -119,3 +126,35 @@ it shows may change.
 
 Tell the user they can run step 4's command again at any time: unchanged
 sessions are skipped, and new or resumed ones are added.
+
+## Probe another agent
+
+The import reads only Claude Code and Codex. For any other agent (pi, Amp,
+Codeium, Windsurf, Devin or one not named here), the `probe` method describes
+where and how it keeps history, never what it says, so the swamp team can add
+support.
+
+1. Say what it does: it reads that agent's history on this machine and writes
+   `agent-sessions-probe-<agent>.md` in this workspace, with file layout,
+   formats, key paths, value shapes and a few samples. Paths, ids and names
+   become their shape, secrets and emails are masked, and free text is cut to
+   its first 60 characters. It calls no model and sends nothing anywhere.
+2. Create the behavior as in step 3, then run it:
+
+   ```bash
+   swamp behavior run sessions probe                        # built-in roots
+   swamp behavior run sessions probe --input root=~/path    # anywhere else
+   ```
+
+   It prints which roots it found and the files it wrote. If it found none, ask
+   where the agent keeps history and pass `root`. If it refuses because a file
+   already exists, that file may hold the user's edits: ask before re-running
+   with `--input replace=true`.
+3. Go through each file with the user, structure first: layout, formats, key
+   paths and kept tokens. Then the samples: point out every string longer than a
+   few words, and any name, path or id that survived. Let the user delete or
+   edit anything; they can also edit the file themselves. Their edited file is
+   the one that counts. Ask them to confirm it is final.
+4. Say plainly: share the file privately and directly with the swamp team. Don't
+   attach it to a Lab issue or post it in a public thread: issues are public.
+   Don't commit it to the repo either.

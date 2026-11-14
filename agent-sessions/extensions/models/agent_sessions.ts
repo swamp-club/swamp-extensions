@@ -33,6 +33,13 @@ import {
 } from "./_lib/swampify/compare.ts";
 import { firstSwampRun, swampCommand } from "./_lib/swampify/swamp_runs.ts";
 import {
+  AgentSessionsProbeV1Schema,
+  PROBE_TYPE_TAG,
+} from "./_lib/probe/schema.ts";
+import { builtInRoots, customRoot } from "./_lib/probe/roots.ts";
+import { runProbe } from "./_lib/probe/run.ts";
+import { type Identity, pathShape } from "./_lib/probe/shape.ts";
+import {
   type BuiltArgs,
   BuiltArgsSchema,
   markBuilt,
@@ -58,7 +65,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.14.1";
+export const VERSION = "2026.11.14.2";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -91,7 +98,7 @@ type ImportArgs = z.infer<typeof ImportArgsSchema>;
 /** Arguments of the assess method: the same scope as import, so one scope serves both. */
 export const AssessArgsSchema = ImportArgsSchema.extend({
   since: z.iso.date().or(z.iso.datetime()).optional().describe(
-    "Assess sessions active on or after this date: YYYY-MM-DD (local midnight) or an ISO 8601 time. Defaults to the last 30 days, Claude Code's usual retention.",
+    "Assess sessions active on or after this date: YYYY-MM-DD (local midnight) or an ISO 8601 time. Leave it out to assess every session on disk (all history).",
   ),
   all: z.boolean().default(false).describe(
     "Assess every session on this machine, including those whose folder is gone or is not a git repo, not just this repo's. Nothing is written into those folders; the candidate set lands in this repo's data. Use exclude for paths that must stay out.",
@@ -111,6 +118,42 @@ export function sinceDate(since: string): Date {
     : new Date(since);
 }
 
+/** Arguments of the probe method. */
+export const ProbeArgsSchema = z.object({
+  root: z.string().min(1).optional().describe(
+    "Probe this folder (or one database file) instead of the built-in roots: another agent's history kept elsewhere. ~ works.",
+  ),
+  replace: z.boolean().default(false).describe(
+    "Overwrite agent-sessions-probe-<agent>.md files already in the workspace. Off by default: the file there may hold your edits.",
+  ),
+});
+
+type ProbeArgs = z.infer<typeof ProbeArgsSchema>;
+
+/** The names that identify this machine's user, masked wherever the probe meets them. */
+export function probeIdentity(
+  env: { get(key: string): string | undefined },
+  home: string | undefined,
+  hostname: string | undefined,
+): Identity {
+  const names = new Set<string>();
+  const homeName = home?.replaceAll("\\", "/").replace(/\/+$/, "").split("/")
+    .at(-1);
+  for (
+    const n of [
+      homeName,
+      env.get("USER"),
+      env.get("USERNAME"),
+      env.get("LOGNAME"),
+      hostname,
+      hostname?.split(".")[0],
+    ]
+  ) {
+    if (n && n.length >= 2) names.add(n);
+  }
+  return { ...(home ? { home } : {}), names: [...names] };
+}
+
 interface MethodContext extends ImportContext {
   readonly repoDir: string;
   readonly definition?: { readonly name: string };
@@ -120,7 +163,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.14.1",
+  version: "2026.11.14.2",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -170,6 +213,12 @@ export const model = {
         "Read transcripts line by line, so ones over 512 MB are read, and follow symlinks in projectsDir and codexDir; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.14.2",
+      description:
+        "Add the probe method, which describes another agent's history for private sharing; assess with no since reads all history on disk instead of 30 days; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
 
   resources: {
@@ -212,6 +261,14 @@ export const model = {
       lifetime: "infinite" as const,
       garbageCollection: 20,
       tags: { type: SWAMPIFY_OCCURRENCES_DATA_NAME },
+    },
+    probe: {
+      description:
+        "What probe found under one root of another agent's history: layout, formats, key paths, value shapes, versions and redacted samples cut to 60 characters (agent-sessions probe v1)",
+      schema: AgentSessionsProbeV1Schema,
+      lifetime: "infinite" as const,
+      garbageCollection: 5,
+      tags: { type: PROBE_TYPE_TAG },
     },
     registryIndex: {
       description:
@@ -262,7 +319,7 @@ export const model = {
     },
     assess: {
       description:
-        "Read Claude Code transcripts and Codex rollouts in a window (default 30 days) and scope, prompts and replies included, and write one swampify-candidates item: the repeated chores worth automating, ranked, with counts, per-occurrence costs and short redacted excerpts. No model is called; the only network call fetches the registry's public extension list. Must run on the machine that holds the transcripts.",
+        "Read Claude Code transcripts and Codex rollouts in a window (default: all history on disk) and scope, prompts and replies included, and write one swampify-candidates item: the repeated chores worth automating, ranked, with counts, per-occurrence costs and short redacted excerpts. No model is called; the only network call fetches the registry's public extension list. Must run on the machine that holds the transcripts.",
       arguments: AssessArgsSchema,
       execute: async (args: AssessArgs, ctx: MethodContext) => {
         const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
@@ -288,6 +345,38 @@ export const model = {
           now: new Date(),
           registryUrl: Deno.env.get("SWAMP_CLUB_URL") ?? undefined,
           fetcher: (url, init) => fetch(url, init),
+        });
+        return { dataHandles };
+      },
+    },
+    probe: {
+      description:
+        "Describe another coding agent's history (pi, Amp, Windsurf, Devin, or any folder named with root) without its content, so the swamp team can add support: for each root found, write an agent-sessions-probe-<agent> item and agent-sessions-probe-<agent>.md in the workspace root with the layout, formats, key paths, value shapes, versions and redacted samples cut to 60 characters. Reads only; calls no model and sends nothing anywhere. Must run on the machine that holds the history.",
+      arguments: ProbeArgsSchema,
+      execute: async (args: ProbeArgs, ctx: MethodContext) => {
+        const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+        let hostname: string | undefined;
+        try {
+          hostname = Deno.hostname();
+        } catch {
+          // No --allow-sys: the login names still mask.
+        }
+        const identity = probeIdentity(Deno.env, home, hostname);
+        const roots = args.root
+          ? [
+            customRoot(
+              expandHome(args.root, home),
+              pathShape(expandHome(args.root, home), identity),
+            ),
+          ]
+          : builtInRoots(Deno.env, home);
+        const { dataHandles } = await runProbe(ctx, {
+          roots,
+          identity,
+          repoDir: ctx.repoDir,
+          replace: args.replace,
+          now: new Date(),
+          probeVersion: VERSION,
         });
         return { dataHandles };
       },

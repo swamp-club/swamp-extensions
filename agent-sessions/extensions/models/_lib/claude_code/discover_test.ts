@@ -237,3 +237,44 @@ Deno.test("discoverSessions: follows symlinked transcripts and project folders, 
     }
   }
 });
+
+Deno.test("discoverSessions: oldestActivity counts a subagent newer than its transcript, before since filters", async () => {
+  const root = await Deno.makeTempDir();
+  try {
+    const project = join(root, "p");
+    await Deno.mkdir(join(project, "s1", "subagents"), { recursive: true });
+    for (const id of ["s1", "s2"]) {
+      await Deno.writeTextFile(
+        join(project, `${id}.jsonl`),
+        JSON.stringify({ type: "user", cwd: project }) + "\n",
+      );
+    }
+    const sub = join(project, "s1", "subagents", "agent-a.jsonl");
+    await Deno.writeTextFile(sub, "");
+    const day = (d: string) => new Date(`2026-${d}T12:00:00.000Z`);
+    // s1's transcript is the oldest file, but its subagent ran later: s1 was
+    // last active on 03-10, after s2's 02-01.
+    await Deno.utime(join(project, "s1.jsonl"), day("01-01"), day("01-01"));
+    await Deno.utime(sub, day("03-10"), day("03-10"));
+    await Deno.utime(join(project, "s2.jsonl"), day("02-01"), day("02-01"));
+    // The import does not ask for it, and the subagents are not stat'ed.
+    const plain = await discoverSessions(plainRepo(root, project));
+    assertEquals(plain.oldestActivity, undefined);
+    const all = await discoverSessions({
+      ...plainRepo(root, project),
+      reportOldest: true,
+    });
+    assertEquals(all.oldestActivity, day("02-01"));
+    assertEquals(all.sessions.length, 2);
+    // A since past both still reports how far back the disk goes.
+    const later = await discoverSessions({
+      ...plainRepo(root, project),
+      since: day("03-01"),
+      reportOldest: true,
+    });
+    assertEquals(later.sessions.map((s) => s.sessionId), ["s1"]);
+    assertEquals(later.oldestActivity, day("02-01"));
+  } finally {
+    await Deno.remove(root, { recursive: true });
+  }
+});

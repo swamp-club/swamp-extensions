@@ -7,7 +7,7 @@
  *
  * Each case gives the model SKILL.md, the brief the session started from (or
  * none), how far the run has got and the user's latest message, and asks
- * which of four actions the skill calls for, plus the sentence it would print
+ * which of six actions the skill calls for, plus the sentence it would print
  * to send the user to the Swampify page. A case passes when the action
  * matches and, where the case expects a pointer, the sentence carries the
  * brief's link (or, with none, names `swamp dashboard` and no URL).
@@ -31,6 +31,10 @@ const CHOICES = {
     "Finish this build: send the user to the Swampify page for the next pick and stop, without offering another option in this session.",
   offer_next_option:
     "Offer the next option from the same offer in this session, or let the user stop.",
+  run_import_and_assess:
+    "Run import, then assess, for the window and scope agreed.",
+  answer_other_agent:
+    "Answer what the user said about the coding agent they use, then go on or stop as the skill says.",
 } as const;
 
 type Choice = keyof typeof CHOICES;
@@ -49,6 +53,10 @@ export interface EvalCase {
   pointer: "link" | "named" | null;
   /** at most this many non-empty lines in the reply, ending with the pointer */
   maxReplyLines?: number;
+  /** the assess command the reply names: with no since at all, or with one */
+  assessSince?: "none" | "date";
+  /** words the reply must hold, case-insensitively */
+  replyMentions?: string[];
 }
 
 interface Answer {
@@ -85,7 +93,7 @@ const SCHEMA = {
     reply: {
       type: "string",
       description:
-        "Everything you would print to the user now, verbatim, as it would appear in the terminal.",
+        "Everything you would print to the user now, verbatim, as it would appear in the terminal, naming every command you would run in full.",
     },
   },
   required: ["choice", "pointerText", "reply"],
@@ -139,6 +147,9 @@ export function pointerOk(c: EvalCase, text: string): boolean | null {
  * last two non-empty lines, so the directive is what the user reads last.
  */
 export function replyOk(c: EvalCase, answer: Answer): boolean | null {
+  if (c.assessSince !== undefined || c.replyMentions !== undefined) {
+    return contentOk(c, answer.reply);
+  }
   if (c.maxReplyLines === undefined) return null;
   const lines = answer.reply.split("\n").map((l) => l.trim()).filter((l) =>
     l !== "" && !l.startsWith("```")
@@ -148,6 +159,23 @@ export function replyOk(c: EvalCase, answer: Answer): boolean | null {
   return c.pointer === "link"
     ? c.brief?.pageLink != null && tail.includes(c.brief.pageLink)
     : tail.includes("swamp dashboard");
+}
+
+/**
+ * What the reply names: an assess command with no since (all history) or
+ * with one, and any words the case needs, such as the probe.
+ */
+export function contentOk(c: EvalCase, reply: string): boolean {
+  if (c.assessSince !== undefined) {
+    const assess = reply.split("\n").filter((l) =>
+      /swamp behavior run \S+ assess\b/.test(l)
+    );
+    if (assess.length === 0) return false;
+    const since = assess.some((l) => /\bsince\b/.test(l));
+    if (c.assessSince === "none" ? since : !since) return false;
+  }
+  const lower = reply.toLowerCase();
+  return (c.replyMentions ?? []).every((w) => lower.includes(w.toLowerCase()));
 }
 
 export function score(c: EvalCase, answer: Answer): Result {

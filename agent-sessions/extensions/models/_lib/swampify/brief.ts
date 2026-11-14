@@ -7,8 +7,8 @@
  *   `swamp behavior run <behavior> pick --input optionId=<16 hex>`.
  * - A **kick-off** brief (`swamp start`'s "Start from your past sessions",
  *   swamp-club#4705) holds the kick-off marker line, then `Window: last N
- *   days`, `Scope: every session on this machine` and `Excluded paths:`
- *   (`none`, or a fenced json array).
+ *   days` or `Window: all history`, `Scope: every session on this machine`
+ *   and `Excluded paths:` (`none`, or a fenced json array).
  * - Any other start brief has no Swampify content and belongs to
  *   getting-started.
  *
@@ -48,6 +48,19 @@ const PAGE_URL =
 const PICK_LINE =
   /swamp behavior run ([A-Za-z0-9@][A-Za-z0-9@/._-]*) pick --input optionId=([0-9a-f]{16})\b/;
 const WINDOW_LINE = /^Window: last ([1-9][0-9]{0,2}) days?$/;
+
+/**
+ * The window line of an all-history kick-off: no start date, so the skill
+ * runs `assess` without `since`. Agreed with swamp core (swamp-club#4751,
+ * swamp-club#4752), whose kick-off test pins the same text. The marker stays
+ * v1: a skill older than this line meets it as an unreadable kick-off and
+ * asks for the window, where a new marker would send the brief to
+ * getting-started.
+ */
+export const SWAMPIFY_KICKOFF_ALL_HISTORY_LINE = "Window: all history";
+
+/** A kick-off's window: the last N days, or all history. */
+export type SwampifyKickoffWindow = { readonly days: number } | "all";
 const EXCLUDED_NONE = "Excluded paths: none";
 const EXCLUDED_LIST = "Excluded paths:";
 
@@ -60,7 +73,7 @@ export type SwampifyBrief =
   }
   | {
     readonly kind: "kickoff";
-    readonly windowDays: number;
+    readonly window: SwampifyKickoffWindow;
     readonly exclude: readonly string[];
   }
   /** a kick-off marker whose window, scope or excluded paths cannot be read */
@@ -117,10 +130,17 @@ export function classifySwampifyBrief(text: string): SwampifyBrief {
     kind: "kickoff-unreadable",
     reason,
   });
-  const windowAt = all.findIndex((l, i) => i > marker && WINDOW_LINE.test(l));
+  const windowAt = all.findIndex((l, i) =>
+    i > marker &&
+    (WINDOW_LINE.test(l) || l === SWAMPIFY_KICKOFF_ALL_HISTORY_LINE)
+  );
   if (windowAt === -1) return unreadable("no Window line");
-  const windowDays = Number(WINDOW_LINE.exec(all[windowAt])![1]);
-  if (windowDays > 365) return unreadable("the window is over 365 days");
+  let window: SwampifyKickoffWindow = "all";
+  if (all[windowAt] !== SWAMPIFY_KICKOFF_ALL_HISTORY_LINE) {
+    const days = Number(WINDOW_LINE.exec(all[windowAt])![1]);
+    if (days > 365) return unreadable("the window is over 365 days");
+    window = { days };
+  }
   const scopeAt = all.indexOf(SWAMPIFY_KICKOFF_SCOPE_LINE, windowAt);
   if (scopeAt === -1) return unreadable("no Scope line");
   const excludedAt = all.findIndex((l, i) =>
@@ -129,7 +149,7 @@ export function classifySwampifyBrief(text: string): SwampifyBrief {
   if (excludedAt === -1) return unreadable("no Excluded paths line");
   const exclude = readExcluded(all, excludedAt);
   if (typeof exclude === "string") return unreadable(exclude);
-  return { kind: "kickoff", windowDays, exclude };
+  return { kind: "kickoff", window, exclude };
 }
 
 /**

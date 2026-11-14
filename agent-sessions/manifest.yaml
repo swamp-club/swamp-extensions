@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.14.1"
+version: "2026.11.14.2"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -34,6 +34,13 @@ description: |
   only network call fetches the registry's public extension list, without
   credentials. Where the set then goes (kept local, a datastore, `swamp
   serve`) is your choice, as for any repo data.
+
+  The `probe` method is for agents the extension does not read yet (pi,
+  Amp, Windsurf, Devin): it describes where and how an agent keeps its
+  history, never what it says, and writes `agent-sessions-probe-<agent>.md`
+  in the workspace for you to review with the `agent-sessions` skill and
+  share privately with the swamp team, so support can be added. It reads
+  only, calls no model and sends nothing anywhere.
 
   The bundled `swampify` skill turns that set into one automated chore: ask
   your agent "what should I automate?". It runs `import` and `assess`, has a
@@ -74,7 +81,8 @@ description: |
   | `pick`   | Record which option you picked, or that you declined. |
   | `built`  | Record the behavior or workflow the pick became. |
   | `compare` | Write the comparison for a built option: build cost, history ranges, first swamp run, occurrences by hand and through swamp since, and break-even. Reads records only. |
-  | `assess` | Mine Claude Code transcripts and Codex rollouts (default: the last 30 days) into one ranked `swampify-candidates` item: repeated prompts, headless jobs, call sequences and covered CLIs, each with counts, costs and redacted excerpts. Same scope inputs as `import`; with `all`, sessions in folders that are not repos count too. |
+  | `probe`  | Describe another agent's history (pi, Amp, Windsurf, Devin, or any folder) without its content: layout, formats, key paths, value shapes and redacted samples cut to 60 characters, in a Markdown file to review and share privately. Reads only. |
+  | `assess` | Mine Claude Code transcripts and Codex rollouts (default: all history on disk) into one ranked `swampify-candidates` item: repeated prompts, headless jobs, call sequences and covered CLIs, each with counts, costs and redacted excerpts. Same scope inputs as `import`; with `all`, sessions in folders that are not repos count too. |
   | `import` | Import this repo's Claude Code and Codex sessions, its worktrees' and every subagent's; other repos' too with `repos`, or every repo on the machine with `all`, which puts every project's commands and paths in this repo's data. Unchanged transcripts are skipped. Optional `since`, `projectsDir`, `codexDir`, `worktreeGlobs`, `repos`, `all` and `exclude`. |
 
   ## More imports

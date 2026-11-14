@@ -86,8 +86,9 @@ directory; an `exclude` path leaves out the ones below it.
   `score`, its `rank` (its 1-based position after interleaving and pruning) and
   the range of its weighted tokens, computed with the contract's
   `swampifyWeightedTokens`, so the stored figures are exactly what ranked.
-- **Window.** `since` is the argument, else 30 days before the run. Occurrences
-  before it are left out. `until` is the newest activity read, so the same
+- **Window.** `since` is the argument; without it every session on disk is
+  read and the window starts at the oldest session read. Occurrences before it
+  are left out. `until` is the newest activity read, so the same
   transcripts give the same content apart from `generatedAt`.
 - **Evidence.** Session refs and excerpts come from the latest sessions, one
   excerpt each. A label is the key, or the steps joined with arrows, or

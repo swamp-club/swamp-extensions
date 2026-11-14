@@ -54,12 +54,14 @@ never by its wording:
   brief's `built` command. Then go to `compared`, then `graduated`, even though
   the brief's last step names `graduated`.
 - **Kick-off brief**: a line exactly `<!-- swampify kick-off v1 -->`, then
-  `Window: last N days`, `Scope: every session on this machine`, and
-  `Excluded paths:` followed by `none` or a fenced json list. Set up the
-  behavior as the brief says, then confirm in one line ("the last N days of
-  every session on this machine, leaving out …"). Give `disclosed`'s disclosure
-  and wait for the user to agree; skip only its two questions. `since` is today
-  minus N days (YYYY-MM-DD), and `exclude` is the list exactly as written.
+  `Window: last N days` or `Window: all history`,
+  `Scope: every session on this machine`, and `Excluded paths:` followed by
+  `none` or a fenced json list. Set up the behavior as the brief says, then
+  confirm in one line ("the last N days of every session on this machine,
+  leaving out …", or "all history of every session …"). Give `disclosed`'s
+  disclosure and wait for the user to agree; skip only its two questions. For
+  `last N days`, `since` is today minus N days (YYYY-MM-DD); for `all history`,
+  run `assess` with no `since` at all. `exclude` is the list exactly as written.
 - **Marker, but unreadable lines**: say which line could not be read, and ask
   `disclosed`'s two questions as usual.
 - **Neither**: the brief has no Swampify content and belongs to getting-started.
@@ -113,15 +115,23 @@ One behavior per repo: a second one keeps a second copy of every session. Below,
 - Where the repo's data goes after that (kept local, a datastore, `swamp serve`)
   is their choice.
 
-Then ask two things: the window (default the last 30 days) and the scope
-(default every session on this machine; name any repos or paths to leave out).
+Then ask two things: the window (suggest the last 30 days; 180 or 365 days, or
+all history, also work) and the scope (default every session on this machine;
+name any repos or paths to leave out).
+
+If the user names an agent this skill does not read (pi, Amp, Codeium, Windsurf
+or another), say only Claude Code and Codex are read today, and offer the
+`agent-sessions` skill's probe: it describes that agent's history without its
+content, for the user to review and share privately with the swamp team so
+support can be added. Then go on with Claude Code and Codex, or stop.
 
 **Verify.** The user agreed, with a window and scope.
 
 ## State 2: assessed
 
-**Action.** Run both with the same scope, adding `since` when the window is not
-the default:
+**Action.** Run both with the same scope. Add `since` for a window of N days
+(`--input since=YYYY-MM-DD`); leave it out for all history, which reads every
+session on disk:
 
 ```bash
 swamp behavior run <b> import --input all=true \
@@ -137,10 +147,10 @@ Read the newest version. Its `schemaVersion` must be 2; an older one means
 
 - **Empty set:** say plainly that nothing repeats often enough, and offer to
   start from a typed task with the `swamp-getting-started` skill. Stop.
-- **Thin set** (fewer than 3 candidates): say so, and offer to widen the window
-  up to Claude Code's retention (`cleanupPeriodDays` in
-  `~/.claude/settings.json`, 30 days when unset). Re-run `assess` with the new
-  `since`, or go on with what there is.
+- **Thin set** (fewer than 3 candidates): say so. If the window had a `since`,
+  offer to widen it to what is on disk: `assess` ends its summary line with
+  `on disk back to YYYY-MM-DD`, the oldest session in scope. Re-run `assess`
+  with no `since`, or go on with what there is.
 
 **Verify.** A v2 candidate set with at least one candidate.
 
@@ -154,7 +164,7 @@ Read the newest version. Its `schemaVersion` must be 2; an older one means
    read-only sandbox, which can read any file the user can. Say so.
 2. Take the first 10 candidates in set order (it already mixes interactive and
    headless) and say how many sessions that means, at most 3 each. Ask to go
-   ahead.
+   ahead, however long the window.
 3. Set up the reader, run the `@swamp/agent-sessions/swampify-understand`
    workflow, and collect one verdict per candidate.
 
