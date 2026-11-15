@@ -513,6 +513,21 @@ export type ResolveArgs = z.infer<typeof ResolveArgsSchema>;
 // Resource record schemas
 // ---------------------------------------------------------------------------
 
+/**
+ * Per-host connection facts (see route.ts), ssh hosts only. Every field
+ * describes what swamp passes to ssh; the runner's ssh_config can add more.
+ * All optional, `controlMaster` included even though every ssh host has it:
+ * tailscale hosts carry none, and records written before 2026.11.15.1 lack
+ * them.
+ */
+const ConnectionFactsShape = {
+  hostKeyPolicy: HostKeyPolicySchema.optional(),
+  proxyDigest: z.string().optional(),
+  bindAddress: z.string().optional(),
+  controlMaster: z.boolean().optional(),
+  controlOptions: z.array(z.string()).optional(),
+};
+
 export const HostResourceSchema = z.object({
   name: z.string(),
   address: z.string(),
@@ -521,6 +536,7 @@ export const HostResourceSchema = z.object({
   tags: z.array(z.string()),
   attrs: z.record(z.string(), z.unknown()),
   transport: z.enum(["ssh", "tailscale"]),
+  ...ConnectionFactsShape,
   fleet: z.string(),
   recordedAt: z.string(),
 });
@@ -540,6 +556,11 @@ export const RunResultSchema = z.object({
   args: z.record(z.string(), z.unknown()),
   argv: z.array(z.string()),
   error: z.string().optional(),
+  /**
+   * Set when output capture stopped before EOF: the call was cut short and
+   * another process (an ssh ControlMaster) still held the pipes.
+   */
+  outputTruncated: z.boolean().optional(),
 });
 export type RunResult = z.infer<typeof RunResultSchema>;
 
@@ -566,10 +587,10 @@ export type MasterAudit = z.infer<typeof MasterAuditSchema>;
 
 /**
  * Result of a `resolve` call: which fleet members a selector matched.
- * Addressing and metadata only — never credential material (auth, identity
- * files/content, proxy commands), so the record is safe to hand to any
- * downstream planner. `port` is present only for ssh-transport hosts;
- * tailscale addressing has no port.
+ * Addressing, metadata and connection facts only — never credential
+ * material (auth, identity files/content); proxy settings appear only as a
+ * digest. Safe to hand to any downstream planner. `port` and the connection
+ * facts are present only for ssh-transport hosts.
  */
 export const SelectionSchema = z.object({
   fleet: z.string(),
@@ -583,6 +604,7 @@ export const SelectionSchema = z.object({
     tags: z.array(z.string()),
     attrs: z.record(z.string(), z.unknown()),
     transport: z.enum(["ssh", "tailscale"]),
+    ...ConnectionFactsShape,
   })),
   resolvedAt: z.string(),
 });

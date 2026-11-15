@@ -100,7 +100,7 @@ const SELECTOR_METHODS = [
  */
 export const model = {
   type: "@swamp/ssh",
-  version: "2026.10.20.1",
+  version: "2026.11.15.1",
   globalArguments: GlobalArgsSchema,
 
   upgrades: [
@@ -321,6 +321,26 @@ export const model = {
         "`sshAddBinary` globals), falling back to the " +
         "temp file. All new fields are optional; existing definitions " +
         "validate unchanged.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "Feature (swamp-club #4768, #4764): `resolve`'s selection hosts and " +
+        "`apply`'s host records report each ssh host's connection facts — " +
+        "`hostKeyPolicy` (effective policy), `proxyDigest` (SHA-256 of the " +
+        "proxy settings passed to ssh, never the values), `bindAddress`, " +
+        "`controlMaster`, and `controlOptions` (ControlPath/ControlMaster/" +
+        "ControlPersist extra options). All optional; tailscale hosts carry " +
+        "none. Fix (swamp-club #4747): a timed-out call returns at its " +
+        "timeout with ControlMaster on. The ControlMaster client hands its " +
+        "pipes to the master, and the executor used to wait for them to " +
+        "close, i.e. for the remote command to end. Stdin is now written " +
+        "alongside the output reads, which also ends a deadlock when both " +
+        "exceeded a pipe buffer. After a kill, reading continues for up " +
+        "to 250 ms; when the pipes are still held, the runResult record " +
+        "gets the new optional `outputTruncated: true`. No " +
+        "globalArguments schema change.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -414,6 +414,8 @@ instead of failing — a malformed expression still fails it.
 Synchronizes `host-<name>` resources with the current `hosts[]`. Writes one
 `host` resource per entry and deletes stale `host-*` resources whose names have
 disappeared from `hosts[]` since the last apply. Idempotent — safe to re-run.
+Each ssh host record also carries the host's
+[connection facts](#connection-facts), the same ones `resolve` reports.
 
 ### `resolve`
 
@@ -427,9 +429,10 @@ is spawned, no connection is made. Writes one `selection` resource named
 `resolve-<hash>`, where the hash is stable per selector so repeated resolves
 version the same resource instead of proliferating. The resource contains the
 normalized selector text, the match `count`, and one record per matched host
-with `name`, `address`, `port` (ssh only), `user`, `tags`, `attrs`, and
-`transport` — never credential material (auth, identity files or content, proxy
-settings).
+with `name`, `address`, `port` (ssh only), `user`, `tags`, `attrs`, `transport`,
+and for ssh hosts the [connection facts](#connection-facts) below — never
+credential material (auth, identity files or content). Proxy settings appear
+only as a digest.
 
 **Zero matches is a success**, not an error: the resource records an empty
 `hosts` list with `count: 0`. That is the structured "matched nothing" answer
@@ -453,7 +456,8 @@ if (run.resources[0].tags.count === "0") {
   // Nothing matched — skip the rollout instead of erroring.
 }
 const selection = await ctx.readResource(run.resources[0].name);
-// selection.hosts: [{ name, address, port?, user?, tags, attrs, transport }]
+// selection.hosts: [{ name, address, port?, user?, tags, attrs, transport,
+//   hostKeyPolicy?, proxyDigest?, bindAddress?, controlMaster?, controlOptions? }]
 ```
 
 Use it for planning and per-host templating downstream (the member list plus
@@ -463,6 +467,42 @@ anything?" before acting.
 ```bash
 swamp model method run awesome resolve --input hosts='tag:prod' --json
 ```
+
+#### Connection facts
+
+`resolve`'s hosts and `apply`'s `host` records report how each ssh host is
+reached and how its key is checked, with the fleet defaults and the host's own
+transport merged. A model driving the fleet through `runModel` can use them to
+refuse a host, for example one whose key is not pinned, or one a second fleet
+reaches by another route. Tailscale hosts have none of these fields.
+
+| Field            | Value                                                                                                                                                                                                                                                                         |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `hostKeyPolicy`  | The policy the connection uses: `pinned` (also when only `hostKeys` is set), `tofu`, `accept-new` or `insecure`. Absent when no policy is set.                                                                                                                                |
+| `proxyDigest`    | Hex SHA-256 of the proxy settings passed to ssh: `proxyCommand`, any `ProxyJump`/`ProxyCommand` in `extraOptions`, then `proxyJump`, in that order. Never the values themselves. Absent when no proxy setting is passed; an explicit `ProxyCommand=none` still counts as one. |
+| `bindAddress`    | The first `BindAddress` in `extraOptions`. Absent when there is none.                                                                                                                                                                                                         |
+| `controlMaster`  | Whether ControlMaster is enabled (`controlMaster.enabled`).                                                                                                                                                                                                                   |
+| `controlOptions` | The `ControlPath`, `ControlMaster` and `ControlPersist` entries of `extraOptions`, verbatim. Absent when there are none.                                                                                                                                                      |
+
+Read them with these limits in mind:
+
+- **They describe what swamp passes to ssh.** The runner's ssh_config can add a
+  proxy, a bind address or host-key settings for a host, and the extension
+  cannot see it.
+- **A missing `hostKeyPolicy` is not a safe default.** It means the extension
+  does not control host-key checking: `strictHostKeyChecking`, `extraOptions` or
+  the runner's ssh_config decide, and the key may not be checked at all. A model
+  that gates on host identity should require `pinned` or `tofu`.
+- **Equal digests mean the same proxy settings were passed.** Different digests
+  do not prove different routes: ssh ignores a proxy setting when an earlier one
+  wins, and the digest still counts it. A model that refuses on a mismatch errs
+  toward refusing.
+- **The digest is a plain SHA-256** so it can be compared across fleets. A proxy
+  command with a guessable credential in it could be confirmed by hashing
+  guesses; keep secrets out of proxy commands.
+- **Records written before this version lack the fields.** Run `apply` or
+  `resolve` again rather than reading a missing field as "no proxy" or "no
+  policy".
 
 ### `open` / `check` / `close`
 
@@ -748,7 +788,17 @@ those, a non-zero exit is never an answer you asked for.
 Three things `okExitCodes` never suppresses, no matter its value:
 
 - **Spawn failures** — the local `ssh`/`scp` binary could not be started.
-- **Timeouts** — the host exceeded `timeoutSec` and was killed (`SIGTERM`).
+- **Timeouts** — the host exceeded `timeoutSec` and was killed (`SIGTERM`). The
+  method returns about `timeoutSec` after the host started, with ControlMaster
+  on or off. Only the local `ssh` process is killed: the remote command is not
+  stopped and runs until it ends, because no remote terminal is allocated to
+  hang up. Output written up to the kill is kept: reading continues for up to
+  250 ms after the process exits. With ControlMaster on, the master keeps the
+  output pipes open until the remote command ends, so reading stops after that
+  grace period and the `run-<method>-<host>` record carries
+  `outputTruncated: true`. The same flag marks a host that exited normally while
+  a background process it started still held the pipes when a timeout or
+  `failFast` cancel arrived; its real exit code is kept.
 - **Signal kills** — the process died by signal rather than exiting.
 
 All three produce no exit status at all, so there is nothing for a guard command
@@ -904,7 +954,7 @@ timing reach the resource.
 
 | Name            | Cardinality                  | gc                | Notes                                                                                                                           |
 | --------------- | ---------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `host`          | one per host in `hosts[]`    | 10                | Written by `apply`; tagged `{fleet: <globalArguments.name>}`.                                                                   |
+| `host`          | one per host in `hosts[]`    | 10                | Written by `apply`; tagged `{fleet: <globalArguments.name>}`. ssh hosts carry [connection facts](#connection-facts).            |
 | `runResult`     | one per (method, host, call) | `runHistory` (50) | Per-host result. Instance name `run-<method>-<host>`. Tagged `{fleet, host, method, exitCode}` — see [Exit codes](#exit-codes). |
 | `forwardState`  | one per (host, type, spec)   | 50                | pid for tailscale; ControlPath for ssh.                                                                                         |
 | `masterAudit`   | append per host              | 100               | `open` / `check` / `exit` events.                                                                                               |

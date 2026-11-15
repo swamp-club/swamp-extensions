@@ -55,6 +55,7 @@ import {
   usesPerCallKnownHosts,
 } from "./host_keys.ts";
 import { makeSafeTempDir, prepareIdentities } from "./identities.ts";
+import { connectionFacts } from "./route.ts";
 import {
   type CelEnvLike,
   looksLikeCel,
@@ -1156,6 +1157,9 @@ async function runAtomicCopy(
       durationMs: Date.parse(fin.finishedAt) - Date.parse(prep.startedAt),
       stdout: joined("stdout"),
       stderr: joined("stderr"),
+      ...([prep, up, fin].some((r) => r.outputTruncated)
+        ? { outputTruncated: true }
+        : {}),
       ...(stageFailed(fin) ? { error: stageError("finalize", fin) } : {}),
     };
   });
@@ -1189,6 +1193,7 @@ export async function runApply(
           tags: host.tags,
           attrs: host.attrs,
           transport: host.transport.kind,
+          ...await connectionFacts(host.transport),
           fleet: g.name,
           recordedAt: now,
         },
@@ -1817,10 +1822,10 @@ async function selectorHash(normalized: string): Promise<string> {
  * A malformed selector still throws via `matchSelection`.
  *
  * The host records are built from an explicit field allowlist so credential
- * material (auth, identityFile/Content/Agent, proxy settings) can never leak
- * into the selection resource. The write is tagged with the match count so a
- * `runModel` caller can branch on `handle.tags.count === "0"` without a
- * subsequent read.
+ * material (auth, identityFile/Content/Agent) can never leak into the
+ * selection resource; proxy settings reach it only as a digest (route.ts).
+ * The write is tagged with the match count so a `runModel` caller can branch
+ * on `handle.tags.count === "0"` without a subsequent read.
  */
 export async function runResolve(
   args: ResolveArgs,
@@ -1830,7 +1835,7 @@ export async function runResolve(
   const selected = matchSelection(ctx, g, args.hosts);
   const selector = normalizeSelector(args.hosts);
 
-  const hosts = selected.map((h) => ({
+  const hosts = await Promise.all(selected.map(async (h) => ({
     name: h.name,
     address: h.address,
     ...(h.transport.kind === "ssh" ? { port: h.transport.port } : {}),
@@ -1838,7 +1843,8 @@ export async function runResolve(
     tags: h.tags,
     attrs: h.attrs,
     transport: h.transport.kind,
-  }));
+    ...await connectionFacts(h.transport),
+  })));
 
   const handle = await ctx.writeResource(
     "selection",

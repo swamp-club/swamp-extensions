@@ -741,7 +741,19 @@ export interface ExecOutcome {
   stderr: string;
   /** The matched substring when stderrSentinel fired. */
   stderrSentinelMatch?: string;
+  /**
+   * True when reading stopped before EOF: after an abort or sentinel kill,
+   * another process still held the output pipes past the grace period.
+   */
+  outputTruncated?: boolean;
 }
+
+/**
+ * How long to keep reading after an abort or sentinel kill. Pipes nobody
+ * else holds reach EOF at once, so this only delays a return when another
+ * process (an ssh ControlMaster) holds them.
+ */
+export const POST_KILL_DRAIN_MS = 250;
 
 /** Injectable process executor. The default shells out via Deno.Command. */
 export type CommandExecutor = (req: ExecRequest) => Promise<ExecOutcome>;
@@ -751,11 +763,18 @@ export type CommandExecutor = (req: ExecRequest) => Promise<ExecOutcome>;
  * honors the abort signal by killing the child. Capture controls whether
  * stdout/stderr are collected into the result or inherited by the runner.
  *
- * When `stderrSentinel` is set and capture=true, stderr is streamed
- * incrementally instead of buffered via `child.output()`. Each chunk is
- * accumulated and tested against the sentinel; on match the child is
- * killed immediately so the caller gets sub-second detection of
- * interactive prompts (e.g. tailscale SSH auth URLs).
+ * Stdin is written while the output is read, and reading continues until
+ * EOF. Two events cut that short: the abort signal (timeout or fail-fast)
+ * and, when `stderrSentinel` is set with capture on, a sentinel match on
+ * stderr (e.g. a tailscale SSH auth URL). Either kills the child; once it
+ * has exited, reading continues for at most `POST_KILL_DRAIN_MS` and then
+ * stops with `outputTruncated: true`, and a pending stdin write is
+ * abandoned rather than awaited. That bound matters because an ssh
+ * ControlMaster client passes its stdin/stdout/stderr to the master, which
+ * keeps them open until the remote command ends on its own (swamp-club
+ * #4747), and a stream abort waits for an in-flight write. Without a cut
+ * the executor reads to EOF, so a finished process's output is complete,
+ * and a failed stdin write reaches the caller.
  */
 export const denoExecutor: CommandExecutor = async (req) => {
   const command = new Deno.Command(req.command, {
@@ -769,38 +788,128 @@ export const denoExecutor: CommandExecutor = async (req) => {
 
   const child = command.spawn();
 
-  // Kill the child if the signal fires (timeout or fail-fast cancel).
-  const onAbort = () => {
+  let cutShort = false;
+  let markCut!: () => void;
+  const cut = new Promise<void>((resolve) => {
+    markCut = resolve;
+  });
+  const killAndCut = () => {
+    cutShort = true;
+    markCut();
     try {
       child.kill("SIGTERM");
     } catch {
       // Already exited — ignore.
     }
   };
-  if (req.signal.aborted) onAbort();
-  req.signal.addEventListener("abort", onAbort, { once: true });
+  if (req.signal.aborted) killAndCut();
+  req.signal.addEventListener("abort", killAndCut, { once: true });
 
+  const stdinWriter = req.stdin !== undefined
+    ? child.stdin.getWriter()
+    : undefined;
+  // Never rejects: resolves to the write error, or undefined on success.
+  const stdinResult: Promise<unknown> = stdinWriter
+    ? (async () => {
+      await stdinWriter.write(new TextEncoder().encode(req.stdin));
+      await stdinWriter.close();
+    })().then(() => undefined, (err) => err ?? new Error("stdin write failed"))
+    : Promise.resolve(undefined);
+
+  const stdoutReader = req.capture ? child.stdout.getReader() : undefined;
+  const stderrReader = req.capture ? child.stderr.getReader() : undefined;
+  const stdoutChunks: Uint8Array[] = [];
+  const stderrChunks: Uint8Array[] = [];
+  let sentinelMatch: string | undefined;
+
+  const drain = async (
+    reader: ReadableStreamDefaultReader<Uint8Array> | undefined,
+    chunks: Uint8Array[],
+    onChunk?: () => void,
+  ): Promise<void> => {
+    if (!reader) return;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        onChunk?.();
+      }
+    } catch {
+      // Cancelled after a cut — keep what was read.
+    }
+  };
+  const sentinel = req.capture ? req.stderrSentinel : undefined;
+  const checkSentinel = sentinel
+    ? () => {
+      if (sentinelMatch !== undefined) return;
+      const text = new TextDecoder().decode(concatBytes(stderrChunks));
+      const match = sentinel.exec(text);
+      if (match) {
+        sentinelMatch = match[0];
+        killAndCut();
+      }
+    }
+    : undefined;
+  const drained = Promise.all([
+    drain(stdoutReader, stdoutChunks),
+    drain(stderrReader, stderrChunks, checkSentinel),
+  ]);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    if (req.stdin !== undefined) {
-      const writer = child.stdin.getWriter();
-      await writer.write(new TextEncoder().encode(req.stdin));
-      await writer.close();
+    const status = await child.status;
+    let outputTruncated = false;
+    const reachedEof = await Promise.race([
+      drained.then(() => true),
+      cut.then(() => false),
+    ]);
+    if (!reachedEof) {
+      const drainedInGrace = await Promise.race([
+        drained.then(() => true),
+        new Promise<boolean>((resolve) => {
+          timer = setTimeout(() => resolve(false), POST_KILL_DRAIN_MS);
+        }),
+      ]);
+      if (!drainedInGrace) {
+        outputTruncated = true;
+        await Promise.allSettled([
+          stdoutReader?.cancel(),
+          stderrReader?.cancel(),
+        ]);
+      }
+    }
+    await drained;
+    if (cutShort) {
+      // Not awaited: a stream abort waits for the in-flight write, which
+      // stays blocked while another process holds stdin unread. It settles
+      // (and is discarded) once the holder closes the pipe.
+      stdinWriter?.abort().catch(() => {});
+    } else {
+      const stdinErr = await Promise.race([
+        stdinResult,
+        cut.then(() => undefined),
+      ]);
+      // A cut that lands while waiting means the child was killed: a write
+      // failing because of that kill is not the caller's error.
+      if (cutShort) stdinWriter?.abort().catch(() => {});
+      else if (stdinErr !== undefined) throw stdinErr;
     }
 
-    if (req.capture && req.stderrSentinel) {
-      return await execWithSentinel(child, req);
-    }
-
-    const status = await child.output();
     const decoder = new TextDecoder();
     return {
       code: status.code,
       signal: status.signal ?? null,
-      stdout: req.capture ? decoder.decode(status.stdout) : "",
-      stderr: req.capture ? decoder.decode(status.stderr) : "",
+      stdout: req.capture ? decoder.decode(concatBytes(stdoutChunks)) : "",
+      stderr: req.capture ? decoder.decode(concatBytes(stderrChunks)) : "",
+      ...(sentinelMatch !== undefined
+        ? { stderrSentinelMatch: sentinelMatch }
+        : {}),
+      ...(outputTruncated ? { outputTruncated } : {}),
     };
   } finally {
-    req.signal.removeEventListener("abort", onAbort);
+    clearTimeout(timer);
+    req.signal.removeEventListener("abort", killAndCut);
   }
 };
 
@@ -814,71 +923,6 @@ function concatBytes(chunks: Uint8Array[]): Uint8Array {
     offset += c.length;
   }
   return result;
-}
-
-async function execWithSentinel(
-  child: Deno.ChildProcess,
-  req: ExecRequest,
-): Promise<ExecOutcome> {
-  const stdoutChunks: Uint8Array[] = [];
-  const stderrChunks: Uint8Array[] = [];
-  let sentinelMatch: string | undefined;
-
-  // Acquire the stdout reader up front so the sentinel handler can
-  // cancel it.  When the child is killed, orphaned subprocesses (e.g.
-  // `sleep`) may keep the stdout pipe open indefinitely; cancelling the
-  // reader unblocks the drain immediately.
-  const stdoutReader = child.stdout!.getReader();
-
-  const drainStdout = async (): Promise<void> => {
-    try {
-      while (true) {
-        const { done, value } = await stdoutReader.read();
-        if (done) break;
-        stdoutChunks.push(value);
-      }
-    } catch {
-      // Cancelled or errored after sentinel kill — expected.
-    }
-  };
-
-  const drainStderrWithSentinel = async (): Promise<void> => {
-    const sentinel = req.stderrSentinel!;
-    try {
-      for await (const chunk of child.stderr!) {
-        stderrChunks.push(chunk);
-        const text = new TextDecoder().decode(concatBytes(stderrChunks));
-        const match = sentinel.exec(text);
-        if (match) {
-          sentinelMatch = match[0];
-          await stdoutReader.cancel();
-          try {
-            child.kill("SIGTERM");
-          } catch {
-            // Already exited.
-          }
-          break;
-        }
-      }
-    } catch {
-      // Stream errors when child is killed — expected.
-    }
-  };
-
-  await Promise.allSettled([
-    drainStdout(),
-    drainStderrWithSentinel(),
-  ]);
-
-  const status = await child.status;
-  const decoder = new TextDecoder();
-  return {
-    code: status.code,
-    signal: status.signal ?? null,
-    stdout: decoder.decode(concatBytes(stdoutChunks)),
-    stderr: decoder.decode(concatBytes(stderrChunks)),
-    stderrSentinelMatch: sentinelMatch,
-  };
 }
 
 // Module-level executor seam. Tests swap this to intercept every spawn the
@@ -947,6 +991,8 @@ export interface HostRunResult {
   args: Record<string, unknown>;
   argv: string[];
   error?: string;
+  /** Output capture stopped before EOF (see `ExecOutcome.outputTruncated`). */
+  outputTruncated?: boolean;
 }
 
 /**
@@ -1069,6 +1115,7 @@ async function runSingle(
         signal: null,
         stdout: opts.capture ? outcome.stdout : undefined,
         stderr: opts.capture ? outcome.stderr : undefined,
+        ...(outcome.outputTruncated ? { outputTruncated: true } : {}),
         error: `tailscale SSH requires re-authentication: visit ${url}`,
       };
     }
@@ -1086,6 +1133,7 @@ async function runSingle(
       signal: killedSignal,
       stdout: opts.capture ? outcome.stdout : undefined,
       stderr: opts.capture ? outcome.stderr : undefined,
+      ...(outcome.outputTruncated ? { outputTruncated: true } : {}),
     };
   } catch (err) {
     const finishedAt = new Date();

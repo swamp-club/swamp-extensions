@@ -646,3 +646,245 @@ Deno.test("denoExecutor: without sentinel, stderr is still captured normally", a
   assertStringIncludes(outcome.stderr, "To authenticate");
   assertEquals(outcome.stderrSentinelMatch, undefined);
 });
+
+// ---------------------------------------------------------------------------
+// timeouts with held pipes (swamp-club #4747) — real subprocesses
+// ---------------------------------------------------------------------------
+//
+// An ssh ControlMaster client hands its stdin/stdout/stderr to the master, so
+// killing the client leaves those pipes open until the remote command ends.
+// A background `sleep` stands in for the master: it inherits the pipes and
+// outlives the killed child. It lasts 3s so nothing outlives the test file.
+// POSIX sh assigns a background job's stdin to /dev/null before explicit
+// redirections apply, so the stdin tests save the pipe on fd 3 first
+// (`exec 3<&0`) and hand that to the sleep. The abandoned stdin write stays
+// pending until the sleep exits, after the test returns, hence
+// sanitizeOps: false on those tests.
+
+Deno.test("denoExecutor: timeout returns when another process holds stdout/stderr", async () => {
+  const start = Date.now();
+  const outcome = await denoExecutor({
+    command: "sh",
+    args: ["-c", "echo before; sleep 3 & exec sleep 100"],
+    env: {},
+    capture: true,
+    signal: AbortSignal.timeout(500),
+  });
+  const elapsed = Date.now() - start;
+  assert(elapsed < 2_000, `expected return at the timeout, took ${elapsed}ms`);
+  assertEquals(outcome.signal, "SIGTERM");
+  assertEquals(outcome.stdout, "before\n");
+  assertEquals(outcome.outputTruncated, true);
+});
+
+Deno.test({
+  name: "denoExecutor: timeout returns when another process holds stdin unread",
+  sanitizeOps: false,
+  fn: async () => {
+    const start = Date.now();
+    const outcome = await denoExecutor({
+      command: "sh",
+      args: ["-c", "exec 3<&0; (sleep 3 <&3) & exec sleep 100"],
+      env: {},
+      capture: true,
+      // Larger than any pipe buffer, so the write blocks until someone reads.
+      stdin: "x".repeat(1 << 20),
+      signal: AbortSignal.timeout(500),
+    });
+    const elapsed = Date.now() - start;
+    assert(
+      elapsed < 2_000,
+      `expected return at the timeout, took ${elapsed}ms`,
+    );
+    assertEquals(outcome.signal, "SIGTERM");
+  },
+});
+
+Deno.test({
+  name:
+    "denoExecutor: timeout returns with held pipes when output is not captured",
+  sanitizeOps: false,
+  fn: async () => {
+    const start = Date.now();
+    const outcome = await denoExecutor({
+      command: "sh",
+      args: ["-c", "exec 3<&0; (sleep 3 <&3) & exec sleep 100"],
+      env: {},
+      capture: false,
+      stdin: "x".repeat(1 << 20),
+      signal: AbortSignal.timeout(500),
+    });
+    const elapsed = Date.now() - start;
+    assert(
+      elapsed < 2_000,
+      `expected return at the timeout, took ${elapsed}ms`,
+    );
+    assertEquals(outcome.signal, "SIGTERM");
+    assertEquals(outcome.stdout, "");
+  },
+});
+
+Deno.test("denoExecutor: without a timeout, output is drained to EOF after the child exits", async () => {
+  // The child exits at once; its background job writes after that. Without
+  // an abort the executor must keep reading until the pipe closes.
+  const outcome = await denoExecutor({
+    command: "sh",
+    args: ["-c", "echo first; (sleep 0.3; echo late) &"],
+    env: {},
+    capture: true,
+    signal: new AbortController().signal,
+  });
+  assertEquals(outcome.code, 0);
+  assertEquals(outcome.stdout, "first\nlate\n");
+});
+
+Deno.test("denoExecutor: stdin is written and output read together", async () => {
+  const input = "line\n".repeat(50_000); // larger than a pipe buffer each way
+  const outcome = await denoExecutor({
+    command: "cat",
+    args: [],
+    env: {},
+    capture: true,
+    stdin: input,
+    signal: new AbortController().signal,
+  });
+  assertEquals(outcome.code, 0);
+  assertEquals(outcome.stdout, input);
+});
+
+Deno.test("denoExecutor: a failed stdin write still reaches the caller without a timeout", async () => {
+  let thrown: unknown;
+  try {
+    await denoExecutor({
+      command: "sh",
+      args: ["-c", "exit 0"],
+      env: {},
+      capture: true,
+      stdin: "x".repeat(1 << 20),
+      signal: new AbortController().signal,
+    });
+  } catch (err) {
+    thrown = err;
+  }
+  assert(thrown instanceof Error, "expected the broken-pipe write to throw");
+});
+
+Deno.test("denoExecutor: an abort after a normal exit still reads output that arrives within the grace period", async () => {
+  // The child exits 0 at once; its background job writes 200ms later. A
+  // fail-fast cancel from another host lands at 100ms. The job's pipes close
+  // inside the grace period, so the finished host's output is complete.
+  const cancel = new AbortController();
+  const timer = setTimeout(() => cancel.abort(), 100);
+  try {
+    const outcome = await denoExecutor({
+      command: "sh",
+      args: ["-c", "echo first; (sleep 0.2; echo late) &"],
+      env: {},
+      capture: true,
+      signal: cancel.signal,
+    });
+    assertEquals(outcome.code, 0);
+    assertEquals(outcome.stdout, "first\nlate\n");
+    assertEquals(outcome.outputTruncated, undefined);
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+Deno.test("denoExecutor: an abort after a normal exit stops a held drain and says so", async () => {
+  // A background job that outlives the call (a daemon) holds the pipes. The
+  // cancel must not hang on it: reading stops after the grace period, the
+  // real exit code stands, and the cut is flagged rather than silent.
+  const cancel = new AbortController();
+  const timer = setTimeout(() => cancel.abort(), 100);
+  try {
+    const start = Date.now();
+    const outcome = await denoExecutor({
+      command: "sh",
+      args: ["-c", "echo first; (sleep 3; echo late) &"],
+      env: {},
+      capture: true,
+      signal: cancel.signal,
+    });
+    const elapsed = Date.now() - start;
+    assert(elapsed < 1_500, `expected a bounded return, took ${elapsed}ms`);
+    assertEquals(outcome.code, 0);
+    assertEquals(outcome.signal, null);
+    assertEquals(outcome.stdout, "first\n");
+    assertEquals(outcome.outputTruncated, true);
+  } finally {
+    clearTimeout(timer);
+  }
+});
+
+Deno.test("denoExecutor: output written as the child is killed is kept", async () => {
+  // The child prints its last line in response to the SIGTERM. Nothing else
+  // holds the pipes, so they reach EOF inside the grace period.
+  const outcome = await denoExecutor({
+    command: "sh",
+    args: ["-c", 'trap "echo dying; kill \\$!; exit 1" TERM; sleep 100 & wait'],
+    env: {},
+    capture: true,
+    signal: AbortSignal.timeout(300),
+  });
+  assertEquals(outcome.stdout, "dying\n");
+  assertEquals(outcome.outputTruncated, undefined);
+});
+
+Deno.test({
+  name:
+    "denoExecutor: a sentinel match returns promptly even when stdin is held unread",
+  sanitizeOps: false, // the abandoned stdin write settles after the test
+  fn: async () => {
+    const start = Date.now();
+    const outcome = await denoExecutor({
+      command: "sh",
+      args: [
+        "-c",
+        'exec 3<&0; (sleep 3 <&3) & echo "# To authenticate, visit: https://example.com/a/t" >&2; exec sleep 100',
+      ],
+      env: {},
+      capture: true,
+      stdin: "x".repeat(1 << 20),
+      signal: AbortSignal.timeout(10_000),
+      stderrSentinel: TAILSCALE_AUTH_RE,
+    });
+    const elapsed = Date.now() - start;
+    assert(elapsed < 2_000, `expected a prompt return, took ${elapsed}ms`);
+    assertStringIncludes(
+      outcome.stderrSentinelMatch ?? "",
+      "https://example.com/a/t",
+    );
+  },
+});
+
+Deno.test("runHosts: a truncated capture is recorded on the run result", async () => {
+  setCommandExecutor(() =>
+    Promise.resolve({
+      code: 0,
+      signal: null,
+      stdout: "partial",
+      stderr: "",
+      outputTruncated: true,
+    })
+  );
+  try {
+    const [result] = await runHosts([plan("web-1")], baseOpts());
+    assertEquals(result.outputTruncated, true);
+    assertEquals(result.exitCode, 0);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("runHosts: a complete capture carries no truncation flag", async () => {
+  setCommandExecutor(() =>
+    Promise.resolve({ code: 0, signal: null, stdout: "all", stderr: "" })
+  );
+  try {
+    const [result] = await runHosts([plan("web-1")], baseOpts());
+    assert(!("outputTruncated" in result));
+  } finally {
+    resetCommandExecutor();
+  }
+});

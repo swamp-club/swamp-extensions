@@ -30,7 +30,7 @@ import {
 import { checkMasterWritable } from "./_lib/checks.ts";
 import type { CelEnvLike } from "./_lib/selectors.ts";
 import type { FleetContext } from "./_lib/operations.ts";
-import { SelectionSchema } from "./_lib/schemas.ts";
+import { HostResourceSchema, SelectionSchema } from "./_lib/schemas.ts";
 
 // ---------------------------------------------------------------------------
 // Test harness
@@ -876,6 +876,8 @@ const RESOLVE_FLEET = {
     kind: "ssh",
     user: "deploy",
     identityFile: "/secret/fleet-key",
+    // Proxy values may carry credentials: only a digest may reach a record.
+    proxyCommand: "ssh -W %h:%p tunnel:pr0xy-pass@bastion.internal",
   },
   hosts: [
     {
@@ -892,6 +894,7 @@ const RESOLVE_FLEET = {
       attrs: { region: "us-east-1" },
       transport: {
         identityContent: "-----BEGIN OPENSSH PRIVATE KEY-----\nsecretbytes\n",
+        proxyJump: "jump.internal",
       },
     },
     {
@@ -1055,7 +1058,11 @@ Deno.test("resolve: selection records carry no credential material", async () =>
       "identity",
       "PRIVATE KEY",
       "/secret/fleet-key",
-      "proxy",
+      "pr0xy-pass",
+      "bastion.internal",
+      "jump.internal",
+      "ProxyCommand",
+      "ProxyJump",
     ]
   ) {
     assert(
@@ -1063,6 +1070,162 @@ Deno.test("resolve: selection records carry no credential material", async () =>
       `selection record must not contain '${leak}'`,
     );
   }
+});
+
+Deno.test("resolve: ssh hosts carry connection facts, tailscale hosts none (#4768)", async () => {
+  const h = makeHarness(RESOLVE_FLEET, "resolve");
+  const parsed = SelectionSchema.parse((await runResolveOn(h, "all")).data);
+  const byName = new Map(parsed.hosts.map((x) => [x.name, x]));
+  const web1 = byName.get("web-1")!;
+  const web2 = byName.get("web-2")!;
+  assertEquals(web1.controlMaster, true);
+  assert(/^[0-9a-f]{64}$/.test(web1.proxyDigest ?? ""));
+  // web-2 adds a ProxyJump on top of the fleet ProxyCommand: another digest.
+  assert(web2.proxyDigest !== undefined);
+  assert(web1.proxyDigest !== web2.proxyDigest);
+  assertEquals(web1.hostKeyPolicy, undefined);
+  assertEquals(web1.bindAddress, undefined);
+  const edge = byName.get("edge-1")!;
+  for (
+    const field of [
+      "hostKeyPolicy",
+      "proxyDigest",
+      "bindAddress",
+      "controlMaster",
+      "controlOptions",
+    ]
+  ) {
+    assert(!(field in edge), `tailscale host must not carry ${field}`);
+  }
+});
+
+/** One-host fleet reaching 10.0.0.50, with transport overrides. */
+function routeFleet(name: string, transport: Record<string, unknown> = {}) {
+  return {
+    name,
+    transport: { kind: "ssh", user: "ops", ...transport },
+    hosts: [{ name: "fw-1", address: "10.0.0.50", tags: [], attrs: {} }],
+  };
+}
+
+async function resolvedHost(globalArgs: Record<string, unknown>) {
+  const h = makeHarness(globalArgs, "resolve");
+  const parsed = SelectionSchema.parse((await runResolveOn(h, "all")).data);
+  return parsed.hosts[0];
+}
+
+Deno.test("resolve: two fleets reaching a host by different routes are told apart (#4768)", async () => {
+  const direct = await resolvedHost(routeFleet("direct"));
+  const jumped = await resolvedHost(
+    routeFleet("jumped", { proxyJump: "bastion.example.com" }),
+  );
+  const jumpedToo = await resolvedHost(
+    routeFleet("jumped-too", { proxyJump: "bastion.example.com" }),
+  );
+  const bound = await resolvedHost(
+    routeFleet("bound", { extraOptions: ["BindAddress=192.0.2.7"] }),
+  );
+  const noMux = await resolvedHost(
+    routeFleet("no-mux", {
+      controlMaster: { enabled: false },
+      extraOptions: ["ControlMaster=yes", "ControlPath=/tmp/cm-%C"],
+    }),
+  );
+  // Same address, port and user everywhere: only the route facts differ.
+  assertEquals(direct.proxyDigest, undefined);
+  assert(jumped.proxyDigest !== undefined);
+  assertEquals(jumped.proxyDigest, jumpedToo.proxyDigest);
+  assertEquals(bound.bindAddress, "192.0.2.7");
+  assertEquals(direct.controlMaster, true);
+  assertEquals(noMux.controlMaster, false);
+  assertEquals(noMux.controlOptions, [
+    "ControlMaster=yes",
+    "ControlPath=/tmp/cm-%C",
+  ]);
+});
+
+const PINNED_KEY = `ssh-ed25519 ${btoa("fw-host-key")}`;
+
+/** Two hosts, one pinned and one insecure (the #4764 reproduction). */
+const POLICY_FLEET = {
+  name: "policy-fleet",
+  transport: { kind: "ssh", user: "ops" },
+  hosts: [
+    {
+      name: "pinned-1",
+      address: "10.0.0.61",
+      tags: [],
+      attrs: {},
+      transport: { hostKeyPolicy: "pinned", hostKeys: [PINNED_KEY] },
+    },
+    {
+      name: "insecure-1",
+      address: "10.0.0.62",
+      tags: [],
+      attrs: {},
+      transport: { hostKeyPolicy: "insecure" },
+    },
+    {
+      name: "keys-only",
+      address: "10.0.0.63",
+      tags: [],
+      attrs: {},
+      transport: { hostKeys: [PINNED_KEY] },
+    },
+    { name: "legacy", address: "10.0.0.64", tags: [], attrs: {} },
+  ],
+};
+
+Deno.test("resolve: each host reports its effective host-key policy (#4764)", async () => {
+  const h = makeHarness(POLICY_FLEET, "resolve");
+  const parsed = SelectionSchema.parse((await runResolveOn(h, "all")).data);
+  assertEquals(
+    parsed.hosts.map((x) => [x.name, x.hostKeyPolicy]),
+    [
+      ["pinned-1", "pinned"],
+      ["insecure-1", "insecure"],
+      ["keys-only", "pinned"],
+      ["legacy", undefined],
+    ],
+  );
+  // Public key material stays out of the selection record.
+  assert(!JSON.stringify(parsed).includes(btoa("fw-host-key")));
+});
+
+Deno.test("apply: host records carry the same connection facts (#4768, #4764)", async () => {
+  const h = makeHarness(
+    {
+      ...POLICY_FLEET,
+      transport: {
+        kind: "ssh",
+        user: "ops",
+        proxyJump: "jump.internal",
+        extraOptions: ["BindAddress=192.0.2.7"],
+      },
+    },
+    "apply",
+  );
+  await model.methods.apply.execute({}, h.ctx);
+  const pinned = HostResourceSchema.parse(h.resources.get("host-pinned-1"));
+  const insecure = HostResourceSchema.parse(
+    h.resources.get("host-insecure-1"),
+  );
+  assertEquals(pinned.hostKeyPolicy, "pinned");
+  assertEquals(insecure.hostKeyPolicy, "insecure");
+  assertEquals(pinned.bindAddress, "192.0.2.7");
+  assertEquals(pinned.controlMaster, true);
+  assert(/^[0-9a-f]{64}$/.test(pinned.proxyDigest ?? ""));
+  assertEquals(pinned.proxyDigest, insecure.proxyDigest);
+  assert(!JSON.stringify(pinned).includes("jump.internal"));
+});
+
+Deno.test("apply: tailscale host records carry no connection facts", async () => {
+  const h = makeHarness(FLEET, "apply");
+  await model.methods.apply.execute({}, h.ctx);
+  const edge = HostResourceSchema.parse(h.resources.get("host-edge-1"));
+  assertEquals(edge.controlMaster, undefined);
+  assertEquals(edge.proxyDigest, undefined);
+  assertEquals(edge.hostKeyPolicy, undefined);
 });
 
 Deno.test("resolve: same selector reuses one instance, different selectors do not", async () => {
