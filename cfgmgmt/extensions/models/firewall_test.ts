@@ -52,10 +52,18 @@ function ufw(status: string): FakeRule[] {
   ];
 }
 
-const FIREWALLD: FakeRule = {
-  match: "firewall-cmd --state",
-  stdout: "running\n",
-};
+// A running firewalld whose permanent config holds none of the wanted rules:
+// the fake answers unmatched commands with exit 0, which a --query would read
+// as "already saved".
+const FIREWALLD: FakeRule[] = [
+  { match: "firewall-cmd --state", stdout: "running\n" },
+  { match: "firewall-cmd --permanent --query-", exitCode: 1 },
+  {
+    match: "firewall-cmd --help",
+    stdout:
+      "Usage: firewall-cmd [OPTIONS...]\n  --check-config  Check permanent configuration\n",
+  },
+];
 
 function iptables(rules: string): FakeRule[] {
   return [{
@@ -130,7 +138,7 @@ Deno.test("firewall check: ufw action and direction are matched", async () => {
 });
 
 Deno.test("firewall check: firewalld rich rule action and port are matched", async () => {
-  const rule = (port: string, action: string) => [FIREWALLD, {
+  const rule = (port: string, action: string) => [...FIREWALLD, {
     match: "--list-rich-rules",
     stdout:
       `rule family="ipv4" source address="10.0.0.0/8" port port="${port}" protocol="tcp" ${action}\n`,
@@ -142,7 +150,7 @@ Deno.test("firewall check: firewalld rich rule action and port are matched", asy
 });
 
 Deno.test("firewall check: firewalld outbound rules fail clearly", async () => {
-  await withFakeSsh([FIREWALLD], async () => {
+  await withFakeSsh([...FIREWALLD], async () => {
     const ctx = fakeContext(args({ direction: "out" }));
     await assertRejects(() => model.methods.check.execute({}, ctx));
     assertEquals(ctx.writes[0].data.status, "failed");
@@ -167,7 +175,7 @@ Deno.test("firewall: no backend fails check and apply", async () => {
 });
 
 Deno.test("firewall apply: firewalld rich rule is quoted once", async () => {
-  await withFakeSsh([FIREWALLD], async (fake) => {
+  await withFakeSsh([...FIREWALLD], async (fake) => {
     const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
     await model.methods.apply.execute({}, ctx);
     assertEquals(ctx.writes[0].data.status, "applied");
@@ -212,7 +220,7 @@ Deno.test("firewall apply: a failing iptables command records failed", async () 
 
 Deno.test("firewall apply: a failing firewalld reload records failed", async () => {
   await withFakeSsh([
-    FIREWALLD,
+    ...FIREWALLD,
     { match: "firewall-cmd --reload", exitCode: 1 },
   ], async () => {
     const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
@@ -435,7 +443,7 @@ Deno.test("firewall apply: commands for existing configs are unchanged", async (
     true,
   );
   assertEquals(
-    (await applyCommands([FIREWALLD])).includes(
+    (await applyCommands([...FIREWALLD])).includes(
       "firewall-cmd --permanent --add-port=80/tcp",
     ),
     true,
@@ -443,11 +451,11 @@ Deno.test("firewall apply: commands for existing configs are unchanged", async (
 });
 
 function firewalldRich(rules: string): FakeRule[] {
-  return [FIREWALLD, { match: "--list-rich-rules", stdout: rules }];
+  return [...FIREWALLD, { match: "--list-rich-rules", stdout: rules }];
 }
 
 Deno.test("firewall apply: firewalld destination sets family and uses a rich rule", async () => {
-  const commands = await applyCommands([FIREWALLD], {
+  const commands = await applyCommands([...FIREWALLD], {
     destination: "10.0.0.5",
   });
   assertEquals(
@@ -457,7 +465,7 @@ Deno.test("firewall apply: firewalld destination sets family and uses a rich rul
     true,
     commands.join("\n"),
   );
-  const both = await applyCommands([FIREWALLD], {
+  const both = await applyCommands([...FIREWALLD], {
     source: "2001:db8::/64",
     destination: "2001:db8::1",
     action: "deny",
@@ -659,7 +667,7 @@ for (
 
 Deno.test("firewall check: firewalld plain-port configs do not read rich rules", async () => {
   const rules = [
-    FIREWALLD,
+    ...FIREWALLD,
     {
       match: "--list-rich-rules",
       stdout:
@@ -980,7 +988,7 @@ Deno.test("firewall apply: iptables checks a delete with iptables -C first", asy
 });
 
 Deno.test("firewall apply: firewalld checks the permanent config before reloading", async () => {
-  await withFakeSsh([FIREWALLD], async (fake) => {
+  await withFakeSsh([...FIREWALLD], async (fake) => {
     const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
     await model.methods.apply.execute({}, ctx);
     const cmds = await fake.commands();
@@ -995,8 +1003,12 @@ Deno.test("firewall apply: firewalld checks the permanent config before reloadin
 
 Deno.test("firewall apply: a failing firewalld --check-config undoes the write and never reloads", async () => {
   await withFakeSsh([
-    FIREWALLD,
-    { match: "--check-config", exitCode: 1, stdout: "Error: INVALID_RULE" },
+    ...FIREWALLD,
+    {
+      match: "firewall-cmd --check-config",
+      exitCode: 1,
+      stdout: "Error: INVALID_RULE",
+    },
   ], async (fake) => {
     const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
     await assertRejects(
@@ -1012,7 +1024,7 @@ Deno.test("firewall apply: a failing firewalld --check-config undoes the write a
 
 Deno.test("firewall apply: a rejected firewalld permanent write changes nothing", async () => {
   await withFakeSsh([
-    FIREWALLD,
+    ...FIREWALLD,
     {
       match: "--permanent --add-rich-rule",
       exitCode: 1,
@@ -1100,16 +1112,24 @@ Deno.test("firewall apply: rules that do not admit this session are removed", as
 
 Deno.test("firewall apply: an IPv6 or IPv4-mapped session is matched", async () => {
   for (
-    const [session, source] of [
-      ["2001:db8::7 52344 2001:db8::10 22", "2001:db8::/64"],
-      ["::ffff:198.51.100.7 52344 ::ffff:203.0.113.10 22", "198.51.100.0/24"],
-    ]
+    const [session, source, listing] of [
+      [
+        "2001:db8::7 52344 2001:db8::10 22",
+        "2001:db8::/64",
+        ufw("22/tcp (v6)                ALLOW       2001:db8::/64\n"),
+      ],
+      [
+        "::ffff:198.51.100.7 52344 ::ffff:203.0.113.10 22",
+        "198.51.100.0/24",
+        iptables(
+          "-A INPUT -s 198.51.100.0/24 -p tcp -m tcp --dport 22 -j ACCEPT\n",
+        ),
+      ],
+    ] as const
   ) {
     await withFakeSsh([
       { match: "SSH_CONNECTION", stdout: session },
-      ...iptables(
-        `-A INPUT -s ${source} -p tcp -m tcp --dport 22 -j ACCEPT\n`,
-      ),
+      ...listing,
     ], async () => {
       await assertRejects(
         () =>
@@ -1160,7 +1180,7 @@ Deno.test("firewall apply: a link-local session with a zone is matched", async (
   const source = "fe80::/64";
   await withFakeSsh([
     { match: "SSH_CONNECTION", stdout: "fe80::7%eth0 52344 fe80::10%eth0 22" },
-    ...iptables(`-A INPUT -s ${source} -p tcp -m tcp --dport 22 -j ACCEPT\n`),
+    ...ufw(`22/tcp (v6)                ALLOW       ${source}\n`),
   ], async () => {
     await assertRejects(
       () =>
@@ -1193,6 +1213,190 @@ Deno.test("firewall apply: an unreadable session also refuses port 22 behind por
       assertEquals(
         (await fake.commands()).some((c) => c.includes("iptables -D")),
         false,
+      );
+    });
+  }
+});
+
+// ---- swamp-club #4779: follow-ups to the #4776 pre-checks
+
+Deno.test("firewall apply: iptables does not guard an IPv6 session it cannot affect", async () => {
+  const rule = "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n";
+  const cmds = await applyCommands([
+    { match: "SSH_CONNECTION", stdout: "2001:db8::7 52344 2001:db8::10 22" },
+    ...iptables(rule),
+  ], { port: 22, ensure: "absent" });
+  assert(cmds.some((c) => c.includes("iptables -D")), cmds.join("\n"));
+  // ufw rules without an address cover IPv6 too, so ufw still refuses.
+  await withFakeSsh([
+    { match: "SSH_CONNECTION", stdout: "2001:db8::7 52344 2001:db8::10 22" },
+    ...ufw("22/tcp (v6)                ALLOW       Anywhere (v6)\n"),
+  ], async () => {
+    await assertRejects(
+      () =>
+        model.methods.apply.execute(
+          {},
+          fakeContext(args({ port: 22, ensure: "absent" })),
+        ),
+      Error,
+      "admits this run's SSH session",
+    );
+  });
+});
+
+Deno.test("firewall apply: firewalld queries the permanent config before writing", async () => {
+  await withFakeSsh([...FIREWALLD], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    const query = cmds.indexOf("firewall-cmd --permanent --query-port=80/tcp");
+    const write = cmds.indexOf("firewall-cmd --permanent --add-port=80/tcp");
+    assert(query >= 0 && query < write, cmds.join("\n"));
+  });
+});
+
+Deno.test("firewall apply: a rule already saved in firewalld is reloaded, not written", async () => {
+  await withFakeSsh([
+    { match: "--query-port", exitCode: 0, stdout: "yes" },
+    ...FIREWALLD,
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.includes("--add-port")), false);
+    assert(cmds.includes("firewall-cmd --reload"));
+    assertStringIncludes(
+      String(ctx.writes[0].data.preCheck),
+      "the permanent config already matched",
+    );
+  });
+});
+
+Deno.test("firewall apply: a failed check never undoes a rule that was saved before", async () => {
+  for (const ensure of ["present", "absent"]) {
+    // present: the rule is already saved; absent: it is already gone.
+    const saved = ensure === "present" ? 0 : 1;
+    const running = ensure === "absent" ? "80/tcp" : "";
+    await withFakeSsh([
+      { match: "--query-port", exitCode: saved },
+      {
+        match: "firewall-cmd --check-config",
+        exitCode: 1,
+        stdout: "Error: bad zone",
+      },
+      { match: "--list-ports", stdout: running },
+      ...FIREWALLD,
+    ], async (fake) => {
+      const ctx = fakeContext(args({ ensure }));
+      await assertRejects(
+        () => model.methods.apply.execute({}, ctx),
+        Error,
+        "the permanent config was not changed and nothing was reloaded",
+      );
+      const cmds = await fake.commands();
+      assertEquals(
+        cmds.some((c) => /--(add|remove)-port/.test(c)),
+        false,
+        cmds.join("\n"),
+      );
+      assertEquals(cmds.includes("firewall-cmd --reload"), false);
+    });
+  }
+});
+
+Deno.test("firewall apply: a failed firewalld query refuses before any change", async () => {
+  await withFakeSsh([
+    { match: "--query-port", exitCode: 2, stdout: "Error: INVALID_ZONE" },
+    ...FIREWALLD,
+  ], async (fake) => {
+    await assertRejects(
+      () => model.methods.apply.execute({}, fakeContext(args())),
+      Error,
+      "firewall-cmd --permanent --query rejected the rule, so nothing was changed: Error: INVALID_ZONE",
+    );
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => /--add-port|--reload/.test(c)), false);
+  });
+});
+
+Deno.test("firewall apply: --check-config support is read from --help, not from error text", async () => {
+  // A firewalld without --check-config: the write is the only check.
+  await withFakeSsh([
+    {
+      match: "firewall-cmd --help",
+      stdout: "Usage: firewall-cmd [OPTIONS...]\n  --reload  Reload firewall\n",
+    },
+    ...FIREWALLD,
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes("firewall-cmd --check-config"), false);
+    assert(cmds.includes("firewall-cmd --reload"));
+    assertStringIncludes(
+      String(ctx.writes[0].data.preCheck),
+      "this firewalld has no --check-config",
+    );
+  });
+  // One that has it: a config error mentioning an unknown option is still a
+  // failed check, so the write is undone and nothing is reloaded.
+  await withFakeSsh([
+    {
+      match: "firewall-cmd --check-config",
+      exitCode: 1,
+      stdout: "Error: INVALID_ZONE: unknown option 'foo' in public.xml",
+    },
+    ...FIREWALLD,
+  ], async (fake) => {
+    await assertRejects(
+      () => model.methods.apply.execute({}, fakeContext(args())),
+      Error,
+      "the permanent change was undone and nothing was reloaded",
+    );
+    const cmds = await fake.commands();
+    assert(cmds.includes("firewall-cmd --permanent --remove-port=80/tcp"));
+    assertEquals(cmds.includes("firewall-cmd --reload"), false);
+  });
+});
+
+Deno.test("firewall apply: an iptables add never takes a comment from another rule", async () => {
+  // A different rule on the host carries a comment with quotes; the add's
+  // restore line is built from the config alone.
+  await withFakeSsh(
+    iptables(
+      `-A INPUT -p tcp -m tcp --dport 81 -m comment --comment "it's \\"odd\\"" -j ACCEPT\n`,
+    ),
+    async (fake) => {
+      const ctx = fakeContext(args({ comment: "web" }));
+      await model.methods.apply.execute({}, ctx);
+      const test = (await fake.commands()).find((c) =>
+        c.includes("iptables-restore --test")
+      );
+      assertStringIncludes(
+        String(test),
+        `-A INPUT -p tcp --dport 80 -m comment --comment "web" -j ACCEPT`,
+      );
+      assertEquals(String(test).includes("odd"), false);
+    },
+  );
+});
+
+Deno.test("firewall apply: a firewalld --help that fails or prints nothing refuses before any change", async () => {
+  for (const help of [{ exitCode: 127 }, { exitCode: 0, stdout: "" }]) {
+    await withFakeSsh([
+      { match: "firewall-cmd --help", ...help },
+      ...FIREWALLD,
+    ], async (fake) => {
+      await assertRejects(
+        () => model.methods.apply.execute({}, fakeContext(args())),
+        Error,
+        "whether this firewalld has --check-config is unknown; nothing was changed",
+      );
+      const cmds = await fake.commands();
+      assertEquals(
+        cmds.some((c) => /--add-port|--reload|--check-config$/.test(c)),
+        false,
+        cmds.join("\n"),
       );
     });
   }

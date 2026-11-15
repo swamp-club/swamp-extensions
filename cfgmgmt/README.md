@@ -2034,25 +2034,29 @@ destinations never match.
   too, before connecting.
 - **The backend rejects the rule.** Each backend checks the exact rule first:
 
-  | Backend   | Check                                                                                                                                                            |
-  | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | ufw       | The same command with `ufw --dry-run`                                                                                                                            |
-  | iptables  | An add: `iptables-restore --test --noflush` on the rule. A delete: `iptables -C` (it also fails when the rule to remove is not there as written)                 |
-  | firewalld | The `--permanent` write, which does not change the running rules, then `firewall-cmd --check-config`. If that fails, the write is undone and nothing is reloaded |
+  | Backend   | Check                                                                                                                                                                                                                                                                                                            |
+  | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | ufw       | The same command with `ufw --dry-run`                                                                                                                                                                                                                                                                            |
+  | iptables  | An add: `iptables-restore --test --noflush` on the rule. A delete: `iptables -C` (it also fails when the rule to remove is not there as written)                                                                                                                                                                 |
+  | firewalld | The `--permanent` write, which does not change the running rules, then `firewall-cmd --check-config` before `--reload`. The permanent config is queried first: a rule already saved there is not written again, only reloaded. If the check fails, only a write this run made is undone, and nothing is reloaded |
 
   When `iptables-restore` is not installed, the add goes ahead unchecked. A
-  firewalld too old for `--check-config` relies on the `--permanent` write
-  alone. `preCheck` in the output names the check that ran, or says none could.
+  firewalld too old for `--check-config` (read from `firewall-cmd --help`)
+  relies on the `--permanent` write alone; if `--help` itself fails, `apply`
+  refuses before changing anything. `preCheck` in the output names the check
+  that ran, or says none could.
 - **The rule admits this run's own SSH session.** `ensure: absent` on an inbound
   tcp `allow` rule is refused when the rule's port is the session's SSH port and
   its `source` and `destination` (where set) contain the session's addresses,
   read from `SSH_CONNECTION` on the host. Removing it could cut the run off and
-  lock the operator out. A link-local address's zone (`%eth0`) is ignored. If
-  the session cannot be read, any such rule on `nodePort` or on port 22 is
-  refused (behind port forwarding the host's SSH port is not `nodePort`). The
-  check does not read the rest of the ruleset, so it also refuses when another
-  rule would still admit the session. Set `allowRemovingOwnAccess: true` to
-  remove the rule anyway. Adding `deny` or `reject` rules is never refused.
+  lock the operator out. A link-local address's zone (`%eth0`) is ignored. On
+  the iptables backend an IPv6 session is not guarded, since its IPv4 rules
+  cannot affect it. If the session cannot be read, any such rule on `nodePort`
+  or on port 22 is refused (behind port forwarding the host's SSH port is not
+  `nodePort`). The check does not read the rest of the ruleset, so it also
+  refuses when another rule would still admit the session. Set
+  `allowRemovingOwnAccess: true` to remove the rule anyway. Adding `deny` or
+  `reject` rules is never refused.
 
 Apart from the address check, these checks run only in `apply`: `check` can
 report `non_compliant` for a change `apply` then refuses.

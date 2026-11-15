@@ -211,8 +211,6 @@ async function socketName(key: string): Promise<string> {
     .join("");
 }
 
-// ssh failures that waiting will not fix: retrying them only delays the
-// error by minutes. Anything else (refused, timed out, reset) is retried.
 /**
  * Bounds how long a connection that stops answering can hold a run. Without
  * them a master whose packets stop arriving (a firewall change that drops this
@@ -231,6 +229,8 @@ const DEAD_LINK_OPTS = [
   "ServerAliveCountMax=4",
 ];
 
+// ssh failures that waiting will not fix: retrying them only delays the
+// error by minutes. Anything else (refused, timed out, reset) is retried.
 const PERMANENT_SSH_ERROR =
   /Permission denied|Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|Could not resolve hostname|Too many authentication failures|no such identity|Bad configuration option|Bad port|too long for Unix domain socket/i;
 

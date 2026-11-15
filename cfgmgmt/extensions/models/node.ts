@@ -46,7 +46,7 @@ const InfoSchema = z.object({
  */
 export const model = {
   type: "@swamp/cfgmgmt/node",
-  version: "2026.11.15.2",
+  version: "2026.11.15.3",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -60,6 +60,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.15.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.3",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -563,6 +563,12 @@ async function refuseRemovingOwnAccess(
     return;
   }
   const session = await readSession(client);
+  // The iptables backend runs iptables only, so its IPv4 rules cannot affect
+  // an IPv6 session (an IPv4-mapped one is IPv4 on the wire).
+  if (current.backend === "iptables" && session) {
+    const from = parseNetwork(session.client);
+    if (from && unmapped(from).family === 6) return;
+  }
   const admits = session
     ? g.port === session.port &&
       (!g.source || networkContains(g.source, session.client)) &&
@@ -694,50 +700,84 @@ async function preCheck(
 /**
  * firewalld: the permanent write is its own syntax check and leaves the
  * running rules alone; `--check-config` then checks the whole permanent
- * configuration before `--reload` makes it live. When that check fails the
- * permanent write is undone and nothing is reloaded.
+ * configuration before `--reload` makes it live.
+ *
+ * The permanent config is queried first, because `gather` reads only the
+ * running rules: a rule already saved but never reloaded needs no write, only
+ * the reload. When the check fails, only a write this run made is undone, so a
+ * rule that was there before is never removed (or added) by the undo, and
+ * nothing is reloaded. Whether this firewalld has `--check-config` at all is
+ * read from `--help`, never guessed from a failure's text.
  */
 async function applyFirewalld(client: SshConn, g: GlobalArgs): Promise<string> {
   const so = sudoOpts(g);
-  const op = (add: boolean) =>
-    firewalldUsesPort(g)
-      ? `${add ? "--add-port" : "--remove-port"}=${g.port}/${g.protocol}`
-      : `${add ? "--add-rich-rule" : "--remove-rich-rule"}=${
-        shellEscape(firewalldRichRule(g))
-      }`;
+  const rule = firewalldUsesPort(g)
+    ? { kind: "port", value: `${g.port}/${g.protocol}` }
+    : { kind: "rich-rule", value: shellEscape(firewalldRichRule(g)) };
+  const op = (verb: "add" | "remove" | "query") =>
+    `firewall-cmd --permanent --${verb}-${rule.kind}=${rule.value}`;
   const add = g.ensure === "present";
-  const write = await execSudo(
-    client,
-    `firewall-cmd --permanent ${op(add)}`,
-    so,
-  );
-  if (write.exitCode !== 0) {
+
+  // Exit 0: the rule is in the permanent config; 1: it is not.
+  const query = await execSudo(client, op("query"), so);
+  if (query.exitCode !== 0 && query.exitCode !== 1) {
     refuse(
-      "firewall-cmd --permanent",
-      write.stderr.trim() || write.stdout.trim(),
+      "firewall-cmd --permanent --query",
+      query.stderr.trim() || query.stdout.trim() || `exit ${query.exitCode}`,
     );
   }
-  let checked = "firewall-cmd --permanent, then --check-config";
-  const check = await execSudo(client, `firewall-cmd --check-config`, so);
-  const detail = check.stderr.trim() || check.stdout.trim();
-  if (check.exitCode !== 0 && /unrecognized|unknown option/i.test(detail)) {
-    checked =
-      "firewall-cmd --permanent only: this firewalld has no --check-config";
-  } else if (check.exitCode !== 0) {
-    const undo = await execSudo(
-      client,
-      `firewall-cmd --permanent ${op(!add)}`,
-      so,
+  // Read before any change: a probe that fails says nothing about the option,
+  // so it refuses rather than dropping the check.
+  const help = await execSudo(client, `firewall-cmd --help`, so);
+  const usage = `${help.stdout}\n${help.stderr}`;
+  if (help.exitCode !== 0 || usage.trim() === "") {
+    throw new Error(
+      `firewall-cmd --help failed (exit ${help.exitCode}), so whether this ` +
+        `firewalld has --check-config is unknown; nothing was changed`,
     );
-    const undone = undo.exitCode === 0
-      ? "the permanent change was undone and nothing was reloaded"
-      : `undoing the permanent change also failed (${
-        undo.stderr.trim() || `exit ${undo.exitCode}`
-      }), so the permanent configuration needs repair; nothing was reloaded`;
+  }
+  const hasCheckConfig = usage.includes("--check-config");
+
+  const wrote = (query.exitCode === 0) !== add;
+  if (wrote) {
+    const write = await execSudo(client, op(add ? "add" : "remove"), so);
+    if (write.exitCode !== 0) {
+      refuse(
+        "firewall-cmd --permanent",
+        write.stderr.trim() || write.stdout.trim(),
+      );
+    }
+  }
+
+  const step = wrote
+    ? "firewall-cmd --permanent"
+    : "the permanent config already matched, so no write";
+  if (!hasCheckConfig) {
+    await execChecked(
+      client,
+      `firewall-cmd --reload`,
+      so,
+      "firewall-cmd --reload",
+    );
+    return `${step}; this firewalld has no --check-config`;
+  }
+  const check = await execSudo(client, `firewall-cmd --check-config`, so);
+  if (check.exitCode !== 0) {
+    const detail = check.stderr.trim() || check.stdout.trim();
+    let outcome =
+      "the permanent config was not changed and nothing was reloaded";
+    if (wrote) {
+      const undo = await execSudo(client, op(add ? "remove" : "add"), so);
+      outcome = undo.exitCode === 0
+        ? "the permanent change was undone and nothing was reloaded"
+        : `undoing the permanent change also failed (${
+          undo.stderr.trim() || `exit ${undo.exitCode}`
+        }), so the permanent configuration needs repair; nothing was reloaded`;
+    }
     throw new Error(
       `firewall-cmd --check-config failed${
         detail ? `: ${detail}` : ""
-      }; ${undone}`,
+      }; ${outcome}`,
     );
   }
   await execChecked(
@@ -746,7 +786,7 @@ async function applyFirewalld(client: SshConn, g: GlobalArgs): Promise<string> {
     so,
     "firewall-cmd --reload",
   );
-  return checked;
+  return `${step}, then --check-config`;
 }
 
 function emptyCurrent(): Current {
@@ -765,7 +805,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.11.15.2",
+  version: "2026.11.15.3",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -782,6 +822,12 @@ export const model = {
       toVersion: "2026.11.15.2",
       description:
         "Add allowRemovingOwnAccess (default false); existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.3",
+      description:
+        "No schema changes; firewalld undoes only its own write, and iptables does not guard IPv6 sessions",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

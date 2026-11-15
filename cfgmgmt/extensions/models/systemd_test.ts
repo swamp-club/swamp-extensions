@@ -736,24 +736,37 @@ Deno.test("systemd apply: a unit that settles running, or a oneshot that succeed
   assertEquals((await applyStart(settled(UP, oneshot))).data.status, "applied");
 });
 
-Deno.test("systemd apply: the settle runs on the host and waits while activating", async () => {
+Deno.test("systemd apply: the settle runs on the host and waits there while activating", async () => {
   await withFakeSsh([
     settled(UP, UP),
     { match: "systemctl show", stdout: STOPPED, once: true },
     { match: "systemctl show", stdout: RUNNING },
   ], async (fake) => {
-    const started = Date.now();
     await model.methods.apply.execute(
       {},
       fakeContext(args({ ensure: "running" })),
     );
-    assert(Date.now() - started < 3000, "waited locally");
-    const settle = (await fake.commands()).find((c) =>
-      c.includes("__swamp_settled__")
+    const cmds = await fake.commands();
+    // One remote command holds the whole wait: the first read, the settle,
+    // the poll while activating and the last read, in that order. Nothing
+    // else runs between the start and it, so no wait happens locally.
+    const settles = cmds.filter((c) => c.includes("__swamp_settled__"));
+    assertEquals(settles.length, 1, cmds.join("\n"));
+    const settle = settles[0];
+    const order = [
+      "systemctl show",
+      "echo __swamp_settled__",
+      "sleep 3",
+      "activating|reloading",
+      "sleep 1",
+    ].map((part) => settle.indexOf(part));
+    assert(
+      order.every((i, k) => i >= 0 && (k === 0 || i > order[k - 1])),
+      settle,
     );
-    assert(settle !== undefined);
-    assertStringIncludes(settle, "sleep 3");
-    assertStringIncludes(settle, "activating|reloading");
+    assert(settle.lastIndexOf("systemctl show") > order[4], settle);
+    const start = cmds.findIndex((c) => c.includes("systemctl start"));
+    assertEquals(cmds[start + 1], settle);
   });
 });
 
