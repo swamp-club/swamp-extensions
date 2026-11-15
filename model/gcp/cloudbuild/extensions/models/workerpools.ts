@@ -204,7 +204,7 @@ const GlobalArgsSchema = z.object({
         "Immutable. Route all traffic through PSC interface. Enable this if you want full control of traffic in the private pool. Configure Cloud NAT for the subnet of network attachment if you need to access public Internet. If false, Only route RFC 1918 (10.0.0.0/8, 172.16.0.0/12, and 192.168.0.0/16) and RFC 6598 (100.64.0.0/10) through PSC interface.",
       ).optional(),
     }).describe(
-      "Immutable. Deprecated: Private Service Connect is no longer supported. Private Service Connect(PSC) Network configuration for the pool.",
+      "Immutable. Private Service Connect(PSC) Network configuration for the pool.",
     ).optional(),
     workerConfig: z.object({
       diskSizeGb: z.string().describe(
@@ -224,7 +224,7 @@ const GlobalArgsSchema = z.object({
           "MACHINE_SERIES_C",
         ]),
       ).describe(
-        "Optional. Ranked list (earlier items have higher priority) of Machine Series to consider when provisioning worker VMs. The pool's requirements will be matched to a [pre-sized machine type](/compute/docs/general-purpose-machines) which is available in the pool's region. If left blank, Cloud Build will use a sensible default.",
+        "Optional. Ranked list (earlier items have higher priority) of Machine Series to consider when provisioning Worker VMs. A concrete machine type will be selected based on machine availability in the given region.",
       ).optional(),
       workerRelease: z.string().describe(
         "Optional. Option to specify which release or release channel (rapid|regular|stable) to use to run this build.",
@@ -313,7 +313,7 @@ const InputsSchema = z.object({
         "Immutable. Route all traffic through PSC interface. Enable this if you want full control of traffic in the private pool. Configure Cloud NAT for the subnet of network attachment if you need to access public Internet. If false, Only route RFC 1918 (10.0.0.0/8, 172.16.0.0/12, and 192.168.0.0/16) and RFC 6598 (100.64.0.0/10) through PSC interface.",
       ).optional(),
     }).describe(
-      "Immutable. Deprecated: Private Service Connect is no longer supported. Private Service Connect(PSC) Network configuration for the pool.",
+      "Immutable. Private Service Connect(PSC) Network configuration for the pool.",
     ).optional(),
     workerConfig: z.object({
       diskSizeGb: z.string().describe(
@@ -333,7 +333,7 @@ const InputsSchema = z.object({
           "MACHINE_SERIES_C",
         ]),
       ).describe(
-        "Optional. Ranked list (earlier items have higher priority) of Machine Series to consider when provisioning worker VMs. The pool's requirements will be matched to a [pre-sized machine type](/compute/docs/general-purpose-machines) which is available in the pool's region. If left blank, Cloud Build will use a sensible default.",
+        "Optional. Ranked list (earlier items have higher priority) of Machine Series to consider when provisioning Worker VMs. A concrete machine type will be selected based on machine availability in the given region.",
       ).optional(),
       workerRelease: z.string().describe(
         "Optional. Option to specify which release or release channel (rapid|regular|stable) to use to run this build.",
@@ -375,7 +375,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Build WorkerPools. Registered at `@swamp/gcp/cloudbuild/workerpools`. */
 export const model = {
   type: "@swamp/gcp/cloudbuild/workerpools",
-  version: "2026.11.13.2",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -419,6 +419,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

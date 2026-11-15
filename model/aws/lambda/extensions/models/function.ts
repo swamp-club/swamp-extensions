@@ -188,6 +188,11 @@ const GlobalArgsSchema = z.object({
   FunctionName: z.string().min(1).describe(
     "The name of the Lambda function, up to 64 characters in length. If you don't specify a name, CFN generates one. If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name.",
   ).optional(),
+  AcceleratorConfig: z.object({
+    AcceleratorMemorySize: z.number().int().describe(
+      "The minimum amount of memory (in GB) of each accelerator device exposed to the execution environment. Lambda might allocate more, depending on the accelerator instance types available. Valid values: 3, 6, 12, 16, 24, 48.",
+    ),
+  }).optional(),
   Runtime: z.string().describe(
     "The identifier of the function's [runtime](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html). Runtime is required if the deployment package is a.zip file archive. Specifying a runtime results in an error if you're deploying a function using a container image. The following list includes deprecated runtimes. Lambda blocks creating new functions and updating existing functions shortly after each runtime is deprecated. For more information, see [Runtime use after deprecation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtime-deprecation-levels). For a list of all currently supported runtimes, see [Supported runtimes](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtimes-supported).",
   ).optional(),
@@ -328,6 +333,18 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Environment variables that are accessible from function code during execution.",
   ).optional(),
+  RuntimeConfig: z.object({
+    RuntimeAlias: z.string().max(128).regex(
+      new RegExp("^[A-Za-z0-9_]([A-Za-z0-9_.-]{0,126}[A-Za-z0-9_])?$"),
+    ).describe(
+      "The name of the runtime alias that controls the function's runtime update cadence (for example, stable or latest).",
+    ),
+    RuntimeArn: z.string().max(2048).regex(
+      new RegExp("^arn:[a-z-]+:lambda:[a-z0-9-]+:\\d{12}:runtime/.+$"),
+    ).describe(
+      "The Amazon Resource Name (ARN) of the runtime that the function uses.",
+    ),
+  }).optional(),
   EphemeralStorage: z.object({
     Size: z.number().int().min(512).max(32768).describe(
       "The size of the function's /tmp directory.",
@@ -369,6 +386,9 @@ const StateSchema = z.object({
   }).partial().optional(),
   FileSystemConfigs: z.array(FileSystemConfigStateSchema).optional(),
   FunctionName: z.string(),
+  AcceleratorConfig: z.object({
+    AcceleratorMemorySize: z.number(),
+  }).partial().optional(),
   Runtime: z.string().optional(),
   KmsKeyArn: z.string().optional(),
   PublishToLatestPublished: z.boolean().optional(),
@@ -417,6 +437,10 @@ const StateSchema = z.object({
   RecursiveLoop: z.string().optional(),
   Environment: z.object({
     Variables: z.record(z.string(), z.unknown()),
+  }).partial().optional(),
+  RuntimeConfig: z.object({
+    RuntimeAlias: z.string(),
+    RuntimeArn: z.string(),
   }).partial().optional(),
   Arn: z.string().optional(),
   EphemeralStorage: z.object({
@@ -503,6 +527,11 @@ const InputsSchema = z.object({
   FunctionName: z.string().min(1).describe(
     "The name of the Lambda function, up to 64 characters in length. If you don't specify a name, CFN generates one. If you specify a name, you cannot perform updates that require replacement of this resource. You can perform updates that require no or some interruption. If you must replace the resource, specify a new name.",
   ).optional(),
+  AcceleratorConfig: z.object({
+    AcceleratorMemorySize: z.number().int().describe(
+      "The minimum amount of memory (in GB) of each accelerator device exposed to the execution environment. Lambda might allocate more, depending on the accelerator instance types available. Valid values: 3, 6, 12, 16, 24, 48.",
+    ).optional(),
+  }).optional(),
   Runtime: z.string().describe(
     "The identifier of the function's [runtime](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html). Runtime is required if the deployment package is a.zip file archive. Specifying a runtime results in an error if you're deploying a function using a container image. The following list includes deprecated runtimes. Lambda blocks creating new functions and updating existing functions shortly after each runtime is deprecated. For more information, see [Runtime use after deprecation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtime-deprecation-levels). For a list of all currently supported runtimes, see [Supported runtimes](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtimes-supported).",
   ).optional(),
@@ -643,6 +672,18 @@ const InputsSchema = z.object({
   }).describe(
     "Environment variables that are accessible from function code during execution.",
   ).optional(),
+  RuntimeConfig: z.object({
+    RuntimeAlias: z.string().max(128).regex(
+      new RegExp("^[A-Za-z0-9_]([A-Za-z0-9_.-]{0,126}[A-Za-z0-9_])?$"),
+    ).describe(
+      "The name of the runtime alias that controls the function's runtime update cadence (for example, stable or latest).",
+    ).optional(),
+    RuntimeArn: z.string().max(2048).regex(
+      new RegExp("^arn:[a-z-]+:lambda:[a-z0-9-]+:\\d{12}:runtime/.+$"),
+    ).describe(
+      "The Amazon Resource Name (ARN) of the runtime that the function uses.",
+    ).optional(),
+  }).optional(),
   EphemeralStorage: z.object({
     Size: z.number().int().min(512).max(32768).describe(
       "The size of the function's /tmp directory.",
@@ -674,7 +715,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda Function. Registered at `@swamp/aws/lambda/function`. */
 export const model = {
   type: "@swamp/aws/lambda/function",
-  version: "2026.11.08.2",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -799,6 +840,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description: "Added: AcceleratorConfig, RuntimeConfig",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -69,6 +69,8 @@ const GlobalArgsSchema = z.object({
     z.string().min(1).max(11).regex(
       new RegExp("^((\\d{1,5}\\-\\d{1,5})|(\\d+))$"),
     ),
+  ).describe(
+    "The port ranges the resource configuration listens on, as single ports or ranges (for example, 80 or 1001-2000). Applies to SINGLE, GROUP, CHILD, and CIDR resource configurations. For a CIDR resource configuration with ProtocolType TCP_UDP, these ranges cover both TCP and UDP traffic, so include port 53 to carry DNS to the network segment.",
   ).optional(),
   ResourceConfigurationDefinition: z.record(z.string(), z.unknown()).optional(),
   GroupDomain: z.string().min(3).max(255).optional(),
@@ -80,7 +82,9 @@ const GlobalArgsSchema = z.object({
     new RegExp("^(?!rcfg-)(?![-])(?!.*[-]$)(?!.*[-]{2})[a-z0-9-]+$"),
   ).optional(),
   AllowAssociationToSharableServiceNetwork: z.boolean().optional(),
-  ProtocolType: z.enum(["TCP"]).optional(),
+  ProtocolType: z.enum(["TCP", "TCP_UDP"]).describe(
+    "The protocol the resource configuration accepts. SINGLE and GROUP resource configurations support TCP. CIDR resource configurations support TCP and TCP_UDP; use TCP_UDP to carry UDP traffic such as DNS on port 53.",
+  ).optional(),
   ResourceConfigurationType: z.enum(["GROUP", "CHILD", "SINGLE", "ARN", "CIDR"])
     .optional(),
   DomainVerificationId: z.string().min(20).max(20).regex(
@@ -121,6 +125,8 @@ const InputsSchema = z.object({
     z.string().min(1).max(11).regex(
       new RegExp("^((\\d{1,5}\\-\\d{1,5})|(\\d+))$"),
     ),
+  ).describe(
+    "The port ranges the resource configuration listens on, as single ports or ranges (for example, 80 or 1001-2000). Applies to SINGLE, GROUP, CHILD, and CIDR resource configurations. For a CIDR resource configuration with ProtocolType TCP_UDP, these ranges cover both TCP and UDP traffic, so include port 53 to carry DNS to the network segment.",
   ).optional(),
   ResourceConfigurationDefinition: z.record(z.string(), z.unknown()).optional(),
   GroupDomain: z.string().min(3).max(255).optional(),
@@ -132,7 +138,9 @@ const InputsSchema = z.object({
     new RegExp("^(?!rcfg-)(?![-])(?!.*[-]$)(?!.*[-]{2})[a-z0-9-]+$"),
   ).optional(),
   AllowAssociationToSharableServiceNetwork: z.boolean().optional(),
-  ProtocolType: z.enum(["TCP"]).optional(),
+  ProtocolType: z.enum(["TCP", "TCP_UDP"]).describe(
+    "The protocol the resource configuration accepts. SINGLE and GROUP resource configurations support TCP. CIDR resource configurations support TCP and TCP_UDP; use TCP_UDP to carry UDP traffic such as DNS on port 53.",
+  ).optional(),
   ResourceConfigurationType: z.enum(["GROUP", "CHILD", "SINGLE", "ARN", "CIDR"])
     .optional(),
   DomainVerificationId: z.string().min(20).max(20).regex(
@@ -161,7 +169,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for VpcLattice ResourceConfiguration. Registered at `@swamp/aws/vpclattice/resource-configuration`. */
 export const model = {
   type: "@swamp/aws/vpclattice/resource-configuration",
-  version: "2026.11.08.2",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -240,6 +248,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

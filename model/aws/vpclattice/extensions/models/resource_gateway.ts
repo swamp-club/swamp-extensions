@@ -140,7 +140,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for VpcLattice ResourceGateway. Registered at `@swamp/aws/vpclattice/resource-gateway`. */
 export const model = {
   type: "@swamp/aws/vpclattice/resource-gateway",
-  version: "2026.11.08.2",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -214,6 +214,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -332,13 +337,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          [
-            "VpcIdentifier",
-            "SubnetIds",
-            "IpAddressType",
-            "Name",
-            "ResourceConfigDnsResolution",
-          ],
+          ["VpcIdentifier", "SubnetIds", "IpAddressType", "Name"],
           credentials,
         );
         const handle = await context.writeResource(
