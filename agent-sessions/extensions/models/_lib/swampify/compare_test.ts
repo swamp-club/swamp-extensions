@@ -25,6 +25,8 @@ import {
   distinctOccurrences,
   findBuildSpan,
   forwardSwampCalls,
+  type MeasuredRun,
+  type MeasuredRuns,
   passesInput,
   runsTarget,
   swampRunCalls,
@@ -38,6 +40,8 @@ import {
   CAND_A,
   CAND_B,
   childSession,
+  cost,
+  fixSession,
   msAfter,
   occurrence,
   occurrencesItem,
@@ -58,10 +62,14 @@ const FACTS = {
   target: TARGET,
   builtAt: BUILT_AT,
 };
-const RUN = {
+const ZERO = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const RUN: MeasuredRun = {
   startedAt: "2026-11-02T10:30:00.000Z",
   wallMs: 1200,
-  outcome: "succeeded" as const,
+  outcome: "succeeded",
+  tokens: ZERO,
+  modelSteps: 0,
+  unrecordedSteps: 0,
 };
 const NOW = new Date("2026-11-06T00:00:00.000Z");
 
@@ -119,7 +127,7 @@ function inputs(over: Partial<CompareInputs> = {}): CompareInputs {
     records: [buildSession(), childSession(), laterSession()],
     historyItem: historyItem(),
     newestItem: newestItem(),
-    swampRun: RUN,
+    runs: { first: RUN },
     now: NOW,
     writerVersion: "test",
     ...over,
@@ -309,7 +317,7 @@ Deno.test("compare: in one long turn, the build counts only the calls from the p
     }])],
     TARGET,
     BUILT_AT,
-    span,
+    [span],
   );
   assertEquals(after.length, 1);
 });
@@ -392,7 +400,8 @@ Deno.test("compare: a run of the target by a subagent's own subagent during the 
   const records = [buildSession(), child, grand];
   const span = findBuildSpan(records, FACTS);
   assertEquals([...(span?.children ?? [])].sort(), ["child-1", "grand-1"]);
-  assertEquals(forwardSwampCalls(records, TARGET, BUILT_AT, span).length, 0);
+  assert(span);
+  assertEquals(forwardSwampCalls(records, TARGET, BUILT_AT, [span]).length, 0);
 });
 
 Deno.test("compare: no build session found refuses, saying to import first", () => {
@@ -489,7 +498,7 @@ Deno.test("compare: forward through swamp counts agent calls that ran the target
     [buildSession(), childSession(), laterSession()],
     TARGET,
     BUILT_AT,
-    findBuildSpan([buildSession(), childSession()], FACTS),
+    [findBuildSpan([buildSession(), childSession()], FACTS)!],
   );
   // the build span's own run is left out; the other behavior and git are not the target
   assertEquals(calls.length, 2);
@@ -514,7 +523,7 @@ Deno.test("compare: a target run before the build is not forward", () => {
     tokens: 1,
     calls: [targetRun(0)],
   }]);
-  assertEquals(forwardSwampCalls([before], TARGET, BUILT_AT, undefined), []);
+  assertEquals(forwardSwampCalls([before], TARGET, BUILT_AT, []), []);
 });
 
 // --- break-even --------------------------------------------------------------
@@ -550,21 +559,24 @@ Deno.test("compare: break-even is null when the swamp side never saves", () => {
 
 Deno.test("compare: a target with no run yet refuses, saying to run it once", () => {
   const e = assertThrows(
-    () => computeComparison(inputs({ swampRun: undefined })),
+    () => computeComparison(inputs({ runs: undefined })),
     CompareRefusal,
   );
   assert(e.message.includes("Run it once"));
 });
 
-Deno.test("compare: the swamp run is the first run's wall-clock and outcome, with no model tokens", () => {
+Deno.test("compare: a behavior run with no model steps is the first run's wall-clock and outcome, with zero tokens", () => {
   const c = computeComparison(
-    inputs({ swampRun: { ...RUN, outcome: "failed" } }),
+    inputs({ runs: { first: { ...RUN, outcome: "failed" } } }),
   );
   assertEquals(c.swampRun, {
+    startedAt: RUN.startedAt,
     wallMs: 1200,
-    tokens: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    tokens: ZERO,
+    modelSteps: 0,
     outcome: "failed",
   });
+  assertEquals(c.latestRun, undefined);
 });
 
 // --- money -------------------------------------------------------------------
@@ -636,12 +648,14 @@ function harness(
 }
 
 const firstRunSince: (string | undefined)[] = [];
-const settings = (run: "run" | "none" = "run") => ({
+const settings = (run: "run" | "none" | MeasuredRuns = "run") => ({
   now: NOW,
   writerVersion: "test",
-  firstRun: (_target: unknown, since?: string) => {
+  runs: (_target: unknown, since?: string) => {
     firstRunSince.push(since);
-    return Promise.resolve(run === "run" ? RUN : undefined);
+    return Promise.resolve(
+      run === "run" ? { first: RUN } : run === "none" ? undefined : run,
+    );
   },
 });
 
@@ -876,4 +890,198 @@ Deno.test("compare method: history of only capped occurrences shows 0 and says w
   assertEquals(comparison.breakEven, { low: null, high: null });
   assertEquals(h.warnings.length, 1);
   assert(h.warnings[0].includes("3 older ones"));
+});
+
+// --- model tokens, both runs, fixes and no-call occurrences (swamp-club#4755) --
+
+const LATEST_AT = "2026-11-04T10:00:00.000Z";
+/** 30 + 10 + 10 = 50 weighted */
+const SMALL = { input: 30, output: 10, cacheRead: 0, cacheWrite: 10 };
+
+Deno.test("compare: a workflow whose steps call a model counts their tokens, and break-even uses them", () => {
+  const flow = { kind: "workflow" as const, name: TARGET.name };
+  const c = computeComparison(inputs({
+    target: flow,
+    runs: { first: { ...RUN, tokens: SMALL, modelSteps: 2 } },
+  }));
+  assertEquals(c.swampRun.tokens, SMALL);
+  assertEquals(c.swampRun.modelSteps, 2);
+  assertEquals(c.swampRun.unrecordedSteps, undefined);
+  // build 680 weighted; whole turns save 400 − 50, the chore 200 − 50
+  assertEquals(c.breakEven, { low: 2, high: 5 });
+  assertEquals(readSwampifyComparison(c).kind, "record");
+});
+
+Deno.test("compare: a model step with no recorded usage is reported, not read as zero, and warned about", () => {
+  const warnings: string[] = [];
+  const c = computeComparison(inputs({
+    runs: {
+      first: { ...RUN, tokens: SMALL, modelSteps: 3, unrecordedSteps: 1 },
+    },
+    warn: (m) => warnings.push(m),
+  }));
+  assertEquals(c.swampRun.modelSteps, 3);
+  assertEquals(c.swampRun.unrecordedSteps, 1);
+  assertEquals(warnings.length, 1);
+  assert(warnings[0].includes("1 of its 3 model steps"));
+  assertEquals(readSwampifyComparison(c).kind, "record");
+});
+
+Deno.test("compare: the latest successful run is kept beside the first, and break-even is against it", () => {
+  const first = { ...RUN, outcome: "failed" as const };
+  const latest = {
+    ...RUN,
+    startedAt: LATEST_AT,
+    tokens: SMALL,
+    modelSteps: 1,
+  };
+  const c = computeComparison(inputs({ runs: { first, latest } }));
+  assertEquals(c.swampRun.outcome, "failed");
+  assertEquals(c.latestRun, {
+    startedAt: LATEST_AT,
+    wallMs: 1200,
+    tokens: SMALL,
+    modelSteps: 1,
+    outcome: "succeeded",
+  });
+  assertEquals(c.breakEven, { low: 2, high: 5 });
+  assertEquals(readSwampifyComparison(c).kind, "record");
+  // the same run twice, or one not yet started, is no latest run
+  const same = computeComparison(inputs({ runs: { first: RUN, latest: RUN } }));
+  assertEquals(same.latestRun, undefined);
+  const future = computeComparison(inputs({
+    runs: {
+      first: RUN,
+      latest: { ...latest, startedAt: "2026-12-01T00:00:00.000Z" },
+    },
+  }));
+  assertEquals(future.latestRun, undefined);
+});
+
+Deno.test("compare: build cost includes a later fixing session and says how many sessions it took", () => {
+  const records = [
+    buildSession(),
+    childSession(),
+    laterSession(),
+    fixSession(),
+  ];
+  const c = computeComparison(inputs({ records }));
+  assertEquals(c.build.sessions, 2);
+  assertEquals(c.build.tokens.input, 170 + 40);
+  assertEquals(c.build.activeMs, (500 - 10) + 2000 + 150 + 1500);
+  // the fix's own runs are build cost; its later run is forward
+  assertEquals(c.forward.swamp.occurrences, 3);
+  assertEquals(computeComparison(inputs()).build.sessions, 1);
+});
+
+Deno.test("compare: an occurrence with no attributed calls is reported, not counted as zero", () => {
+  const noCalls = {
+    ...occurrence("2026-10-25T10:00:00.000Z", "s7", [0, 1], 0, 70),
+    chore: cost(0, 0, 0),
+  };
+  const item = historyItem();
+  item.candidates[0].records.push(noCalls);
+  item.candidates[0].occurrences++;
+  const c = computeComparison(inputs({ historyItem: item }));
+  assertEquals(c.history.occurrences, 4);
+  assertEquals(c.history.noCallOccurrences, 1);
+  // the figures are the measured three's, as without it
+  assertEquals(
+    c.history.perOccurrence,
+    computeComparison(inputs()).history.perOccurrence,
+  );
+  assertEquals(readSwampifyComparison(c).kind, "record");
+
+  const only = occurrencesItem(SET_AT, { [CAND_A]: [noCalls] });
+  const none = computeComparison(inputs({ historyItem: only }));
+  assertEquals(none.history, { occurrences: 1, noCallOccurrences: 1 });
+  assertEquals(none.breakEven, { low: null, high: null });
+  assertEquals(readSwampifyComparison(none).kind, "record");
+});
+
+Deno.test("compare: break-even against real swamp tokens is null when the swamp run costs as much as the chore", () => {
+  // 100 + 50 + 50 = 200 weighted: the chore's median saves nothing
+  const even = { input: 100, output: 50, cacheRead: 0, cacheWrite: 50 };
+  const c = computeComparison(inputs({
+    runs: { first: { ...RUN, tokens: even, modelSteps: 1 } },
+  }));
+  assertEquals(c.breakEven, { low: 4, high: null });
+  const dear = { input: 400, output: 0, cacheRead: 0, cacheWrite: 0 };
+  const never = computeComparison(inputs({
+    runs: { first: { ...RUN, tokens: dear, modelSteps: 1 } },
+  }));
+  assertEquals(never.breakEven, { low: null, high: null });
+});
+
+Deno.test("compare: with prices, the latest run gets its own estimate", () => {
+  const prices = { input: 3, output: 15, cacheRead: 0.3, cacheWrite: 3.75 };
+  const c = computeComparison(inputs({
+    prices,
+    runs: {
+      first: RUN,
+      latest: { ...RUN, startedAt: LATEST_AT, tokens: SMALL, modelSteps: 1 },
+    },
+  }));
+  assertEquals(c.estimatedUsd?.swampRun, 0);
+  assertEquals(c.estimatedUsd?.latestRun, (30 * 3 + 10 * 15 + 10 * 3.75) / 1e6);
+  assertEquals(readSwampifyComparison(c).kind, "record");
+});
+
+Deno.test("compare method: a v2 comparison is not carried; its figures are measured again", async () => {
+  const h = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    },
+    [{ version: 1, content: historyItem() }],
+  );
+  const v3 = (await compareOption(h.ctx, {}, settings())).comparison;
+  const { modelSteps: _m, startedAt: _s, ...v2Run } = v3.swampRun;
+  const v2 = {
+    ...v3,
+    schemaVersion: 2,
+    build: { tokens: v3.build.tokens, activeMs: v3.build.activeMs },
+    swampRun: v2Run,
+  };
+  assertEquals(readSwampifyComparison(v2).kind, "record");
+  const h2 = harness({
+    [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+    [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    [swampifyComparisonDataName(OPTION_ID)]: v2,
+  });
+  await assertRejects(
+    () => compareOption(h2.ctx, {}, settings("none")),
+    CompareRefusal,
+    "Run it once",
+  );
+});
+
+Deno.test("compare method: a fix after the last comparison raises the build cost, and break-even is estimated when history's figures are gone", async () => {
+  const h = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    },
+    [{ version: 1, content: historyItem() }],
+  );
+  const first = (await compareOption(h.ctx, {}, settings())).comparison;
+  const h2 = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+      [swampifyComparisonDataName(OPTION_ID)]: first,
+    },
+    [],
+    {
+      records: [buildSession(), childSession(), laterSession(), fixSession()],
+    },
+  );
+  const second = (await compareOption(h2.ctx, {}, settings())).comparison;
+  assertEquals(second.build.sessions, 2);
+  assertEquals(second.history, first.history);
+  // 680 + 160 weighted over the medians' 400 and 200
+  assertEquals(second.breakEven, { low: 3, high: 5 });
+  assert(
+    h2.warnings.some((w) => w.includes("estimated from history's medians")),
+  );
 });

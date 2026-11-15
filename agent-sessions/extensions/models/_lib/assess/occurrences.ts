@@ -110,14 +110,34 @@ export function wholeTurnsOf(turns: readonly MinedTurn[]): Cost {
   return { ...cost, activeMs: Math.max(0, end - start) };
 }
 
-function callsMs(calls: readonly AgentSessionToolCall[]): number {
-  return calls.reduce((n, c) => n + Math.max(0, c.end - c.start), 0);
+/**
+ * The time a turn's calls cover: parallel calls overlap, so overlapping time
+ * counts once instead of their durations being summed.
+ */
+export function callsMs(calls: readonly AgentSessionToolCall[]): number {
+  const spans = calls
+    .map((c) => [c.start, Math.max(c.start, c.end)] as const)
+    .sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let open: [number, number] | undefined;
+  for (const [start, end] of spans) {
+    if (open !== undefined && start <= open[1]) {
+      open[1] = Math.max(open[1], end);
+      continue;
+    }
+    if (open !== undefined) total += open[1] - open[0];
+    open = [start, end];
+  }
+  return open === undefined ? total : total + open[1] - open[0];
 }
 
 /**
  * A prompt unit's chore: the turns that made calls, priced whole (all of a
- * turn's calls take all of its tokens), and its calls' own time. Turns that
- * only replied drop out, so the chore is at most its whole turns.
+ * turn's calls take all of its tokens), and the time its calls cover. Turns
+ * that only replied drop out, so the chore is at most its whole turns. When
+ * every turn made calls, the chore's tokens and calls equal its whole turns'
+ * by design: for a prompt the user typed, the whole answer is the chore. Only
+ * its time is narrower, and break-even's low and high then match.
  */
 export function promptChoreOf(turns: readonly MinedTurn[]): Cost {
   let cost = ZERO_COST;

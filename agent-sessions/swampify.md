@@ -8,7 +8,7 @@ mining is deterministic, and every judgement call is made by the user's own
 agent.
 
 This document covers what this extension does for Swampify. The data contracts
-(candidate set v2, offer v1, comparison v2), their rules, ids and tags are swamp
+(candidate set v2, offer v1, comparison v3), their rules, ids and tags are swamp
 core's: see core's `design/surfaces/swampify.md`. This extension keeps an
 unchanged copy of core's `src/domain/agent_sessions/swampify.ts` in
 `extensions/models/_lib/contract/`, with core's six JSON Schemas beside it, and
@@ -171,10 +171,16 @@ run records. It calls no model and re-reads no transcripts.
   and the offer's options' candidates even below the 3-session threshold, it
   keeps each occurrence's time, session ref, first and last turn, and two costs.
   `chore`: a call-led occurrence's cost as ranked, or, for a prompt unit, its
-  turns that made calls. `wholeTurns`: every token, call and subagent of the
-  turns it sits in, timed from the first turn's start to the last turn's end. A
-  stored chore is capped at its whole turns, metric by metric. Up to 200 per
-  candidate, newest first, with the true count.
+  turns that made calls, timed by the time its calls cover (overlapping parallel
+  calls count once). `wholeTurns`: every token, call and subagent of the turns
+  it sits in, timed from the first turn's start to the last turn's end. A stored
+  chore is capped at its whole turns, metric by metric. Up to 200 per candidate,
+  newest first, with the true count. A prompt unit's chore takes all of its
+  acting turns' tokens and calls, because for a prompt the user typed the whole
+  answer is the chore; so when every turn made calls, its chore and whole-turn
+  tokens and calls match, and break-even's `low` and `high` match too. That is
+  by design (swamp-club#4755), not a lost attribution. A prompt answered with
+  no calls has a chore of zero.
 - **Build cost.** Among top-level session records, the call
   `swamp behavior run <b> built … name=<target>` nearest the offer's `builtAt`
   marks the build session; a `built` call that passes no inline `name=` (an
@@ -190,10 +196,26 @@ run records. It calls no model and re-reads no transcripts.
   subagents those calls started, however deep (their time runs inside the
   parent's); active time is the span's time inside its turns. No such record:
   `compare` refuses and says to run `import`.
+- **Fixes** (swamp-club#4755, `fixes.ts`). A call fixes the target when it
+  edits or writes its definition file (`workflows/workflow-<name>.yaml`, or
+  `models/<type>/<name>.yaml`, matched on whole path segments), runs
+  `swamp workflow create|edit <name>` or `swamp behavior|model create <type>
+  <name>` / `edit <name>`, or runs `built` for the target again; a call whose
+  subagent did so counts too. Extension source is never matched. A fix runs
+  from a session's first fixing call after the build to its last, and on to the
+  first run of the target after that, priced like the build span. A fix later
+  in the build session extends the build span; a fix in another top-level
+  session of the same repo adds a session. There is no end date, so a much
+  later change for a new reason counts as build cost too. `build.sessions`
+  counts the distinct sessions. Runs of the target inside a fix are build
+  cost, not forward use.
 - **History.** Occurrences of the option's candidates before `builtAt`, from the
   `swampify-occurrences` version written with the offer's candidate set (else
   the newest, with a warning), leaving out any in the build session during the
-  span. Within a session, an occurrence lying inside another candidate's turns
+  span. Occurrences that attributed no calls are counted in `occurrences`,
+  reported as `noCallOccurrences` and left out of the ranges; with no measured
+  occurrence left, history counts only those. Within a session, an occurrence
+  lying inside another candidate's turns
   is the same work and counts once; the wider is kept. A wider occurrence stands
   for at most one of each other candidate's, and a candidate's own occurrences
   all count, even several in one turn. Occurrences dropped past the cap are the
@@ -202,30 +224,47 @@ run records. It calls no model and re-reads no transcripts.
   after the build, history shows 0, since the contract needs figures for any it
   counts, and the log says how many older ones could not be measured. Ranges use
   the lower median.
-- **Swamp run.** The target's first finished run since the pick (an older run of
-  a reused name is not it), read with the swamp CLI from inside the method
-  (`model output search` for a behavior, `workflow history
-  search` for a
-  workflow): wall-clock and outcome (cancelled counts as failed). Model tokens
-  are 0: swamp's run records hold none, so a workflow's model steps are not
-  counted. No finished run: `compare` refuses.
+- **Swamp runs.** The target's first finished run since the pick (an older run
+  of a reused name is not it), and its latest successful run when that is
+  another run, read with the swamp CLI from inside the method
+  (`model output search` for a behavior, `workflow history search` for a
+  workflow): start, wall-clock and outcome (cancelled counts as failed). Model
+  tokens come from the results the run's `@swamp/agent-runner` steps wrote
+  (`runResult`, `reviewResult`), read with one data query by run id: a nested
+  workflow's runs (found by `parentRun` among the runs that started inside the
+  run's time) count toward the run that started them. Each result's `usage`
+  gives its tokens; a result with no usage, or none of its counts, is an
+  unrecorded step, so `unrecordedSteps` says the tokens are a floor. An
+  agent-runner behavior's own method run counts the results it wrote inside
+  its time. A behavior that calls a model API itself records nothing swamp can
+  see, so it shows no model steps. No finished run: `compare` refuses.
 - **Forward.** Since `builtAt`: by hand, the option's occurrences in the newest
-  `swampify-occurrences`, chore view; through swamp, agent calls (swamp as the
-  command word, never quoted text) outside the build span that run the target
+  `swampify-occurrences`, chore view (one with no calls is not counted apart
+  here: the contract reports those for history only); through swamp, agent
+  calls (swamp as the command word, never quoted text) outside the build span
+  and its fixes that run the target
   (`behavior run`, the `model run`, `method run` and name-first
   `model <name> method run` aliases, `workflow run`; quotes honoured), each
   costed at its share of its turn and its own duration. Runs outside an agent
   session are not counted.
 - **Break-even.** In weighted tokens (`swampifyWeightedTokens`): saving = the
-  raw median per occurrence minus the swamp run's; `low` = ceil(build ÷ saving)
+  raw median per occurrence minus the swamp run's (the latest run when there is
+  one, else the first); `low` = ceil(build ÷ saving)
   against the whole-turn median, `high` against the chore's; a side is `null`
   when its saving is not above zero, and both are when there is no history.
   Since the chore never exceeds its whole turns, `low <= high`, and `low` null
   means `high` is too.
-- **Later runs.** The first comparison fixes build, history, swamp run and
-  break-even; a later one carries them forward and refreshes only the forward
-  figures. An option the offer has moved past is compared from its earlier
-  comparison.
+- **Later runs.** Every comparison measures the build (with any new fix), both
+  runs and the forward figures again, and history whenever the
+  `swampify-occurrences` version written with the offer's candidate set is still
+  there. A v3 comparison of the same target and build time fills in what the
+  records no longer hold: history when that version is gone, the build when its
+  session record is gone, the runs when swamp's run records are. Break-even is
+  then recomputed from history's weighted medians; with those gone it is kept
+  when the build and the run it is against are unchanged, and otherwise
+  estimated from the stored per-kind medians, with a warning. A v2 comparison
+  is measured again. An option the offer has moved past is compared from its
+  earlier comparison.
 - **Money.** `estimatedUsd` only with a `prices` table supplied to the method.
 
 ## The reading workflow

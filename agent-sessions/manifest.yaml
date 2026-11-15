@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.14.2"
+version: "2026.11.14.3"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -52,8 +52,9 @@ description: |
   in their own words, never transcript text. The `offer`, `pick` and `built` methods record the offer,
   your pick and what it became once getting-started has built and run it.
   `compare` then measures it from records alone, without a model: the build
-  session's cost, the chore's past cost as ranges (its own calls up to whole
-  turns), the first swamp run, and the break-even. The skill also starts from
+  cost, fixing sessions included, the chore's past cost as ranges (its own
+  calls up to whole turns), the first and latest swamp runs with their model
+  steps' tokens, and the break-even. The skill also starts from
   `swamp start`'s Swampify kick-off, then sends you to the Swampify page to
   review and pick; each build the page hands back runs in its own agent
   session, and the skill sends you back to the page for the next pick.
@@ -80,7 +81,7 @@ description: |
   | `offer`  | Record the Swampify offer from the latest candidate set: one to five options your agent wrote, and the candidates it set aside with a reason. |
   | `pick`   | Record which option you picked, or that you declined. |
   | `built`  | Record the behavior or workflow the pick became. |
-  | `compare` | Write the comparison for a built option: build cost, history ranges, first swamp run, occurrences by hand and through swamp since, and break-even. Reads records only. |
+  | `compare` | Write the comparison for a built option: build cost across fixing sessions, history ranges, the first and latest swamp runs with their model tokens, occurrences by hand and through swamp since, and break-even. Reads records only. |
   | `probe`  | Describe another agent's history (pi, Amp, Windsurf, Devin, or any folder) without its content: layout, formats, key paths, value shapes and redacted samples cut to 60 characters, in a Markdown file to review and share privately. Reads only. |
   | `assess` | Mine Claude Code transcripts and Codex rollouts (default: all history on disk) into one ranked `swampify-candidates` item: repeated prompts, headless jobs, call sequences and covered CLIs, each with counts, costs and redacted excerpts. Same scope inputs as `import`; with `all`, sessions in folders that are not repos count too. |
   | `import` | Import this repo's Claude Code and Codex sessions, its worktrees' and every subagent's; other repos' too with `repos`, or every repo on the machine with `all`, which puts every project's commands and paths in this repo's data. Unchanged transcripts are skipped. Optional `since`, `projectsDir`, `codexDir`, `worktreeGlobs`, `repos`, `all` and `exclude`. |

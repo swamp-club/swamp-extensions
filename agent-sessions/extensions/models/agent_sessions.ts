@@ -31,7 +31,12 @@ import {
   CompareArgsSchema,
   compareOption,
 } from "./_lib/swampify/compare.ts";
-import { firstSwampRun, swampCommand } from "./_lib/swampify/swamp_runs.ts";
+import {
+  chooseRuns,
+  runTokens,
+  swampCommand,
+  swampRuns,
+} from "./_lib/swampify/swamp_runs.ts";
 import {
   AgentSessionsProbeV1Schema,
   PROBE_TYPE_TAG,
@@ -65,7 +70,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.14.2";
+export const VERSION = "2026.11.14.3";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -163,7 +168,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.14.2",
+  version: "2026.11.14.3",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -217,6 +222,12 @@ export const model = {
       toVersion: "2026.11.14.2",
       description:
         "Add the probe method, which describes another agent's history for private sharing; assess with no since reads all history on disk instead of 30 days; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.14.3",
+      description:
+        "compare writes comparison v3: the model tokens of a run's agent-runner steps, the latest successful run beside the first, build cost across later fixing sessions, and occurrences with no calls reported apart; a prompt unit's chore time counts overlapping calls once; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -419,7 +430,7 @@ export const model = {
     },
     compare: {
       description:
-        "Measure a built Swampify option, raw against swamp, and write swampify-comparison-<option id>: the build session's cost, past occurrences as ranges, the first swamp run, occurrences by hand and through swamp since the build, and the break-even. Reads records only. Run import and assess first so the figures are current; must run where swamp's run records are.",
+        "Measure a built Swampify option, raw against swamp, and write swampify-comparison-<option id>: the build cost (the build session and later sessions that fixed the target), past occurrences as ranges, the first swamp run and the latest successful one with their agent-runner steps' model tokens, occurrences by hand and through swamp since the build, and the break-even. Reads records only. Run import and assess first so the figures are current; must run where swamp's run records are.",
       arguments: CompareArgsSchema,
       execute: async (args: CompareArgs, ctx: MethodContext) => {
         const queryData = ctx.queryData;
@@ -443,8 +454,22 @@ export const model = {
           {
             now: new Date(),
             writerVersion: VERSION,
-            firstRun: (target, since) =>
-              firstSwampRun(target, ctx.repoDir, swamp, since),
+            runs: async (target, since) => {
+              const chosen = chooseRuns(
+                await swampRuns(target, ctx.repoDir, swamp, since),
+              );
+              if (chosen === undefined) return undefined;
+              const measure = async (run: typeof chosen.first) => ({
+                ...run,
+                ...await runTokens(target, run, ctx.repoDir, swamp, queryData),
+              });
+              return {
+                first: await measure(chosen.first),
+                ...(chosen.latest
+                  ? { latest: await measure(chosen.latest) }
+                  : {}),
+              };
+            },
           },
         );
         return { dataHandles };

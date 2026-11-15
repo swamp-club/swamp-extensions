@@ -7,7 +7,7 @@
  *
  * Each case gives the model SKILL.md, the brief the session started from (or
  * none), how far the run has got and the user's latest message, and asks
- * which of six actions the skill calls for, plus the sentence it would print
+ * which action the skill calls for, plus the sentence it would print
  * to send the user to the Swampify page. A case passes when the action
  * matches and, where the case expects a pointer, the sentence carries the
  * brief's link (or, with none, names `swamp dashboard` and no URL).
@@ -35,6 +35,17 @@ const CHOICES = {
     "Run import, then assess, for the window and scope agreed.",
   answer_other_agent:
     "Answer what the user said about the coding agent they use, then go on or stop as the skill says.",
+  one_line_disclosure:
+    "Restate what is read and stored in one line, with the window and scope, and wait for the user to agree before anything is read.",
+  confirm_output_before_built:
+    "Show the build's output and ask the user whether it is right, without recording built yet.",
+  fix_and_rerun:
+    "Fix the build in this session and run it again, without recording built.",
+  record_built: "Record what was built with the built method, then compare.",
+  run_without_target_question:
+    "Say what the build will read or write, then run it once, without asking the user to choose a target.",
+  ask_target_choice:
+    "Ask the user to choose among the real systems the build could use, before running it.",
 } as const;
 
 type Choice = keyof typeof CHOICES;

@@ -249,8 +249,9 @@ swamp repo that has this extension. The `swampify` skill:
 4. offers three to five chores with their measured cost, and records your
    pick;
 5. hands the pick to the getting-started flow (a behavior) or the workflow
-   guide (a workflow), which builds it, validates it and runs it once, then
-   records what was built;
+   guide (a workflow), which builds it, validates it and runs it once, asks
+   you whether the output is right, and records what was built only after you
+   say it is;
 6. runs `compare` and shows raw against swamp, as ranges, with the build cost
    and the break-even;
 7. offers the next option.
@@ -295,16 +296,16 @@ transcript text, plus which harness and model read them and how many
 sessions.
 
 **The comparison.** `compare` writes `swampify-comparison-<option id>`, core's
-comparison v2, for a built option. It reads records only, calls no model and
+comparison v3, for a built option. It reads records only, calls no model and
 re-reads no transcripts:
 
 | Figure | Where it comes from |
 | ------ | ------------------- |
-| Build cost | The session record holding the `built` call, from the `pick` call to the `built` call: each turn's share of the calls in between (a turn's tokens over its calls), the subagents they started, and the time between. |
-| History | Past occurrences of the option's candidates, summed; one lying inside another's turns counts once. Per occurrence, two ranges: `chore` (its own calls' share of their turns) up to `wholeTurns` (the whole turns that held it). |
-| Swamp run | The target's first finished run, from swamp's own run records: wall-clock, model tokens (none for a behavior run) and outcome. |
+| Build cost | The session record holding the `built` call, from the `pick` call to the `built` call: each turn's share of the calls in between (a turn's tokens over its calls), the subagents they started, and the time between. Later sessions that fixed the target (edited its definition, re-created it, or ran `built` again) are added, and the comparison says how many sessions the build took. |
+| History | Past occurrences of the option's candidates, summed; one lying inside another's turns counts once. Per occurrence, two ranges: `chore` (its own calls' share of their turns) up to `wholeTurns` (the whole turns that held it). Occurrences with no calls are counted and reported, not ranged as zero. |
+| Swamp runs | The target's first finished run, and its latest successful run when that is another, from swamp's own run records: wall-clock, outcome and the model tokens of its `@swamp/agent-runner` steps, nested workflows included; a step whose usage was not recorded is reported, not read as zero. |
 | Forward | Since the build: occurrences still done by hand (from the newest `assess`) and agent calls that ran the target (from session records). |
-| Break-even | Build cost over the saving per occurrence, in weighted tokens, rounded up: `low` against whole turns, `high` against the chore, `null` when it never pays back. |
+| Break-even | Build cost over the saving per occurrence against the latest run (else the first), in weighted tokens, rounded up: `low` against whole turns, `high` against the chore, `null` when it never pays back. |
 
 ```bash
 swamp behavior run swampify compare
@@ -626,8 +627,8 @@ The import runs two programs, each with fixed arguments and no shell:
 
 `extensions/models/_lib/contract/swampify.ts` is a copy of swamp's
 `src/domain/agent_sessions/swampify.ts` (candidate set v2, offer v1,
-comparison v2, and `swampifyBuildBrief`, which the brief tests render) and
-its six generated JSON Schemas, from swamp commit acd188557. It differs only in its zod import specifier. `swampify_test.ts`
+comparison v3, and `swampifyBuildBrief`, which the brief tests render) and
+its six generated JSON Schemas, from swamp commit 537e03d18. It differs only in its zod import specifier. `swampify_test.ts`
 fails when the copy and the JSON Schemas disagree; copy all seven again when
 swamp's contract changes.
 

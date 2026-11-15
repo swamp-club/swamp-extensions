@@ -50,18 +50,27 @@ never by its wording:
 - **Build brief**: a line holding
   `swamp behavior run <b> pick --input optionId=<option id>`. `<b>` is the
   behavior. Follow the brief's own steps: run that pick, build as
-  [references/handoff.md](references/handoff.md) says, run it once, and run the
-  brief's `built` command. Then go to `compared`, then `graduated`, even though
-  the brief's last step names `graduated`.
+  [references/handoff.md](references/handoff.md) says, run it once, confirm the
+  output with the user as `option_picked` says, and only then run the brief's
+  `built` command. Where the brief says to confirm the target, ask handoff.md's
+  target question instead: only about a real choice, never by default. Then go
+  to `compared`, then `graduated`, even though the brief's last step names
+  `graduated`.
 - **Kick-off brief**: a line exactly `<!-- swampify kick-off v1 -->`, then
   `Window: last N days` or `Window: all history`,
   `Scope: every session on this machine`, and `Excluded paths:` followed by
-  `none` or a fenced json list. Set up the behavior as the brief says, then
-  confirm in one line ("the last N days of every session on this machine,
-  leaving out …", or "all history of every session …"). Give `disclosed`'s
-  disclosure and wait for the user to agree; skip only its two questions. For
-  `last N days`, `since` is today minus N days (YYYY-MM-DD); for `all history`,
-  run `assess` with no `since` at all. `exclude` is the list exactly as written.
+  `none` or a fenced json list. Set up the behavior as the brief says. The start
+  page already gave the disclosure, so restate it in this one line, with the
+  brief's window and scope, and wait for the user to agree; skip `disclosed`'s
+  full disclosure and its two questions:
+
+  ```text
+  As the start page said: assess reads prompts, replies and tool calls from <the last N days | all history> of every session on this machine<, leaving out …>, keeps only counts, costs and short redacted excerpts here, and readers on a model you choose open up to three example sessions per candidate. Go ahead?
+  ```
+
+  For `last N days`, `since` is today minus N days (YYYY-MM-DD); for
+  `all history`, run `assess` with no `since` at all. `exclude` is the list
+  exactly as written.
 - **Marker, but unreadable lines**: say which line could not be read, and ask
   `disclosed`'s two questions as usual.
 - **Neither**: the brief has no Swampify content and belongs to getting-started.
@@ -221,14 +230,26 @@ swamp behavior run <b> pick --input decline=true   # picked none: stop here
 Then hand off as [references/handoff.md](references/handoff.md) says: a behavior
 goes to `swamp-getting-started` through a task brief, and a workflow goes to the
 `swamp` skill's workflow guide. Either way it is built, validated, run once and
-inspected. After the first successful run, record what was built:
+inspected.
+
+After the first successful run, show the user its output and ask:
+
+```text
+Is this output what you wanted? Say yes, or what's wrong.
+```
+
+Record what was built only after they say yes:
 
 ```bash
 swamp behavior run <b> built --input kind=behavior --input name=<name>
 ```
 
-**Verify.** The build ran once and succeeded, the output was shown, and the
-offer reads `built`.
+If they say it is wrong, fix it in this session, run it again, show the new
+output and ask again. Do not run `built` for output the user has not accepted,
+even when a build brief lists `built` as its next step.
+
+**Verify.** The build ran and succeeded, the user said its output is right, and
+the offer reads `built`.
 
 ## State 6: compared
 
@@ -253,7 +274,7 @@ shows under Built (`swamp dashboard`, then Swampify).
 **Later visit.** Re-run `import` and `assess` with the scope the candidate set
 records, then `compare`, so the forward figures fill in.
 
-**Verify.** The comparison reads back with `schemaVersion` 2 and was shown.
+**Verify.** The comparison reads back with `schemaVersion` 3 and was shown.
 
 ## State 7: graduated
 

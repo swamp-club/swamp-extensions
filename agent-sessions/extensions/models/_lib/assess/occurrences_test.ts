@@ -2,6 +2,7 @@ import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { swampifyCandidateId } from "../contract/swampify.ts";
 import type { AgentSessionToolCall } from "../contract/session_record.ts";
 import {
+  callsMs,
   candidateOccurrences,
   occurrenceRecord,
   OCCURRENCES_PER_CANDIDATE,
@@ -82,6 +83,24 @@ Deno.test("occurrences: a prompt unit's chore leaves out turns that only replied
   assertEquals(chore.activeMs, 30);
   const whole = wholeTurnsOf([acting, reply]);
   assert(chore.input <= whole.input && chore.activeMs <= whole.activeMs);
+});
+
+Deno.test("occurrences: parallel calls' overlapping time counts once in the chore", () => {
+  // three calls: two overlapping (10-40, 20-60), one apart (80-90)
+  const parallel = turn(
+    0,
+    100,
+    [call("c1", 10, 40), call("c2", 20, 60), call("c3", 80, 90)],
+    0,
+    100,
+  );
+  assertEquals(callsMs(parallel.calls), 60);
+  assertEquals(promptChoreOf([parallel]).activeMs, 60);
+  // summed durations (30 + 40 + 10 = 80) would be wrong; whole turns are 100
+  assert(
+    promptChoreOf([parallel]).activeMs < wholeTurnsOf([parallel]).activeMs,
+  );
+  assertEquals(callsMs([]), 0);
 });
 
 Deno.test("occurrences: a stored chore never exceeds its whole turns, even when its calls outlast their turn", () => {

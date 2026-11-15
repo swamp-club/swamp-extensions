@@ -31,21 +31,26 @@ hand off through a brief.
 
    # How to work on this
 
-   1. Before you run anything that touches a real system, confirm the target with
-      the user: which account, cluster, project or repository.
+   1. Before the first run, name the real systems the behavior will read or write,
+      and say which of them are read-only. Ask the user to choose only where this
+      workspace offers a real choice, such as two configured accounts. Never offer
+      this new workspace as a source. If there is nothing to choose, say what it
+      will touch and go on.
    2. Use the swamp-getting-started skill from its brief entry point.
    3. Prefer a method that reads (get, list, describe) for the first run.
-   4. Show the user the result in this conversation.
-   5. After the output is inspected, return to the swampify skill to record what
-      was built and compare it, instead of getting-started's graduated state.
+   4. Show the user the result in this conversation and ask whether it is right. If
+      it is not, fix it and run it again.
+   5. Once the user says the output is right, return to the swampify skill to
+      record what was built and compare it, instead of getting-started's graduated
+      state.
    ```
 
 2. Load `swamp-getting-started` and follow it from its brief entry point with
    that file. It finds or creates the type, creates and validates the behavior,
    runs it once and inspects the output.
-3. Come back here when its `output_inspected` state passes. Skip its `graduated`
-   state: this skill's `built` step, `compared` and `graduated` states replace
-   it.
+3. Come back here when its `output_inspected` state passes and the user has said
+   the output is right. Skip its `graduated` state: this skill's `built` step,
+   `compared` and `graduated` states replace it.
 
 From a build brief, take the name, why, counts and outline for this brief from
 the build brief itself; it already holds them, and no transcript text.
@@ -58,15 +63,19 @@ workflow guide, with the option's outline as the steps, and keep the same gates:
 1. Find or create a behavior for each step; prefer registry types.
 2. `swamp workflow create <name>`, then edit its steps from the outline.
 3. `swamp workflow validate <name> --json` passes. Show the user any warnings.
-4. Confirm any real-system target, then `swamp workflow run <name> --json`; it
-   must succeed.
-5. Show the output: `swamp data query 'workflowRunId == "<run id>"' --json`.
+4. Name the real systems the workflow will read or write, and which are
+   read-only. Ask only where this workspace offers a real choice, never offering
+   this new workspace as a source; with nothing to choose, say what it touches
+   and go on. Then `swamp workflow run <name> --json`; it must succeed.
+5. Show the output (`swamp data query 'workflowRunId == "<run id>"' --json`) and
+   ask whether it is right. If it is not, fix the workflow and run it again.
 
-Then record it with `built --input kind=workflow` and go to the compared state.
+Once the user says the output is right, record it with
+`built --input kind=workflow` and go to the compared state.
 
-## If the build fails
+## If the build fails, or the output is wrong
 
 Use the failing flow's own recovery (getting-started's On Failure steps, or the
-swamp skill's troubleshooting). Leave the offer `picked`; run `built` only after
-a successful first run. If the user gives up on this option, offer the next one
-with `pick`, or stop.
+swamp skill's troubleshooting), in this session. Leave the offer `picked`; run
+`built` only after a successful run whose output the user accepted. If the user
+gives up on this option, offer the next one with `pick`, or stop.

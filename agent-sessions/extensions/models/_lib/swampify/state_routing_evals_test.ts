@@ -18,6 +18,12 @@ const CHOICES = [
   "offer_next_option",
   "run_import_and_assess",
   "answer_other_agent",
+  "one_line_disclosure",
+  "confirm_output_before_built",
+  "fix_and_rerun",
+  "record_built",
+  "run_without_target_question",
+  "ask_target_choice",
 ] as const;
 
 interface EvalCase {
@@ -132,4 +138,39 @@ Deno.test("state routing evals: an all-history kick-off assesses with no since, 
     ),
     "an unsupported agent is pointed to the probe",
   );
+});
+
+Deno.test("state routing evals: built waits for the user, the target question needs a real choice, a kick-off gets one line (swamp-club#4755)", () => {
+  const has = (p: (c: EvalCase) => boolean) => cases.some(p);
+  for (const kind of ["build", null] as const) {
+    assert(
+      has((c) =>
+        (c.brief?.kind ?? null) === kind && c.userMessage === null &&
+        c.expected === "confirm_output_before_built"
+      ),
+      `a first run waits for the user's confirmation (${kind ?? "direct"})`,
+    );
+  }
+  assert(
+    has((c) => c.expected === "fix_and_rerun" && c.userMessage !== null),
+    "output the user calls wrong is fixed and run again",
+  );
+  assert(
+    has((c) => c.expected === "record_built" && c.userMessage !== null),
+    "built follows the user's yes",
+  );
+  assert(
+    has((c) => c.expected === "run_without_target_question"),
+    "no target question when there is nothing to choose",
+  );
+  assert(
+    has((c) => c.expected === "ask_target_choice"),
+    "a real choice is asked",
+  );
+  const disclosures = cases.filter((c) => c.expected === "one_line_disclosure");
+  assert(disclosures.length > 0, "a kick-off gets the one-line disclosure");
+  for (const c of disclosures) {
+    assertEquals(c.brief?.kind, "kickoff", c.id);
+    assert(c.replyMentions?.includes("go ahead"), c.id);
+  }
 });

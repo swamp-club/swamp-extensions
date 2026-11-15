@@ -29,6 +29,8 @@ export interface CallSpec {
   readonly at: number;
   readonly ms?: number;
   readonly subagent?: string;
+  /** a file edit or write: the call's text is its path */
+  readonly file?: "file-edit" | "file-write";
 }
 
 export interface TurnSpec {
@@ -66,8 +68,8 @@ export function record(
       },
       calls: (t.calls ?? []).map((c) => ({
         id: `call-${id}-${n++}`,
-        tool: c.subagent ? "Task" : "Bash",
-        toolKind: c.subagent ? "subagent" as const : "shell" as const,
+        tool: c.subagent ? "Task" : c.file ? "Edit" : "Bash",
+        toolKind: c.subagent ? "subagent" as const : c.file ?? "shell" as const,
         start: c.at,
         end: c.at + (c.ms ?? 100),
         ok: true,
@@ -221,4 +223,39 @@ export function builtOffer(): SwampifyOffer {
       target: TARGET,
     },
   };
+}
+
+/** An edit of the behavior target's definition file. */
+export const definitionEdit = (at: number): CallSpec => ({
+  text: `models/@synthetic/report/${TARGET.name}.yaml`,
+  at,
+  file: "file-edit",
+});
+
+/**
+ * A session two days after the build that fixes the target: it reads, edits
+ * the definition, runs the target, edits again, re-runs it, then runs it once
+ * more later as forward use.
+ */
+export function fixSession(
+  id = "fix-1",
+  over: Partial<AgentSessionRecord> = {},
+): AgentSessionRecord {
+  return record(id, "2026-11-04T09:00:00.000Z", [
+    { at: 0, ms: 500, tokens: 1000, calls: [{ text: "git status", at: 10 }] },
+    {
+      at: 1000,
+      ms: 4000,
+      tokens: 60,
+      calls: [
+        definitionEdit(1100),
+        targetRun(1500),
+        definitionEdit(2000),
+        targetRun(2500),
+        { text: "git diff", at: 3000 },
+        { text: "git log", at: 3500 },
+      ],
+    },
+    { at: 600_000, ms: 1000, tokens: 40, calls: [targetRun(600_100)] },
+  ], over);
 }
