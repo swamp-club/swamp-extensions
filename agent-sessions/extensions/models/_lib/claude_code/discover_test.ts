@@ -278,3 +278,179 @@ Deno.test("discoverSessions: oldestActivity counts a subagent newer than its tra
     await Deno.remove(root, { recursive: true });
   }
 });
+
+/**
+ * A temp transcript root and a plain repo for the duplicate-path tests
+ * (swamp-club#4750): `line` is a synthetic record that ran in the repo.
+ */
+async function duplicateRoot(): Promise<{
+  root: string;
+  store: string;
+  demo: string;
+  line: string;
+  cleanup: () => Promise<void>;
+}> {
+  const root = await Deno.makeTempDir();
+  const store = await Deno.makeTempDir();
+  const work = await Deno.makeTempDir();
+  const demo = join(work, "demo");
+  await Deno.mkdir(demo);
+  return {
+    root,
+    store,
+    demo,
+    line:
+      JSON.stringify({ type: "user", cwd: demo, message: { content: "x" } }) +
+      "\n",
+    cleanup: async () => {
+      for (const d of [root, store, work]) {
+        await Deno.remove(d, { recursive: true });
+      }
+    },
+  };
+}
+
+Deno.test("discoverSessions: a hard-linked transcript is one session (swamp-club#4750)", async () => {
+  const t = await duplicateRoot();
+  try {
+    for (const p of ["a", "b"]) await Deno.mkdir(join(t.root, p));
+    await Deno.writeTextFile(join(t.root, "a", "s1.jsonl"), t.line);
+    try {
+      await Deno.link(
+        join(t.root, "a", "s1.jsonl"),
+        join(t.root, "b", "s1.jsonl"),
+      );
+    } catch {
+      // No hard links on this filesystem: nothing to test.
+      return;
+    }
+    const scan = () => discoverSessions(plainRepo(t.root, t.demo));
+    const first = await scan();
+    assertEquals(first.sessions.map((s) => s.sessionId), ["s1"]);
+    assertEquals([...first.seen], ["s1"]);
+    // Both paths tie on every key but their name, so the choice is stable.
+    assertEquals(first.sessions[0].transcript, join(t.root, "a", "s1.jsonl"));
+    assertEquals(
+      (await scan()).sessions[0].transcript,
+      first.sessions[0].transcript,
+    );
+  } finally {
+    await t.cleanup();
+  }
+});
+
+Deno.test("discoverSessions: a symlinked transcript or project folder adds no second session, and the real folder's subagents are kept (swamp-club#4750)", async () => {
+  const t = await duplicateRoot();
+  try {
+    // The real session, with a subagent beside it.
+    const real = join(t.root, "z-real");
+    await Deno.mkdir(join(real, "s1", "subagents"), { recursive: true });
+    await Deno.writeTextFile(join(real, "s1.jsonl"), t.line);
+    await Deno.writeTextFile(
+      join(real, "s1", "subagents", "agent-a1.jsonl"),
+      "{}\n",
+    );
+    // A link to the transcript alone, in a folder that sorts first and has no
+    // subagents beside it, and a link to the whole project folder.
+    await Deno.mkdir(join(t.root, "a-link"));
+    await Deno.symlink(
+      join(real, "s1.jsonl"),
+      join(t.root, "a-link", "s1.jsonl"),
+    );
+    await Deno.symlink(real, join(t.root, "m-folder"));
+    const { sessions } = await discoverSessions(plainRepo(t.root, t.demo));
+    assertEquals(sessions.map((s) => s.sessionId), ["s1"]);
+    // Not the transcript link; either the real folder or its link, which
+    // hold the same session folder.
+    assert(!sessions[0].transcript.startsWith(join(t.root, "a-link")));
+    assertEquals(sessions[0].subagents.map((s) => s.agentId), ["a1"]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+Deno.test("discoverSessions: of two different files with one id, the largest is kept, then the one with its session folder, then the newest (swamp-club#4750)", async () => {
+  const t = await duplicateRoot();
+  try {
+    for (const p of ["a", "b"]) await Deno.mkdir(join(t.root, p));
+    const first = join(t.root, "a", "s1.jsonl");
+    const second = join(t.root, "b", "s1.jsonl");
+    const scan = async () =>
+      (await discoverSessions(plainRepo(t.root, t.demo))).sessions;
+    // A copy, then the session resumed in the other folder: the resumed one
+    // holds more, however old the copy's timestamp says the other is.
+    await Deno.writeTextFile(first, t.line);
+    await Deno.writeTextFile(second, t.line + t.line);
+    await Deno.utime(first, 3_000, 3_000);
+    await Deno.utime(second, 1_000, 1_000);
+    assertEquals((await scan()).map((s) => s.transcript), [second]);
+    // A bare copy is newer but the same size: the original, beside its
+    // session folder, keeps the subagents.
+    await Deno.writeTextFile(second, t.line);
+    await Deno.mkdir(join(t.root, "b", "s1", "subagents"), { recursive: true });
+    await Deno.writeTextFile(
+      join(t.root, "b", "s1", "subagents", "agent-a1.jsonl"),
+      "{}\n",
+    );
+    await Deno.utime(second, 1_000, 1_000);
+    const kept = await scan();
+    assertEquals(kept.map((s) => s.transcript), [second]);
+    assertEquals(kept[0].subagents.map((s) => s.agentId), ["a1"]);
+    // Same size and both with a session folder: the newest.
+    await Deno.mkdir(join(t.root, "a", "s1"));
+    assertEquals((await scan()).map((s) => s.transcript), [first]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+Deno.test("discoverSessions: a hard link that sorts first does not lose the real folder's subagents (swamp-club#4750)", async () => {
+  const t = await duplicateRoot();
+  try {
+    const real = join(t.root, "z-real");
+    await Deno.mkdir(join(real, "s1", "subagents"), { recursive: true });
+    await Deno.writeTextFile(join(real, "s1.jsonl"), t.line);
+    await Deno.writeTextFile(
+      join(real, "s1", "subagents", "agent-a1.jsonl"),
+      "{}\n",
+    );
+    await Deno.mkdir(join(t.root, "a-copy"));
+    try {
+      await Deno.link(
+        join(real, "s1.jsonl"),
+        join(t.root, "a-copy", "s1.jsonl"),
+      );
+    } catch {
+      // No hard links on this filesystem: nothing to test.
+      return;
+    }
+    const { sessions } = await discoverSessions(plainRepo(t.root, t.demo));
+    assertEquals(sessions.map((s) => s.transcript), [join(real, "s1.jsonl")]);
+    assertEquals(sessions[0].subagents.map((s) => s.agentId), ["a1"]);
+  } finally {
+    await t.cleanup();
+  }
+});
+
+Deno.test("discoverSessions: a session with no repo at two paths is listed once in unplaced (swamp-club#4750)", async () => {
+  const t = await duplicateRoot();
+  try {
+    for (const p of ["a", "b"]) await Deno.mkdir(join(t.root, p));
+    const nowhere = JSON.stringify({ type: "user", cwd: t.store }) + "\n";
+    await Deno.writeTextFile(join(t.root, "a", "s1.jsonl"), nowhere);
+    await Deno.symlink(
+      join(t.root, "a", "s1.jsonl"),
+      join(t.root, "b", "s1.jsonl"),
+    );
+    const found = await discoverSessions({
+      ...plainRepo(t.root, t.demo),
+      keepUnplaced: true,
+    });
+    assertEquals(found.unresolved, 1);
+    assertEquals(found.unplaced.map((s) => s.transcript), [
+      join(t.root, "a", "s1.jsonl"),
+    ]);
+  } finally {
+    await t.cleanup();
+  }
+});

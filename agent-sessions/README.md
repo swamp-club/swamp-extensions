@@ -595,7 +595,10 @@ swamp behavior run sessions import --input all=true \
 whole folders; they are followed, and a link whose target is gone is skipped.
 A symlinked Claude Code transcript has its subagents looked up next to the
 link, not next to the file it points to, so link the whole project folder to
-keep them. Transcripts are read line by line, so there is no limit on a
+keep them. A Claude Code session found at more than one path (a hard link,
+a symlink, a copied folder) is read once: from the largest copy, then the
+one with its session folder beside it, so its subagents are found, then the
+newest. Transcripts are read line by line, so there is no limit on a
 file's size; a single line over 256 MiB is skipped as unreadable.
 
 When you are logged in to swamp-club, each record carries your swamp-club

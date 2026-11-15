@@ -196,6 +196,67 @@ async function fingerprintOf(
   return parts.join(";");
 }
 
+/** One path a session's transcript was found at. */
+interface Candidate {
+  readonly id: string;
+  readonly path: string;
+  /** Whether the directory entry is itself a symlink. */
+  readonly link: boolean;
+}
+
+/**
+ * The one path to read a session from when its id is found at several: a
+ * hard link, a symlinked transcript or project folder, or a copy of the
+ * folder (swamp-club#4750). The largest wins, since a resumed session only
+ * grows. At one size (links to one file, or a bare copy), the path with its
+ * session folder beside it wins, as that folder holds the subagents; then
+ * the newest, then a plain file over a link, then path order, so every scan
+ * picks the same one. Undefined when every path is gone.
+ */
+async function choosePath(
+  found: readonly Candidate[],
+): Promise<Candidate | undefined> {
+  const ranked: {
+    c: Candidate;
+    size: number;
+    folder: boolean;
+    mtime: number;
+  }[] = [];
+  for (const c of found) {
+    try {
+      const info = await Deno.stat(c.path);
+      ranked.push({
+        c,
+        size: info.size,
+        folder: await isDirectory(join(c.path, "..", c.id)),
+        mtime: info.mtime?.getTime() ?? 0,
+      });
+    } catch (error) {
+      if (!isFileGone(error)) throw error;
+    }
+  }
+  ranked.sort((a, b) =>
+    b.size - a.size || Number(b.folder) - Number(a.folder) ||
+    b.mtime - a.mtime || Number(a.c.link) - Number(b.c.link) ||
+    (a.c.path < b.c.path ? -1 : a.c.path > b.c.path ? 1 : 0)
+  );
+  return ranked[0]?.c;
+}
+
+async function isDirectory(path: string): Promise<boolean> {
+  try {
+    return (await Deno.stat(path)).isDirectory;
+  } catch (error) {
+    if (
+      isFileGone(error) || error instanceof Deno.errors.FilesystemLoop ||
+      error instanceof Deno.errors.NotADirectory
+    ) {
+      return false;
+    }
+    throw error;
+  }
+}
+
 /** Lists the sessions to import under the transcript root. */
 export async function discoverSessions(
   options: DiscoverOptions,
@@ -215,6 +276,9 @@ export async function discoverSessions(
   }
 
   const seen = new Set<string>();
+  // Every path each session id was found at, by lowercased id: the key its
+  // record is named by, so ids differing only in case are one session.
+  const candidates = new Map<string, Candidate[]>();
   const idOf = (name: string) => name.slice(0, -".jsonl".length);
   const placer = new Placer({
     resolver: options.resolver,
@@ -238,11 +302,24 @@ export async function discoverSessions(
     for (const entry of entries) {
       if (!entry.name.endsWith(".jsonl")) continue;
       if (await entryKind(projectDir, entry) !== "file") continue;
-      seen.add(idOf(entry.name).toLowerCase());
-      // Claude Code's cleanup can delete a transcript mid-scan: skip that one
-      // file, not the whole import.
-      await placer.add(idOf(entry.name), join(projectDir, entry.name));
+      const id = idOf(entry.name);
+      seen.add(id.toLowerCase());
+      const found = {
+        id,
+        path: join(projectDir, entry.name),
+        link: entry.isSymlink,
+      };
+      const others = candidates.get(id.toLowerCase());
+      if (others) others.push(found);
+      else candidates.set(id.toLowerCase(), [found]);
     }
+  }
+  for (const found of candidates.values()) {
+    const chosen = found.length === 1 ? found[0] : await choosePath(found);
+    // Claude Code's cleanup can delete a transcript mid-scan: skip that one
+    // file, not the whole import.
+    if (chosen) await placer.add(chosen.id, chosen.path);
+    else placer.gone(found[0].id, new Deno.errors.NotFound());
   }
 
   const { placed, unresolved, unplaced } = await placer.place();
