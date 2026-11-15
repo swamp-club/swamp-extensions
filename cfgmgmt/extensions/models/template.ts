@@ -35,6 +35,7 @@
 //   <% } -%>
 
 import { z } from "zod";
+import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import ejs from "ejs";
 import { getConnection, shellEscape, writeFileAs } from "./_lib/ssh.ts";
@@ -125,7 +126,7 @@ async function gather(
   const so = sudoOpts(g);
   const statResult = await execChecked(
     client,
-    statProbe(path, "%F|%U|%G|%a"),
+    statProbe(path, `%F|${ownershipFormat(g.owner, g.group)}|%a`),
     so,
     `stat ${path}`,
   );
@@ -184,10 +185,10 @@ function detectChanges(g: GlobalArgs, current: Current) {
     } else if (!current.isFile) {
       changes.push("path exists but is not a regular file");
     }
-    if (g.owner && current.owner !== g.owner) {
+    if (g.owner && !sameOwner(current.owner, g.owner)) {
       changes.push(`owner: ${current.owner} -> ${g.owner}`);
     }
-    if (g.group && current.group !== g.group) {
+    if (g.group && !sameOwner(current.group, g.group)) {
       changes.push(`group: ${current.group} -> ${g.group}`);
     }
     if (g.mode && current.mode !== normalizeMode(g.mode)) {
@@ -224,11 +225,17 @@ function renderTemplate(
  */
 export const model = {
   type: "@swamp/cfgmgmt/template",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "A numeric owner or group is compared as an id; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -180,3 +180,20 @@ Deno.test("link apply: a regular file at the path is replaced by the link", asyn
     );
   });
 });
+
+Deno.test("link check: a numeric owner is read back as an id", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "1000|root\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ owner: "1000" }));
+    await model.methods.check.execute({}, ctx);
+    const stat = (await fake.commands()).find((c) => c.includes("stat -c"));
+    assertEquals(stat?.includes("'%u|%G'"), true, stat);
+    assertEquals(
+      (ctx.writes[0].data.changes as string[]).some((c) =>
+        c.startsWith("owner")
+      ),
+      false,
+    );
+  });
+});

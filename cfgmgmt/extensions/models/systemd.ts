@@ -26,9 +26,16 @@ import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execChecked, RecordedFailure } from "./_lib/checks.ts";
 
 const GlobalArgsSchema = z.object({
-  service: z.string().describe("Service name (e.g. nginx or nginx.service)"),
-  ensure: z.enum(["running", "stopped"]).optional().describe(
-    "Whether service should be running or stopped",
+  service: z.string()
+    .max(255, "a unit name is at most 255 characters")
+    .regex(
+      /^[A-Za-z0-9:_@\\][A-Za-z0-9:_.@\\-]*$/,
+      "a unit name uses letters, digits, ':', '_', '.', '@', '\\' or '-', and does not start with '.' or '-'",
+    )
+    .refine((v) => !v.includes(".."), "a unit name cannot contain '..'")
+    .describe("Service name (e.g. nginx or nginx.service)"),
+  ensure: z.enum(["running", "stopped", "absent"]).optional().describe(
+    "Whether the service should be running or stopped, or absent: stopped, disabled, its unit file under /etc/systemd/system removed and systemd reloaded",
   ),
   enabled: z.boolean().optional().describe(
     "Whether the service should be enabled at boot",
@@ -102,12 +109,16 @@ async function gather(
   service: string,
   g: GlobalArgs,
 ): Promise<Current> {
-  const result = await execSudo(
+  // A failed or empty systemctl show (sudo refused, systemd not running) must
+  // not read as an inactive unit: ensure=absent would then remove the file of
+  // a unit that is still running.
+  const result = await execChecked(
     client,
     `systemctl show ${
       shellEscape(service)
     } --property=LoadState,ActiveState,UnitFileState --no-pager`,
     sudoOpts(g),
+    "systemctl show",
   );
   const props = new Map<string, string>();
   for (const line of result.stdout.split("\n")) {
@@ -116,6 +127,11 @@ async function gather(
       props.set(line.slice(0, eq), line.slice(eq + 1).trim());
     }
   }
+  if (!props.get("ActiveState")) {
+    throw new Error(
+      `systemctl show reported no ActiveState for ${service}: ${result.stdout.trim()}`,
+    );
+  }
   return {
     loaded: props.get("LoadState") === "loaded",
     active: props.get("ActiveState") || "unknown",
@@ -123,11 +139,69 @@ async function gather(
   };
 }
 
+/**
+ * ensure=absent removes the unit, so asking for it to be enabled or for a
+ * unit file to be deployed at the same time contradicts itself.
+ */
+function validateArgs(g: GlobalArgs) {
+  if (g.ensure !== "absent") return;
+  if (g.enabled === true) {
+    throw new Error("enabled cannot be true when ensure is absent");
+  }
+  if (g.unitFile !== undefined) {
+    throw new Error("unitFile cannot be set when ensure is absent");
+  }
+}
+
+/**
+ * What ensure=absent still has to do. Only the unit file this model deploys
+ * (under /etc/systemd/system) is removed: a unit shipped by a package under
+ * /usr/lib/systemd/system is stopped and disabled but its file stays, and
+ * drop-in directories are left to the models that manage them.
+ */
+async function detectAbsentChanges(
+  client: SshConn,
+  g: GlobalArgs,
+  current: Current,
+) {
+  const changes: string[] = [];
+  // Anything still running or changing state (activating in a restart loop,
+  // reloading, deactivating) is stopped, which also cancels a pending restart.
+  if (!["inactive", "failed"].includes(current.active)) {
+    changes.push("stop service");
+  }
+  // Not "indirect": disabling an indirect unit disables the units its Also=
+  // names, which are other units the definition does not manage.
+  if (["enabled", "linked"].includes(current.enabled)) {
+    changes.push("disable service");
+  }
+  if (["enabled-runtime", "linked-runtime"].includes(current.enabled)) {
+    changes.push("disable service (runtime)");
+  }
+  // A mask (a symlink to /dev/null) is left in place: removing it would let
+  // a packaged unit start again. A dangling symlink still counts as a file.
+  const path = shellEscape(unitFilePath(g.service));
+  const probe = await execChecked(
+    client,
+    `if [ -L ${path} ] && [ "$(readlink ${path})" = /dev/null ]; then echo M; ` +
+      `elif [ -e ${path} ] || [ -L ${path} ]; then echo Y; else echo N; fi`,
+    sudoOpts(g),
+    "unit file probe",
+  );
+  if (probe.stdout.trim() === "Y") changes.push("remove unit file");
+  // reset-failed exits non-zero for a unit that is not loaded, so it only
+  // runs for a unit systemd still holds in the failed state.
+  if (current.active === "failed") changes.push("reset failed state");
+  return changes;
+}
+
 async function detectChanges(
   client: SshConn,
   g: GlobalArgs,
   current: Current,
 ) {
+  if (g.ensure === "absent") return detectAbsentChanges(client, g, current);
+
   const changes: string[] = [];
 
   if (g.unitFile !== undefined) {
@@ -159,6 +233,25 @@ async function detectChanges(
   return changes;
 }
 
+/**
+ * Reads the unit's state after a method has acted. A failure here must not
+ * replace the record of what was done, so it is returned as an error for the
+ * caller to report alongside the changes, with an empty state.
+ */
+async function gatherAfter(
+  client: SshConn,
+  g: GlobalArgs,
+): Promise<{ current: Current; error: string | null }> {
+  try {
+    return { current: await gather(client, g.service, g), error: null };
+  } catch (err) {
+    return {
+      current: emptyCurrent(),
+      error: `reading state afterwards: ${errorMessage(err)}`,
+    };
+  }
+}
+
 function emptyCurrent(): Current {
   return { loaded: false, active: "unknown", enabled: "unknown" };
 }
@@ -171,11 +264,17 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/systemd",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "Adds ensure absent; service must be a valid unit name; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -220,6 +319,7 @@ export const model = {
           enabled: g.enabled,
         });
         try {
+          validateArgs(g);
           const client = await connect(g);
           const current = await gather(client, g.service, g);
           const changes = await detectChanges(client, g, current);
@@ -271,6 +371,7 @@ export const model = {
           enabled: g.enabled,
         });
         try {
+          validateArgs(g);
           const client = await connect(g);
           const current = await gather(client, g.service, g);
           const changes = await detectChanges(client, g, current);
@@ -343,7 +444,61 @@ export const model = {
             if (r.exitCode !== 0) errors.push(`stop: ${r.stderr}`);
           }
 
-          const updated = await gather(client, g.service, g);
+          if (changes.includes("disable service (runtime)")) {
+            const r = await execSudo(
+              client,
+              `systemctl disable --runtime ${shellEscape(g.service)}`,
+              so,
+            );
+            if (r.exitCode !== 0) errors.push(`disable --runtime: ${r.stderr}`);
+          }
+
+          // ensure=absent: the unit is stopped and disabled above. Its file
+          // goes only if that worked: removing the file of a unit that is
+          // still running would leave it beyond systemd's control.
+          if (g.ensure === "absent" && errors.length === 0) {
+            if (changes.includes("remove unit file")) {
+              const rm = await execSudo(
+                client,
+                `rm -f ${shellEscape(unitFilePath(g.service))}`,
+                so,
+              );
+              if (rm.exitCode !== 0) {
+                errors.push(`remove unit file: ${rm.stderr}`);
+              } else {
+                const reload = await execSudo(
+                  client,
+                  "systemctl daemon-reload",
+                  so,
+                );
+                if (reload.exitCode !== 0) {
+                  errors.push(`daemon-reload: ${reload.stderr}`);
+                }
+              }
+            }
+            // Asked after the stop, not before: a service that exits non-zero
+            // on SIGTERM is failed only because of the stop above.
+            const isFailed = await execSudo(
+              client,
+              `systemctl is-failed --quiet ${shellEscape(g.service)}`,
+              so,
+            );
+            if (errors.length === 0 && isFailed.exitCode === 0) {
+              if (!changes.includes("reset failed state")) {
+                changes.push("reset failed state");
+              }
+              const r = await execSudo(
+                client,
+                `systemctl reset-failed ${shellEscape(g.service)}`,
+                so,
+              );
+              if (r.exitCode !== 0) errors.push(`reset-failed: ${r.stderr}`);
+            }
+          }
+
+          const after = await gatherAfter(client, g);
+          if (after.error) errors.push(after.error);
+          const updated = after.current;
           const failed = errors.length > 0;
           const handle = await context.writeResource("state", g.nodeHost, {
             service: g.service,
@@ -393,14 +548,22 @@ export const model = {
             `systemctl restart ${shellEscape(g.service)}`,
             sudoOpts(g),
           );
-          const current = await gather(client, g.service, g);
+          const after = await gatherAfter(client, g);
+          const current = after.current;
 
-          const failed = result.exitCode !== 0;
+          const restartFailed = result.exitCode !== 0;
           const detail = result.stderr.trim();
-          const errorMsg =
-            `systemctl restart failed with exit code ${result.exitCode}${
-              detail ? `: ${detail}` : ""
-            }`;
+          const errorMsg = [
+            ...(restartFailed
+              ? [
+                `systemctl restart failed with exit code ${result.exitCode}${
+                  detail ? `: ${detail}` : ""
+                }`,
+              ]
+              : []),
+            ...(after.error ? [after.error] : []),
+          ].join("; ");
+          const failed = errorMsg !== "";
           const handle = await context.writeResource("state", g.nodeHost, {
             service: g.service,
             status: failed ? "failed" : "applied",

@@ -202,3 +202,454 @@ Deno.test("systemd logs: a failure is logged at error level", async () => {
     assertEquals(logText(ctx.logs).includes(SECRET), false);
   });
 });
+
+const FAILED = "LoadState=loaded\nActiveState=failed\nUnitFileState=enabled\n";
+// What systemctl show reports, with exit 0, for a unit whose file is gone.
+const NOT_FOUND = "LoadState=not-found\nActiveState=inactive\nUnitFileState=\n";
+
+/** The systemctl and rm commands a run issued, in order. */
+async function actions(fake: { commands(): Promise<string[]> }) {
+  return (await fake.commands()).filter((c) =>
+    /^(systemctl (stop|disable|daemon-reload|reset-failed)|rm -f)/.test(c)
+  );
+}
+
+Deno.test("systemd apply: ensure absent stops, disables, removes the unit file and reloads", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: RUNNING },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ service: "backup.timer", ensure: "absent" }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.changes, [
+      "stop service",
+      "disable service",
+      "remove unit file",
+    ]);
+    assertEquals(await actions(fake), [
+      "systemctl disable 'backup.timer'",
+      "systemctl stop 'backup.timer'",
+      "rm -f '/etc/systemd/system/backup.timer'",
+      "systemctl daemon-reload",
+    ]);
+  });
+});
+
+Deno.test("systemd apply: ensure absent on a unit already gone is compliant", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: NOT_FOUND },
+    { match: "readlink", stdout: "N\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    assertEquals(ctx.writes[0].data.changes, []);
+    assertEquals(ctx.writes[0].data.current, {
+      loaded: false,
+      active: "inactive",
+      enabled: "unknown",
+    });
+    assertEquals(await actions(fake), []);
+  });
+});
+
+Deno.test("systemd apply: ensure absent on a packaged unit stops and disables but keeps its file", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: RUNNING },
+    { match: "readlink", stdout: "N\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, [
+      "stop service",
+      "disable service",
+    ]);
+    assertEquals(await actions(fake), [
+      "systemctl disable 'nginx'",
+      "systemctl stop 'nginx'",
+    ]);
+  });
+});
+
+Deno.test("systemd apply: ensure absent clears a failed unit's state", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: FAILED },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 0 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, [
+      "disable service",
+      "remove unit file",
+      "reset failed state",
+    ]);
+    assertEquals(await actions(fake), [
+      "systemctl disable 'nginx'",
+      "rm -f '/etc/systemd/system/nginx.service'",
+      "systemctl daemon-reload",
+      "systemctl reset-failed 'nginx'",
+    ]);
+  });
+});
+
+Deno.test("systemd check: ensure absent reports the removal without acting", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: RUNNING },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "non_compliant");
+    assertEquals(ctx.writes[0].data.changes, [
+      "stop service",
+      "disable service",
+      "remove unit file",
+    ]);
+    assertEquals(await actions(fake), []);
+  });
+});
+
+Deno.test("systemd apply: a failed unit file removal is recorded and skips the reload", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: NOT_FOUND },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 1 },
+    { match: "rm -f", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "remove unit file",
+    );
+    assertEquals(ctx.writes.length, 1);
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(ctx.writes[0].data.changes, ["remove unit file"]);
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes("systemctl daemon-reload"), false);
+  });
+});
+
+Deno.test("systemd apply: a failed probe for the unit file is recorded as failed", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: RUNNING },
+    { match: "readlink", exitCode: 1, sudoFails: true },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ ensure: "absent", become: true, becomePassword: SECRET }),
+    );
+    await assertRejects(() => model.methods.apply.execute({}, ctx));
+    assertEquals(ctx.writes.length, 1);
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(await actions(fake), []);
+  });
+});
+
+for (
+  const [name, extra, message] of [
+    ["enabled true", { enabled: true }, "enabled cannot be true"],
+    ["unitFile", { unitFile: "[Unit]\n" }, "unitFile cannot be set"],
+  ] as const
+) {
+  for (const method of ["check", "apply"] as const) {
+    Deno.test(`systemd ${method}: ensure absent with ${name} is refused before connecting`, async () => {
+      await withFakeSsh([], async (fake) => {
+        const ctx = fakeContext(args({ ensure: "absent", ...extra }));
+        await assertRejects(
+          () => model.methods[method].execute({}, ctx),
+          Error,
+          message,
+        );
+        assertEquals(await fake.commands(), []);
+        assertEquals(ctx.writes[0].data.status, "failed");
+      });
+    });
+  }
+}
+
+Deno.test("systemd: ensure absent with enabled false is accepted", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: NOT_FOUND },
+    { match: "readlink", stdout: "N\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async () => {
+    const ctx = fakeContext(args({ ensure: "absent", enabled: false }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+  });
+});
+
+for (const active of ["activating", "reloading", "deactivating"]) {
+  Deno.test(`systemd apply: ensure absent stops a unit that is ${active}`, async () => {
+    await withFakeSsh([
+      {
+        match: "systemctl show",
+        stdout:
+          `LoadState=loaded\nActiveState=${active}\nUnitFileState=enabled\n`,
+      },
+      { match: "readlink", stdout: "Y\n" },
+
+      { match: "is-failed", exitCode: 1 },
+    ], async (fake) => {
+      const ctx = fakeContext(args({ ensure: "absent" }));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.changes, [
+        "stop service",
+        "disable service",
+        "remove unit file",
+      ]);
+      assertEquals(
+        (await actions(fake)).includes("systemctl stop 'nginx'"),
+        true,
+      );
+    });
+  });
+}
+
+Deno.test("systemd apply: ensure absent disables a linked unit", async () => {
+  await withFakeSsh([
+    {
+      match: "systemctl show",
+      stdout: "LoadState=loaded\nActiveState=inactive\nUnitFileState=linked\n",
+    },
+    { match: "readlink", stdout: "N\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, ["disable service"]);
+    assertEquals(await actions(fake), ["systemctl disable 'nginx'"]);
+  });
+});
+
+Deno.test("systemd apply: ensure absent removes a runtime enablement with --runtime", async () => {
+  await withFakeSsh([
+    {
+      match: "systemctl show",
+      stdout:
+        "LoadState=loaded\nActiveState=inactive\nUnitFileState=enabled-runtime\n",
+    },
+    { match: "readlink", stdout: "N\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, ["disable service (runtime)"]);
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes("systemctl disable --runtime 'nginx'"), true);
+  });
+});
+
+Deno.test("systemd apply: ensure absent leaves a mask in place", async () => {
+  await withFakeSsh([
+    {
+      match: "systemctl show",
+      stdout: "LoadState=masked\nActiveState=inactive\nUnitFileState=masked\n",
+    },
+    { match: "readlink", stdout: "M\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    assertEquals(await actions(fake), []);
+  });
+});
+
+Deno.test("systemd: the unit file probe counts a dangling symlink and spares a mask", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: NOT_FOUND },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.check.execute({}, ctx);
+    const probe = (await fake.commands()).find((c) => c.includes("readlink"));
+    assertStringIncludes(probe!, "= /dev/null ]; then echo M");
+    assertStringIncludes(
+      probe!,
+      "|| [ -L '/etc/systemd/system/nginx.service' ]",
+    );
+  });
+});
+
+Deno.test("systemd schema: refuses unit names that could leave /etc/systemd/system", () => {
+  const parse = (service: string) =>
+    model.globalArguments.safeParse({ nodeHost: "web-1", service }).success;
+  for (const ok of ["nginx", "backup.timer", "getty@tty1.service", "a-b_c:d"]) {
+    assertEquals(parse(ok), true, ok);
+  }
+  for (
+    const bad of [
+      "../../etc/passwd",
+      "a/b",
+      "..x",
+      ".hidden",
+      "-x",
+      "",
+      "a b",
+      "x;id",
+    ]
+  ) {
+    assertEquals(parse(bad), false, bad);
+  }
+});
+
+Deno.test("systemd apply: an empty systemctl show fails instead of reading as inactive", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: "" },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "no ActiveState",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(await actions(fake), []);
+  });
+});
+
+Deno.test("systemd apply: a failed systemctl show fails before anything is removed", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", exitCode: 1, sudoFails: true },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ ensure: "absent", become: true, becomePassword: SECRET }),
+    );
+    await assertRejects(() => model.methods.apply.execute({}, ctx));
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(await actions(fake), []);
+  });
+});
+
+Deno.test("systemd apply: ensure absent does not disable an indirect unit's Also= units", async () => {
+  await withFakeSsh([
+    {
+      match: "systemctl show",
+      stdout:
+        "LoadState=loaded\nActiveState=inactive\nUnitFileState=indirect\n",
+    },
+    { match: "readlink", stdout: "Y\n" },
+
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, ["remove unit file"]);
+    assertEquals(await actions(fake), [
+      "rm -f '/etc/systemd/system/nginx.service'",
+      "systemctl daemon-reload",
+    ]);
+  });
+});
+
+for (const step of ["stop", "disable"] as const) {
+  Deno.test(`systemd apply: a failed ${step} keeps the unit file`, async () => {
+    await withFakeSsh([
+      { match: "systemctl show", stdout: RUNNING },
+      { match: "readlink", stdout: "Y\n" },
+      { match: `systemctl ${step} `, exitCode: 1 },
+    ], async (fake) => {
+      const ctx = fakeContext(args({ ensure: "absent" }));
+      await assertRejects(
+        () => model.methods.apply.execute({}, ctx),
+        Error,
+        `${step}:`,
+      );
+      assertEquals(ctx.writes[0].data.status, "failed");
+      const cmds = await fake.commands();
+      assertEquals(cmds.some((c) => c.startsWith("rm -f")), false);
+      assertEquals(cmds.includes("systemctl daemon-reload"), false);
+      assertEquals(cmds.some((c) => c.includes("reset-failed")), false);
+    });
+  });
+}
+
+Deno.test("systemd apply: a unit that fails on stop has its failed state cleared", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: RUNNING },
+    { match: "readlink", stdout: "Y\n" },
+    // Exits non-zero on SIGTERM, so it is failed only after the stop.
+    { match: "is-failed", exitCode: 0 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.changes, [
+      "stop service",
+      "disable service",
+      "remove unit file",
+      "reset failed state",
+    ]);
+    assertEquals(await actions(fake), [
+      "systemctl disable 'nginx'",
+      "systemctl stop 'nginx'",
+      "rm -f '/etc/systemd/system/nginx.service'",
+      "systemctl daemon-reload",
+      "systemctl reset-failed 'nginx'",
+    ]);
+  });
+});
+
+Deno.test("systemd apply: a failed read afterwards keeps the record of what was done", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: RUNNING, once: true },
+    { match: "systemctl show", stdout: "" },
+    { match: "readlink", stdout: "Y\n" },
+    { match: "is-failed", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "reading state afterwards",
+    );
+    assertEquals(ctx.writes.length, 1);
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(ctx.writes[0].data.changes, [
+      "stop service",
+      "disable service",
+      "remove unit file",
+    ]);
+    assertEquals((await actions(fake)).length, 4);
+  });
+});
+
+Deno.test("systemd restart: a failed read afterwards keeps the restart in the record", async () => {
+  await withFakeSsh([
+    { match: "systemctl show", stdout: "" },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await assertRejects(
+      () => model.methods.restart.execute({}, ctx),
+      Error,
+      "reading state afterwards",
+    );
+    assertEquals(ctx.writes.length, 1);
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(ctx.writes[0].data.changes, ["restart service"]);
+  });
+});

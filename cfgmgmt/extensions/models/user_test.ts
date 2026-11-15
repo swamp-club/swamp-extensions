@@ -120,3 +120,70 @@ Deno.test("user apply: a sudo refusal leaves no 'already absent' verdict", async
     );
   });
 });
+
+Deno.test("user apply: refuses to create the user from the issue, ops$(id)", async () => {
+  await withFakeSsh([
+    { match: "getent passwd", stdout: "NOTFOUND\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ username: "ops$(id)" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      'refusing to create user "ops$(id)"',
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.startsWith("useradd")), false);
+  });
+});
+
+Deno.test("user apply: creates an uppercase user name", async () => {
+  await withFakeSsh([
+    { match: "getent passwd", stdout: "NOTFOUND\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ username: "JSmith" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(
+      cmds.some((c) => c.startsWith("useradd") && c.endsWith("'JSmith'")),
+      true,
+      cmds.join("\n"),
+    );
+  });
+});
+
+Deno.test("user apply: manages an existing directory-service user", async () => {
+  await withFakeSsh([
+    {
+      match: "getent passwd",
+      stdout: "jdoe@corp.example.com:x:1000:1000::/home/jdoe:/bin/sh\n",
+    },
+    { match: "id -gn", stdout: "jdoe\n" },
+    { match: "id -nG", stdout: "jdoe\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ username: "jdoe@corp.example.com", shell: "/bin/bash" }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.startsWith("usermod")), true);
+  });
+});
+
+Deno.test("user apply: removes an existing user whatever its name", async () => {
+  await withFakeSsh([
+    {
+      match: "getent passwd",
+      stdout: "ops$(id):x:1001:1001::/home/ops:/bin/sh\n",
+    },
+    { match: "id -gn", stdout: "ops\n" },
+    { match: "id -nG", stdout: "ops\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ username: "ops$(id)", ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.startsWith("userdel")), true);
+  });
+});

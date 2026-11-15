@@ -33,6 +33,9 @@ const GlobalArgsSchema = z.object({
   version: z.string().optional().describe(
     "Pin to a specific package version (e.g. 1.24.0-1ubuntu1). Applies to all packages in the list.",
   ),
+  updateCache: z.boolean().default(false).describe(
+    "Run apt-get update before apply installs anything, so a fresh machine with an empty or stale package index installs in one step",
+  ),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
@@ -119,6 +122,11 @@ async function queryPackages(
   return results;
 }
 
+/** Updates the package index; shared by `refresh` and `apply` with `updateCache`. */
+function updateIndex(client: SshConn, g: GlobalArgs) {
+  return execSudo(client, "apt-get update", sudoOpts(g));
+}
+
 function detectChanges(
   packages: PackageStatus[],
   ensure: GlobalArgs["ensure"],
@@ -143,17 +151,23 @@ function detectChanges(
 
 /**
  * Manages Debian/Ubuntu packages with apt over SSH: `check` reports drift,
- * `apply` installs or removes packages (optionally pinned to a version),
+ * `apply` installs or removes packages (optionally pinned to a version, and
+ * optionally updating the package index first with `updateCache`),
  * `refresh` runs apt-get update, `upgrade` upgrades everything and `list`
  * records every installed package.
  */
 export const model = {
   type: "@swamp/cfgmgmt/apt",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description: "Adds optional updateCache; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -167,6 +181,9 @@ export const model = {
     ),
     version: z.string().optional().describe(
       "Pin to a specific package version",
+    ),
+    updateCache: z.boolean().optional().describe(
+      "Run apt-get update before apply installs anything",
     ),
     nodeHost: z.string().optional().describe(
       "Hostname or IP of the remote node",
@@ -285,6 +302,26 @@ export const model = {
           let stderr = "";
 
           const so = sudoOpts(g);
+          if (toInstall.length > 0 && g.updateCache) {
+            const r = await updateIndex(client, g);
+            stdout += r.stdout;
+            stderr += r.stderr;
+            if (r.exitCode !== 0) {
+              const errorMsg =
+                `apt-get update failed with exit code ${r.exitCode}`;
+              await context.writeResource("state", g.nodeHost, {
+                status: "failed",
+                packages,
+                changes,
+                stdout,
+                stderr,
+                error: errorMsg,
+                timestamp: new Date().toISOString(),
+              });
+              throw new RecordedFailure(errorMsg);
+            }
+          }
+
           if (toInstall.length > 0) {
             const r = await execSudo(
               client,
@@ -381,7 +418,7 @@ export const model = {
         });
         try {
           const client = await connect(g);
-          const r = await execSudo(client, "apt-get update", sudoOpts(g));
+          const r = await updateIndex(client, g);
           const failed = r.exitCode !== 0;
           const handle = await context.writeResource("state", g.nodeHost, {
             status: failed ? "failed" : "applied",

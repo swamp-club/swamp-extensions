@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { assertCreatableName } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked, getentProbe } from "./_lib/checks.ts";
@@ -191,11 +192,17 @@ function emptyCurrent() {
  */
 export const model = {
   type: "@swamp/cfgmgmt/user",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "A new user is created only with a name Debian's and Fedora's useradd accept; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -232,6 +239,9 @@ export const model = {
           const client = await connect(g);
           const current = await gather(client, g.username, g);
           const changes = detectChanges(g, current);
+          if (changes.includes("create user")) {
+            assertCreatableName(g.username, "user");
+          }
           const status = changes.length === 0 ? "compliant" : "non_compliant";
           const handle = await context.writeResource("state", g.nodeHost, {
             username: g.username,
@@ -282,6 +292,9 @@ export const model = {
           const client = await connect(g);
           const current = await gather(client, g.username, g);
           const changes = detectChanges(g, current);
+          if (changes.includes("create user")) {
+            assertCreatableName(g.username, "user");
+          }
 
           if (changes.length === 0) {
             const handle = await context.writeResource("state", g.nodeHost, {

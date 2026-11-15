@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
@@ -140,7 +141,9 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   if (!isGitRepo) {
     const stat = await execSudo(
       client,
-      `stat -c '%U|%G' ${shellEscape(g.path)} 2>/dev/null`,
+      `stat -c '${ownershipFormat(g.owner, g.group)}' ${
+        shellEscape(g.path)
+      } 2>/dev/null`,
       so,
     );
     const parts1 = stat.stdout.trim().split("|");
@@ -172,7 +175,9 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   );
   const stat = await execSudo(
     client,
-    `stat -c '%U|%G' ${shellEscape(g.path)} 2>/dev/null`,
+    `stat -c '${ownershipFormat(g.owner, g.group)}' ${
+      shellEscape(g.path)
+    } 2>/dev/null`,
     so,
   );
   const parts2 = stat.stdout.trim().split("|");
@@ -232,10 +237,10 @@ function detectChanges(g: GlobalArgs, current: Current) {
     }
   }
 
-  if (g.owner && current.owner !== g.owner) {
+  if (g.owner && !sameOwner(current.owner, g.owner)) {
     changes.push(`owner: ${current.owner} -> ${g.owner}`);
   }
-  if (g.group && current.group !== g.group) {
+  if (g.group && !sameOwner(current.group, g.group)) {
     changes.push(`group: ${current.group} -> ${g.group}`);
   }
 
@@ -261,11 +266,17 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/git",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "A numeric owner or group is compared as an id; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

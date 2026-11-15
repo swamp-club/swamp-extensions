@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import {
   execChecked,
@@ -133,7 +134,7 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   const so = sudoOpts(g);
   const statResult = await execChecked(
     client,
-    statProbe(g.path, "%U|%G|%a"),
+    statProbe(g.path, `${ownershipFormat(g.owner, g.group)}|%a`),
     so,
     `stat ${g.path}`,
   );
@@ -199,10 +200,10 @@ function detectChanges(g: GlobalArgs, current: Current) {
   }
 
   if (current.fileExists) {
-    if (g.owner && current.owner !== g.owner) {
+    if (g.owner && !sameOwner(current.owner, g.owner)) {
       changes.push(`owner: ${current.owner} -> ${g.owner}`);
     }
-    if (g.group && current.group !== g.group) {
+    if (g.group && !sameOwner(current.group, g.group)) {
       changes.push(`group: ${current.group} -> ${g.group}`);
     }
     if (g.mode && normalizeMode(current.mode) !== normalizeMode(g.mode)) {
@@ -218,11 +219,17 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/fetch",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "A numeric owner or group is compared as an id; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

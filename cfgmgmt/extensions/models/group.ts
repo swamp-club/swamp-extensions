@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { assertCreatableName } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked, getentProbe } from "./_lib/checks.ts";
@@ -152,11 +153,17 @@ function emptyCurrent() {
  */
 export const model = {
   type: "@swamp/cfgmgmt/group",
-  version: "2026.11.01.1",
+  version: "2026.11.15.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.1",
+      description:
+        "A new group is created only with a name Debian's and Fedora's groupadd accept; no stored attributes change",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -196,6 +203,9 @@ export const model = {
           const client = await connect(g);
           const current = await gather(client, g.groupname, g);
           const changes = detectChanges(g, current);
+          if (changes.includes("create group")) {
+            assertCreatableName(g.groupname, "group");
+          }
           const status = changes.length === 0 ? "compliant" : "non_compliant";
           const handle = await context.writeResource("state", g.nodeHost, {
             groupname: g.groupname,
@@ -249,6 +259,9 @@ export const model = {
           const client = await connect(g);
           const current = await gather(client, g.groupname, g);
           const changes = detectChanges(g, current);
+          if (changes.includes("create group")) {
+            assertCreatableName(g.groupname, "group");
+          }
 
           if (changes.length === 0) {
             const handle = await context.writeResource("state", g.nodeHost, {

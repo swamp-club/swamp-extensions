@@ -34,6 +34,11 @@ export interface FakeRule {
    * as with a wrong password or missing sudo rights.
    */
   sudoFails?: boolean;
+  /**
+   * Answer only the first matching command; later matches fall through to
+   * the next rule, so a test can script a command that changes its answer.
+   */
+  once?: boolean;
 }
 
 /** What a test can inspect after the models ran against the fake. */
@@ -60,7 +65,13 @@ tab="$(printf '\\t')"
 while IFS="$tab" read -r pat code out flag; do
   [ -n "$pat" ] || continue
   case "$last" in *"$pat"*)
-    if [ "$sudo" = 1 ] && [ "$flag" = sudofails ]; then
+    # A "once" rule answers its first match only, then later rules answer.
+    case "$flag" in *once*)
+      [ -e "$dir/used-$out" ] && continue
+      : > "$dir/used-$out" ;;
+    esac
+    case "$flag" in *sudofails*) fails=1 ;; *) fails=0 ;; esac
+    if [ "$sudo" = 1 ] && [ "$fails" = 1 ]; then
       echo "sudo: a password is required" >&2; exit 1
     fi
     [ "$sudo" = 1 ] && [ "$code" != 255 ] && printf '%s\\n' ${SUDO_OK}
@@ -121,7 +132,8 @@ export async function withFakeSsh(
       await Deno.writeTextFile(`${dir}/out-${i}`, rule.stdout ?? "");
       lines.push(
         `${rule.match}\t${rule.exitCode ?? 0}\tout-${i}\t${
-          rule.sudoFails ? "sudofails" : "-"
+          [rule.sudoFails && "sudofails", rule.once && "once"]
+            .filter(Boolean).join(",") || "-"
         }`,
       );
     }

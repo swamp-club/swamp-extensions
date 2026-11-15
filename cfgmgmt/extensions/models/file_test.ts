@@ -391,3 +391,41 @@ Deno.test("file apply: no content replaces a symlink with a file", async () => {
     assertEquals(rm >= 0 && touch > rm, true, cmds.join("\n"));
   });
 });
+
+Deno.test("file check: a numeric owner and group are read back as ids and converge", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|1000|1000|644\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ owner: "1000", group: "1000" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    const stat = (await fake.commands()).find((c) => c.includes("stat -c"));
+    assertEquals(stat?.includes("%F|%u|%g|%a"), true, stat);
+  });
+});
+
+Deno.test("file check: a named owner is still read back as a name", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|root|1000|644\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ owner: "root", group: "1000" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    const stat = (await fake.commands()).find((c) => c.includes("stat -c"));
+    assertEquals(stat?.includes("%F|%U|%g|%a"), true, stat);
+  });
+});
+
+Deno.test("file check: a zero-padded numeric owner converges", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|1000|1000|644\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+  ], async () => {
+    const ctx = fakeContext(args({ owner: "01000", group: "001000" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    assertEquals(ctx.writes[0].data.changes, []);
+  });
+});

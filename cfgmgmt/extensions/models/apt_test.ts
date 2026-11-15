@@ -204,3 +204,86 @@ Deno.test("apt: a package name the package manager could read as an option is re
     );
   }
 });
+
+Deno.test("apt apply: updateCache updates the index before installing", async () => {
+  await withFakeSsh([
+    { match: "dpkg-query", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ updateCache: true }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    const update = cmds.findIndex((c) => c.includes("apt-get update"));
+    const install = cmds.findIndex((c) => c.includes("apt-get install"));
+    assertEquals(update >= 0 && install > update, true, cmds.join("\n"));
+    assertEquals(ctx.writes[0].data.status, "applied");
+  });
+});
+
+Deno.test("apt apply: without updateCache the index is not updated", async () => {
+  await withFakeSsh([
+    { match: "dpkg-query", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.includes("apt-get update")), false);
+    assertEquals(cmds.some((c) => c.includes("apt-get install")), true);
+  });
+});
+
+Deno.test("apt apply: updateCache does nothing when nothing needs installing", async () => {
+  await withFakeSsh([
+    { match: "dpkg-query", stdout: "install ok installed 1.24.0" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ updateCache: true }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.includes("apt-get update")), false);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+  });
+});
+
+Deno.test("apt apply: updateCache does not update when only removing", async () => {
+  await withFakeSsh([
+    { match: "dpkg-query", stdout: "install ok installed 1.24.0" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ updateCache: true, ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.includes("apt-get update")), false);
+    assertEquals(cmds.some((c) => c.includes("apt-get remove")), true);
+  });
+});
+
+Deno.test("apt apply: a failed updateCache records failed and installs nothing", async () => {
+  await withFakeSsh([
+    { match: "dpkg-query", exitCode: 1 },
+    { match: "apt-get update", stdout: "W: mirror down\n", exitCode: 100 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ updateCache: true }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "apt-get update failed with exit code 100",
+    );
+    assertEquals(ctx.writes.length, 1);
+    const data = ctx.writes[0].data;
+    assertEquals(data.status, "failed");
+    assertEquals(data.changes, ["install nginx"]);
+    assertEquals(data.stdout, "W: mirror down\n");
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.includes("apt-get install")), false);
+  });
+});
+
+Deno.test("apt check: updateCache never updates the index", async () => {
+  await withFakeSsh([
+    { match: "dpkg-query", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ updateCache: true }));
+    await model.methods.check.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.includes("apt-get update")), false);
+    assertEquals(ctx.writes[0].data.status, "non_compliant");
+  });
+});

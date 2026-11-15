@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cfgmgmt"
-version: "2026.11.01.1"
+version: "2026.11.15.1"
 license: "AGPL-3.0-or-later"
 description: |
   SSH-based configuration management for Linux, with package and command
@@ -23,7 +23,7 @@ description: |
   - **@swamp/cfgmgmt/link** — Manage symbolic links
   - **@swamp/cfgmgmt/line** — Edit individual lines in files using regex matching
   - **@swamp/cfgmgmt/exec** — Run commands with onlyIf/notIf guards
-  - **@swamp/cfgmgmt/systemd** — Manage systemd services and unit files
+  - **@swamp/cfgmgmt/systemd** — Manage systemd services and unit files, including removing them
   - **@swamp/cfgmgmt/dnf** — Manage packages on Fedora/RHEL (with version pinning)
   - **@swamp/cfgmgmt/apt** — Manage packages on Debian/Ubuntu (with version pinning)
   - **@swamp/cfgmgmt/pacman** — Manage packages on Arch Linux

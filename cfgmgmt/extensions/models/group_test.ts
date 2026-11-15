@@ -30,11 +30,70 @@ Deno.test("group apply: groupadd escapes the group name", async () => {
   await withFakeSsh([
     { match: "getent group", stdout: "NOTFOUND\n" },
   ], async (fake) => {
-    const ctx = fakeContext(args({ groupname: "web ops; rm -rf /" }));
+    // A valid name the shell would still expand if it were not quoted.
+    const ctx = fakeContext(args({ groupname: "host$" }));
     await model.methods.apply.execute({}, ctx);
     const cmds = await fake.commands();
+    assertEquals(cmds.includes("groupadd 'host$'"), true, cmds.join("\n"));
+  });
+});
+
+Deno.test("group apply: refuses to create a group whose name has shell characters", async () => {
+  await withFakeSsh([
+    { match: "getent group", stdout: "NOTFOUND\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ groupname: "web ops; rm -rf /" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "refusing to create group",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.startsWith("groupadd")), false);
+  });
+});
+
+Deno.test("group check: reports a group it would refuse to create as failed", async () => {
+  await withFakeSsh([
+    { match: "getent group", stdout: "NOTFOUND\n" },
+  ], async () => {
+    const ctx = fakeContext(args({ groupname: "devs@corp" }));
+    await assertRejects(
+      () => model.methods.check.execute({}, ctx),
+      Error,
+      "refusing to create group",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+  });
+});
+
+Deno.test("group apply: creates an uppercase group name", async () => {
+  await withFakeSsh([
+    { match: "getent group", stdout: "NOTFOUND\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ groupname: "Devs" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes("groupadd 'Devs'"), true, cmds.join("\n"));
+  });
+});
+
+Deno.test("group apply: manages an existing group whatever its name", async () => {
+  await withFakeSsh([
+    { match: "getent group", stdout: "devs@corp:x:2000:alice\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({
+        groupname: "devs@corp",
+        members: ["alice", "jdoe@corp.example.com"],
+      }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    const cmds = await fake.commands();
     assertEquals(
-      cmds.includes("groupadd 'web ops; rm -rf /'"),
+      cmds.includes("gpasswd -M 'alice,jdoe@corp.example.com' 'devs@corp'"),
       true,
       cmds.join("\n"),
     );

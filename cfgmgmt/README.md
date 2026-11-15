@@ -328,6 +328,31 @@ as the account's owner, never as root.
 
 ---
 
+## User and group names
+
+When `user` or `group` is about to **create** an account (`useradd`,
+`groupadd`), it checks the name first and refuses one that Debian's and Fedora's
+own tools would refuse: anything beyond letters, digits, `_`, `.` and `-` (shell
+characters, whitespace, `@`, `\`, `:`, `,`, `/`), a leading `-`, an all-digit
+name, or more than 32 characters. A trailing `$` (machine accounts) is allowed,
+and so are uppercase letters and a leading digit. The refusal comes after the
+host is read and before anything changes, and `check` reports it as `failed`.
+This matters on hosts whose `useradd` accepts almost anything (Ubuntu 24.04
+creates a user named `ops$(id)`): a name with shell characters in it is a trap
+for any later script that uses it unquoted.
+
+Nothing else checks names. An account that already exists is managed whatever
+its name, and fields that refer to existing accounts (`user.groups`,
+`group.members`, `authorized_key.user`, `cron.user`, and the file models'
+`owner` and `group`) accept directory-service names such as
+`jdoe@corp.example.com` as they always have.
+
+The `owner` and `group` fields of the file models take a name or a numeric id. A
+numeric id is compared with, and reported as, the path's numeric owner or group
+(leading zeros do not matter), so `owner: "1000"` converges like a name does.
+
+---
+
 ## @swamp/cfgmgmt/node
 
 Gather system facts from a remote node.
@@ -405,8 +430,8 @@ ownership/permissions, or remove.
 | `path`            | string | —       | yes      | Absolute path of the file on the remote node                                                                                                   |
 | `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                                                                                                      |
 | `content`         | string | —       | no       | Desired file content (only when `ensure: present`). When omitted, a missing file is created empty and an existing file's content is left alone |
-| `owner`           | string | —       | no       | File owner                                                                                                                                     |
-| `group`           | string | —       | no       | File group                                                                                                                                     |
+| `owner`           | string | —       | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                                                          |
+| `group`           | string | —       | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                                                          |
 | `mode`            | string | —       | no       | File permissions in octal (e.g. `"0644"`)                                                                                                      |
 | _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                                                                                          |
 | _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)                                                                                       |
@@ -499,17 +524,17 @@ interpolation), since this model generates config files, not HTML.
 
 ### Fields
 
-| Field             | Type   | Default | Required | Notes                                                    |
-| ----------------- | ------ | ------- | -------- | -------------------------------------------------------- |
-| `path`            | string | —       | yes      | Absolute path of the file on the remote node             |
-| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                |
-| `template`        | string | —       | no       | EJS template string. Required when `ensure: present`     |
-| `variables`       | object | `{}`    | no       | Key-value map passed to the EJS template                 |
-| `owner`           | string | —       | no       | File owner                                               |
-| `group`           | string | —       | no       | File group                                               |
-| `mode`            | string | —       | no       | File permissions in octal (e.g. `"0644"`)                |
-| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field             | Type   | Default | Required | Notes                                                                                 |
+| ----------------- | ------ | ------- | -------- | ------------------------------------------------------------------------------------- |
+| `path`            | string | —       | yes      | Absolute path of the file on the remote node                                          |
+| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                                             |
+| `template`        | string | —       | no       | EJS template string. Required when `ensure: present`                                  |
+| `variables`       | object | `{}`    | no       | Key-value map passed to the EJS template                                              |
+| `owner`           | string | —       | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `group`           | string | —       | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `mode`            | string | —       | no       | File permissions in octal (e.g. `"0644"`)                                             |
+| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                                 |
+| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)                              |
 
 ### Methods
 
@@ -635,15 +660,15 @@ remove.
 
 ### Fields
 
-| Field             | Type   | Default | Required | Notes                                                    |
-| ----------------- | ------ | ------- | -------- | -------------------------------------------------------- |
-| `path`            | string | —       | yes      | Absolute path of the directory                           |
-| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                |
-| `owner`           | string | —       | no       | Directory owner                                          |
-| `group`           | string | —       | no       | Directory group                                          |
-| `mode`            | string | —       | no       | Directory permissions in octal (e.g. `"0755"`)           |
-| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field             | Type   | Default | Required | Notes                                                                                      |
+| ----------------- | ------ | ------- | -------- | ------------------------------------------------------------------------------------------ |
+| `path`            | string | —       | yes      | Absolute path of the directory                                                             |
+| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                                                  |
+| `owner`           | string | —       | no       | Directory owner — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `group`           | string | —       | no       | Directory group — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `mode`            | string | —       | no       | Directory permissions in octal (e.g. `"0755"`)                                             |
+| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                                      |
+| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)                                   |
 
 ### Methods
 
@@ -716,15 +741,15 @@ Manage symbolic links on a remote node.
 
 ### Fields
 
-| Field             | Type   | Default | Required | Notes                                                                |
-| ----------------- | ------ | ------- | -------- | -------------------------------------------------------------------- |
-| `path`            | string | —       | yes      | Path where the symlink should exist                                  |
-| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                            |
-| `target`          | string | —       | no       | Target the symlink should point to (required when `ensure: present`) |
-| `owner`           | string | —       | no       | Symlink owner                                                        |
-| `group`           | string | —       | no       | Symlink group                                                        |
-| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                |
-| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)             |
+| Field             | Type   | Default | Required | Notes                                                                                    |
+| ----------------- | ------ | ------- | -------- | ---------------------------------------------------------------------------------------- |
+| `path`            | string | —       | yes      | Path where the symlink should exist                                                      |
+| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                                                |
+| `target`          | string | —       | no       | Target the symlink should point to (required when `ensure: present`)                     |
+| `owner`           | string | —       | no       | Symlink owner — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `group`           | string | —       | no       | Symlink group — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                                    |
+| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)                                 |
 
 ### Methods
 
@@ -867,32 +892,65 @@ globalArguments:
 
 ## @swamp/cfgmgmt/systemd
 
-Manage systemd services — enable/disable, start/stop, deploy unit files,
-restart, and fetch logs.
+Manage systemd services — enable/disable, start/stop, deploy and remove unit
+files, restart, and fetch logs.
 
 ### Fields
 
-| Field             | Type    | Default | Required | Notes                                                                   |
-| ----------------- | ------- | ------- | -------- | ----------------------------------------------------------------------- |
-| `service`         | string  | —       | yes      | Service name (e.g. `nginx` or `nginx.service`)                          |
-| `ensure`          | enum    | —       | no       | `"running"` or `"stopped"`                                              |
-| `enabled`         | boolean | —       | no       | Whether the service should be enabled at boot                           |
-| `unitFile`        | string  | —       | no       | Full content of a systemd unit file to deploy to `/etc/systemd/system/` |
-| _(SSH fields)_    |         |         |          | See [SSH connection](#ssh-connection)                                   |
-| _(become fields)_ |         |         |          | See [Privilege escalation](#privilege-escalation-become)                |
+| Field             | Type    | Default | Required | Notes                                                                            |
+| ----------------- | ------- | ------- | -------- | -------------------------------------------------------------------------------- |
+| `service`         | string  | —       | yes      | Service name (e.g. `nginx` or `nginx.service`)                                   |
+| `ensure`          | enum    | —       | no       | `"running"`, `"stopped"` or `"absent"` (see [Removing a unit](#removing-a-unit)) |
+| `enabled`         | boolean | —       | no       | Whether the service should be enabled at boot                                    |
+| `unitFile`        | string  | —       | no       | Full content of a systemd unit file to deploy to `/etc/systemd/system/`          |
+| _(SSH fields)_    |         |         |          | See [SSH connection](#ssh-connection)                                            |
+| _(become fields)_ |         |         |          | See [Privilege escalation](#privilege-escalation-become)                         |
 
 When `unitFile` is provided, `apply` writes it to
 `/etc/systemd/system/<service>` (appending `.service` if the name has no suffix)
 and runs `systemctl daemon-reload`.
 
+### Removing a unit
+
+`ensure: absent` takes a unit off the host. `apply` disables it if it is enabled
+or linked (with `--runtime` for a runtime enablement), stops it unless it is
+already inactive or failed (so a unit in a restart loop, reloading or shutting
+down is stopped too), deletes its unit file from `/etc/systemd/system/` if there
+is one and runs `systemctl daemon-reload`, then runs `systemctl reset-failed` if
+the unit is failed at that point (including a service that exited non-zero when
+it was stopped). `check` reports the same changes without acting (it cannot
+foresee a failed state the stop itself causes), and a second `apply` is
+`compliant`.
+
+- If stopping or disabling fails, `apply` records the failure and keeps the unit
+  file, so a unit that may still be running stays under systemd's control.
+
+- `ensure: absent` cannot be combined with `enabled: true` or `unitFile`; the
+  method fails before connecting.
+- Only the unit file under `/etc/systemd/system/` is deleted. A unit installed
+  by a package (under `/usr/lib/systemd/system/`) is stopped and disabled, but
+  its file stays; remove the package to remove it.
+- Drop-in directories (`/etc/systemd/system/<unit>.d/`) are left alone, since
+  other models (`file`, `template`, `directory`) may manage them.
+- A unit in the `indirect` state is not disabled: `systemctl disable` on it
+  disables the units its `Also=` names, which this definition does not manage.
+- If `systemctl show` fails or reports no state (for example, sudo is refused),
+  the method fails before anything is stopped or removed.
+- A mask (`/etc/systemd/system/<unit>` linked to `/dev/null`) is left in place:
+  removing it would let a packaged unit start again. A dangling symlink at that
+  path is removed.
+- `service` must be a valid unit name (letters, digits, `:`, `_`, `.`, `@`, `\`
+  or `-`, not starting with `.` or `-`, no `..`), so the unit file path cannot
+  leave `/etc/systemd/system/`.
+
 ### Methods
 
-| Method    | Description                                                           |
-| --------- | --------------------------------------------------------------------- |
-| `check`   | Check if the service matches the desired state (dry-run)              |
-| `apply`   | Converge service state — deploy unit file, enable/disable, start/stop |
-| `restart` | Restart the service (imperative — always runs, does not check first)  |
-| `logs`    | Fetch recent journal logs for the service                             |
+| Method    | Description                                                                         |
+| --------- | ----------------------------------------------------------------------------------- |
+| `check`   | Check if the service matches the desired state (dry-run)                            |
+| `apply`   | Converge service state — deploy or remove the unit file, enable/disable, start/stop |
+| `restart` | Restart the service (imperative — always runs, does not check first)                |
+| `logs`    | Fetch recent journal logs for the service                                           |
 
 The `logs` method accepts one argument:
 
@@ -955,6 +1013,58 @@ globalArguments:
   nodeUser: deploy
   nodeIdentityFile: ${{ inputs.nodeIdentityFile }}
   become: true
+```
+
+### Example — removing a service and its timer
+
+A timer and the service it starts are two definitions. Remove the timer first,
+so it cannot fire against a service that is already gone:
+
+```yaml
+type: "@swamp/cfgmgmt/systemd"
+name: backup-timer
+globalArguments:
+  service: backup.timer
+  ensure: absent
+  nodeHost: "192.0.2.50"
+  nodeUser: deploy
+  become: true
+```
+
+```yaml
+type: "@swamp/cfgmgmt/systemd"
+name: backup-service
+globalArguments:
+  service: backup.service
+  ensure: absent
+  nodeHost: "192.0.2.50"
+  nodeUser: deploy
+  become: true
+```
+
+```yaml
+name: remove-backup
+description: Remove the backup timer, then its service
+jobs:
+  - name: timer
+    steps:
+      - name: remove-timer
+        task:
+          type: model_method
+          modelIdOrName: backup-timer
+          methodName: apply
+  - name: service
+    dependsOn:
+      - job: timer
+        condition:
+          type: succeeded
+    steps:
+      - name: remove-service
+        task:
+          type: model_method
+          modelIdOrName: backup-service
+          methodName: apply
+version: 1
 ```
 
 ---
@@ -1049,13 +1159,14 @@ Manage packages on Debian/Ubuntu systems using `apt`.
 
 ### Fields
 
-| Field             | Type     | Default     | Required | Notes                                                                                            |
-| ----------------- | -------- | ----------- | -------- | ------------------------------------------------------------------------------------------------ |
-| `packages`        | string[] | `[]`        | no       | Package names to manage                                                                          |
-| `ensure`          | enum     | `"present"` | no       | `"present"` to install, `"absent"` to remove                                                     |
-| `version`         | string   | —           | no       | Pin to a specific package version (e.g. `1.24.0-1ubuntu1`). Applies to all packages in the list. |
-| _(SSH fields)_    |          |             |          | See [SSH connection](#ssh-connection)                                                            |
-| _(become fields)_ |          |             |          | See [Privilege escalation](#privilege-escalation-become)                                         |
+| Field             | Type     | Default     | Required | Notes                                                                                                                                                                                                                                                         |
+| ----------------- | -------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages`        | string[] | `[]`        | no       | Package names to manage                                                                                                                                                                                                                                       |
+| `ensure`          | enum     | `"present"` | no       | `"present"` to install, `"absent"` to remove                                                                                                                                                                                                                  |
+| `version`         | string   | —           | no       | Pin to a specific package version (e.g. `1.24.0-1ubuntu1`). Applies to all packages in the list.                                                                                                                                                              |
+| `updateCache`     | boolean  | `false`     | no       | Run `apt-get update` before `apply` installs anything, so a fresh machine with an empty or stale package index installs in one step. Skipped when nothing needs installing; never run by `check`. A failed update fails `apply` before anything is installed. |
+| _(SSH fields)_    |          |             |          | See [SSH connection](#ssh-connection)                                                                                                                                                                                                                         |
+| _(become fields)_ |          |             |          | See [Privilege escalation](#privilege-escalation-become)                                                                                                                                                                                                      |
 
 ### Methods
 
@@ -1399,19 +1510,19 @@ Manage system users — create, modify, or remove.
 
 ### Fields
 
-| Field             | Type     | Default | Required | Notes                                                    |
-| ----------------- | -------- | ------- | -------- | -------------------------------------------------------- |
-| `username`        | string   | —       | yes      | Username to manage                                       |
-| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                |
-| `uid`             | number   | —       | no       | Desired UID                                              |
-| `gid`             | number   | —       | no       | Desired primary GID                                      |
-| `groups`          | string[] | —       | no       | Supplementary groups                                     |
-| `home`            | string   | —       | no       | Home directory path                                      |
-| `shell`           | string   | —       | no       | Login shell                                              |
-| `system`          | boolean  | —       | no       | Create as system user                                    |
-| `managehome`      | boolean  | `false` | no       | Manage home directory (create/remove)                    |
-| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field             | Type     | Default | Required | Notes                                                                  |
+| ----------------- | -------- | ------- | -------- | ---------------------------------------------------------------------- |
+| `username`        | string   | —       | yes      | Username to manage (see [User and group names](#user-and-group-names)) |
+| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                              |
+| `uid`             | number   | —       | no       | Desired UID                                                            |
+| `gid`             | number   | —       | no       | Desired primary GID                                                    |
+| `groups`          | string[] | —       | no       | Supplementary groups                                                   |
+| `home`            | string   | —       | no       | Home directory path                                                    |
+| `shell`           | string   | —       | no       | Login shell                                                            |
+| `system`          | boolean  | —       | no       | Create as system user                                                  |
+| `managehome`      | boolean  | `false` | no       | Manage home directory (create/remove)                                  |
+| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                  |
+| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)               |
 
 ### Methods
 
@@ -1461,15 +1572,15 @@ Manage system groups — create, modify membership, or remove.
 
 ### Fields
 
-| Field             | Type     | Default | Required | Notes                                                    |
-| ----------------- | -------- | ------- | -------- | -------------------------------------------------------- |
-| `groupname`       | string   | —       | yes      | Group name to manage                                     |
-| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                |
-| `gid`             | number   | —       | no       | Desired GID                                              |
-| `members`         | string[] | —       | no       | Group members (replaces all supplementary members)       |
-| `system`          | boolean  | —       | no       | Create as system group                                   |
-| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field             | Type     | Default | Required | Notes                                                                    |
+| ----------------- | -------- | ------- | -------- | ------------------------------------------------------------------------ |
+| `groupname`       | string   | —       | yes      | Group name to manage (see [User and group names](#user-and-group-names)) |
+| `ensure`          | enum     | —       | yes      | `"present"` or `"absent"`                                                |
+| `gid`             | number   | —       | no       | Desired GID                                                              |
+| `members`         | string[] | —       | no       | Group members (replaces all supplementary members)                       |
+| `system`          | boolean  | —       | no       | Create as system group                                                   |
+| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                    |
+| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)                 |
 
 ### Methods
 
@@ -2138,17 +2249,17 @@ Manage git repository checkouts on a remote node.
 
 ### Fields
 
-| Field             | Type   | Default  | Required | Notes                                                    |
-| ----------------- | ------ | -------- | -------- | -------------------------------------------------------- |
-| `path`            | string | —        | yes      | Local path for the repository                            |
-| `repo`            | string | —        | yes      | Git repository URL                                       |
-| `revision`        | string | `"HEAD"` | no       | Branch, tag, or commit hash                              |
-| `ensure`          | enum   | —        | yes      | `"present"` or `"absent"`                                |
-| `depth`           | number | —        | no       | Shallow clone depth                                      |
-| `owner`           | string | —        | no       | Repository owner                                         |
-| `group`           | string | —        | no       | Repository group                                         |
-| _(SSH fields)_    |        |          |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |        |          |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field             | Type   | Default  | Required | Notes                                                                                       |
+| ----------------- | ------ | -------- | -------- | ------------------------------------------------------------------------------------------- |
+| `path`            | string | —        | yes      | Local path for the repository                                                               |
+| `repo`            | string | —        | yes      | Git repository URL                                                                          |
+| `revision`        | string | `"HEAD"` | no       | Branch, tag, or commit hash                                                                 |
+| `ensure`          | enum   | —        | yes      | `"present"` or `"absent"`                                                                   |
+| `depth`           | number | —        | no       | Shallow clone depth                                                                         |
+| `owner`           | string | —        | no       | Repository owner — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `group`           | string | —        | no       | Repository group — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| _(SSH fields)_    |        |          |          | See [SSH connection](#ssh-connection)                                                       |
+| _(become fields)_ |        |          |          | See [Privilege escalation](#privilege-escalation-become)                                    |
 
 ### Methods
 
@@ -2206,16 +2317,16 @@ Extract archives idempotently on a remote node.
 
 ### Fields
 
-| Field             | Type   | Default  | Required | Notes                                                              |
-| ----------------- | ------ | -------- | -------- | ------------------------------------------------------------------ |
-| `source`          | string | —        | yes      | Path to the archive file on the remote node                        |
-| `dest`            | string | —        | yes      | Extraction destination directory                                   |
-| `format`          | enum   | `"auto"` | no       | `"auto"`, `"tar"`, `"tar.gz"`, `"tar.bz2"`, `"tar.xz"`, or `"zip"` |
-| `creates`         | string | —        | no       | Idempotency guard: skip if this path exists                        |
-| `owner`           | string | —        | no       | Owner for extracted files                                          |
-| `group`           | string | —        | no       | Group for extracted files                                          |
-| _(SSH fields)_    |        |          |          | See [SSH connection](#ssh-connection)                              |
-| _(become fields)_ |        |          |          | See [Privilege escalation](#privilege-escalation-become)           |
+| Field             | Type   | Default  | Required | Notes                                                                                                |
+| ----------------- | ------ | -------- | -------- | ---------------------------------------------------------------------------------------------------- |
+| `source`          | string | —        | yes      | Path to the archive file on the remote node                                                          |
+| `dest`            | string | —        | yes      | Extraction destination directory                                                                     |
+| `format`          | enum   | `"auto"` | no       | `"auto"`, `"tar"`, `"tar.gz"`, `"tar.bz2"`, `"tar.xz"`, or `"zip"`                                   |
+| `creates`         | string | —        | no       | Idempotency guard: skip if this path exists                                                          |
+| `owner`           | string | —        | no       | Owner for extracted files — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `group`           | string | —        | no       | Group for extracted files — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| _(SSH fields)_    |        |          |          | See [SSH connection](#ssh-connection)                                                                |
+| _(become fields)_ |        |          |          | See [Privilege escalation](#privilege-escalation-become)                                             |
 
 **Idempotency:** If `creates` is set, extraction is skipped when that path
 exists. If `creates` is not set, extraction is skipped when the `dest` directory
@@ -2348,8 +2459,8 @@ Ansible's `get_url` or Chef's `remote_file`.
 | `path`            | string  | —          | yes      | Absolute destination path on the remote node                                                            |
 | `checksum`        | string  | —          | no       | Expected checksum for idempotency; may carry an algorithm prefix (`sha256:...`) matching `checksumType` |
 | `checksumType`    | enum    | `"sha256"` | no       | `"sha256"`, `"sha1"`, or `"md5"`                                                                        |
-| `owner`           | string  | —          | no       | File owner                                                                                              |
-| `group`           | string  | —          | no       | File group                                                                                              |
+| `owner`           | string  | —          | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                   |
+| `group`           | string  | —          | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                   |
 | `mode`            | string  | —          | no       | File permissions in octal (e.g. `0755`)                                                                 |
 | `force`           | boolean | `false`    | no       | Re-download even if file exists and checksum matches                                                    |
 | _(SSH fields)_    |         |            |          | See [SSH connection](#ssh-connection)                                                                   |
@@ -2645,23 +2756,23 @@ that the certificate and private key match using `openssl`.
 
 ### Fields
 
-| Field             | Type               | Default  | Required | Notes                                                    |
-| ----------------- | ------------------ | -------- | -------- | -------------------------------------------------------- |
-| `name`            | string             | —        | yes      | Certificate name (label)                                 |
-| `certContent`     | string             | —        | yes      | PEM-encoded certificate content                          |
-| `keyContent`      | string (sensitive) | —        | yes      | PEM-encoded private key content                          |
-| `chainContent`    | string             | —        | no       | PEM-encoded certificate chain                            |
-| `certPath`        | string             | —        | yes      | Destination path for the certificate                     |
-| `keyPath`         | string             | —        | yes      | Destination path for the private key                     |
-| `chainPath`       | string             | —        | no       | Destination path for the chain                           |
-| `owner`           | string             | —        | no       | Owner for all certificate files                          |
-| `group`           | string             | —        | no       | Group for all certificate files                          |
-| `certMode`        | string             | `"0644"` | no       | Permissions for the certificate file                     |
-| `keyMode`         | string             | `"0600"` | no       | Permissions for the private key (restricted by default)  |
-| `chainMode`       | string             | `"0644"` | no       | Permissions for the chain file                           |
-| `validate`        | boolean            | `true`   | no       | Validate cert/key match via `openssl`                    |
-| _(SSH fields)_    |                    |          |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |                    |          |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field             | Type               | Default  | Required | Notes                                                                                                      |
+| ----------------- | ------------------ | -------- | -------- | ---------------------------------------------------------------------------------------------------------- |
+| `name`            | string             | —        | yes      | Certificate name (label)                                                                                   |
+| `certContent`     | string             | —        | yes      | PEM-encoded certificate content                                                                            |
+| `keyContent`      | string (sensitive) | —        | yes      | PEM-encoded private key content                                                                            |
+| `chainContent`    | string             | —        | no       | PEM-encoded certificate chain                                                                              |
+| `certPath`        | string             | —        | yes      | Destination path for the certificate                                                                       |
+| `keyPath`         | string             | —        | yes      | Destination path for the private key                                                                       |
+| `chainPath`       | string             | —        | no       | Destination path for the chain                                                                             |
+| `owner`           | string             | —        | no       | Owner for all certificate files — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `group`           | string             | —        | no       | Group for all certificate files — a name or numeric id (see [User and group names](#user-and-group-names)) |
+| `certMode`        | string             | `"0644"` | no       | Permissions for the certificate file                                                                       |
+| `keyMode`         | string             | `"0600"` | no       | Permissions for the private key (restricted by default)                                                    |
+| `chainMode`       | string             | `"0644"` | no       | Permissions for the chain file                                                                             |
+| `validate`        | boolean            | `true`   | no       | Validate cert/key match via `openssl`                                                                      |
+| _(SSH fields)_    |                    |          |          | See [SSH connection](#ssh-connection)                                                                      |
+| _(become fields)_ |                    |          |          | See [Privilege escalation](#privilege-escalation-become)                                                   |
 
 ### Methods
 
