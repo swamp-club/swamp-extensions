@@ -252,6 +252,113 @@ async function gatherAfter(
   }
 }
 
+const SETTLE_SECONDS = 3;
+const ACTIVATING_LIMIT_SECONDS = 30;
+const SETTLE_MARK = "__swamp_settled__";
+
+function showProps(text: string): Map<string, string> {
+  const props = new Map<string, string>();
+  for (const line of text.split("\n")) {
+    const eq = line.indexOf("=");
+    if (eq > 0) props.set(line.slice(0, eq), line.slice(eq + 1).trim());
+  }
+  return props;
+}
+
+/**
+ * `systemctl start` and `restart` return once systemd has started the job, so
+ * a simple service whose program cannot run, or that exits at once, is
+ * reported as started and fails just after. This reads the unit, waits
+ * a few seconds and reads it again (waiting longer while it is still
+ * activating), all in one command on the host, and returns why the unit did
+ * not stay up, or null. Only evidence of a failure counts: a oneshot unit that
+ * finished with Result=success is not one.
+ */
+async function startFailure(
+  client: SshConn,
+  g: GlobalArgs,
+  verb: "start" | "restart",
+): Promise<string | null> {
+  const unit = shellEscape(g.service);
+  const show =
+    `systemctl show ${unit} --property=ActiveState,SubState,Result,NRestarts --no-pager`;
+  const value = (p: string) => `$(systemctl show ${unit} -p ${p} --value)`;
+  const command = [
+    show,
+    `echo ${SETTLE_MARK}`,
+    `sleep ${SETTLE_SECONDS}`,
+    "i=0",
+    `while [ "$i" -lt ${ACTIVATING_LIMIT_SECONDS} ]; do ` +
+    `[ "${value("SubState")}" = auto-restart ] && break; ` +
+    `case "${value("ActiveState")}" in activating|reloading) ` +
+    `sleep 1; i=$((i+1)) ;; *) break ;; esac; done`,
+    show,
+  ].join("; ");
+  const r = await execSudo(client, command, sudoOpts(g));
+  const [first, last] = r.stdout.split(`${SETTLE_MARK}\n`);
+  if (r.exitCode !== 0 || last === undefined) {
+    return `reading ${g.service} after ${verb}: ${
+      r.stderr.trim() || `exit ${r.exitCode}`
+    }`;
+  }
+  const before = showProps(first);
+  const after = showProps(last);
+  const restarts = (m: Map<string, string>) =>
+    /^\d+$/.test(m.get("NRestarts") ?? "") ? Number(m.get("NRestarts")) : null;
+  const restartsBefore = restarts(before);
+  const restartsAfter = restarts(after);
+  const reasons: string[] = [];
+  if ([before, after].some((m) => m.get("ActiveState") === "failed")) {
+    reasons.push("it failed");
+  }
+  if ([before, after].some((m) => m.get("SubState") === "auto-restart")) {
+    reasons.push("it is restarting in a loop");
+  }
+  if (
+    restartsBefore !== null && restartsAfter !== null &&
+    restartsAfter > restartsBefore
+  ) {
+    reasons.push(
+      `systemd restarted it ${restartsAfter - restartsBefore} time(s)`,
+    );
+  }
+  if (after.has("Result") && after.get("Result") !== "success") {
+    reasons.push(`its last result was ${after.get("Result")}`);
+  }
+  if (reasons.length === 0) return null;
+  const state = ["ActiveState", "SubState", "Result", "NRestarts"]
+    .filter((p) => after.has(p))
+    .map((p) => `${p}=${after.get(p)}`)
+    .join(" ");
+  return `${verb}: ${g.service} did not stay running after systemctl ${verb} succeeded: ${
+    reasons.join(", ")
+  } (${state})`;
+}
+
+/**
+ * States `systemctl enable` can leave a unit in when it worked: `generated`
+ * for a SysV script enabled through systemd-sysv-install, `indirect` for a
+ * unit whose [Install] section only names others with Also=.
+ */
+const ENABLED_STATES = [
+  "enabled",
+  "enabled-runtime",
+  "linked",
+  "linked-runtime",
+  "alias",
+  "generated",
+  "indirect",
+];
+
+/** Why a unit `systemctl enable` accepted is still not enabled, or null. */
+function enableFailure(service: string, enabled: string): string | null {
+  if (ENABLED_STATES.includes(enabled)) return null;
+  if (enabled === "static") {
+    return `enable: ${service} is static, it has no [Install] section, so systemctl enable cannot enable it`;
+  }
+  return `enable: ${service} is ${enabled} after systemctl enable, not enabled`;
+}
+
 function emptyCurrent(): Current {
   return { loaded: false, active: "unknown", enabled: "unknown" };
 }
@@ -264,7 +371,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/systemd",
-  version: "2026.11.15.1",
+  version: "2026.11.15.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -275,6 +382,11 @@ export const model = {
       toVersion: "2026.11.15.1",
       description:
         "Adds ensure absent; service must be a valid unit name; no stored attributes change",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -434,7 +546,12 @@ export const model = {
               `systemctl start ${shellEscape(g.service)}`,
               so,
             );
-            if (r.exitCode !== 0) errors.push(`start: ${r.stderr}`);
+            if (r.exitCode !== 0) {
+              errors.push(`start: ${r.stderr}`);
+            } else {
+              const failure = await startFailure(client, g, "start");
+              if (failure) errors.push(failure);
+            }
           } else if (changes.includes("stop service")) {
             const r = await execSudo(
               client,
@@ -499,6 +616,13 @@ export const model = {
           const after = await gatherAfter(client, g);
           if (after.error) errors.push(after.error);
           const updated = after.current;
+          if (
+            changes.includes("enable service") && !after.error &&
+            !errors.some((e) => e.startsWith("enable:"))
+          ) {
+            const failure = enableFailure(g.service, updated.enabled);
+            if (failure) errors.push(failure);
+          }
           const failed = errors.length > 0;
           const handle = await context.writeResource("state", g.nodeHost, {
             service: g.service,
@@ -548,10 +672,13 @@ export const model = {
             `systemctl restart ${shellEscape(g.service)}`,
             sudoOpts(g),
           );
+          const restartFailed = result.exitCode !== 0;
+          const stayed = restartFailed
+            ? null
+            : await startFailure(client, g, "restart");
           const after = await gatherAfter(client, g);
           const current = after.current;
 
-          const restartFailed = result.exitCode !== 0;
           const detail = result.stderr.trim();
           const errorMsg = [
             ...(restartFailed
@@ -561,6 +688,7 @@ export const model = {
                 }`,
               ]
               : []),
+            ...(stayed ? [stayed] : []),
             ...(after.error ? [after.error] : []),
           ].join("; ");
           const failed = errorMsg !== "";

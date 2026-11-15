@@ -16,7 +16,7 @@
 
 import { z } from "zod";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
-import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
+import { exec, execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked } from "./_lib/checks.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 
@@ -47,6 +47,9 @@ const GlobalArgsSchema = z.object({
   ),
   ensure: z.enum(["present", "absent"]).default("present").describe(
     "Whether the rule should be present or absent",
+  ),
+  allowRemovingOwnAccess: z.boolean().default(false).describe(
+    "Remove an inbound allow rule even when it admits this run's own SSH session",
   ),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
@@ -91,11 +94,131 @@ const StateSchema = z.object({
     ),
   }).describe("Current firewall state"),
   changes: z.array(z.string()).describe("List of changes detected or applied"),
+  preCheck: z.string().nullable().optional().describe(
+    "The backend check apply ran on the rule before the live change, or why none ran",
+  ),
   error: z.string().nullable().describe("Error message if status is failed"),
   timestamp: z.string().describe("ISO 8601 timestamp"),
 });
 
 type Current = z.infer<typeof StateSchema>["current"];
+
+/** An IPv4 or IPv6 network: its address as a number and its prefix length. */
+interface Network {
+  family: 4 | 6;
+  bits: bigint;
+  prefix: number;
+}
+
+function parseIPv4(s: string): bigint | null {
+  const parts = s.split(".");
+  if (parts.length !== 4) return null;
+  let bits = 0n;
+  for (const p of parts) {
+    // No leading zeros: some parsers read 010 as octal 8.
+    if (!/^(0|[1-9]\d{0,2})$/.test(p) || Number(p) > 255) return null;
+    bits = (bits << 8n) | BigInt(p);
+  }
+  return bits;
+}
+
+function parseIPv6(s: string): bigint | null {
+  const halves = s.split("::");
+  if (halves.length > 2) return null;
+  // A dotted IPv4 tail (::ffff:10.0.0.1) fills the last two groups, and only
+  // at the very end of the address.
+  const groups = (half: string, last: boolean): string[] | null => {
+    if (half === "") return [];
+    const out: string[] = [];
+    const parts = half.split(":");
+    for (const [i, p] of parts.entries()) {
+      if (last && i === parts.length - 1 && p.includes(".")) {
+        const v4 = parseIPv4(p);
+        if (v4 === null) return null;
+        out.push((v4 >> 16n).toString(16), (v4 & 0xffffn).toString(16));
+      } else if (/^[0-9a-fA-F]{1,4}$/.test(p)) {
+        out.push(p);
+      } else {
+        return null;
+      }
+    }
+    return out;
+  };
+  const left = groups(halves[0], halves.length === 1);
+  const right = halves.length === 2 ? groups(halves[1], true) : [];
+  if (left === null || right === null) return null;
+  const given = left.length + right.length;
+  if (halves.length === 2 ? given > 7 : given !== 8) return null;
+  const all = [...left, ...Array(8 - given).fill("0"), ...right];
+  return all.reduce((acc, g) => (acc << 16n) | BigInt(`0x${g}`), 0n);
+}
+
+/** A dotted IPv4 netmask's prefix length, or null when it is not contiguous. */
+function netmaskPrefix(mask: string): number | null {
+  const bits = parseIPv4(mask);
+  if (bits === null) return null;
+  const ones = bits.toString(2).padStart(32, "0");
+  if (!/^1*0*$/.test(ones)) return null;
+  const zero = ones.indexOf("0");
+  return zero === -1 ? 32 : zero;
+}
+
+/**
+ * Parses an address or network in the forms the three backends accept: an
+ * IPv4 address, IPv4/0-32, IPv4/dotted netmask, an IPv6 address, IPv6/0-128.
+ */
+export function parseNetwork(s: string): Network | null {
+  const [address, prefix, ...rest] = s.split("/");
+  if (rest.length > 0) return null;
+  const v4 = parseIPv4(address);
+  const family = v4 !== null ? 4 : 6;
+  const bits = v4 ?? parseIPv6(address);
+  if (bits === null) return null;
+  const max = family === 4 ? 32 : 128;
+  if (prefix === undefined) return { family, bits, prefix: max };
+  if (/^(0|[1-9]\d{0,2})$/.test(prefix) && Number(prefix) <= max) {
+    return { family, bits, prefix: Number(prefix) };
+  }
+  if (family === 4) {
+    const fromMask = netmaskPrefix(prefix);
+    if (fromMask !== null) return { family, bits, prefix: fromMask };
+  }
+  return null;
+}
+
+/** Refuses a source or destination no backend would accept, before connecting. */
+function validateAddresses(g: GlobalArgs): void {
+  for (const field of ["source", "destination"] as const) {
+    const value = g[field];
+    if (value !== undefined && parseNetwork(value) === null) {
+      throw new Error(
+        `${field} ${value} is not an IPv4 or IPv6 address or network`,
+      );
+    }
+  }
+}
+
+/** Whether `network` contains `address`; an IPv4-mapped IPv6 address counts as IPv4. */
+export function networkContains(network: string, address: string): boolean {
+  const net = parseNetwork(network);
+  const addr = parseNetwork(address);
+  if (!net || !addr) return false;
+  const a = unmapped(addr);
+  const n = unmapped(net);
+  if (n.family !== a.family) return false;
+  const width = BigInt(n.family === 4 ? 32 : 128);
+  const shift = width - BigInt(n.prefix);
+  return (n.bits >> shift) === (a.bits >> shift);
+}
+
+/**
+ * An IPv4-mapped IPv6 address or network (inside ::ffff:0:0/96) as IPv4, so
+ * ::ffff:10.0.0.1 and ::ffff:a00:0/104 compare with 10.0.0.1 and 10.0.0.0/8.
+ */
+function unmapped(n: Network): Network {
+  if (n.family !== 6 || n.prefix < 96 || (n.bits >> 32n) !== 0xffffn) return n;
+  return { family: 4, bits: n.bits & 0xffffffffn, prefix: n.prefix - 96 };
+}
 
 function connect(g: GlobalArgs) {
   return getConnection({
@@ -395,6 +518,237 @@ function detectChanges(g: GlobalArgs, current: Current) {
   return changes;
 }
 
+/** This run's SSH session as the host sees it, from `SSH_CONNECTION`. */
+interface Session {
+  client: string;
+  server: string;
+  port: number;
+}
+
+const SSH_PORT = 22;
+
+async function readSession(client: SshConn): Promise<Session | null> {
+  // Without sudo: sudo resets the environment, SSH_CONNECTION with it.
+  const r = await exec(client, `printf '%s' "$SSH_CONNECTION"`);
+  // A link-local address carries its zone (fe80::7%eth0), which is no part
+  // of what a rule matches.
+  const [from, , to, port] = r.stdout.trim().split(/\s+/).map((s) =>
+    s.replace(/%.*$/, "")
+  );
+  if (
+    r.exitCode !== 0 || !from || !to || !/^\d+$/.test(port ?? "") ||
+    parseNetwork(from) === null || parseNetwork(to) === null
+  ) {
+    return null;
+  }
+  return { client: from, server: to, port: Number(port) };
+}
+
+/**
+ * Refuses to remove an inbound tcp allow rule that admits this run's own SSH
+ * session: removing it can cut the run off and lock the operator out. When the
+ * session cannot be read, a rule on nodePort or on 22 is refused (behind port
+ * forwarding the host's SSH port differs from nodePort). Other rules that
+ * would still admit the session are not looked at.
+ */
+async function refuseRemovingOwnAccess(
+  client: SshConn,
+  g: GlobalArgs,
+  current: Current,
+): Promise<void> {
+  if (
+    g.ensure !== "absent" || g.action !== "allow" || g.direction !== "in" ||
+    g.protocol !== "tcp" || g.allowRemovingOwnAccess
+  ) {
+    return;
+  }
+  const session = await readSession(client);
+  const admits = session
+    ? g.port === session.port &&
+      (!g.source || networkContains(g.source, session.client)) &&
+      (!g.destination || networkContains(g.destination, session.server))
+    : g.port === g.nodePort || g.port === SSH_PORT;
+  if (!admits) return;
+  const who = session
+    ? `this run's SSH session from ${session.client} to ${session.server} port ${session.port}`
+    : `SSH on port ${g.port}, and this run's own session could not be read`;
+  throw new Error(
+    `refusing to remove ${
+      current.ruleDetails ?? "the rule"
+    }: it admits ${who}, ` +
+      `so removing it can cut this run off and lock the operator out. ` +
+      `Set allowRemovingOwnAccess to remove it anyway`,
+  );
+}
+
+/** The ufw command for `g`; `--dry-run` only reports what it would do. */
+function ufwCommand(g: GlobalArgs, dryRun: boolean): string {
+  const ufw = dryRun ? "ufw --dry-run" : "ufw";
+  const del = g.ensure === "present" ? "" : "delete ";
+  const out = g.direction === "out" ? " out" : "";
+  // ufw finds no rule to delete when given a differing comment, and
+  // still exits 0, so a delete never carries one.
+  const comment = g.comment && g.ensure === "present"
+    ? ` comment ${shellEscape(g.comment)}`
+    : "";
+  return g.source || g.destination
+    ? `${ufw} ${del}${g.action}${out} from ${
+      g.source ? shellEscape(g.source) : "any"
+    } to ${
+      g.destination ? shellEscape(g.destination) : "any"
+    } port ${g.port} proto ${g.protocol}${comment}`
+    : `${ufw} ${del}${g.action}${out} ${g.port}/${g.protocol}${comment}`;
+}
+
+/**
+ * The iptables rule for `g` after its chain, in shell form and in
+ * iptables-restore form (which reads double quotes, not single ones). A delete
+ * needs the rule's comment even when the config does not name one, since
+ * iptables -D matches the whole rule.
+ */
+function iptablesRule(g: GlobalArgs, current: Current) {
+  let shell = `-p ${g.protocol} --dport ${g.port}`;
+  let restore = shell;
+  if (g.source) {
+    shell += ` -s ${shellEscape(g.source)}`;
+    restore += ` -s ${g.source}`;
+  }
+  if (g.destination) {
+    shell += ` -d ${shellEscape(g.destination)}`;
+    restore += ` -d ${g.destination}`;
+  }
+  const comment = g.comment ??
+    (current.ruleDetails ? iptablesComment(current.ruleDetails) : null);
+  if (comment !== null) {
+    shell += ` -m comment --comment ${shellEscape(comment)}`;
+    // The comment schema allows no quotes or backslashes.
+    restore += ` -m comment --comment "${comment}"`;
+  }
+  shell += ` -j ${IPTABLES_TARGET[g.action]}`;
+  restore += ` -j ${IPTABLES_TARGET[g.action]}`;
+  return { shell, restore };
+}
+
+/** Exit status of a shell whose command was not found. */
+const NOT_FOUND = 127;
+
+function refuse(check: string, detail: string): never {
+  throw new Error(
+    `${check} rejected the rule, so nothing was changed${
+      detail ? `: ${detail}` : ""
+    }`,
+  );
+}
+
+/**
+ * Runs the backend's own check of the rule before the live change and refuses
+ * when it fails. Returns what ran, or why nothing could, for the record.
+ * firewalld is checked as part of its change, in `applyFirewalld`.
+ */
+async function preCheck(
+  client: SshConn,
+  g: GlobalArgs,
+  current: Current,
+): Promise<string> {
+  const so = sudoOpts(g);
+  if (current.backend === "ufw") {
+    const r = await execSudo(client, ufwCommand(g, true), so);
+    if (r.exitCode !== 0) {
+      refuse("ufw --dry-run", r.stderr.trim() || r.stdout.trim());
+    }
+    return "ufw --dry-run";
+  }
+  if (current.backend === "iptables") {
+    const chain = g.direction === "in" ? "INPUT" : "OUTPUT";
+    const rule = iptablesRule(g, current);
+    if (g.ensure === "absent") {
+      const r = await execSudo(
+        client,
+        `iptables -C ${chain} ${rule.shell}`,
+        so,
+      );
+      if (r.exitCode === 1) {
+        refuse("iptables -C", "the rule to remove was not found as written");
+      }
+      if (r.exitCode !== 0) refuse("iptables -C", r.stderr.trim());
+      return "iptables -C";
+    }
+    const input = ["*filter", `-A ${chain} ${rule.restore}`, "COMMIT"]
+      .map(shellEscape).join(" ");
+    const r = await execSudo(
+      client,
+      `printf '%s\\n' ${input} | iptables-restore --test --noflush`,
+      so,
+    );
+    if (r.exitCode === NOT_FOUND) {
+      return "none: iptables-restore was not found, so the rule was applied unchecked";
+    }
+    if (r.exitCode !== 0) {
+      refuse("iptables-restore --test", r.stderr.trim());
+    }
+    return "iptables-restore --test";
+  }
+  throw new Error(`no pre-check for backend ${current.backend}`);
+}
+
+/**
+ * firewalld: the permanent write is its own syntax check and leaves the
+ * running rules alone; `--check-config` then checks the whole permanent
+ * configuration before `--reload` makes it live. When that check fails the
+ * permanent write is undone and nothing is reloaded.
+ */
+async function applyFirewalld(client: SshConn, g: GlobalArgs): Promise<string> {
+  const so = sudoOpts(g);
+  const op = (add: boolean) =>
+    firewalldUsesPort(g)
+      ? `${add ? "--add-port" : "--remove-port"}=${g.port}/${g.protocol}`
+      : `${add ? "--add-rich-rule" : "--remove-rich-rule"}=${
+        shellEscape(firewalldRichRule(g))
+      }`;
+  const add = g.ensure === "present";
+  const write = await execSudo(
+    client,
+    `firewall-cmd --permanent ${op(add)}`,
+    so,
+  );
+  if (write.exitCode !== 0) {
+    refuse(
+      "firewall-cmd --permanent",
+      write.stderr.trim() || write.stdout.trim(),
+    );
+  }
+  let checked = "firewall-cmd --permanent, then --check-config";
+  const check = await execSudo(client, `firewall-cmd --check-config`, so);
+  const detail = check.stderr.trim() || check.stdout.trim();
+  if (check.exitCode !== 0 && /unrecognized|unknown option/i.test(detail)) {
+    checked =
+      "firewall-cmd --permanent only: this firewalld has no --check-config";
+  } else if (check.exitCode !== 0) {
+    const undo = await execSudo(
+      client,
+      `firewall-cmd --permanent ${op(!add)}`,
+      so,
+    );
+    const undone = undo.exitCode === 0
+      ? "the permanent change was undone and nothing was reloaded"
+      : `undoing the permanent change also failed (${
+        undo.stderr.trim() || `exit ${undo.exitCode}`
+      }), so the permanent configuration needs repair; nothing was reloaded`;
+    throw new Error(
+      `firewall-cmd --check-config failed${
+        detail ? `: ${detail}` : ""
+      }; ${undone}`,
+    );
+  }
+  await execChecked(
+    client,
+    `firewall-cmd --reload`,
+    so,
+    "firewall-cmd --reload",
+  );
+  return checked;
+}
+
 function emptyCurrent(): Current {
   return {
     backend: null,
@@ -411,7 +765,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.11.15.1",
+  version: "2026.11.15.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -422,6 +776,12 @@ export const model = {
     {
       toVersion: "2026.11.15.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.15.2",
+      description:
+        "Add allowRemovingOwnAccess (default false); existing attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -463,6 +823,7 @@ export const model = {
           },
         );
         try {
+          validateAddresses(g);
           const client = await connect(g);
           const current = await gather(client, g);
           const changes = detectChanges(g, current);
@@ -532,6 +893,7 @@ export const model = {
           },
         );
         try {
+          validateAddresses(g);
           const client = await connect(g);
           const current = await gather(client, g);
           const changes = detectChanges(g, current);
@@ -567,63 +929,27 @@ export const model = {
             );
           }
 
-          const so = sudoOpts(g);
+          await refuseRemovingOwnAccess(client, g, current);
 
-          if (current.backend === "ufw") {
-            const del = g.ensure === "present" ? "" : "delete ";
-            const out = g.direction === "out" ? " out" : "";
-            // ufw finds no rule to delete when given a differing comment, and
-            // still exits 0, so a delete never carries one.
-            const comment = g.comment && g.ensure === "present"
-              ? ` comment ${shellEscape(g.comment)}`
-              : "";
-            const cmd = g.source || g.destination
-              ? `ufw ${del}${g.action}${out} from ${
-                g.source ? shellEscape(g.source) : "any"
-              } to ${
-                g.destination ? shellEscape(g.destination) : "any"
-              } port ${g.port} proto ${g.protocol}${comment}`
-              : `ufw ${del}${g.action}${out} ${g.port}/${g.protocol}${comment}`;
-            await execChecked(client, cmd, so, "ufw");
-          } else if (current.backend === "firewalld") {
-            const add = g.ensure === "present";
-            const arg = firewalldUsesPort(g)
-              ? `${
-                add ? "--add-port" : "--remove-port"
-              }=${g.port}/${g.protocol}`
-              : `${add ? "--add-rich-rule" : "--remove-rich-rule"}=${
-                shellEscape(firewalldRichRule(g))
-              }`;
-            await execChecked(
-              client,
-              `firewall-cmd --permanent ${arg}`,
-              so,
-              "firewall-cmd --permanent",
-            );
-            await execChecked(
-              client,
-              `firewall-cmd --reload`,
-              so,
-              "firewall-cmd --reload",
-            );
+          const so = sudoOpts(g);
+          let checked: string;
+          if (current.backend === "firewalld") {
+            checked = await applyFirewalld(client, g);
+          } else if (current.backend === "ufw") {
+            checked = await preCheck(client, g, current);
+            await execChecked(client, ufwCommand(g, false), so, "ufw");
           } else if (current.backend === "iptables") {
+            checked = await preCheck(client, g, current);
             const chain = g.direction === "in" ? "INPUT" : "OUTPUT";
             const flag = g.ensure === "present" ? "-A" : "-D";
-            let cmd =
-              `iptables ${flag} ${chain} -p ${g.protocol} --dport ${g.port}`;
-            if (g.source) cmd += ` -s ${shellEscape(g.source)}`;
-            if (g.destination) cmd += ` -d ${shellEscape(g.destination)}`;
-            // iptables -D matches the whole rule, so it needs the rule's comment
-            // even when the config does not name one.
-            const comment = g.comment ??
-              (current.ruleDetails
-                ? iptablesComment(current.ruleDetails)
-                : null);
-            if (comment !== null) {
-              cmd += ` -m comment --comment ${shellEscape(comment)}`;
-            }
-            cmd += ` -j ${IPTABLES_TARGET[g.action]}`;
-            await execChecked(client, cmd, so, "iptables");
+            await execChecked(
+              client,
+              `iptables ${flag} ${chain} ${iptablesRule(g, current).shell}`,
+              so,
+              "iptables",
+            );
+          } else {
+            throw new Error(`unknown firewall backend ${current.backend}`);
           }
 
           const updated = await gather(client, g);
@@ -635,6 +961,7 @@ export const model = {
             status: "applied",
             current: updated,
             changes,
+            preCheck: checked,
             error: null,
             timestamp: new Date().toISOString(),
           });

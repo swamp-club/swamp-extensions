@@ -213,6 +213,24 @@ async function socketName(key: string): Promise<string> {
 
 // ssh failures that waiting will not fix: retrying them only delays the
 // error by minutes. Anything else (refused, timed out, reset) is retried.
+/**
+ * Bounds how long a connection that stops answering can hold a run. Without
+ * them a master whose packets stop arriving (a firewall change that drops this
+ * session, a host gone mid-run) waits forever, and every command through it
+ * with it. With them the master exits after about a minute of silence. A
+ * command whose master has gone falls back to connecting on its own, so it
+ * carries the same bounds: its connect and handshake time out instead of
+ * hanging.
+ */
+const DEAD_LINK_OPTS = [
+  "-o",
+  "ConnectTimeout=10",
+  "-o",
+  "ServerAliveInterval=15",
+  "-o",
+  "ServerAliveCountMax=4",
+];
+
 const PERMANENT_SSH_ERROR =
   /Permission denied|Host key verification failed|REMOTE HOST IDENTIFICATION HAS CHANGED|Could not resolve hostname|Too many authentication failures|no such identity|Bad configuration option|Bad port|too long for Unix domain socket/i;
 
@@ -260,8 +278,7 @@ async function _establishConnection(
     `StrictHostKeyChecking=${hostKeyCheck}`,
     "-o",
     "BatchMode=yes",
-    "-o",
-    "ConnectTimeout=10",
+    ...DEAD_LINK_OPTS,
   ];
   if (opts.privateKeyPath) sshArgs.push("-i", opts.privateKeyPath);
   sshArgs.push(target);
@@ -325,6 +342,7 @@ export async function exec(
     `StrictHostKeyChecking=${conn.strictHostKeyChecking}`,
     "-o",
     "BatchMode=yes",
+    ...DEAD_LINK_OPTS,
   ];
   if (conn.identityFile) args.push("-i", conn.identityFile);
   args.push(`${conn.username}@${conn.host}`, command);
@@ -401,6 +419,7 @@ export async function writeFile(
       `StrictHostKeyChecking=${conn.strictHostKeyChecking}`,
       "-o",
       "BatchMode=yes",
+      ...DEAD_LINK_OPTS,
     ];
     if (conn.identityFile) args.push("-i", conn.identityFile);
     args.push(tmpFile, `${conn.username}@${conn.host}:${remotePath}`);
@@ -650,6 +669,7 @@ export async function scpFile(
     `StrictHostKeyChecking=${conn.strictHostKeyChecking}`,
     "-o",
     "BatchMode=yes",
+    ...DEAD_LINK_OPTS,
   ];
   if (conn.identityFile) args.push("-i", conn.identityFile);
   args.push(localPath, `${conn.username}@${conn.host}:${remotePath}`);

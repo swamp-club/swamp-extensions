@@ -21,7 +21,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
-import { model } from "./firewall.ts";
+import { model, networkContains, parseNetwork } from "./firewall.ts";
 import {
   fakeContext,
   type FakeRule,
@@ -774,4 +774,426 @@ Deno.test("firewall apply: iptables delete keeps an empty existing comment", asy
     true,
     deleted.join("\n"),
   );
+});
+
+// ---- swamp-club #4776: address check and backend pre-check before the change
+
+Deno.test("firewall: parseNetwork accepts the address forms the backends take", () => {
+  for (
+    const ok of [
+      "10.0.0.1",
+      "10.0.0.0/8",
+      "0.0.0.0/0",
+      "10.0.0.0/255.0.0.0",
+      "2001:db8::1",
+      "2001:db8::/32",
+      "::",
+      "::/0",
+      "::ffff:10.0.0.1",
+      "fe80:0:0:0:0:0:0:1/128",
+    ]
+  ) {
+    assert(parseNetwork(ok) !== null, ok);
+  }
+  for (
+    const bad of [
+      "1.2.3/99",
+      "1.2.3",
+      "256.0.0.1",
+      "10.0.0.0/33",
+      "10.0.0.0/255.0.255.0",
+      "2001:db8::/129",
+      "2001::db8::1",
+      "1:2:3:4:5:6:7:8:9",
+      "::g",
+      "10.0.0.0/8/8",
+      "/",
+      ":::",
+      "1.2.3.4::",
+      "1.2.3.4::1",
+      "010.0.0.1",
+      "10.0.0.0/08",
+    ]
+  ) {
+    assertEquals(parseNetwork(bad), null, bad);
+  }
+});
+
+Deno.test("firewall: networkContains compares prefixes and maps IPv4 in IPv6", () => {
+  assert(networkContains("10.0.0.0/8", "10.20.30.40"));
+  assert(!networkContains("10.0.0.0/8", "11.0.0.1"));
+  assert(networkContains("192.0.2.7", "192.0.2.7"));
+  assert(networkContains("192.0.2.0/255.255.255.0", "192.0.2.99"));
+  assert(networkContains("0.0.0.0/0", "203.0.113.5"));
+  assert(networkContains("2001:db8::/32", "2001:db8:1::5"));
+  assert(!networkContains("2001:db8::/32", "2001:db9::5"));
+  assert(networkContains("10.0.0.0/8", "::ffff:10.1.2.3"));
+  assert(!networkContains("10.0.0.0/8", "2001:db8::1"));
+  // An IPv4-mapped network compares as IPv4 too.
+  assert(networkContains("::ffff:0:0/96", "10.1.2.3"));
+  assert(networkContains("::ffff:a00:0/104", "10.1.2.3"));
+  assert(!networkContains("::ffff:a00:0/104", "11.0.0.1"));
+});
+
+Deno.test("firewall: a malformed source or destination fails before connecting", async () => {
+  await withFakeSsh(iptables(""), async (fake) => {
+    for (const method of [model.methods.check, model.methods.apply]) {
+      for (
+        const bad of [{ source: "1.2.3/99" }, { destination: "300.1.1.1" }]
+      ) {
+        const ctx = fakeContext(args(bad));
+        await assertRejects(
+          () => method.execute({}, ctx),
+          Error,
+          "is not an IPv4 or IPv6 address or network",
+        );
+        assertEquals(ctx.writes[0].data.status, "failed");
+      }
+    }
+    assertEquals(await fake.commands(), []);
+  });
+});
+
+Deno.test("firewall apply: ufw runs --dry-run of the same command first", async () => {
+  await withFakeSsh(ufw(""), async (fake) => {
+    const ctx = fakeContext(args({ source: "10.0.0.0/8", comment: "web" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    const live =
+      "ufw allow from '10.0.0.0/8' to any port 80 proto tcp comment 'web'";
+    const dry = cmds.indexOf(live.replace("ufw ", "ufw --dry-run "));
+    assert(dry >= 0, cmds.join("\n"));
+    assert(dry < cmds.indexOf(live), cmds.join("\n"));
+    assertEquals(ctx.writes[0].data.preCheck, "ufw --dry-run");
+  });
+});
+
+Deno.test("firewall apply: a failing ufw --dry-run refuses before the live change", async () => {
+  await withFakeSsh([
+    ...ufw(""),
+    {
+      match: "ufw --dry-run",
+      exitCode: 1,
+      stdout: "ERROR: Bad source address",
+    },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "ufw --dry-run rejected the rule, so nothing was changed: ERROR: Bad source address",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    const cmds = await fake.commands();
+    assertEquals(cmds.some((c) => c.startsWith("ufw allow")), false);
+  });
+});
+
+Deno.test("firewall apply: iptables tests an add with iptables-restore --test first", async () => {
+  await withFakeSsh(iptables(""), async (fake) => {
+    const ctx = fakeContext(
+      args({ source: "10.0.0.0/8", comment: "app one", ...BECOME }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    const test = cmds.findIndex((c) =>
+      c.includes("iptables-restore --test --noflush")
+    );
+    assert(test >= 0, cmds.join("\n"));
+    // The rule travels inside the command (sudo -S owns stdin), in the form
+    // iptables-restore reads: a double-quoted comment.
+    assertStringIncludes(cmds[test], "*filter");
+    assertStringIncludes(
+      cmds[test],
+      `-A INPUT -p tcp --dport 80 -s 10.0.0.0/8 -m comment --comment "app one" -j ACCEPT`,
+    );
+    assertStringIncludes(cmds[test], "COMMIT");
+    const live = cmds.findIndex((c) => c.includes("iptables -A INPUT"));
+    assert(test < live, cmds.join("\n"));
+    assertEquals(ctx.writes[0].data.preCheck, "iptables-restore --test");
+  });
+});
+
+Deno.test("firewall apply: an iptables rule the test rejects is never applied", async () => {
+  await withFakeSsh([
+    ...iptables(""),
+    {
+      match: "iptables-restore --test",
+      exitCode: 2,
+      stdout: "iptables-restore: line 2 failed",
+    },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "iptables-restore --test rejected the rule, so nothing was changed",
+    );
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("iptables -A")),
+      false,
+    );
+  });
+});
+
+Deno.test("firewall apply: without iptables-restore the add goes ahead and says so", async () => {
+  await withFakeSsh([
+    ...iptables(""),
+    { match: "iptables-restore --test", exitCode: 127 },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.apply.execute({}, ctx);
+    assert((await fake.commands()).some((c) => c.includes("iptables -A")));
+    assertStringIncludes(
+      String(ctx.writes[0].data.preCheck),
+      "iptables-restore was not found",
+    );
+  });
+});
+
+Deno.test("firewall apply: iptables checks a delete with iptables -C first", async () => {
+  const existing = iptables("-A INPUT -p tcp -m tcp --dport 80 -j ACCEPT\n");
+  await withFakeSsh(existing, async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    const check = cmds.indexOf("iptables -C INPUT -p tcp --dport 80 -j ACCEPT");
+    const del = cmds.indexOf("iptables -D INPUT -p tcp --dport 80 -j ACCEPT");
+    assert(check >= 0 && check < del, cmds.join("\n"));
+    assertEquals(ctx.writes[0].data.preCheck, "iptables -C");
+  });
+  await withFakeSsh([
+    ...existing,
+    { match: "iptables -C", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ ensure: "absent" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "the rule to remove was not found as written",
+    );
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("iptables -D")),
+      false,
+    );
+  });
+});
+
+Deno.test("firewall apply: firewalld checks the permanent config before reloading", async () => {
+  await withFakeSsh([FIREWALLD], async (fake) => {
+    const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    const check = cmds.indexOf("firewall-cmd --check-config");
+    assert(check >= 0 && check < cmds.indexOf("firewall-cmd --reload"));
+    assertEquals(
+      ctx.writes[0].data.preCheck,
+      "firewall-cmd --permanent, then --check-config",
+    );
+  });
+});
+
+Deno.test("firewall apply: a failing firewalld --check-config undoes the write and never reloads", async () => {
+  await withFakeSsh([
+    FIREWALLD,
+    { match: "--check-config", exitCode: 1, stdout: "Error: INVALID_RULE" },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "the permanent change was undone and nothing was reloaded",
+    );
+    const cmds = await fake.commands();
+    assert(cmds.some((c) => c.includes("--permanent --remove-rich-rule")));
+    assertEquals(cmds.includes("firewall-cmd --reload"), false);
+  });
+});
+
+Deno.test("firewall apply: a rejected firewalld permanent write changes nothing", async () => {
+  await withFakeSsh([
+    FIREWALLD,
+    {
+      match: "--permanent --add-rich-rule",
+      exitCode: 1,
+      stdout: "INVALID_ADDR",
+    },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ source: "10.0.0.0/8" }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "firewall-cmd --permanent rejected the rule, so nothing was changed",
+    );
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes("firewall-cmd --reload"), false);
+    assertEquals(cmds.includes("firewall-cmd --check-config"), false);
+  });
+});
+
+// ---- swamp-club #4774: never remove the rule that admits this run's session
+
+const SESSION: FakeRule = {
+  match: "SSH_CONNECTION",
+  stdout: "198.51.100.7 52344 203.0.113.10 22",
+};
+const SSH_ALLOW = { port: 22, source: "198.51.100.7/32", ensure: "absent" };
+
+/** The `iptables -S` line of the rule `overrides` describes. */
+function iptablesLine(overrides: Record<string, unknown>): string {
+  const g = args(overrides);
+  const target = { allow: "ACCEPT", deny: "DROP", reject: "REJECT" }[g.action];
+  return `-A INPUT${g.source ? ` -s ${g.source}` : ""}${
+    g.destination ? ` -d ${g.destination}/32` : ""
+  } -p ${g.protocol} -m ${g.protocol} --dport ${g.port} -j ${target}\n`;
+}
+
+Deno.test("firewall apply: removing the allow that admits this session is refused", async () => {
+  for (
+    const overrides of [
+      SSH_ALLOW,
+      { ...SSH_ALLOW, source: "198.51.100.0/24" },
+      { ...SSH_ALLOW, source: undefined },
+      { ...SSH_ALLOW, destination: "203.0.113.10" },
+    ]
+  ) {
+    const rules = [
+      SESSION,
+      ...iptables(
+        iptablesLine(overrides) + "-A INPUT -p tcp -m tcp --dport 22 -j DROP\n",
+      ),
+    ];
+    await withFakeSsh(rules, async (fake) => {
+      const ctx = fakeContext(args(overrides));
+      await assertRejects(
+        () => model.methods.apply.execute({}, ctx),
+        Error,
+        "admits this run's SSH session from 198.51.100.7 to 203.0.113.10 port 22",
+      );
+      assertEquals(ctx.writes[0].data.status, "failed");
+      const cmds = await fake.commands();
+      assertEquals(cmds.some((c) => c.includes("iptables -D")), false);
+    });
+  }
+});
+
+Deno.test("firewall apply: rules that do not admit this session are removed", async () => {
+  const cases = [
+    { ...SSH_ALLOW, source: "192.0.2.0/24" },
+    { ...SSH_ALLOW, destination: "203.0.113.99" },
+    { ...SSH_ALLOW, port: 2222 },
+    { ...SSH_ALLOW, protocol: "udp" },
+    { ...SSH_ALLOW, action: "deny" },
+    { ...SSH_ALLOW, allowRemovingOwnAccess: true },
+  ];
+  for (const overrides of cases) {
+    const cmds = await applyCommands(
+      [SESSION, ...iptables(iptablesLine(overrides))],
+      overrides,
+    );
+    assert(
+      cmds.some((c) => c.includes("iptables -D")),
+      JSON.stringify(overrides),
+    );
+  }
+});
+
+Deno.test("firewall apply: an IPv6 or IPv4-mapped session is matched", async () => {
+  for (
+    const [session, source] of [
+      ["2001:db8::7 52344 2001:db8::10 22", "2001:db8::/64"],
+      ["::ffff:198.51.100.7 52344 ::ffff:203.0.113.10 22", "198.51.100.0/24"],
+    ]
+  ) {
+    await withFakeSsh([
+      { match: "SSH_CONNECTION", stdout: session },
+      ...iptables(
+        `-A INPUT -s ${source} -p tcp -m tcp --dport 22 -j ACCEPT\n`,
+      ),
+    ], async () => {
+      await assertRejects(
+        () =>
+          model.methods.apply.execute(
+            {},
+            fakeContext(args({ ...SSH_ALLOW, source })),
+          ),
+        Error,
+        "admits this run's SSH session",
+      );
+    });
+  }
+});
+
+Deno.test("firewall apply: an unreadable session refuses a rule on the SSH port", async () => {
+  const rule = "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n";
+  await withFakeSsh(iptables(rule), async () => {
+    await assertRejects(
+      () =>
+        model.methods.apply.execute(
+          {},
+          fakeContext(args({ port: 22, ensure: "absent" })),
+        ),
+      Error,
+      "this run's own session could not be read",
+    );
+  });
+  const other = "-A INPUT -p tcp -m tcp --dport 2222 -j ACCEPT\n";
+  const cmds = await applyCommands(iptables(other), {
+    port: 2222,
+    ensure: "absent",
+  });
+  assert(cmds.some((c) => c.includes("iptables -D")));
+});
+
+Deno.test("firewall apply: the session is read without sudo", async () => {
+  const rule = "-A INPUT -p tcp -m tcp --dport 2222 -j ACCEPT\n";
+  const cmds = await applyCommands([SESSION, ...iptables(rule)], {
+    port: 2222,
+    ensure: "absent",
+    ...BECOME,
+  });
+  const read = cmds.find((c) => c.includes("SSH_CONNECTION"));
+  assert(read !== undefined && !read.includes("sudo"), read);
+});
+
+Deno.test("firewall apply: a link-local session with a zone is matched", async () => {
+  const source = "fe80::/64";
+  await withFakeSsh([
+    { match: "SSH_CONNECTION", stdout: "fe80::7%eth0 52344 fe80::10%eth0 22" },
+    ...iptables(`-A INPUT -s ${source} -p tcp -m tcp --dport 22 -j ACCEPT\n`),
+  ], async () => {
+    await assertRejects(
+      () =>
+        model.methods.apply.execute(
+          {},
+          fakeContext(args({ ...SSH_ALLOW, source })),
+        ),
+      Error,
+      "admits this run's SSH session from fe80::7 to fe80::10 port 22",
+    );
+  });
+});
+
+Deno.test("firewall apply: an unreadable session also refuses port 22 behind port forwarding", async () => {
+  const rule = "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n";
+  for (const stdout of ["", "garbage 1 also-garbage 22"]) {
+    await withFakeSsh([
+      { match: "SSH_CONNECTION", stdout },
+      ...iptables(rule),
+    ], async (fake) => {
+      await assertRejects(
+        () =>
+          model.methods.apply.execute(
+            {},
+            fakeContext(args({ port: 22, ensure: "absent", nodePort: 2222 })),
+          ),
+        Error,
+        "SSH on port 22, and this run's own session could not be read",
+      );
+      assertEquals(
+        (await fake.commands()).some((c) => c.includes("iptables -D")),
+        false,
+      );
+    });
+  }
 });

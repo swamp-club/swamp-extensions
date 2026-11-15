@@ -205,7 +205,10 @@ these connection fields:
 Connections are multiplexed via OpenSSH `ControlMaster` sockets, so multiple
 models targeting the same host reuse a single SSH connection. Different identity
 files keep separate connections. A refused key, a changed host key or an unknown
-hostname fails at once; an unreachable host is retried for a few minutes.
+hostname fails at once; an unreachable host is retried for a few minutes. A
+connection that goes silent mid-run (a firewall change that drops it, a host
+that disappears) is given up after about a minute, and the command running over
+it fails instead of waiting forever.
 
 **Host keys:** the models connect with `StrictHostKeyChecking=accept-new`. A
 host seen for the first time has its key accepted and stored in the runner's
@@ -909,6 +912,25 @@ files, restart, and fetch logs.
 When `unitFile` is provided, `apply` writes it to
 `/etc/systemd/system/<service>` (appending `.service` if the name has no suffix)
 and runs `systemctl daemon-reload`.
+
+### Start, restart and enable are checked
+
+`systemctl start` and `systemctl restart` succeed once systemd has started the
+job, so a service whose program cannot run, or that exits at once, is reported
+as started and fails just after. After a start (`apply`) or a `restart` that
+succeeded, the unit is read, then read again 3 seconds later (waiting up to 30
+seconds more while it is still activating). The step fails, naming the unit's
+state, when either read shows it `failed` or restarting in a loop, when its
+restart count rose, or when its last result is not `success`. A oneshot unit
+that finished successfully passes. A unit that fails later than the wait is not
+caught.
+
+After `systemctl enable` succeeded, a unit left in any other state, such as
+`static`, `disabled` or `masked`, fails the step. A `static` unit has no
+`[Install]` section and cannot be enabled: leave `enabled` unset for it. States
+an enable that worked can leave are accepted, such as `generated` (a SysV script
+enabled through `systemd-sysv-install`) and `indirect` (an `[Install]` section
+with only `Also=`).
 
 ### Removing a unit
 
@@ -1927,18 +1949,19 @@ iptables).
 
 ### Fields
 
-| Field             | Type   | Default     | Required | Notes                                                    |
-| ----------------- | ------ | ----------- | -------- | -------------------------------------------------------- |
-| `port`            | number | —           | yes      | Port number                                              |
-| `protocol`        | enum   | `"tcp"`     | no       | `"tcp"` or `"udp"`                                       |
-| `action`          | enum   | —           | yes      | `"allow"`, `"deny"`, or `"reject"`                       |
-| `direction`       | enum   | `"in"`      | no       | `"in"` or `"out"`                                        |
-| `source`          | string | —           | no       | Source CIDR (e.g. `198.51.100.0/24`)                     |
-| `destination`     | string | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)        |
-| `comment`         | string | —           | no       | Rule comment; ufw and iptables only (see below)          |
-| `ensure`          | enum   | `"present"` | no       | `"present"` or `"absent"`                                |
-| _(SSH fields)_    |        |             |          | See [SSH connection](#ssh-connection)                    |
-| _(become fields)_ |        |             |          | See [Privilege escalation](#privilege-escalation-become) |
+| Field                    | Type    | Default     | Required | Notes                                                                      |
+| ------------------------ | ------- | ----------- | -------- | -------------------------------------------------------------------------- |
+| `port`                   | number  | —           | yes      | Port number                                                                |
+| `protocol`               | enum    | `"tcp"`     | no       | `"tcp"` or `"udp"`                                                         |
+| `action`                 | enum    | —           | yes      | `"allow"`, `"deny"`, or `"reject"`                                         |
+| `direction`              | enum    | `"in"`      | no       | `"in"` or `"out"`                                                          |
+| `source`                 | string  | —           | no       | Source CIDR (e.g. `198.51.100.0/24`)                                       |
+| `destination`            | string  | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)                          |
+| `comment`                | string  | —           | no       | Rule comment; ufw and iptables only (see below)                            |
+| `ensure`                 | enum    | `"present"` | no       | `"present"` or `"absent"`                                                  |
+| `allowRemovingOwnAccess` | boolean | `false`     | no       | Remove the rule even when it admits this run's own SSH session (see below) |
+| _(SSH fields)_           |         |             |          | See [SSH connection](#ssh-connection)                                      |
+| _(become fields)_        |         |             |          | See [Privilege escalation](#privilege-escalation-become)                   |
 
 ### Methods
 
@@ -1949,20 +1972,21 @@ iptables).
 
 ### Output — `state`
 
-| Field                  | Type     | Description                                          |
-| ---------------------- | -------- | ---------------------------------------------------- |
-| `port`                 | number   | Port number                                          |
-| `protocol`             | string   | Protocol                                             |
-| `action`               | string   | Firewall action                                      |
-| `ensure`               | string   | Desired state                                        |
-| `status`               | enum     | `compliant`, `non_compliant`, `applied`, or `failed` |
-| `current.backend`      | string?  | Detected backend (ufw, firewalld, iptables)          |
-| `current.ruleExists`   | boolean  | Whether the rule exists                              |
-| `current.ruleDetails`  | string?  | Details of the matched rule                          |
-| `current.narrowerRule` | string?  | Rule limited to a destination (see below)            |
-| `changes`              | string[] | List of changes detected or applied                  |
-| `error`                | string?  | Error message if status is `failed`                  |
-| `timestamp`            | string   | ISO 8601 timestamp                                   |
+| Field                  | Type     | Description                                                 |
+| ---------------------- | -------- | ----------------------------------------------------------- |
+| `port`                 | number   | Port number                                                 |
+| `protocol`             | string   | Protocol                                                    |
+| `action`               | string   | Firewall action                                             |
+| `ensure`               | string   | Desired state                                               |
+| `status`               | enum     | `compliant`, `non_compliant`, `applied`, or `failed`        |
+| `current.backend`      | string?  | Detected backend (ufw, firewalld, iptables)                 |
+| `current.ruleExists`   | boolean  | Whether the rule exists                                     |
+| `current.ruleDetails`  | string?  | Details of the matched rule                                 |
+| `current.narrowerRule` | string?  | Rule limited to a destination (see below)                   |
+| `changes`              | string[] | List of changes detected or applied                         |
+| `preCheck`             | string?  | The backend check `apply` ran before the change (see below) |
+| `error`                | string?  | Error message if status is `failed`                         |
+| `timestamp`            | string   | ISO 8601 timestamp                                          |
 
 > **Note:** iptables rules are not persistent across reboots. Use ufw or
 > firewalld for persistent rules.
@@ -1998,6 +2022,40 @@ The iptables backend runs `iptables` only, so it handles IPv4 addresses. With
 
 Negated destinations (`! -d`, `destination NOT address=`) and firewalld ipset
 destinations never match.
+
+### Checks before the change
+
+`apply` refuses a rule before touching the live firewall when:
+
+- **An address is malformed.** `source` and `destination` must be an IPv4
+  address, IPv4 with a `/0`–`/32` prefix or a dotted netmask, an IPv6 address,
+  or IPv6 with a `/0`–`/128` prefix, with no leading zeros (`010.0.0.1` and
+  `/08` are refused, since some tools read them as octal). `check` refuses them
+  too, before connecting.
+- **The backend rejects the rule.** Each backend checks the exact rule first:
+
+  | Backend   | Check                                                                                                                                                            |
+  | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | ufw       | The same command with `ufw --dry-run`                                                                                                                            |
+  | iptables  | An add: `iptables-restore --test --noflush` on the rule. A delete: `iptables -C` (it also fails when the rule to remove is not there as written)                 |
+  | firewalld | The `--permanent` write, which does not change the running rules, then `firewall-cmd --check-config`. If that fails, the write is undone and nothing is reloaded |
+
+  When `iptables-restore` is not installed, the add goes ahead unchecked. A
+  firewalld too old for `--check-config` relies on the `--permanent` write
+  alone. `preCheck` in the output names the check that ran, or says none could.
+- **The rule admits this run's own SSH session.** `ensure: absent` on an inbound
+  tcp `allow` rule is refused when the rule's port is the session's SSH port and
+  its `source` and `destination` (where set) contain the session's addresses,
+  read from `SSH_CONNECTION` on the host. Removing it could cut the run off and
+  lock the operator out. A link-local address's zone (`%eth0`) is ignored. If
+  the session cannot be read, any such rule on `nodePort` or on port 22 is
+  refused (behind port forwarding the host's SSH port is not `nodePort`). The
+  check does not read the rest of the ruleset, so it also refuses when another
+  rule would still admit the session. Set `allowRemovingOwnAccess: true` to
+  remove the rule anyway. Adding `deny` or `reject` rules is never refused.
+
+Apart from the address check, these checks run only in `apply`: `check` can
+report `non_compliant` for a change `apply` then refuses.
 
 ### Narrower rules
 

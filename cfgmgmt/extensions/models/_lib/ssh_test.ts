@@ -21,6 +21,7 @@ import {
   assertStringIncludes,
 } from "@std/assert";
 import {
+  exec,
   execSudo,
   getConnection,
   installStagedScript,
@@ -392,5 +393,47 @@ Deno.test("staged install refuses a symlink owned by someone else", async () => 
   } finally {
     await Deno.remove(dir, { recursive: true });
     await Deno.remove(bin, { recursive: true });
+  }
+});
+
+Deno.test("the master and each command give up on a silent connection", async () => {
+  const dir = await Deno.makeTempDir();
+  const originalPath = Deno.env.get("PATH");
+  try {
+    // Records the master's arguments; -O check fails until the master is up.
+    await Deno.writeTextFile(
+      `${dir}/ssh`,
+      `#!/bin/sh
+case " $* " in *" -O "*) [ -e "${dir}/up" ] && exit 0; exit 1 ;; esac
+case " $* " in *" -M "*) printf '%s\\n' "$@" > "${dir}/master-args"; : > "${dir}/up"; exit 0 ;; esac
+printf '%s\\n' "$@" > "${dir}/exec-args"
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    Deno.env.set("PATH", `${dir}:${originalPath ?? ""}`);
+    const conn = await getConnection({
+      host: "web-keepalive",
+      username: "deploy",
+    });
+    // A command whose master has gone connects on its own, so it needs the
+    // same bounds as the master.
+    await exec(conn, "true");
+    for (const file of ["master-args", "exec-args"]) {
+      const args = (await Deno.readTextFile(`${dir}/${file}`)).split("\n");
+      for (
+        const opt of [
+          "ConnectTimeout=10",
+          "ServerAliveInterval=15",
+          "ServerAliveCountMax=4",
+        ]
+      ) {
+        assert(args.includes(opt), `${file}: ${args.join(" ")}`);
+      }
+    }
+  } finally {
+    if (originalPath === undefined) Deno.env.delete("PATH");
+    else Deno.env.set("PATH", originalPath);
+    await Deno.remove(dir, { recursive: true });
   }
 });

@@ -13,9 +13,14 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { model } from "./systemd.ts";
-import { fakeContext, withFakeSsh } from "./_lib/fake_ssh.ts";
+import { fakeContext, type FakeRule, withFakeSsh } from "./_lib/fake_ssh.ts";
 
 function args(overrides: Record<string, unknown> = {}) {
   return model.globalArguments.parse({
@@ -131,7 +136,9 @@ Deno.test("systemd check: a running, enabled service is compliant", async () => 
 
 Deno.test("systemd apply: a stopped service is enabled and started", async () => {
   await withFakeSsh([
-    { match: "systemctl show", stdout: STOPPED },
+    settled(UP, UP),
+    { match: "systemctl show", stdout: STOPPED, once: true },
+    { match: "systemctl show", stdout: RUNNING },
   ], async (fake) => {
     const ctx = fakeContext(args({ ensure: "running", enabled: true }));
     await model.methods.apply.execute({}, ctx);
@@ -652,4 +659,162 @@ Deno.test("systemd restart: a failed read afterwards keeps the restart in the re
     assertEquals(ctx.writes[0].data.status, "failed");
     assertEquals(ctx.writes[0].data.changes, ["restart service"]);
   });
+});
+
+// ---- swamp-club #4773: a start or enable systemctl accepted must take effect
+
+const UP =
+  "ActiveState=active\nSubState=running\nResult=success\nNRestarts=0\n";
+
+/** The settle read: the unit just after the job, then after the wait. */
+function settled(first: string, last: string): FakeRule {
+  return {
+    match: "__swamp_settled__",
+    stdout: `${first}__swamp_settled__\n${last}`,
+  };
+}
+
+async function applyStart(
+  settle: FakeRule,
+  overrides: Record<string, unknown> = {},
+) {
+  let data: Record<string, unknown> = {};
+  let error: unknown = null;
+  await withFakeSsh([
+    settle,
+    { match: "systemctl show", stdout: STOPPED, once: true },
+    { match: "systemctl show", stdout: RUNNING },
+  ], async () => {
+    const ctx = fakeContext(args({ ensure: "running", ...overrides }));
+    try {
+      await model.methods.apply.execute({}, ctx);
+    } catch (err) {
+      error = err;
+    }
+    data = ctx.writes[0].data as Record<string, unknown>;
+  });
+  return { data, error };
+}
+
+Deno.test("systemd apply: a unit that fails right after start fails the step", async () => {
+  const failed =
+    "ActiveState=failed\nSubState=failed\nResult=exit-code\nNRestarts=0\n";
+  const { data, error } = await applyStart(settled(UP, failed));
+  assert(error instanceof Error);
+  assertEquals(data.status, "failed");
+  assertStringIncludes(
+    String(data.error),
+    "nginx did not stay running after systemctl start succeeded: it failed, its last result was exit-code (ActiveState=failed SubState=failed Result=exit-code NRestarts=0)",
+  );
+});
+
+Deno.test("systemd apply: a unit restarting in a loop fails the step", async () => {
+  const looping =
+    "ActiveState=activating\nSubState=auto-restart\nResult=exit-code\nNRestarts=3\n";
+  const { data } = await applyStart(settled(UP, looping));
+  assertEquals(data.status, "failed");
+  assertStringIncludes(String(data.error), "SubState=auto-restart");
+});
+
+Deno.test("systemd apply: a restart count that rose fails the step", async () => {
+  const before = UP.replace("NRestarts=0", "NRestarts=2");
+  const after = UP.replace("NRestarts=0", "NRestarts=3");
+  const { data } = await applyStart(settled(before, after));
+  assertEquals(data.status, "failed");
+  assertStringIncludes(String(data.error), "systemd restarted it 1 time(s)");
+});
+
+Deno.test("systemd apply: a unit that settles running, or a oneshot that succeeded, is applied", async () => {
+  const activating =
+    "ActiveState=activating\nSubState=start\nResult=success\nNRestarts=0\n";
+  assertEquals(
+    (await applyStart(settled(activating, UP))).data.status,
+    "applied",
+  );
+  const oneshot =
+    "ActiveState=inactive\nSubState=dead\nResult=success\nNRestarts=0\n";
+  assertEquals((await applyStart(settled(UP, oneshot))).data.status, "applied");
+});
+
+Deno.test("systemd apply: the settle runs on the host and waits while activating", async () => {
+  await withFakeSsh([
+    settled(UP, UP),
+    { match: "systemctl show", stdout: STOPPED, once: true },
+    { match: "systemctl show", stdout: RUNNING },
+  ], async (fake) => {
+    const started = Date.now();
+    await model.methods.apply.execute(
+      {},
+      fakeContext(args({ ensure: "running" })),
+    );
+    assert(Date.now() - started < 3000, "waited locally");
+    const settle = (await fake.commands()).find((c) =>
+      c.includes("__swamp_settled__")
+    );
+    assert(settle !== undefined);
+    assertStringIncludes(settle, "sleep 3");
+    assertStringIncludes(settle, "activating|reloading");
+  });
+});
+
+Deno.test("systemd apply: an enable that leaves the unit static fails the step", async () => {
+  const STATIC = RUNNING.replace(/UnitFileState=\w+/, "UnitFileState=static");
+  await withFakeSsh([
+    { match: "systemctl show", stdout: STATIC },
+  ], async () => {
+    const ctx = fakeContext(args({ enabled: true }));
+    await assertRejects(() => model.methods.apply.execute({}, ctx));
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertStringIncludes(
+      String(ctx.writes[0].data.error),
+      "nginx is static, it has no [Install] section",
+    );
+  });
+});
+
+Deno.test("systemd restart: a unit that fails right after restart fails the step", async () => {
+  const failed =
+    "ActiveState=failed\nSubState=failed\nResult=exit-code\nNRestarts=0\n";
+  await withFakeSsh([
+    settled(UP, failed),
+    { match: "systemctl show", stdout: RUNNING },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await assertRejects(() => model.methods.restart.execute({}, ctx));
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertStringIncludes(
+      String(ctx.writes[0].data.error),
+      "did not stay running after systemctl restart succeeded",
+    );
+  });
+  await withFakeSsh([
+    settled(UP, UP),
+    { match: "systemctl show", stdout: RUNNING },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.restart.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+  });
+});
+
+Deno.test("systemd apply: an enable that leaves the unit generated or indirect is applied", async () => {
+  for (const state of ["generated", "indirect"]) {
+    const after = RUNNING.replace(
+      /UnitFileState=\w+/,
+      `UnitFileState=${state}`,
+    );
+    await withFakeSsh([
+      {
+        match: "systemctl show",
+        stdout: STOPPED.replace("inactive", "active"),
+        once: true,
+      },
+      { match: "systemctl show", stdout: after },
+    ], async (fake) => {
+      const ctx = fakeContext(args({ enabled: true }));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "applied", state);
+      assert((await fake.commands()).includes("systemctl enable 'nginx'"));
+    });
+  }
 });
