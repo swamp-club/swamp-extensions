@@ -128,3 +128,14 @@ Deno.test("state report: no data handles yields a diagnostic", async () => {
   const result = await report.execute(ctx);
   assertEquals(result.json.status, "diagnostic");
 });
+
+Deno.test("state report: an SSH key given as content never reaches the output", async () => {
+  const key = "-----BEGIN OPENSSH PRIVATE KEY-----\nc3RhdGUtcmVwb3J0\n";
+  const { ctx } = context(STATE, {
+    globalArgs: { nodeHost: "web-1", nodeIdentityContent: key },
+  });
+  const result = await report.execute(ctx);
+  const rendered = result.markdown + JSON.stringify(result.json);
+  assertEquals(rendered.includes("PRIVATE KEY"), false);
+  assertStringIncludes(result.markdown, "| nodeIdentityContent | *** |");
+});

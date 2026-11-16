@@ -95,3 +95,14 @@ Deno.test("node report: unreadable info content yields a diagnostic", async () =
   const result = await report.execute(ctx);
   assertEquals((result.json as Record<string, unknown>).status, "diagnostic");
 });
+
+Deno.test("node report: an SSH key given as content never reaches the output", async () => {
+  const key = "-----BEGIN OPENSSH PRIVATE KEY-----\nbm9kZS1yZXBvcnQ=\n";
+  const { ctx } = context(INFO, {
+    globalArgs: { hostname: "web-1", sshIdentityContent: key },
+  });
+  const result = await report.execute(ctx);
+  const rendered = result.markdown + JSON.stringify(result.json);
+  assertEquals(rendered.includes("PRIVATE KEY"), false);
+  assertStringIncludes(result.markdown, "| sshIdentityContent | *** |");
+});

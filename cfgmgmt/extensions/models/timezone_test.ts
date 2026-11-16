@@ -155,3 +155,57 @@ Deno.test("timezone: a name outside the zoneinfo tree is rejected", () => {
   args({ timezone: "America/Argentina/Buenos_Aires" });
   args({ timezone: "Etc/GMT+5" });
 });
+
+const KEY_TEXT = "-----BEGIN OPENSSH PRIVATE KEY-----\n" +
+  "dGVzdC1vbmx5LXRpbWV6b25lLWtleQ==\n-----END OPENSSH PRIVATE KEY-----\n";
+
+Deno.test("timezone apply: a key given as content reaches every ssh call and is removed", async () => {
+  await withFakeSsh([CURRENT], async (fake) => {
+    const ctx = fakeContext(
+      args({ nodeHost: "web-tz-key", nodeIdentityContent: KEY_TEXT }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    const calls = (await fake.invocations()).filter((c) =>
+      !c.args.includes("-O")
+    );
+    assert(calls.length > 0);
+    for (const call of calls) {
+      assertEquals(call.identityContent, KEY_TEXT, call.args.join(" "));
+      assertEquals(call.identityMode, "-rw-------");
+      assert(!call.args.some((a) => a.includes("PRIVATE KEY")));
+      let leftBehind = true;
+      try {
+        await Deno.lstat(call.identityPath!);
+      } catch {
+        leftBehind = false;
+      }
+      assert(!leftBehind, `${call.identityPath} left behind`);
+    }
+  }, { masterDown: true });
+});
+
+Deno.test("timezone apply: host key policy 'pinned' without keys fails before connecting, and the failure omits the key", async () => {
+  await withFakeSsh([CURRENT], async (fake) => {
+    const ctx = fakeContext(
+      args({
+        nodeHost: "web-tz-pinned",
+        nodeIdentityContent: KEY_TEXT,
+        nodeHostKeyPolicy: "pinned",
+      }),
+    );
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "without pinned host keys",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertStringIncludes(
+      String(ctx.writes[0].data.error),
+      "without pinned host keys",
+    );
+    assert(!JSON.stringify(ctx.writes).includes("PRIVATE KEY"));
+    assert(!JSON.stringify(ctx.logs).includes("PRIVATE KEY"));
+    assertEquals((await fake.invocations()).length, 0);
+  });
+});

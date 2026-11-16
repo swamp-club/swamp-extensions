@@ -195,21 +195,23 @@ Every model writes a `status` field to its output. The four possible values are:
 All models (except `@swamp/cfgmgmt/node`, which uses its own field names) share
 these connection fields:
 
-| Field              | Type     | Default  | Required | Notes                             |
-| ------------------ | -------- | -------- | -------- | --------------------------------- |
-| `nodeHost`         | string   | —        | yes      | Hostname or IP of the remote node |
-| `nodeUser`         | string   | `"root"` | no       | SSH username                      |
-| `nodePort`         | number   | `22`     | no       | SSH port                          |
-| `nodeIdentityFile` | string   | —        | no       | Path to SSH private key           |
-| `nodeHostKeys`     | string[] | —        | no       | Expected host public keys (below) |
+| Field                 | Type                     | Default  | Required | Notes                                                        |
+| --------------------- | ------------------------ | -------- | -------- | ------------------------------------------------------------ |
+| `nodeHost`            | string                   | —        | yes      | Hostname or IP of the remote node                            |
+| `nodeUser`            | string                   | `"root"` | no       | SSH username                                                 |
+| `nodePort`            | number                   | `22`     | no       | SSH port                                                     |
+| `nodeIdentityFile`    | string                   | —        | no       | Path to SSH private key                                      |
+| `nodeIdentityContent` | string                   | —        | no       | SSH private key itself, e.g. from a vault (below); sensitive |
+| `nodeHostKeys`        | string[]                 | —        | no       | Expected host public keys (below)                            |
+| `nodeHostKeyPolicy`   | `pinned` \| `accept-new` | —        | no       | Whether host keys must be pinned (below)                     |
 
 Connections are multiplexed via OpenSSH `ControlMaster` sockets, so multiple
 models targeting the same host reuse a single SSH connection. Different identity
-files keep separate connections. A refused key, a changed host key or an unknown
-hostname fails at once; an unreachable host is retried for a few minutes. A
-connection that goes silent mid-run (a firewall change that drops it, a host
-that disappears) is given up after about a minute, and the command running over
-it fails instead of waiting forever.
+files or keys keep separate connections. A refused key, a changed host key or an
+unknown hostname fails at once; an unreachable host is retried for a few
+minutes. A connection that goes silent mid-run (a firewall change that drops it,
+a host that disappears) is given up after about a minute, and the command
+running over it fails instead of waiting forever.
 
 **Host keys:** set `nodeHostKeys` (`sshHostKeys` on `@swamp/cfgmgmt/node`) to
 the host's public keys, one OpenSSH line each, as in
@@ -228,6 +230,36 @@ Without `nodeHostKeys` the models connect with
 `StrictHostKeyChecking=accept-new`: a host seen for the first time has its key
 accepted and stored in the runner's `known_hosts`; from then on, a key that
 changes is refused.
+
+**Requiring pinned host keys:** set `nodeHostKeyPolicy: pinned`
+(`sshHostKeyPolicy` on `@swamp/cfgmgmt/node`) and a definition without
+`nodeHostKeys` fails before any connection is made, instead of trusting the key
+it sees first. To require it for every definition at once, set
+`SWAMP_CFGMGMT_HOST_KEY_POLICY=pinned` in the environment of the process that
+runs the methods: on a remote runner it has to be set there, not on the machine
+that started the run. No definition can lower it, so a definition that sets the
+policy to `accept-new` is then refused too. `accept-new` with `nodeHostKeys` is
+refused as contradictory, and an unknown value of the variable is an error
+rather than ignored. With neither set, the behaviour above is unchanged.
+
+**SSH key from a vault:** set `nodeIdentityContent` (`sshIdentityContent` on
+`@swamp/cfgmgmt/node`) to the private key itself instead of `nodeIdentityFile`
+to a path; the two are mutually exclusive. The field is sensitive, so set it
+from a vault expression:
+
+```yaml
+globalArguments:
+  nodeHost: web-1.example.com
+  nodeIdentityContent: ${{ vault.get('ops-vault', 'SSH_PRIVATE_KEY') }}
+```
+
+The key is held in memory and written to a `0600` file in swamp's private socket
+directory (`/tmp/cfgmgmt-ssh-<uid>`) only while an `ssh` or `scp` process that
+may read it runs, then removed. If swamp itself is killed while such a process
+runs, the file can be left in that directory, which only your user can open;
+deleting `key-*` files there is safe when no run is in progress. Only that key
+is offered to the host (`IdentitiesOnly=yes`), not keys from an agent or the
+runner's ssh_config; `nodeIdentityFile` keeps its existing behaviour.
 
 ## Multi-host factory pattern
 
@@ -383,12 +415,15 @@ Gather system facts from a remote node.
 
 ### Fields
 
-| Field             | Type   | Default  | Required | Notes                             |
-| ----------------- | ------ | -------- | -------- | --------------------------------- |
-| `hostname`        | string | —        | yes      | Hostname or IP of the remote node |
-| `sshUser`         | string | `"root"` | no       | SSH username                      |
-| `sshPort`         | number | `22`     | no       | SSH port                          |
-| `sshIdentityFile` | string | —        | no       | Path to SSH private key           |
+| Field                | Type                     | Default  | Required | Notes                                                |
+| -------------------- | ------------------------ | -------- | -------- | ---------------------------------------------------- |
+| `hostname`           | string                   | —        | yes      | Hostname or IP of the remote node                    |
+| `sshUser`            | string                   | `"root"` | no       | SSH username                                         |
+| `sshPort`            | number                   | `22`     | no       | SSH port                                             |
+| `sshIdentityFile`    | string                   | —        | no       | Path to SSH private key                              |
+| `sshIdentityContent` | string                   | —        | no       | SSH private key itself, e.g. from a vault; sensitive |
+| `sshHostKeys`        | string[]                 | —        | no       | Expected host public keys                            |
+| `sshHostKeyPolicy`   | `pinned` \| `accept-new` | —        | no       | Whether host keys must be pinned                     |
 
 > **Note:** This model uses `hostname`/`sshUser`/`sshPort`/`sshIdentityFile` —
 > not the `nodeHost`/`nodeUser` convention used by other cfgmgmt models.

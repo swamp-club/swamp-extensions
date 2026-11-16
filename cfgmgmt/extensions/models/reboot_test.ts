@@ -255,3 +255,40 @@ PATH="${inner}" exec ssh "$@"
     })
   );
 });
+
+Deno.test("reboot apply: the probe for the host coming back uses a key given as content, and removes it", async () => {
+  const KEY_TEXT = "-----BEGIN OPENSSH PRIVATE KEY-----\n" +
+    "dGVzdC1vbmx5LXJlYm9vdC1rZXk=\n-----END OPENSSH PRIVATE KEY-----\n";
+  await fast(() =>
+    withFakeSsh([
+      { match: "echo ready", stdout: `ready\n${AFTER}\n` },
+      { match: "uptime", stdout: `${BEFORE}\n` },
+    ], async (fake) => {
+      const ctx = fakeContext(
+        model.globalArguments.parse({
+          nodeHost: "reboot-keycontent",
+          nodeIdentityContent: KEY_TEXT,
+        }),
+      );
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "applied");
+      const probes = (await fake.invocations()).filter((c) =>
+        c.args.some((a) => a.includes("echo ready"))
+      );
+      assert(probes.length > 0, "no post-reboot probe ran");
+      for (const probe of probes) {
+        assertEquals(probe.identityContent, KEY_TEXT);
+        assertEquals(probe.identityMode, "-rw-------");
+        assert(probe.args.includes("IdentitiesOnly=yes"));
+        let leftBehind = true;
+        try {
+          await Deno.lstat(probe.identityPath!);
+        } catch {
+          leftBehind = false;
+        }
+        assert(!leftBehind, `${probe.identityPath} left behind`);
+      }
+      assert(!JSON.stringify(ctx.writes).includes("PRIVATE KEY"));
+    })
+  );
+});

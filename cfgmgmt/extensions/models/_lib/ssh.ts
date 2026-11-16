@@ -14,7 +14,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { hostKeyLineIssue, knownHostsContent } from "./host_keys.ts";
+import {
+  HOST_KEY_POLICY_ENV,
+  hostKeyLineIssue,
+  type HostKeyPolicy,
+  hostKeyPolicyIssue,
+  knownHostsContent,
+} from "./host_keys.ts";
+import { withTrailingNewline } from "./identity.ts";
 
 // ControlMaster sockets live in a per-user directory under /tmp (a short
 // path: unix socket paths are capped near 104 bytes). Whoever holds a socket
@@ -74,6 +81,12 @@ export interface SshConn {
   port: number;
   username: string;
   identityFile?: string;
+  /**
+   * The private key itself, when it was given as content. Held in memory
+   * only: {@link withIdentityArgs} writes it to disk for each ssh or scp
+   * process that may read it. Never log or serialize a connection.
+   */
+  identityContent?: string;
   socketPath: string;
   strictHostKeyChecking: string;
   /**
@@ -137,12 +150,20 @@ export interface ConnectOpts {
   port?: number;
   username: string;
   privateKeyPath?: string;
+  /** The private key itself (e.g. from a vault); exclusive with privateKeyPath. */
+  privateKeyContent?: string;
   strictHostKeyChecking?: string;
   /**
    * Expected host public keys (OpenSSH lines). When set the key is checked
    * strictly against these alone, and `strictHostKeyChecking` is ignored.
    */
   hostKeys?: string[];
+  /**
+   * The definition's host-key policy. 'pinned' refuses a connection without
+   * `hostKeys`; the {@link HOST_KEY_POLICY_ENV} environment variable can
+   * require it for every connection.
+   */
+  hostKeyPolicy?: HostKeyPolicy;
 }
 
 /** The host-key policy a connection uses: pinned keys are always strict. */
@@ -170,15 +191,22 @@ async function checkMaster(
 }
 
 // FNV-1a: a short, stable tag that keeps connections with different identity
-// files, host-key policies or pinned keys on separate control sockets, so a
-// master opened with accept-new never serves a pinned connection.
+// files or keys, host-key policies or pinned keys on separate control
+// sockets, so a master opened with accept-new never serves a pinned
+// connection. A key given as content enters only as its SHA-256 digest.
 function connectionTag(
   identityFile: string | undefined,
   policy: string,
   hostKeys: string[] = [],
+  contentDigest?: string,
 ) {
   let h = 0x811c9dc5;
-  for (const ch of `${identityFile ?? ""}\0${policy}\0${hostKeys.join("\n")}`) {
+  const content = contentDigest === undefined ? "" : `\0${contentDigest}`;
+  for (
+    const ch of `${identityFile ?? ""}\0${policy}\0${
+      hostKeys.join("\n")
+    }${content}`
+  ) {
     h ^= ch.codePointAt(0)!;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
@@ -213,6 +241,20 @@ export function validateConnectOpts(opts: ConnectOpts): void {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`Invalid SSH port ${port}: use an integer from 1 to 65535`);
   }
+  if (
+    opts.privateKeyPath !== undefined && opts.privateKeyContent !== undefined
+  ) {
+    throw new Error(
+      "nodeIdentityFile and nodeIdentityContent (sshIdentityFile and " +
+        "sshIdentityContent on @swamp/cfgmgmt/node) are mutually exclusive: " +
+        "set one or neither",
+    );
+  }
+  if (opts.privateKeyContent !== undefined && !opts.privateKeyContent.trim()) {
+    throw new Error(
+      "nodeIdentityContent (sshIdentityContent on @swamp/cfgmgmt/node) is empty",
+    );
+  }
   for (const line of opts.hostKeys ?? []) {
     const issue = hostKeyLineIssue(line);
     if (issue) {
@@ -221,27 +263,45 @@ export function validateConnectOpts(opts: ConnectOpts): void {
       );
     }
   }
+  const policyIssue = hostKeyPolicyIssue(
+    opts.hostKeyPolicy,
+    opts.hostKeys,
+    Deno.env.get(HOST_KEY_POLICY_ENV),
+  );
+  if (policyIssue) throw new Error(policyIssue);
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
 }
 
 /**
  * Returns a multiplexed connection to `user@host:port`, reusing a live
  * ControlMaster socket when there is one and starting one when there is not.
  */
-export function getConnection(opts: ConnectOpts): Promise<SshConn> {
-  try {
-    validateConnectOpts(opts);
-  } catch (err) {
-    return Promise.reject(err);
-  }
+export async function getConnection(opts: ConnectOpts): Promise<SshConn> {
+  validateConnectOpts(opts);
   const port = opts.port ?? 22;
+  const contentDigest = opts.privateKeyContent === undefined
+    ? undefined
+    : await sha256Hex(opts.privateKeyContent);
   const tag = connectionTag(
     opts.privateKeyPath,
     hostKeyPolicy(opts),
     opts.hostKeys,
+    contentDigest,
   );
   const key = `${opts.host}:${port}:${opts.username}:${tag}`;
 
-  // If another in-process caller is already establishing this connection, wait
+  // If another in-process caller is already establishing this connection,
+  // wait for it. The lookup and the set below run with no await between
+  // them, so two callers can never both start a master.
   const pending = inflight().get(key);
   if (pending) return pending;
 
@@ -254,7 +314,34 @@ export function getConnection(opts: ConnectOpts): Promise<SshConn> {
     inflight().delete(key);
   };
   promise.then(forget, forget);
-  return promise;
+  return await promise;
+}
+
+/**
+ * Runs `fn` with the ssh/scp options that select the connection's key. A
+ * key given as content is written to a fresh 0600 file in the private socket
+ * directory for the duration of `fn` and removed afterwards, whatever `fn`
+ * does, so it is on disk only while a process that may read it runs; ssh is
+ * told to offer that key alone. A key file path is passed as given.
+ */
+export async function withIdentityArgs<T>(
+  conn: SshConn,
+  fn: (args: string[]) => Promise<T>,
+): Promise<T> {
+  if (conn.identityContent === undefined) {
+    return await fn(conn.identityFile ? ["-i", conn.identityFile] : []);
+  }
+  const keyFile = `${await socketDir()}/key-${crypto.randomUUID()}`;
+  try {
+    await Deno.writeTextFile(
+      keyFile,
+      withTrailingNewline(conn.identityContent),
+      { mode: 0o600, createNew: true },
+    );
+    return await fn(["-o", "IdentitiesOnly=yes", "-i", keyFile]);
+  } finally {
+    await Deno.remove(keyFile).catch(() => {});
+  }
 }
 
 /** A short, stable, fixed-length socket file name for a connection key. */
@@ -313,6 +400,7 @@ async function _establishConnection(
     port,
     username: opts.username,
     identityFile: opts.privateKeyPath,
+    identityContent: opts.privateKeyContent,
     socketPath,
     strictHostKeyChecking: hostKeyCheck,
   };
@@ -353,8 +441,6 @@ async function _establishConnection(
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
   ];
-  if (opts.privateKeyPath) sshArgs.push("-i", opts.privateKeyPath);
-  sshArgs.push(target);
 
   const maxRetries = 9;
   const baseDelay = 15000;
@@ -363,13 +449,15 @@ async function _establishConnection(
     try {
       await Deno.remove(socketPath);
     } catch { /* ok if missing */ }
-    // swamp-quality-ignore deno-command
-    const cmd = new Deno.Command("ssh", {
-      args: sshArgs,
-      stdout: "piped",
-      stderr: "piped",
+    const output = await withIdentityArgs(conn, (identity) => {
+      // swamp-quality-ignore deno-command
+      const cmd = new Deno.Command("ssh", {
+        args: [...sshArgs, ...identity, target],
+        stdout: "piped",
+        stderr: "piped",
+      });
+      return cmd.output();
     });
-    const output = await cmd.output();
     if (output.code === 0) break;
     // Another process may have won the race and created the master
     if (await checkMaster(socketPath, target)) break;
@@ -401,8 +489,20 @@ export interface ExecResult {
 }
 
 /** Runs `command` on the host through its control socket, optionally writing `stdinData` to the remote command's stdin. */
-export async function exec(
+export function exec(
   conn: SshConn,
+  command: string,
+  opts?: { stdinData?: string },
+): Promise<ExecResult> {
+  return withIdentityArgs(
+    conn,
+    (identity) => execWith(conn, identity, command, opts),
+  );
+}
+
+async function execWith(
+  conn: SshConn,
+  identity: string[],
   command: string,
   opts?: { stdinData?: string },
 ): Promise<ExecResult> {
@@ -416,8 +516,7 @@ export async function exec(
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
   ];
-  if (conn.identityFile) args.push("-i", conn.identityFile);
-  args.push(`${conn.username}@${conn.host}`, command);
+  args.push(...identity, `${conn.username}@${conn.host}`, command);
 
   if (opts?.stdinData) {
     // swamp-quality-ignore deno-command
@@ -492,16 +591,20 @@ export async function writeFile(
       "BatchMode=yes",
       ...DEAD_LINK_OPTS,
     ];
-    if (conn.identityFile) args.push("-i", conn.identityFile);
-    args.push(tmpFile, `${conn.username}@${conn.host}:${remotePath}`);
-
-    // swamp-quality-ignore deno-command
-    const cmd = new Deno.Command("scp", {
-      args,
-      stdout: "piped",
-      stderr: "piped",
+    const output = await withIdentityArgs(conn, (identity) => {
+      // swamp-quality-ignore deno-command
+      const cmd = new Deno.Command("scp", {
+        args: [
+          ...args,
+          ...identity,
+          tmpFile,
+          `${conn.username}@${conn.host}:${remotePath}`,
+        ],
+        stdout: "piped",
+        stderr: "piped",
+      });
+      return cmd.output();
     });
-    const output = await cmd.output();
     if (output.code !== 0) {
       const stderr = new TextDecoder().decode(output.stderr);
       throw new Error(`scp to ${remotePath} failed: ${stderr}`);
@@ -824,16 +927,20 @@ export async function scpFile(
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
   ];
-  if (conn.identityFile) args.push("-i", conn.identityFile);
-  args.push(localPath, `${conn.username}@${conn.host}:${remotePath}`);
-
-  // swamp-quality-ignore deno-command
-  const cmd = new Deno.Command("scp", {
-    args,
-    stdout: "piped",
-    stderr: "piped",
+  const output = await withIdentityArgs(conn, (identity) => {
+    // swamp-quality-ignore deno-command
+    const cmd = new Deno.Command("scp", {
+      args: [
+        ...args,
+        ...identity,
+        localPath,
+        `${conn.username}@${conn.host}:${remotePath}`,
+      ],
+      stdout: "piped",
+      stderr: "piped",
+    });
+    return cmd.output();
   });
-  const output = await cmd.output();
   if (output.code !== 0) {
     const stderr = new TextDecoder().decode(output.stderr);
     throw new Error(`scp ${localPath} to ${remotePath} failed: ${stderr}`);

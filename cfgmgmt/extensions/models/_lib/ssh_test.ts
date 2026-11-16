@@ -28,11 +28,14 @@ import {
   hostKeyArgs,
   installStagedScript,
   prepareSocketDir,
+  scpFile,
   shellEscape,
   SUDO_OK,
+  writeFile,
   writeFileAs,
 } from "./ssh.ts";
-import { withFakeSsh } from "./fake_ssh.ts";
+import { type Invocation, withFakeSsh } from "./fake_ssh.ts";
+import { HOST_KEY_POLICY_ENV } from "./host_keys.ts";
 
 Deno.test("shellEscape survives a real shell round trip", async () => {
   for (
@@ -793,4 +796,191 @@ Deno.test("public content is still written in place when the owner cannot be kep
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+// Not a real key: the transport never parses it, ssh (here the fake) does.
+const KEY_TEXT = "-----BEGIN OPENSSH PRIVATE KEY-----\n" +
+  "dGVzdC1vbmx5LWtleS1tYXRlcmlhbA==\n" +
+  "-----END OPENSSH PRIVATE KEY-----";
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await Deno.lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function dirOf(path: string): string {
+  return path.slice(0, path.lastIndexOf("/"));
+}
+
+/** Asserts every invocation got its own 0600 copy of the key, now removed. */
+async function assertKeyFilesUsedAndRemoved(
+  calls: Invocation[],
+  socketDir: string,
+): Promise<void> {
+  const paths = new Set<string>();
+  for (const call of calls) {
+    const label = `${call.tool} ${call.args.join(" ")}`;
+    assert(call.identityPath, `${label}: no -i`);
+    assertEquals(dirOf(call.identityPath), socketDir, label);
+    assertEquals(call.identityContent, `${KEY_TEXT}\n`, label);
+    assertEquals(call.identityMode, "-rw-------", label);
+    assert(call.args.includes("IdentitiesOnly=yes"), label);
+    assert(!call.args.some((a) => a.includes("PRIVATE KEY")), label);
+    assert(!await exists(call.identityPath), `${label}: key file left behind`);
+    paths.add(call.identityPath);
+  }
+  assertEquals(paths.size, calls.length, "a key file was shared between calls");
+}
+
+Deno.test("a key given as content is written for each ssh and scp process and removed afterwards", async () => {
+  const local = await Deno.makeTempFile();
+  try {
+    await withFakeSsh([], async (fake) => {
+      const conn = await getConnection({
+        host: "web-keycontent",
+        username: "deploy",
+        privateKeyContent: KEY_TEXT,
+      });
+      assertEquals(conn.identityFile, undefined);
+      await exec(conn, "true");
+      await exec(conn, "cat", { stdinData: "x" });
+      await writeFile(conn, "/tmp/a", "data");
+      await scpFile(conn, local, "/tmp/b");
+      const calls = (await fake.invocations()).filter((c) =>
+        !c.args.includes("-O")
+      );
+      // The master, two commands and two copies.
+      assertEquals(calls.length, 5);
+      assertEquals(calls.filter((c) => c.args.includes("-M")).length, 1);
+      await assertKeyFilesUsedAndRemoved(calls, dirOf(conn.socketPath));
+    }, { masterDown: true });
+  } finally {
+    await Deno.remove(local);
+  }
+});
+
+Deno.test("a key file is removed when the ssh process fails", async () => {
+  await withFakeSsh([{ match: "boom", exitCode: 255 }], async (fake) => {
+    const conn = await getConnection({
+      host: "web-keyfail",
+      username: "deploy",
+      privateKeyContent: KEY_TEXT,
+    });
+    await assertRejects(() => exec(conn, "boom"));
+    const calls = (await fake.invocations()).filter((c) =>
+      c.args.includes("boom")
+    );
+    assertEquals(calls.length, 1);
+    await assertKeyFilesUsedAndRemoved(calls, dirOf(conn.socketPath));
+  });
+});
+
+Deno.test("a key file path and key content together are refused before ssh runs", async () => {
+  await withFakeSsh([], async (fake) => {
+    const err = await assertRejects(
+      () =>
+        getConnection({
+          host: "web-keyboth",
+          username: "deploy",
+          privateKeyPath: "/keys/a",
+          privateKeyContent: KEY_TEXT,
+        }),
+      Error,
+      "mutually exclusive",
+    );
+    assert(!err.message.includes("PRIVATE KEY"));
+    assertEquals((await fake.invocations()).length, 0);
+  });
+});
+
+Deno.test("different key contents use separate sockets, the same content shares one", async () => {
+  await withFakeSsh([], async () => {
+    const opts = { host: "web-keysock", username: "deploy" };
+    const a = await getConnection({ ...opts, privateKeyContent: KEY_TEXT });
+    const b = await getConnection({
+      ...opts,
+      privateKeyContent: `${KEY_TEXT}x`,
+    });
+    const again = await getConnection({ ...opts, privateKeyContent: KEY_TEXT });
+    const plain = await getConnection(opts);
+    assert(a.socketPath !== b.socketPath);
+    assert(a.socketPath !== plain.socketPath);
+    assertEquals(again.socketPath, a.socketPath);
+    assert(!a.socketPath.includes("PRIVATE"));
+  });
+});
+
+Deno.test("concurrent callers with the same key content open one master", async () => {
+  await withFakeSsh([], async (fake) => {
+    const opts = {
+      host: "web-keyrace",
+      username: "deploy",
+      privateKeyContent: KEY_TEXT,
+    };
+    const [a, b] = await Promise.all([
+      getConnection(opts),
+      getConnection(opts),
+    ]);
+    assertEquals(a, b);
+    const masters = (await fake.invocations()).filter((c) =>
+      c.args.includes("-M")
+    );
+    assertEquals(masters.length, 1);
+  }, { masterDown: true });
+});
+
+Deno.test("host key policy 'pinned' without host keys is refused before ssh runs", async () => {
+  await withFakeSsh([], async (fake) => {
+    await assertRejects(
+      () =>
+        getConnection({
+          host: "web-policy",
+          username: "deploy",
+          hostKeyPolicy: "pinned",
+        }),
+      Error,
+      "without pinned host keys",
+    );
+    Deno.env.set(HOST_KEY_POLICY_ENV, "pinned");
+    await assertRejects(
+      () => getConnection({ host: "web-policy", username: "deploy" }),
+      Error,
+      `${HOST_KEY_POLICY_ENV}=pinned`,
+    );
+    await assertRejects(
+      () =>
+        getConnection({
+          host: "web-policy",
+          username: "deploy",
+          hostKeyPolicy: "accept-new",
+        }),
+      Error,
+      "is refused",
+    );
+    assertEquals((await fake.invocations()).length, 0);
+    // With keys the floor is met, and the check is strict.
+    const pinned = await getConnection({
+      host: "web-policy",
+      username: "deploy",
+      hostKeys: [ED25519],
+    });
+    assertEquals(pinned.strictHostKeyChecking, "yes");
+  });
+});
+
+Deno.test("with no host key policy set, a host without keys is still accept-new", async () => {
+  await withFakeSsh([], async () => {
+    const conn = await getConnection({
+      host: "web-policy-unset",
+      username: "deploy",
+    });
+    assertEquals(hostKeyArgs(conn), [
+      "-o",
+      "StrictHostKeyChecking=accept-new",
+    ]);
+  });
 });

@@ -16,7 +16,16 @@
 
 import { z } from "zod";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
-import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
+import {
+  nodeHostKeyPolicy,
+  nodeHostKeyPolicyInput,
+  nodeHostKeys,
+  nodeHostKeysInput,
+} from "./_lib/host_keys.ts";
+import {
+  nodeIdentityContent,
+  nodeIdentityContentInput,
+} from "./_lib/identity.ts";
 import { exec, getConnection } from "./_lib/ssh.ts";
 
 const GlobalArgsSchema = z.object({
@@ -24,7 +33,9 @@ const GlobalArgsSchema = z.object({
   sshUser: z.string().default("root").describe("SSH username"),
   sshPort: z.number().default(22).describe("SSH port"),
   sshIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  sshIdentityContent: nodeIdentityContent,
   sshHostKeys: nodeHostKeys,
+  sshHostKeyPolicy: nodeHostKeyPolicy,
 });
 
 type GlobalArgs = z.infer<typeof GlobalArgsSchema>;
@@ -48,7 +59,7 @@ const InfoSchema = z.object({
  */
 export const model = {
   type: "@swamp/cfgmgmt/node",
-  version: "2026.11.15.4",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -76,6 +87,12 @@ export const model = {
         "Add optional sshHostKeys (pinned SSH host keys); existing attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Add optional sshIdentityContent (SSH key from a vault) and sshHostKeyPolicy; existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -85,7 +102,9 @@ export const model = {
     sshUser: z.string().optional().describe("SSH username"),
     sshPort: z.number().optional().describe("SSH port"),
     sshIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    sshIdentityContent: nodeIdentityContentInput,
     sshHostKeys: nodeHostKeysInput,
+    sshHostKeyPolicy: nodeHostKeyPolicyInput,
   }),
   resources: {
     info: {
@@ -110,7 +129,9 @@ export const model = {
             port: g.sshPort,
             username: g.sshUser,
             privateKeyPath: g.sshIdentityFile,
+            privateKeyContent: g.sshIdentityContent,
             hostKeys: g.sshHostKeys,
+            hostKeyPolicy: g.sshHostKeyPolicy,
           });
 
           const unameResult = await exec(client, "uname -srm");

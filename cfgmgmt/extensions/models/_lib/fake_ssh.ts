@@ -22,6 +22,7 @@
 // `scp` logs the remote destination and keeps a copy of the uploaded file.
 
 import type { DataHandle, Logger, ModelContext } from "./context.ts";
+import { HOST_KEY_POLICY_ENV } from "./host_keys.ts";
 import { SUDO_OK } from "./ssh.ts";
 
 /** A scripted answer: the first rule whose `match` is a substring of a remote command supplies its stdout and exit code. */
@@ -50,10 +51,55 @@ export interface FakeSsh {
    * path itself when no install command moved it).
    */
   uploads(): Promise<Map<string, string>>;
+  /** Every ssh and scp process started, in no particular order. */
+  invocations(): Promise<Invocation[]>;
 }
+
+/** One ssh or scp process the code under test started. */
+export interface Invocation {
+  tool: "ssh" | "scp";
+  args: string[];
+  /** The `-i` argument, if any. */
+  identityPath?: string;
+  /** What the `-i` file held while the process ran (undefined if absent). */
+  identityContent?: string;
+  /** The `-i` file's permissions while the process ran, as `ls -l` shows them. */
+  identityMode?: string;
+}
+
+/** Options for {@link withFakeSsh}. */
+export interface FakeSshOptions {
+  /**
+   * No master is running (`ssh -O check` fails), so getConnection starts one
+   * with `ssh -M` instead of reusing a socket.
+   */
+  masterDown?: boolean;
+}
+
+// Records each process: its arguments, and the -i file as it was while the
+// process ran. Concurrent processes each get their own mktemp directory.
+const RECORD = `
+call="$(mktemp -d "$dir/calls/XXXXXX")"
+printf '%s' "$tool" > "$call/tool"
+prev=""
+for a in "$@"; do
+  printf '%s\\0' "$a" >> "$call/argv"
+  if [ "$prev" = "-i" ]; then
+    printf '%s' "$a" > "$call/ipath"
+    if [ -f "$a" ]; then
+      cp "$a" "$call/ikey"
+      ls -l "$a" | cut -c1-10 > "$call/imode"
+    fi
+  fi
+  prev="$a"
+done
+`;
 
 const SSH_SCRIPT = `#!/bin/sh
 dir="$(dirname "$0")"
+tool=ssh
+${RECORD}
+case " $* " in *" -O check "*) [ -e "$dir/master-down" ] && exit 255 ;; esac
 # ssh's own options are every argument before the remote command (the last).
 opts=""
 for a in "$@"; do opts="$opts \${last-}"; last="$a"; done
@@ -84,6 +130,8 @@ exit 0
 
 const SCP_SCRIPT = `#!/bin/sh
 dir="$(dirname "$0")"
+tool=scp
+${RECORD}
 for a in "$@"; do src="$dst"; dst="$a"; done
 remote="\${dst#*:}"
 n=$(ls "$dir/uploads" | wc -l | tr -d ' ')
@@ -110,17 +158,48 @@ function installedPath(staged: string, commands: string[]): string {
   return install?.match(INSTALL_DEST)?.[1] ?? staged;
 }
 
+async function readIfPresent(path: string): Promise<string | undefined> {
+  try {
+    return await Deno.readTextFile(path);
+  } catch {
+    return undefined;
+  }
+}
+
+async function readInvocations(dir: string): Promise<Invocation[]> {
+  const out: Invocation[] = [];
+  for await (const entry of Deno.readDir(`${dir}/calls`)) {
+    const call = `${dir}/calls/${entry.name}`;
+    out.push({
+      tool: (await Deno.readTextFile(`${call}/tool`)) as "ssh" | "scp",
+      args: splitNul(await readIfPresent(`${call}/argv`) ?? ""),
+      identityPath: await readIfPresent(`${call}/ipath`),
+      identityContent: await readIfPresent(`${call}/ikey`),
+      identityMode: (await readIfPresent(`${call}/imode`))?.trim(),
+    });
+  }
+  return out;
+}
+
 /**
  * Runs `fn` with the fake binaries first on PATH. PATH is restored, and the
- * fake's directory removed, whether `fn` passes or throws.
+ * fake's directory removed, whether `fn` passes or throws. The host-key
+ * policy environment variable is cleared for the duration, so a runner that
+ * exports it cannot change what the tests see; a test that needs it sets it
+ * inside `fn`.
  */
 export async function withFakeSsh(
   rules: FakeRule[],
   fn: (fake: FakeSsh) => Promise<void>,
+  options: FakeSshOptions = {},
 ): Promise<void> {
   const dir = await Deno.makeTempDir({ prefix: "cfgmgmt-fake-ssh-" });
   const originalPath = Deno.env.get("PATH");
+  const originalPolicy = Deno.env.get(HOST_KEY_POLICY_ENV);
+  Deno.env.delete(HOST_KEY_POLICY_ENV);
   try {
+    await Deno.mkdir(`${dir}/calls`);
+    if (options.masterDown) await Deno.writeTextFile(`${dir}/master-down`, "");
     await Deno.writeTextFile(`${dir}/ssh`, SSH_SCRIPT, { mode: 0o755 });
     await Deno.writeTextFile(`${dir}/scp`, SCP_SCRIPT, { mode: 0o755 });
     await Deno.mkdir(`${dir}/uploads`);
@@ -157,10 +236,13 @@ export async function withFakeSsh(
         }
         return out;
       },
+      invocations: () => readInvocations(dir),
     });
   } finally {
     if (originalPath === undefined) Deno.env.delete("PATH");
     else Deno.env.set("PATH", originalPath);
+    if (originalPolicy === undefined) Deno.env.delete(HOST_KEY_POLICY_ENV);
+    else Deno.env.set(HOST_KEY_POLICY_ENV, originalPolicy);
     await Deno.remove(dir, { recursive: true });
   }
 }

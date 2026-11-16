@@ -15,7 +15,16 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
-import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
+import {
+  nodeHostKeyPolicy,
+  nodeHostKeyPolicyInput,
+  nodeHostKeys,
+  nodeHostKeysInput,
+} from "./_lib/host_keys.ts";
+import {
+  nodeIdentityContent,
+  nodeIdentityContentInput,
+} from "./_lib/identity.ts";
 import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import {
@@ -53,7 +62,9 @@ const GlobalArgsSchema = z.object({
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
   nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  nodeIdentityContent,
   nodeHostKeys,
+  nodeHostKeyPolicy,
   become: z.boolean().default(false).describe(
     "Enable sudo privilege escalation",
   ),
@@ -117,7 +128,9 @@ function connect(g: GlobalArgs) {
     port: g.nodePort,
     username: g.nodeUser,
     privateKeyPath: g.nodeIdentityFile,
+    privateKeyContent: g.nodeIdentityContent,
     hostKeys: g.nodeHostKeys,
+    hostKeyPolicy: g.nodeHostKeyPolicy,
   });
 }
 
@@ -241,7 +254,7 @@ function emptyState(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/copy_file",
-  version: "2026.11.15.4",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -270,6 +283,12 @@ export const model = {
         "Add optional nodeHostKeys and secret (default false); the file gets its mode and owner before it is moved into place; existing attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Add optional nodeIdentityContent (SSH key from a vault) and nodeHostKeyPolicy; existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -279,7 +298,9 @@ export const model = {
     nodeUser: z.string().optional().describe("SSH username"),
     nodePort: z.number().optional().describe("SSH port"),
     nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    nodeIdentityContent: nodeIdentityContentInput,
     nodeHostKeys: nodeHostKeysInput,
+    nodeHostKeyPolicy: nodeHostKeyPolicyInput,
     become: z.boolean().optional().describe("Enable sudo privilege escalation"),
     becomeUser: z.string().optional().describe("User to become via sudo"),
     becomePassword: z.string().optional().meta({ sensitive: true }).describe(
