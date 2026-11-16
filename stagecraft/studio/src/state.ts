@@ -16,7 +16,7 @@
 // The page's state, as signals, and the actions that change it. Components
 // read signals and call actions; nothing else writes them.
 
-import { batch, computed, signal } from "@preact/signals";
+import { batch, computed, effect, signal } from "@preact/signals";
 import {
   changedSince,
   fingerprints,
@@ -333,6 +333,40 @@ export const orientation = computed<Orientation>(() =>
 export function setOrientation(setting: OrientationSetting) {
   orientationSetting.value = setting;
   write(ORIENT_KEY, setting);
+}
+
+/**
+ * The colour theme: a person's choice, or system, which follows the
+ * operating system's light or dark setting. The page's root carries the one
+ * in effect as data-theme, which the stylesheet reads.
+ */
+export type ThemeSetting = "system" | "light" | "dark";
+// theme.js reads the same key before the first paint.
+const THEME_KEY = "stagecraft-studio.theme";
+function readTheme(): ThemeSetting {
+  const v = read(THEME_KEY);
+  return v === "light" || v === "dark" ? v : "system";
+}
+export const themeSetting = signal<ThemeSetting>(readTheme());
+const prefersLight = globalThis.matchMedia?.("(prefers-color-scheme: light)");
+/** What the operating system asks for; exported for the tests. */
+export const systemLight = signal(prefersLight?.matches ?? false);
+prefersLight?.addEventListener("change", (e) => {
+  systemLight.value = e.matches;
+});
+export const theme = computed<"light" | "dark">(() =>
+  themeSetting.value === "system"
+    ? systemLight.value ? "light" : "dark"
+    : themeSetting.value
+);
+effect(() => {
+  if (typeof document !== "undefined") {
+    document.documentElement.dataset.theme = theme.value;
+  }
+});
+export function setTheme(setting: ThemeSetting) {
+  themeSetting.value = setting;
+  write(THEME_KEY, setting);
 }
 
 /** The drawn definition laid out both ways: auto compares their fits. */

@@ -298,6 +298,7 @@ async function build() {
   ]);
   await Deno.copyFile(new URL("index.html", SRC), new URL("index.html", DIST));
   await Deno.copyFile(new URL("studio.css", SRC), new URL("studio.css", DIST));
+  await Deno.copyFile(new URL("theme.js", SRC), new URL("theme.js", DIST));
   await Deno.copyFile(
     new URL("favicon.svg", SRC),
     new URL("favicon.svg", DIST),

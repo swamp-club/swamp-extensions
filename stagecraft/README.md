@@ -61,6 +61,8 @@ The studio lets you visualize a factory in your web browser. Click a stage, an
 exit or a gate to see what it does, and see where a person decides
 (marked in gold). It reloads when the factory changes, and it is read-only:
 your agent makes the edits, and you watch them land.
+It follows your system's light or dark setting; the **auto**, **light** and
+**dark** buttons in the top bar choose for yourself, and the browser remembers.
 
 ![The studio's Design mode, showing a factory's stages and the selected stage's details](docs/studio.png)
 

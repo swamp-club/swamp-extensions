@@ -1,7 +1,8 @@
 /* The studio page. Tokens, the top bar and the graph come from the
    prototype, which follows swamp-club's HUD style: Chakra Petch, JetBrains
    Mono and Orbitron (bundled; see ../fonts/README.md), neon green, cyan and
-   pink on near-black, gold where a person decides. A work mode is shown by
+   pink on near-black, gold where a person decides; or the same hues, deepened,
+   on off-white for the light theme (the tokens below hold both). A work mode is shown by
    colour, and always with a glyph and a label too. No inline styles
    anywhere: the CSP is default-src 'self'. */
 
@@ -67,27 +68,67 @@
 }
 
 :root {
-  color-scheme: dark;
-  --ground: #030705;
-  --canvas: #050b08;
-  --panel: #08110c;
-  --panel-2: #0c1811;
-  --rule: #17281f;
-  --rule-2: #244034;
-  --text: #e4eee8;
-  --muted: #a2b5aa;
-  --faint: #7d9487;
-  --green: #39ff14;
-  --green-2: #2fd10f;
-  --lime: #bef264;
-  --orange: #fb923c;
-  --cyan: #22d3ee;
-  --pink: #f062a8;
-  --gold: #fbbf24;
-  --red: #f87171;
+  color-scheme: light dark;
+  /* Every colour has a light and a dark value; the scheme picks one. Each
+     hue has a line colour (borders, strokes, glows: 3:1) and an ink for
+     text (4.5:1); in dark they are the same neon. */
+  --ground: light-dark(#eef1ec, #030705);
+  --canvas: light-dark(#f7f9f5, #050b08);
+  --panel: light-dark(#ffffff, #08110c);
+  --panel-2: light-dark(#edf2ec, #0c1811);
+  --rule: light-dark(#d3ddd5, #17281f);
+  --rule-2: light-dark(#a9bcae, #244034);
+  --text: light-dark(#0e1c14, #e4eee8);
+  --text-2: light-dark(#24352b, #cbd8d0);
+  --muted: light-dark(#46594d, #a2b5aa);
+  --faint: light-dark(#56695d, #7d9487);
+  --green: light-dark(#199e00, #39ff14);
+  --green-ink: light-dark(#1b7a0c, #39ff14);
+  --green-2: light-dark(#166a09, #2fd10f);
+  --lime: light-dark(#61920c, #bef264);
+  --lime-ink: light-dark(#4a7310, #bef264);
+  --orange: light-dark(#dc6505, #fb923c);
+  --orange-ink: light-dark(#b04a0c, #fb923c);
+  --cyan: light-dark(#0d96aa, #22d3ee);
+  --cyan-ink: light-dark(#0a6f80, #22d3ee);
+  --pink: light-dark(#ed4598, #f062a8);
+  --pink-ink: light-dark(#b3226b, #f062a8);
+  --gold: light-dark(#af7f03, #fbbf24);
+  --gold-ink: light-dark(#8a5a00, #fbbf24);
+  --red: light-dark(#f64646, #f87171);
+  --red-ink: light-dark(#bb2424, #f87171);
+  /* Borders that are the only edge of a control: 3:1 on every surface. */
+  --control: light-dark(#76897c, #4f6b5c);
+  /* The wordmark: brighter than the text inks, near swamp-club's neon. */
+  --brand-pink: light-dark(#e0408e, #f062a8);
+  --brand-cyan: light-dark(#0899b8, #22d3ee);
+  --hi: light-dark(#0e1c14, #fff);
+  --on-accent: light-dark(#ffffff, #021013);
+  --gold-wash: light-dark(#fbf3df, #120e04);
+  --gold-text: light-dark(#6e4800, #f5d98a);
+  --red-text: light-dark(#9a1c1c, #fbc4c4);
+  --bar-1: light-dark(#ffffff, #0a150f);
+  --bar-2: light-dark(#f2f5f0, #060d09);
+  --dock-1: light-dark(#f7f9f5, #07100b);
+  --dock-2: light-dark(#eef1ec, #040906);
+  --tick: light-dark(#b7c4bb, #3d5447);
+  --tick-record: light-dark(#5fb3c2, #1c6b7a);
+  --tick-override: light-dark(#d9a93a, #8a6a14);
+  --tick-move: light-dark(#5cb865, #1f7a2a);
+  --tick-wait: light-dark(#d3ddd5, #2a3a31);
+  --tick-refused: light-dark(#d66a6a, #8b2b2b);
+  /* How far glows spread: full in dark, softer on light. */
+  --glow: 1;
   --hud: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
   --display: "Orbitron", "Chakra Petch", ui-sans-serif, sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --glow: .7;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;
@@ -132,17 +173,19 @@ kbd {
 :focus-visible {
   outline: 2px solid var(--cyan);
   outline-offset: 2px;
+  box-shadow: 0 0 calc(8px * var(--glow))
+    color-mix(in srgb, var(--cyan) 55%, transparent);
 }
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(57, 255, 20, .2);
+  background: color-mix(in srgb, var(--green) 20%, transparent);
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(57, 255, 20, .4);
+  background: color-mix(in srgb, var(--green) 40%, transparent);
 }
 ::-webkit-scrollbar-track {
   background: transparent;
@@ -165,7 +208,7 @@ kbd {
   gap: 18px;
   padding: 10px 16px;
   border-bottom: 1px solid var(--rule-2);
-  background: linear-gradient(180deg, #0a150f, #060d09);
+  background: linear-gradient(180deg, var(--bar-1), var(--bar-2));
   flex-wrap: wrap;
   position: relative;
 }
@@ -176,8 +219,9 @@ kbd {
   right: 0;
   bottom: -1px;
   height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(57, 255, 20, .55) 20%,
-    rgba(34, 211, 238, .4) 70%, transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb,
+    var(--green) 55%, transparent) 20%,
+    color-mix(in srgb, var(--cyan) 40%, transparent) 70%, transparent);
 }
 .brand {
   font-family: var(--display);
@@ -190,10 +234,10 @@ kbd {
   align-items: baseline;
 }
 .brand .a {
-  color: var(--pink);
+  color: var(--brand-pink);
 }
 .brand .b {
-  color: var(--cyan);
+  color: var(--brand-cyan);
 }
 .brand small {
   font-family: var(--mono);
@@ -213,7 +257,7 @@ kbd {
 }
 .file select {
   background: var(--panel-2);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   padding: 4px 8px;
   font-family: var(--mono);
   font-size: 12px;
@@ -252,17 +296,17 @@ kbd {
 }
 .health.good b,
 .health.good .dot {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .health.good .dot {
-  box-shadow: 0 0 8px var(--green);
+  box-shadow: 0 0 calc(8px * var(--glow)) var(--green);
 }
 .health.bad b,
 .health.bad .dot {
-  color: var(--red);
+  color: var(--red-ink);
 }
 .health.bad {
-  border-color: rgba(248, 113, 113, .45);
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
 }
 .spacer {
   flex: 1;
@@ -271,7 +315,7 @@ kbd {
   font-family: var(--mono);
   font-size: 11px;
   letter-spacing: .08em;
-  color: var(--cyan);
+  color: var(--cyan-ink);
   max-width: 46ch;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -281,7 +325,7 @@ kbd {
 /* mode tabs, in the top bar */
 .modes {
   display: flex;
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
 }
 /* The views are links; the one shown carries aria-current, and a work
    item's page marks Board, which it is under. */
@@ -299,18 +343,40 @@ kbd {
   min-height: 28px;
 }
 .modes a + a {
-  border-left: 1px solid var(--rule-2);
+  border-left: 1px solid var(--control);
 }
 .modes a[aria-current] {
-  color: var(--green);
-  background: rgba(57, 255, 20, .08);
+  color: var(--green-ink);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 .modes a[aria-current="page"] {
-  box-shadow: inset 0 -2px 0 var(--green);
+  box-shadow: inset 0 -2px 0 var(--green),
+    0 0 calc(8px * var(--glow)) color-mix(in srgb, var(--green) 45%,
+    transparent);
 }
 .modes a[aria-disabled="true"] {
   color: var(--faint);
   cursor: default;
+}
+.theme-pick {
+  display: flex;
+  border: 1px solid var(--control);
+}
+.theme-pick button {
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+.theme-pick button + button {
+  border-left: 1px solid var(--control);
+}
+.theme-pick button[aria-pressed="true"] {
+  color: var(--green-ink);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 
 /* main */
@@ -352,7 +418,7 @@ kbd {
 }
 .tools button {
   background: var(--panel);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--text);
   min-width: 28px;
   min-height: 26px;
@@ -364,7 +430,7 @@ kbd {
 }
 .tools button:hover {
   border-color: var(--cyan);
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .tools .sep {
   width: 1px;
@@ -376,10 +442,10 @@ kbd {
   text-align: center;
 }
 .changed-count.some {
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .stale-note {
-  color: var(--orange);
+  color: var(--orange-ink);
   font-weight: 700;
 }
 /* The graph's pane and the edge cues over it. */
@@ -392,8 +458,8 @@ kbd {
 }
 .tools button[aria-pressed="true"] {
   border-color: var(--green);
-  color: var(--green);
-  background: rgba(57, 255, 20, .08);
+  color: var(--green-ink);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 .canvas {
   flex: 1;
@@ -465,7 +531,7 @@ kbd {
   user-select: none;
 }
 .lane-band {
-  fill: rgba(12, 24, 17, .55);
+  fill: color-mix(in srgb, var(--panel-2) 55%, transparent);
 }
 .lane-tick {
   fill: var(--rule-2);
@@ -492,18 +558,23 @@ kbd {
 .tile,
 .m-none {
   --mc: var(--faint);
+  --mc-ink: var(--faint);
 }
 .m-int {
   --mc: var(--cyan);
+  --mc-ink: var(--cyan-ink);
 }
 .m-dis {
   --mc: var(--pink);
+  --mc-ink: var(--pink-ink);
 }
 .m-wf {
   --mc: var(--green);
+  --mc-ink: var(--green-ink);
 }
 .m-me {
   --mc: var(--lime);
+  --mc-ink: var(--lime-ink);
 }
 .tile {
   cursor: pointer;
@@ -521,15 +592,15 @@ kbd {
   stroke-opacity: .6;
 }
 .tile.any .frame {
-  fill: #120e04;
-  stroke: rgba(251, 191, 36, .45);
+  fill: var(--gold-wash);
+  stroke: color-mix(in srgb, var(--gold) 45%, transparent);
   stroke-dasharray: 4 3;
 }
 .tile.any .stripe {
   fill: var(--gold);
 }
 .tile.any .t-mode {
-  fill: var(--gold);
+  fill: var(--gold-ink);
 }
 .tile:hover .frame {
   stroke: var(--mc);
@@ -539,6 +610,16 @@ kbd {
 .tile.inside .frame {
   stroke: var(--mc);
   stroke-width: 1.5;
+}
+/* HUD halos: the selected stage glows in its mode's colour, a hovered one
+   faintly. */
+.tile.sel .frame,
+.tile.sel .brackets path {
+  filter: drop-shadow(0 0 calc(5px * var(--glow)) var(--mc));
+}
+.tile:hover:not(.sel) .frame {
+  filter: drop-shadow(0 0 calc(3px * var(--glow))
+    color-mix(in srgb, var(--mc) 70%, transparent));
 }
 .tile.changed .frame {
   stroke: var(--cyan);
@@ -556,7 +637,7 @@ kbd {
   stroke-width: 2;
 }
 .canvas:focus-visible .tile.sel .brackets path {
-  stroke: #fff;
+  stroke: var(--hi);
   stroke-width: 3;
 }
 .t-name {
@@ -568,7 +649,7 @@ kbd {
   font-family: var(--mono);
   font-size: 10.5px;
   letter-spacing: .08em;
-  fill: var(--mc);
+  fill: var(--mc-ink);
 }
 .graph .sep {
   stroke: var(--rule-2);
@@ -588,33 +669,36 @@ kbd {
   fill: currentColor;
 }
 .c-entry {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .c-end {
   color: var(--muted);
 }
 .c-err {
-  color: var(--red);
+  color: var(--red-ink);
 }
 .c-warn {
-  color: var(--orange);
+  color: var(--orange-ink);
 }
 .c-changed {
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .exit .row {
   fill: transparent;
 }
 .exit:hover .row {
-  fill: rgba(255, 255, 255, .045);
+  fill: color-mix(in srgb, var(--text) 4.5%, transparent);
 }
 .exit.sel .row {
-  fill: rgba(34, 211, 238, .12);
-  stroke: rgba(34, 211, 238, .8);
+  fill: color-mix(in srgb, var(--cyan) 12%, transparent);
+  stroke: color-mix(in srgb, var(--cyan) 80%, transparent);
   stroke-width: 1;
 }
+.exit.sel .row {
+  filter: drop-shadow(0 0 calc(4px * var(--glow)) var(--cyan));
+}
 .canvas:focus-visible .exit.sel .row {
-  stroke: #fff;
+  stroke: var(--hi);
   stroke-width: 2;
 }
 .e-lead {
@@ -623,22 +707,22 @@ kbd {
   fill: var(--faint);
 }
 .exit.loop .e-lead {
-  fill: var(--pink);
+  fill: var(--pink-ink);
 }
 .exit.human .e-lead,
 .exit.global .e-lead {
-  fill: var(--gold);
+  fill: var(--gold-ink);
 }
 .e-name {
   font-family: var(--mono);
   font-size: 12px;
-  fill: #d3e0d8;
+  fill: var(--text-2);
 }
 .pip-hit {
   fill: transparent;
 }
 .pip {
-  fill: #7d9487;
+  fill: var(--faint);
 }
 .pip-human {
   fill: var(--gold);
@@ -649,12 +733,12 @@ kbd {
   stroke-width: 1.3;
 }
 .gate.sel .pip-hit {
-  fill: rgba(34, 211, 238, .25);
+  fill: color-mix(in srgb, var(--cyan) 25%, transparent);
   stroke: var(--cyan);
   stroke-width: 1;
 }
 .canvas:focus-visible .gate.sel .pip-hit {
-  stroke: #fff;
+  stroke: var(--hi);
   stroke-width: 2;
 }
 .port {
@@ -674,14 +758,14 @@ kbd {
   stroke-linejoin: round;
 }
 .edge.k-forward {
-  stroke: rgba(57, 255, 20, .6);
+  stroke: color-mix(in srgb, var(--green) 60%, transparent);
 }
 .edge.k-loop {
-  stroke: rgba(240, 98, 168, .75);
+  stroke: color-mix(in srgb, var(--pink) 75%, transparent);
   stroke-dasharray: 6 4;
 }
 .edge.k-global {
-  stroke: rgba(251, 191, 36, .7);
+  stroke: color-mix(in srgb, var(--gold) 70%, transparent);
   stroke-dasharray: 2 4;
 }
 .edge.sel {
@@ -715,13 +799,13 @@ kbd {
   fill: var(--cyan);
 }
 .trace-badge circle {
-  fill: var(--cyan);
+  fill: var(--cyan-ink);
 }
 .trace-badge text {
   font-family: var(--mono);
   font-weight: 700;
   font-size: 11px;
-  fill: #021013;
+  fill: var(--on-accent);
   text-anchor: middle;
 }
 
@@ -763,7 +847,7 @@ kbd {
   color: var(--muted);
 }
 .tabs button[aria-selected="true"] {
-  color: var(--green);
+  color: var(--green-ink);
   border-bottom-color: var(--green);
 }
 .tabs button:hover {
@@ -794,7 +878,7 @@ kbd {
   font-weight: 700;
   letter-spacing: .16em;
   text-transform: uppercase;
-  color: var(--green);
+  color: var(--green-ink);
   white-space: nowrap;
 }
 .digest,
@@ -834,7 +918,7 @@ kbd {
   border-bottom: 1px solid var(--rule);
 }
 .desc {
-  color: #cbd8d0;
+  color: var(--text-2);
   margin: 6px 0;
   max-width: 62ch;
   white-space: pre-line;
@@ -877,16 +961,16 @@ kbd {
   white-space: nowrap;
 }
 .mchip {
-  color: var(--mc);
+  color: var(--mc-ink);
   border-color: var(--mc);
 }
 .lchip.gold {
-  color: var(--gold);
-  border-color: rgba(251, 191, 36, .55);
+  color: var(--gold-ink);
+  border-color: color-mix(in srgb, var(--gold) 55%, transparent);
 }
 .lchip.pink {
-  color: var(--pink);
-  border-color: rgba(240, 98, 168, .55);
+  color: var(--pink-ink);
+  border-color: color-mix(in srgb, var(--pink) 55%, transparent);
 }
 .stats {
   display: grid;
@@ -923,10 +1007,10 @@ kbd {
   color: var(--muted);
 }
 .gold {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .pink {
-  color: var(--pink);
+  color: var(--pink-ink);
 }
 .modes-list,
 .key,
@@ -952,7 +1036,7 @@ kbd {
 }
 .key li {
   padding: 5px 0;
-  color: #c4d2ca;
+  color: var(--text-2);
   font-size: 13px;
 }
 .key span {
@@ -969,7 +1053,7 @@ kbd {
   padding: 0 5px;
 }
 .c-changed-key {
-  color: var(--cyan);
+  color: var(--cyan-ink);
   border: 1px dashed var(--cyan);
 }
 .k-fwd,
@@ -986,12 +1070,12 @@ kbd {
 }
 .k-human,
 .k-cond {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .k-pip {
   width: 7px;
   height: 7px;
-  background: #7d9487;
+  background: var(--faint);
 }
 .kv {
   display: grid;
@@ -1009,7 +1093,7 @@ kbd {
 }
 .kv dd {
   margin: 0;
-  color: #cbd8d0;
+  color: var(--text-2);
   display: flex;
   flex-wrap: wrap;
   gap: 4px 8px;
@@ -1034,7 +1118,7 @@ details.prompt pre {
   font-family: var(--mono);
   font-size: 11.5px;
   white-space: pre-wrap;
-  color: #b9d8c4;
+  color: var(--text-2);
 }
 .products li {
   padding: 7px 0;
@@ -1055,10 +1139,10 @@ details.prompt pre {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: .1em;
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .pk.evidence {
-  color: var(--lime);
+  color: var(--lime-ink);
 }
 .exit-card {
   border: 1px solid var(--rule-2);
@@ -1110,7 +1194,7 @@ details.prompt pre {
 .gates li {
   padding: 4px 0;
   font-size: 12.5px;
-  color: #cbd8d0;
+  color: var(--text-2);
   border-top: 1px solid var(--rule);
   display: flex;
   flex-direction: column;
@@ -1122,7 +1206,7 @@ details.prompt pre {
 }
 .gates li.sel .gate-pick {
   border-color: var(--cyan);
-  background: rgba(34, 211, 238, .08);
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
 }
 .gates .gt {
   font-family: var(--mono);
@@ -1132,12 +1216,12 @@ details.prompt pre {
 }
 .gates .g-human .gt,
 .gates .g-cond .gt {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .gates .when {
   font-size: 10.5px;
-  color: #f5d98a;
-  background: rgba(251, 191, 36, .07);
+  color: var(--gold-text);
+  background: color-mix(in srgb, var(--gold) 7%, transparent);
   overflow-wrap: anywhere;
 }
 .gdesc {
@@ -1157,7 +1241,7 @@ details.prompt pre {
 }
 .copy {
   background: var(--panel);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--muted);
   font-family: var(--mono);
   font-size: 11px;
@@ -1165,7 +1249,7 @@ details.prompt pre {
   min-height: 24px;
 }
 .copy:hover {
-  color: var(--cyan);
+  color: var(--cyan-ink);
   border-color: var(--cyan);
 }
 .entries li {
@@ -1185,7 +1269,7 @@ details.prompt pre {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: .12em;
-  color: var(--green);
+  color: var(--green-ink);
   margin: 4px 0 8px;
 }
 .findings li {
@@ -1218,10 +1302,10 @@ button.finding:hover,
   font-size: 10px;
   font-weight: 700;
   letter-spacing: .1em;
-  color: var(--orange);
+  color: var(--orange-ink);
 }
 .finding.error .sev {
-  color: var(--red);
+  color: var(--red-ink);
 }
 .finding .code-name {
   justify-self: start;
@@ -1231,7 +1315,7 @@ button.finding:hover,
 .finding .where {
   grid-column: 1 / -1;
   font-size: 12.5px;
-  color: #cbd8d0;
+  color: var(--text-2);
 }
 .finding .where {
   font-family: var(--mono);
@@ -1248,7 +1332,7 @@ button.finding:hover,
 }
 .seg {
   display: flex;
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   align-self: flex-start;
   max-width: 100%;
 }
@@ -1265,11 +1349,11 @@ button.finding:hover,
   text-overflow: ellipsis;
 }
 .seg button + button {
-  border-left: 1px solid var(--rule-2);
+  border-left: 1px solid var(--control);
 }
 .seg button[aria-pressed="true"] {
-  color: var(--green);
-  background: rgba(57, 255, 20, .08);
+  color: var(--green-ink);
+  background: color-mix(in srgb, var(--green) 8%, transparent);
 }
 .seg button:disabled {
   color: var(--faint);
@@ -1282,7 +1366,7 @@ button.finding:hover,
   font-family: var(--mono);
   font-size: 12px;
   line-height: 1.55;
-  color: #cfe8d7;
+  color: var(--text-2);
   tab-size: 2;
   white-space: pre;
   min-height: 0;
@@ -1300,7 +1384,7 @@ button.finding:hover,
   padding-right: 12px;
 }
 .code .line.selected {
-  background: rgba(34, 211, 238, .1);
+  background: color-mix(in srgb, var(--cyan) 10%, transparent);
 }
 .code .num {
   flex: none;
@@ -1325,20 +1409,20 @@ button.finding:hover,
   text-decoration-color: var(--red);
 }
 .mark.selected {
-  background: rgba(248, 113, 113, .18);
+  background: color-mix(in srgb, var(--red) 18%, transparent);
   outline: 1px solid var(--red);
 }
 .mark.warning.selected {
-  background: rgba(251, 146, 60, .18);
+  background: color-mix(in srgb, var(--orange) 18%, transparent);
   outline-color: var(--orange);
 }
 .problem {
   margin: 12px 16px 0;
-  border: 1px solid rgba(248, 113, 113, .6);
-  background: rgba(248, 113, 113, .07);
+  border: 1px solid color-mix(in srgb, var(--red) 60%, transparent);
+  background: color-mix(in srgb, var(--red) 7%, transparent);
   padding: 8px 12px;
   font-size: 12.5px;
-  color: #fbc4c4;
+  color: var(--red-text);
   overflow-wrap: anywhere;
 }
 .panel .problem {
@@ -1366,7 +1450,7 @@ button.finding:hover,
   width: 100%;
   text-align: left;
   background: var(--panel-2);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   border-left: 3px solid var(--green);
   padding: 7px 11px;
   font-family: var(--mono);
@@ -1378,7 +1462,7 @@ button.finding:hover,
 .scenarios button[aria-pressed="true"] {
   border-color: var(--cyan);
   box-shadow: 0 0 0 1px var(--cyan) inset;
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 
 /* Simulate: the graph overlay. The glow pulses, a refused exit flashes and
@@ -1387,44 +1471,44 @@ button.finding:hover,
 .tile.sim-current .frame {
   stroke: var(--mc);
   stroke-width: 2.5;
-  filter: drop-shadow(0 0 6px var(--mc));
+  filter: drop-shadow(0 0 calc(6px * var(--glow)) var(--mc));
   animation: sim-glow 2.2s ease-in-out infinite;
 }
 .tile.sim-unvisited {
   opacity: .6;
 }
 .entry-badge circle {
-  fill: var(--green);
+  fill: var(--green-ink);
 }
 .entry-badge text {
   font-family: var(--mono);
   font-weight: 700;
   font-size: 10px;
-  fill: #021306;
+  fill: var(--on-accent);
   text-anchor: middle;
 }
 /* The current stage's exits, by what they need: the name's colour, with
    READY, PERSON or BLOCKED in its title and in the panel. */
 .exit.st-ready .e-name {
-  fill: var(--green);
+  fill: var(--green-ink);
   font-weight: 700;
 }
 .exit.st-person .e-name {
-  fill: var(--gold);
+  fill: var(--gold-ink);
   font-weight: 700;
 }
 .exit.st-blocked .e-name {
-  fill: var(--red);
+  fill: var(--red-ink);
   opacity: .75;
 }
 .exit.refused .row {
-  fill: rgba(248, 113, 113, .18);
+  fill: color-mix(in srgb, var(--red) 18%, transparent);
   stroke: var(--red);
   stroke-width: 1;
   animation: sim-flash .5s ease-out 2;
 }
 .exit.refused .e-name {
-  fill: var(--red);
+  fill: var(--red-ink);
 }
 .e-taken {
   font-family: var(--mono);
@@ -1437,14 +1521,15 @@ button.finding:hover,
   stroke-opacity: 1;
 }
 .token {
-  fill: #fff;
-  filter: drop-shadow(0 0 6px var(--cyan)) drop-shadow(0 0 12px var(--cyan));
+  fill: var(--hi);
+  filter: drop-shadow(0 0 calc(6px * var(--glow)) var(--cyan)) drop-shadow(0 0
+    calc(12px * var(--glow)) var(--cyan));
 }
 .token-trail {
   fill: none;
   stroke: var(--cyan);
   stroke-width: 3.5;
-  filter: drop-shadow(0 0 6px var(--cyan));
+  filter: drop-shadow(0 0 calc(6px * var(--glow)) var(--cyan));
   transition: opacity .7s;
 }
 .token-trail.fade {
@@ -1452,12 +1537,12 @@ button.finding:hover,
 }
 @keyframes sim-glow {
   50% {
-    filter: drop-shadow(0 0 12px var(--mc));
+    filter: drop-shadow(0 0 calc(12px * var(--glow)) var(--mc));
   }
 }
 @keyframes sim-flash {
   50% {
-    fill: rgba(248, 113, 113, .45);
+    fill: color-mix(in srgb, var(--red) 45%, transparent);
   }
 }
 
@@ -1483,8 +1568,8 @@ button.finding:hover,
   gap: 6px 10px;
   align-items: center;
   justify-content: space-between;
-  border: 1px solid rgba(240, 98, 168, .6);
-  background: rgba(240, 98, 168, .07);
+  border: 1px solid color-mix(in srgb, var(--pink) 60%, transparent);
+  background: color-mix(in srgb, var(--pink) 7%, transparent);
   padding: 7px 10px;
   font-size: 12.5px;
 }
@@ -1522,13 +1607,13 @@ button.finding:hover,
   letter-spacing: .1em;
 }
 .oc.ok {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .oc.exp {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .oc.bad {
-  color: var(--red);
+  color: var(--red-ink);
 }
 .sc-label {
   font-family: var(--mono);
@@ -1538,7 +1623,7 @@ button.finding:hover,
 }
 .sc-msg {
   margin: 0;
-  color: #cbd8d0;
+  color: var(--text-2);
   font-size: 13px;
   overflow-wrap: anywhere;
 }
@@ -1551,7 +1636,8 @@ button.finding:hover,
 .status-card {
   padding: 12px;
   border: 1px solid var(--rule-2);
-  background: linear-gradient(180deg, rgba(57, 255, 20, .04), transparent 60%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--green) 4%,
+    transparent), transparent 60%);
 }
 .status-card h3,
 .walk h3 {
@@ -1571,14 +1657,14 @@ button.finding:hover,
 .clock {
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--green);
+  color: var(--green-ink);
 }
 .clock small {
   color: var(--faint);
 }
 .lchip.good {
-  color: var(--green);
-  border-color: rgba(57, 255, 20, .55);
+  color: var(--green-ink);
+  border-color: color-mix(in srgb, var(--green) 55%, transparent);
 }
 .readiness,
 .journal,
@@ -1605,13 +1691,13 @@ button.finding:hover,
   border: 1px solid;
 }
 .r-ready .rs {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .r-person .rs {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .r-blocked .rs {
-  color: var(--red);
+  color: var(--red-ink);
 }
 .readiness b {
   font-family: var(--mono);
@@ -1656,7 +1742,7 @@ button.finding:hover,
 }
 .act {
   background: var(--panel-2);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--text);
   font-family: var(--mono);
   font-size: 11.5px;
@@ -1670,13 +1756,13 @@ button.finding:hover,
 }
 .act:hover {
   border-color: var(--cyan);
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .act.a-decide {
-  border-color: rgba(251, 191, 36, .5);
+  border-color: color-mix(in srgb, var(--gold) 50%, transparent);
 }
 .act.a-override {
-  border-color: rgba(240, 98, 168, .5);
+  border-color: color-mix(in srgb, var(--pink) 50%, transparent);
 }
 .journal {
   font-size: 12.5px;
@@ -1710,20 +1796,20 @@ button.finding:hover,
   font-size: 10px;
 }
 .j-advanced .jt {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .j-recorded .jt {
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .j-approval .jt,
 .j-awaiting .jt {
-  color: var(--gold);
+  color: var(--gold-ink);
 }
 .j-rejected .jt {
-  color: var(--red);
+  color: var(--red-ink);
 }
 .j-override .jt {
-  color: var(--pink);
+  color: var(--pink-ink);
 }
 .bars {
   display: grid;
@@ -1765,7 +1851,7 @@ button.finding:hover,
   text-align: right;
 }
 .bv small {
-  color: var(--pink);
+  color: var(--pink-ink);
   margin-left: 4px;
 }
 .waits li {
@@ -1788,14 +1874,14 @@ button.finding:hover,
 .waits .wv {
   grid-column: 2;
   grid-row: 1 / 3;
-  color: var(--gold);
+  color: var(--gold-ink);
   align-self: center;
 }
 .warn-line {
   font-family: var(--display);
   font-weight: 700;
   letter-spacing: .12em;
-  color: var(--red);
+  color: var(--red-ink);
   margin: 4px 0 8px;
 }
 .failures li {
@@ -1807,7 +1893,7 @@ button.finding:hover,
   background: none;
   border: 0;
   padding: 0;
-  color: var(--cyan);
+  color: var(--cyan-ink);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;
@@ -1820,17 +1906,17 @@ button.finding:hover,
   width: 1.2em;
 }
 .scenarios button.pass .sv {
-  color: var(--green);
+  color: var(--green-ink);
 }
 .scenarios button.fail .sv {
-  color: var(--red);
+  color: var(--red-ink);
 }
 
 /* Simulate: the dock */
 .dock {
   flex: none;
   border-top: 1px solid var(--rule-2);
-  background: linear-gradient(180deg, #07100b, #040906);
+  background: linear-gradient(180deg, var(--dock-1), var(--dock-2));
   padding: 8px 12px 10px;
   display: flex;
   flex-direction: column;
@@ -1850,7 +1936,7 @@ button.finding:hover,
 .transport button,
 .transport select {
   background: var(--panel);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--text);
   height: 28px;
   min-width: 32px;
@@ -1863,7 +1949,7 @@ button.finding:hover,
 }
 .transport button:hover {
   border-color: var(--green);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .transport button.wide {
   padding: 0 10px;
@@ -1871,7 +1957,7 @@ button.finding:hover,
 .transport button.play {
   min-width: 46px;
   border-color: var(--green);
-  color: var(--green);
+  color: var(--green-ink);
 }
 .transport button:disabled {
   color: var(--faint);
@@ -1906,7 +1992,7 @@ button.finding:hover,
   display: flex;
   align-items: center;
   border-top: 2px solid var(--mc);
-  background: rgba(255, 255, 255, .03);
+  background: color-mix(in srgb, var(--text) 3%, transparent);
   overflow: hidden;
   padding: 0 4px;
   font-family: var(--mono);
@@ -1915,7 +2001,7 @@ button.finding:hover,
   white-space: nowrap;
 }
 .rseg.cur {
-  background: rgba(57, 255, 20, .1);
+  background: color-mix(in srgb, var(--green) 10%, transparent);
   color: var(--text);
 }
 .rseg span {
@@ -1926,25 +2012,25 @@ button.finding:hover,
   height: 22px;
   border: 0;
   padding: 0;
-  background: #3d5447;
+  background: var(--tick);
   cursor: pointer;
 }
 .tick.k-record {
-  background: #1c6b7a;
+  background: var(--tick-record);
 }
 .tick.k-approve,
 .tick.k-decline,
 .tick.k-override {
-  background: #8a6a14;
+  background: var(--tick-override);
 }
 .tick.k-move {
-  background: #1f7a2a;
+  background: var(--tick-move);
 }
 .tick.k-wait {
-  background: #2a3a31;
+  background: var(--tick-wait);
 }
 .tick.refused {
-  background: #8b2b2b;
+  background: var(--tick-refused);
 }
 .tick.walked {
   box-shadow: inset 0 -3px 0 var(--pink);
@@ -1957,7 +2043,7 @@ button.finding:hover,
   opacity: .45;
 }
 .tick.cur {
-  outline: 2px solid #fff;
+  outline: 2px solid var(--hi);
   outline-offset: 1px;
 }
 .tick:hover {
@@ -2051,7 +2137,7 @@ button.finding:hover,
 }
 .filter.search input {
   background: var(--panel);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--text);
   font: 12.5px var(--mono);
   padding: 4px 8px;
@@ -2155,8 +2241,11 @@ button.finding:hover,
   color: var(--text);
   text-decoration: none;
 }
-.card:hover {
-  border-color: var(--muted);
+.card:hover,
+.card:focus-visible {
+  border-color: var(--cyan);
+  box-shadow: 0 0 calc(8px * var(--glow))
+    color-mix(in srgb, var(--cyan) 45%, transparent);
 }
 /* The edge shows the most pressing state: a person waited on, then a
    park, then a stale pin. Each is also written on the card. */
@@ -2201,7 +2290,7 @@ button.finding:hover,
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .card-title {
   font-size: 13.5px;
@@ -2223,25 +2312,25 @@ button.finding:hover,
   overflow-wrap: anywhere;
 }
 .b-wait {
-  color: var(--gold);
-  background: rgba(251, 191, 36, .08);
+  color: var(--gold-ink);
+  background: color-mix(in srgb, var(--gold) 8%, transparent);
 }
 .b-park {
-  color: var(--orange);
-  background: rgba(251, 146, 60, .08);
+  color: var(--orange-ink);
+  background: color-mix(in srgb, var(--orange) 8%, transparent);
 }
 .b-stale {
-  color: var(--pink);
-  background: rgba(240, 98, 168, .08);
+  color: var(--pink-ink);
+  background: color-mix(in srgb, var(--pink) 8%, transparent);
 }
 .card-problem {
   font-size: 11.5px;
-  color: #fbc4c4;
+  color: var(--red-text);
 }
 .more {
   margin: 0 8px 8px;
   background: transparent;
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--muted);
   padding: 4px 8px;
   min-height: 26px;
@@ -2264,11 +2353,11 @@ button.finding:hover,
 }
 .card-rel {
   font: 11px var(--mono);
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .b-claim {
-  color: var(--cyan);
-  background: rgba(34, 211, 238, .08);
+  color: var(--cyan-ink);
+  background: color-mix(in srgb, var(--cyan) 8%, transparent);
 }
 
 /* A column that shows no cards is a rail (swamp-club #3380): a strip with
@@ -2300,7 +2389,7 @@ button.finding:hover,
   cursor: pointer;
 }
 .rail-open:hover {
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 .rail-name {
   writing-mode: vertical-rl;
@@ -2310,7 +2399,7 @@ button.finding:hover,
   flex: none;
   margin-left: auto;
   background: transparent;
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   color: var(--muted);
   min-width: 22px;
   min-height: 22px;
@@ -2318,7 +2407,7 @@ button.finding:hover,
   font-size: 11px;
 }
 .rail-close:hover {
-  color: var(--cyan);
+  color: var(--cyan-ink);
   border-color: var(--cyan);
 }
 
@@ -2333,13 +2422,13 @@ button.finding:hover,
   min-height: 26px;
   background: var(--panel);
   border: 1px solid var(--cyan);
-  color: var(--cyan);
+  color: var(--cyan-ink);
   font: 700 11px var(--mono);
   white-space: nowrap;
   box-shadow: 0 0 0 4px var(--canvas);
 }
 .edge-cue:hover {
-  background: rgba(34, 211, 238, .12);
+  background: color-mix(in srgb, var(--cyan) 12%, transparent);
 }
 .cue-x.cue-before {
   left: 4px;
@@ -2454,7 +2543,7 @@ button.finding:hover,
   padding: 8px 14px;
   border-bottom: 1px solid var(--rule);
   border-left: 3px solid var(--gold);
-  color: var(--gold);
+  color: var(--gold-ink);
   font-size: 13px;
 }
 .item-go {
@@ -2466,7 +2555,7 @@ button.finding:hover,
   width: 15em;
   background: var(--panel);
   color: var(--text);
-  border: 1px solid var(--rule-2);
+  border: 1px solid var(--control);
   padding: 4px 8px;
   font-family: var(--mono);
   font-size: 12.5px;
@@ -2567,7 +2656,7 @@ button.finding:hover,
 }
 .crumbs a,
 .ticket a {
-  color: var(--cyan);
+  color: var(--cyan-ink);
 }
 /* The ticket's fields are words and times, not the Metrics tab's numbers. */
 .ticket .stats dd {
@@ -2691,4 +2780,12 @@ button.finding:hover,
   font-family: var(--mono);
   font-size: 12px;
   white-space: pre;
+}
+
+/* HUD halos on pressed toggles: the choice in effect glows faintly. */
+.tools button[aria-pressed="true"],
+.seg button[aria-pressed="true"],
+.theme-pick button[aria-pressed="true"] {
+  box-shadow: inset 0 0 calc(6px * var(--glow))
+    color-mix(in srgb, var(--green) 40%, transparent);
 }

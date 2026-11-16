@@ -2028,8 +2028,18 @@ in the graph, the findings or the inspector, never page-wide (WCAG 2.2 SC
 first stage by keys. Scrolling to a selection moves only the pane that holds it,
 never the page.
 
-**Theme.** swamp-club's HUD. A work mode is shown by colour and always with a
-glyph and a label; human stops are gold. Focus rings are visible, all motion
+**Theme.** swamp-club's HUD, dark or light. A work mode is shown by colour and
+always with a glyph and a label; human stops are gold. Every colour is a token
+on `:root` holding a light and a dark value (`light-dark()`), and `studio.css`
+writes no colour anywhere else, which its tests check. The page follows the
+system's `prefers-color-scheme` until a person picks light or dark in the top
+bar; the choice is kept in local storage and the root carries the theme in
+effect as `data-theme`. On light, each hue has two values: a bright line colour
+for borders, strokes and glows, which needs 3:1, and a darker ink for text,
+which needs 4.5:1 (WCAG AA); on dark they are the same neon. Glows, the
+selected stage's halo among them, spread less on light. Borders that are a
+control's only edge take their own token, at 3:1 on every surface in both
+themes. Focus rings are visible, all motion
 stops under `prefers-reduced-motion` (a finding's trace then shows at once), and
 below 980px the panels stack under the graph, which scrolls in its own pane.
 

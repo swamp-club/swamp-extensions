@@ -59,9 +59,13 @@ import {
   selectFactory,
   selection,
   setPlaying,
+  setTheme,
   simOverlay,
   stale,
+  systemLight,
   takeStep,
+  theme,
+  themeSetting,
   walk,
   walkError,
   walkPending,
@@ -879,5 +883,29 @@ Deno.test("state: a pane that measures nothing keeps the auto orientation (swamp
     autoOrientation.value = "across";
     resetPickedFor();
     good.value = null;
+  }
+});
+
+Deno.test("state: the theme follows the system until a person picks light or dark", () => {
+  const [setting, os] = [themeSetting.value, systemLight.value];
+  try {
+    setTheme("system");
+    systemLight.value = true;
+    assertEquals(theme.value, "light");
+    // The system changes while the page is open: auto follows it.
+    systemLight.value = false;
+    assertEquals(theme.value, "dark");
+    // A choice holds whatever the system asks for.
+    setTheme("light");
+    assertEquals(theme.value, "light");
+    systemLight.value = false;
+    assertEquals(theme.value, "light");
+    setTheme("dark");
+    systemLight.value = true;
+    assertEquals(theme.value, "dark");
+  } finally {
+    // setTheme, so what it stored is put back too.
+    setTheme(setting);
+    systemLight.value = os;
   }
 });

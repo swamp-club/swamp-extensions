@@ -54,6 +54,18 @@ Deno.test("studio assets: the page declares its icon", () => {
   );
 });
 
+Deno.test("studio assets: a chosen theme is put on the page before it paints", () => {
+  assertEquals(
+    STUDIO_ASSETS["theme.js"].type,
+    "text/javascript; charset=utf-8",
+  );
+  const html = STUDIO_ASSETS["index.html"].text ?? "";
+  const script = html.indexOf('<script src="/assets/theme.js"></script>');
+  assert(script >= 0, "index.html loads theme.js");
+  // A classic script before the stylesheet runs before the first paint.
+  assert(script < html.indexOf('<link rel="stylesheet"'));
+});
+
 // The registry refuses an extension file over 976.6 KB, so the page is split
 // by asset: the script, the fonts, and the rest each have a module.
 Deno.test("studio assets: every generated module stays well under the registry's file limit", async () => {

@@ -68,9 +68,12 @@ import {
   selectFactory,
   selection,
   setOrientation,
+  setTheme,
   sourceError,
   stale,
   startRoute,
+  theme,
+  themeSetting,
   zoom,
 } from "./state.ts";
 
@@ -113,10 +116,36 @@ function Bar() {
       <div class="spacer" />
       <GoToItem />
       <ViewNav />
+      <ThemePick />
       <span class="flash" role="status" aria-live="polite">
         {flashText.value ?? ""}
       </span>
     </header>
+  );
+}
+
+/** Light, dark, or whatever the system uses. */
+function ThemePick() {
+  return (
+    <div class="theme-pick" role="group" aria-label="Theme">
+      {(
+        [
+          ["system", "auto", `Follow the system (now ${theme.value})`],
+          ["light", "light", "Light"],
+          ["dark", "dark", "Dark"],
+        ] as const
+      ).map(([value, text, title]) => (
+        <button
+          type="button"
+          key={value}
+          title={title}
+          aria-pressed={themeSetting.value === value}
+          onClick={() => setTheme(value)}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
   );
 }
 

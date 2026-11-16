@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert } from "@std/assert";
+import { assert, assertEquals, assertMatch } from "@std/assert";
 
 // The rules that keep a long key from widening a Board column or the
 // work-item page. The studio's tests have no DOM, so this checks the rules
@@ -130,4 +130,43 @@ Deno.test("studio.css: the page is one column bounded by the window, so a wide B
     "grid-template-columns": "minmax(0, 1fr)",
     "grid-template-rows": "auto minmax(0, 1fr)",
   });
+});
+
+// The light theme: every colour is a token on :root with a light and a dark
+// value, so a second theme never needs a second stylesheet.
+
+/** The body of the first rule whose selector is exactly `selector`. */
+function block(selector: string): string {
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  for (const [, sel, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (sel.trim() === selector) return body;
+  }
+  throw new Error(`studio.css has no rule for ${selector}`);
+}
+
+const COLOUR = /#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(/;
+
+Deno.test("studio.css: no colour is written outside the :root tokens", () => {
+  const root = block(":root");
+  const rest = CSS.replace(/\/\*[\s\S]*?\*\//g, "").replace(root, "");
+  const found = rest.split("\n").filter((line) => COLOUR.test(line));
+  assertEquals(found, [], "use a token from :root");
+});
+
+Deno.test("studio.css: every colour token has a light and a dark value", () => {
+  const tokens = [...block(":root").matchAll(/(--[\w-]+):\s*([^;]+);/g)]
+    .filter(([, , value]) => COLOUR.test(value));
+  assert(tokens.length > 0);
+  for (const [, name, value] of tokens) {
+    assertMatch(value, /^light-dark\(#\w+, #\w+\)$/, name);
+  }
+  assertHas(":root", { "color-scheme": "light dark" });
+  assertHas(':root[data-theme="light"]', { "color-scheme": "light" });
+  assertHas(':root[data-theme="dark"]', { "color-scheme": "dark" });
+});
+
+Deno.test("studio.css: text takes a hue's ink, never its brighter line colour", () => {
+  const hues = "green|cyan|pink|gold|red|orange|lime|mc";
+  const text = new RegExp(`^\\s*color: var\\(--(${hues})\\)`, "m");
+  assert(!text.test(CSS), "color: uses the -ink token");
 });
