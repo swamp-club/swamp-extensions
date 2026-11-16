@@ -76,7 +76,7 @@ workflow step.
 | `captureOutput`       | `true`         | Buffer stdout/stderr into the `run-*` resource. No cap. Per-call override available. |
 | `runHistory`          | `50`           | gc setting for `runResult` resources.                                                |
 | `sshBinary`           | `"ssh"`        | Test seam — point at a fake script in tests.                                         |
-| `scpBinary`           | `"scp"`        | Same.                                                                                |
+| `scpBinary`           | `"scp"`        | Same. scp runs `sshBinary` for its connection (`-S`).                                |
 | `rsyncBinary`         | `"rsync"`      | Same.                                                                                |
 | `tailscaleBinary`     | `"tailscale"`  | Same.                                                                                |
 | `sshpassBinary`       | `"sshpass"`    | Only consulted for `auth.kind: password`.                                            |
@@ -253,10 +253,18 @@ explicit in the definition:
 call and removed afterwards, with `StrictHostKeyChecking=yes`,
 `GlobalKnownHostsFile=/dev/null`, `UpdateHostKeys=no`, `CheckHostIP=no` and
 `VerifyHostKeyDNS=no`. A `KnownHostsCommand` in `extraOptions` is rejected for
-these policies; one in the runner's own `ssh_config` (OpenSSH 8.5+) is outside
-the model's reach — keep it out of the runner's config. The key is looked up
-under a fixed `HostKeyAlias` derived from the host's address and port, so
-`HostName` mappings in the runner's `ssh_config`, `ProxyCommand`, and keys
+these policies, and one in the runner's own `ssh_config` is overridden with
+`KnownHostsCommand=none`. That option only exists on OpenSSH 8.5+, so before
+connecting each call asks the ssh client whether it knows it
+(`ssh -F /dev/null -G -o KnownHostsCommand=none`, which never connects) and
+passes it only if so; an older client cannot read `KnownHostsCommand` from its
+config either. If that check gives any other answer — for example an `sshBinary`
+wrapper that does not pass `-F` and `-G` through — the call refuses to connect
+to pinned and tofu hosts rather than guess. `scp` and `rsync` run `sshBinary`
+too (`scp -S`, `rsync -e`), so copies use the client that was checked. The rest
+of the runner's `ssh_config` (jump hosts, identities) still applies. The key is
+looked up under a fixed `HostKeyAlias` derived from the host's address and port,
+so `HostName` mappings in the runner's `ssh_config`, `ProxyCommand`, and keys
 already in `~/.ssh/known_hosts` neither help nor hurt — the declared policy is
 the only source. These options are emitted before `extraOptions`, so
 `extraOptions` cannot loosen them. `open` applies the same options to the

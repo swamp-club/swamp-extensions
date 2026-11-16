@@ -17,6 +17,7 @@ import {
   assert,
   assertEquals,
   assertRejects,
+  assertStringIncludes,
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
 import {
@@ -31,6 +32,7 @@ import {
   forwardedEnv,
   hostKeyOpts,
   posixQuote,
+  probeKnownHostsCommand,
   rsyncQuoteArg,
   scriptRemoteCommand,
   sendEnvKeys,
@@ -709,6 +711,8 @@ Deno.test("buildCopyArgv: scp to remote, multiplexed", () => {
     ctx({ controlPath: "/x.sock" }),
   );
   assertEquals(argv[0], "scp");
+  // scp runs sshBinary, the client probeKnownHostsCommand checked.
+  assertEquals(argv.slice(1, 3), ["-S", "ssh"]);
   assert(argv.includes("ControlPath=/x.sock"));
   assert(argv.includes("-P")); // scp uses capital P for port
   assertEquals(argv[argv.length - 2], "./nginx.conf");
@@ -940,6 +944,7 @@ const HOST_KEY_ARGV = {
   strict: true,
   knownHostsFile: "/tmp/kh",
   alias: "swamp-0123456789abcdef",
+  neutraliseKnownHostsCommand: true,
 };
 
 Deno.test("hostKeyOpts: pinned emits the full per-call option set", () => {
@@ -956,10 +961,101 @@ Deno.test("hostKeyOpts: pinned emits the full per-call option set", () => {
       "CheckHostIP=no",
       "HostKeyAlias=swamp-0123456789abcdef",
       "VerifyHostKeyDNS=no",
+      "KnownHostsCommand=none",
     ]
   ) {
     assert(opts.includes(o), `missing ${o} in ${JSON.stringify(opts)}`);
   }
+});
+
+Deno.test("hostKeyOpts: KnownHostsCommand=none only when the client knows the keyword", () => {
+  for (const t of [{ hostKeys: [PINNED_KEY] }, { hostKeyPolicy: "tofu" }]) {
+    const old = optValues(
+      buildExecArgv(hostFrom(t), "true", {
+        ...ctx(),
+        hostKey: { ...HOST_KEY_ARGV, neutraliseKnownHostsCommand: false },
+      }),
+    );
+    // A pre-8.5 client would refuse the whole command over the keyword.
+    assert(
+      !old.some((o) => /^KnownHostsCommand=/i.test(o)),
+      JSON.stringify(old),
+    );
+    assert(old.includes("VerifyHostKeyDNS=no"));
+    const current = optValues(
+      buildExecArgv(hostFrom(t), "true", {
+        ...ctx(),
+        hostKey: HOST_KEY_ARGV,
+      }),
+    );
+    assert(current.includes("KnownHostsCommand=none"));
+  }
+});
+
+Deno.test({
+  name:
+    "hostKeyOpts: the real ssh drops a KnownHostsCommand from its ssh_config (ssh -G, no connection)",
+  fn: async () => {
+    try {
+      await new Deno.Command("ssh", { args: ["-V"], stderr: "null" }).output();
+    } catch (err) {
+      if (err instanceof Deno.errors.NotFound) return; // no ssh on this runner
+      throw err;
+    }
+    // A real ssh must give a conclusive answer: a throw here is a probe bug.
+    const supported = await probeKnownHostsCommand("ssh");
+    if (!supported) return; // pre-8.5: the keyword cannot be configured at all
+    const dir = await Deno.makeTempDir({ prefix: "swamp-ssh-khc-" });
+    try {
+      const config = `${dir}/config`;
+      await Deno.writeTextFile(
+        config,
+        "Host *\n  KnownHostsCommand /bin/echo %H ssh-ed25519 AAAAnotpinned\n",
+      );
+      const effective = async (extra: string[]) => {
+        const out = await new Deno.Command("ssh", {
+          args: ["-F", config, "-G", ...extra, "10.0.0.1"],
+          stdin: "null",
+          stdout: "piped",
+          stderr: "piped",
+        }).output();
+        assertEquals(out.code, 0, new TextDecoder().decode(out.stderr));
+        return new TextDecoder().decode(out.stdout).toLowerCase();
+      };
+      // The reproduction from the issue: without the option the runner's
+      // command is in force.
+      assertStringIncludes(await effective([]), "knownhostscommand /bin/echo");
+      const opts = hostKeyOpts(
+        hostFrom({ hostKeys: [PINNED_KEY] }).transport as never,
+        { ...HOST_KEY_ARGV, knownHostsFile: `${dir}/kh` },
+      );
+      assert(!(await effective(opts)).includes("knownhostscommand"));
+    } finally {
+      await Deno.remove(dir, { recursive: true });
+    }
+  },
+});
+
+Deno.test("hostKeyOpts: KnownHostsCommand=none reaches scp and rsync too", () => {
+  const h = hostFrom({ hostKeys: [PINNED_KEY] });
+  const spec = { direction: "to", src: "/a", dst: "/b" } as const;
+  const scp = buildCopyArgv(h, spec, {
+    ...ctx(),
+    hostKey: HOST_KEY_ARGV,
+  });
+  assert(optValues(scp).includes("KnownHostsCommand=none"));
+  const custom = buildCopyArgv(h, spec, {
+    ...ctx(),
+    binaries: { ...BINARIES, ssh: "/opt/openssh-9/bin/ssh" },
+    hostKey: HOST_KEY_ARGV,
+  });
+  assertEquals(custom.slice(1, 3), ["-S", "/opt/openssh-9/bin/ssh"]);
+  const rsync = buildCopyArgv(h, { ...spec, useRsync: true }, {
+    ...ctx(),
+    hostKey: HOST_KEY_ARGV,
+  });
+  const e = rsync[rsync.indexOf("-e") + 1];
+  assert(e.includes("KnownHostsCommand=none"), e);
 });
 
 Deno.test("hostKeyOpts: tofu first contact uses accept-new on the per-call file", () => {

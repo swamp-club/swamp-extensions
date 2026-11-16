@@ -16,6 +16,7 @@
 import {
   assert,
   assertEquals,
+  assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import {
@@ -24,6 +25,7 @@ import {
   type ExecRequest,
   type HostPlan,
   isExitAllowed,
+  probeKnownHostsCommand,
   resetCommandExecutor,
   runHosts,
   setCommandExecutor,
@@ -884,6 +886,129 @@ Deno.test("runHosts: a complete capture carries no truncation flag", async () =>
   try {
     const [result] = await runHosts([plan("web-1")], baseOpts());
     assert(!("outputTruncated" in result));
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// probeKnownHostsCommand
+// ---------------------------------------------------------------------------
+
+Deno.test("probeKnownHostsCommand: a client that knows the keyword", async () => {
+  const seen: ExecRequest[] = [];
+  setCommandExecutor((req) => {
+    seen.push(req);
+    return Promise.resolve({
+      code: 0,
+      signal: null,
+      stdout: "user deploy\nhostname swamp-probe\nport 22\n",
+      stderr: "",
+    });
+  });
+  try {
+    assertEquals(await probeKnownHostsCommand("/opt/ssh"), true);
+    assertEquals(seen.length, 1);
+    assertEquals(seen[0].command, "/opt/ssh");
+    // The runner's ssh_config is kept out; -G never connects.
+    assertEquals(seen[0].args, [
+      "-F",
+      "/dev/null",
+      "-G",
+      "-o",
+      "KnownHostsCommand=none",
+      "swamp-probe",
+    ]);
+    assert(seen[0].capture);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("probeKnownHostsCommand: a pre-8.5 client rejects the keyword", async () => {
+  setCommandExecutor(() =>
+    Promise.resolve({
+      code: 255,
+      signal: null,
+      stdout: "",
+      stderr:
+        "command-line: line 0: Bad configuration option: knownhostscommand\n",
+    })
+  );
+  try {
+    assertEquals(await probeKnownHostsCommand("ssh"), false);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("probeKnownHostsCommand: any other outcome throws rather than guess", async () => {
+  const cases: Array<
+    [() => Promise<never> | ReturnType<CommandExecutor>, string]
+  > = [
+    [
+      () =>
+        Promise.reject(new Deno.errors.NotFound("No such file or directory")),
+      "No such file or directory",
+    ],
+    [
+      () =>
+        Promise.resolve({
+          code: 2,
+          signal: null,
+          stdout: "",
+          stderr: "wrapper: unknown flag -G\nusage: ...\n",
+        }),
+      "wrapper: unknown flag -G",
+    ],
+    [
+      () =>
+        Promise.resolve({
+          code: null,
+          signal: "SIGTERM",
+          stdout: "",
+          stderr: "",
+        }),
+      "killed by SIGTERM",
+    ],
+    [
+      () => Promise.resolve({ code: 1, signal: null, stdout: "", stderr: "" }),
+      "exit 1",
+    ],
+    // A wrapper that exits 0 without honouring -G must not pass for a
+    // modern client.
+    [
+      () => Promise.resolve({ code: 0, signal: null, stdout: "", stderr: "" }),
+      "without `ssh -G` output",
+    ],
+  ];
+  for (const [respond, detail] of cases) {
+    setCommandExecutor(respond);
+    try {
+      const err = await assertRejects(() => probeKnownHostsCommand("ssh"));
+      assertStringIncludes((err as Error).message, detail);
+      assertStringIncludes((err as Error).message, "refusing to connect");
+    } finally {
+      resetCommandExecutor();
+    }
+  }
+});
+
+Deno.test("probeKnownHostsCommand: bounded by the call's timeout, capped at 10s", async () => {
+  const seen: AbortSignal[] = [];
+  setCommandExecutor((req) => {
+    seen.push(req.signal);
+    // Never answers until aborted, like a wedged wrapper.
+    return new Promise((_, reject) =>
+      req.signal.addEventListener("abort", () => reject(req.signal.reason))
+    );
+  });
+  try {
+    const started = Date.now();
+    const err = await assertRejects(() => probeKnownHostsCommand("ssh", 50));
+    assert(Date.now() - started < 5_000, "used the call's 50ms, not 10s");
+    assertStringIncludes((err as Error).message, "refusing to connect");
+    assert(seen[0].aborted);
   } finally {
     resetCommandExecutor();
   }

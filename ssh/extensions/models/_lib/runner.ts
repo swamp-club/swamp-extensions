@@ -120,8 +120,12 @@ export interface ArgvContext {
  * the pin (`/dev/null` works on every OpenSSH, `none` does not),
  * UpdateHostKeys=no stops ssh rewriting the file, and CheckHostIP=no stops
  * IP entries being added or warned about; VerifyHostKeyDNS=no stops SSHFP
- * records counting as a key source. Emitted before `extraOptions`, so
- * ssh's first-value-wins rule means extraOptions cannot loosen the policy.
+ * records counting as a key source, and KnownHostsCommand=none does the same
+ * for a KnownHostsCommand in the runner's ssh_config (when the client knows
+ * the keyword — see `probeKnownHostsCommand`). Emitted before `extraOptions`
+ * and taking precedence over the config files, so ssh's first-value-wins
+ * rule means neither extraOptions nor the runner's ssh_config can loosen the
+ * policy.
  *
  * With no policy, the historical strictHostKeyChecking/knownHostsFile
  * emission is unchanged.
@@ -137,7 +141,7 @@ export function hostKeyOpts(
         `hostKeyPolicy '${policy}' needs a per-call known_hosts file; none was prepared`,
       );
     }
-    return [
+    const o = [
       "-o",
       `StrictHostKeyChecking=${hostKey.strict ? "yes" : "accept-new"}`,
       "-o",
@@ -150,13 +154,18 @@ export function hostKeyOpts(
       "CheckHostIP=no",
       "-o",
       `HostKeyAlias=${hostKey.alias}`,
-      // SSHFP records are another key source. (KnownHostsCommand, OpenSSH
-      // 8.5+, is rejected in extraOptions at validation instead: emitting
-      // `KnownHostsCommand=none` would be a fatal unknown option on older
-      // clients such as RHEL 8's OpenSSH 8.0.)
+      // SSHFP records are another key source.
       "-o",
       "VerifyHostKeyDNS=no",
     ];
+    // KnownHostsCommand (OpenSSH 8.5+) is another. `none` is a fatal unknown
+    // option on older clients such as RHEL 8's OpenSSH 8.0, so it is emitted
+    // only when the probe found the keyword; an older client cannot read
+    // KnownHostsCommand from the runner's ssh_config either.
+    if (hostKey.neutraliseKnownHostsCommand) {
+      o.push("-o", "KnownHostsCommand=none");
+    }
+    return o;
   }
   const o: string[] = [];
   if (policy === "accept-new") {
@@ -579,7 +588,15 @@ function buildScpArgv(
   ctx: ArgvContext,
 ): string[] {
   const { from, to } = copyEndpoints(host, spec);
-  const argv = [ctx.binaries.scp, ...sshCommonOpts(host.transport, ctx, "-P")];
+  // `-S` makes scp run sshBinary, as rsync's `-e` does, rather than the ssh
+  // on PATH: the host-key options (KnownHostsCommand=none in particular)
+  // were chosen for the client `probeKnownHostsCommand` checked.
+  const argv = [
+    ctx.binaries.scp,
+    "-S",
+    ctx.binaries.ssh,
+    ...sshCommonOpts(host.transport, ctx, "-P"),
+  ];
   if (spec.recursive) argv.push("-r");
   argv.push("--", from, to);
   return maybeWrapSshpass(host, argv, ctx);
@@ -947,6 +964,74 @@ export function resetCommandExecutor(): void {
  */
 export function executeCommand(req: ExecRequest): Promise<ExecOutcome> {
   return activeExecutor(req);
+}
+
+/** How long the KnownHostsCommand probe may run before it counts as failed. */
+export const KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS = 10_000;
+
+/**
+ * Does the ssh client know the `KnownHostsCommand` keyword (OpenSSH 8.5+)?
+ *
+ * `ssh -G` only prints the resolved configuration — it never connects — and
+ * `-F /dev/null` keeps the runner's ssh_config out of it, so the answer is
+ * about keyword support alone. An older client rejects the keyword as a
+ * "Bad configuration option"; it cannot read KnownHostsCommand from the
+ * runner's ssh_config either, so there is nothing to neutralise. Exit 0 counts
+ * only when the output is `ssh -G`'s (it has the `hostname swamp-probe` line). The probe is bounded
+ * by the call's own timeout, capped at 10s. Any other outcome throws: guessing "unsupported" would leave a pinned host's key
+ * sources open.
+ */
+export async function probeKnownHostsCommand(
+  ssh: string,
+  timeoutMs: number = KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS,
+): Promise<boolean> {
+  const args = [
+    "-F",
+    "/dev/null",
+    "-G",
+    "-o",
+    "KnownHostsCommand=none",
+    "swamp-probe",
+  ];
+  const shown = [ssh, ...args].join(" ");
+  let out: ExecOutcome;
+  try {
+    out = await executeCommand({
+      command: ssh,
+      args,
+      env: {},
+      capture: true,
+      signal: AbortSignal.timeout(
+        Math.min(timeoutMs, KNOWN_HOSTS_COMMAND_PROBE_TIMEOUT_MS),
+      ),
+    });
+  } catch (err) {
+    throw new Error(
+      `could not check whether ${ssh} supports KnownHostsCommand (\`${shown}\`): ${
+        err instanceof Error ? err.message : String(err)
+      }; refusing to connect to pinned/tofu hosts`,
+    );
+  }
+  // `-G` prints the resolved configuration, always including the hostname
+  // (KnownHostsCommand=none itself is not printed). A wrapper that exits 0
+  // without honouring -G would otherwise pass for a modern client.
+  if (out.code === 0 && /^hostname swamp-probe$/im.test(out.stdout)) {
+    return true;
+  }
+  if (
+    out.code !== 0 &&
+    /bad configuration option:\s*knownhostscommand/i.test(out.stderr)
+  ) {
+    return false;
+  }
+  const detail = out.code === 0
+    ? "exit 0 without `ssh -G` output (no `hostname swamp-probe` line)"
+    : out.stderr.trim().split("\n")[0] ||
+      (out.signal !== null ? `killed by ${out.signal}` : `exit ${out.code}`);
+  throw new Error(
+    `could not check whether ${ssh} supports KnownHostsCommand (\`${shown}\`): ${detail}; ` +
+      "refusing to connect to pinned/tofu hosts",
+  );
 }
 
 export const TAILSCALE_AUTH_RE = /To authenticate, visit:\s*(https?:\/\/\S+)/i;

@@ -85,6 +85,7 @@ import {
   isExitAllowed,
   maybeWrapSshpass,
   posixQuote,
+  probeKnownHostsCommand,
   runHosts,
   type RunnerBinaries,
   scriptRemoteCommand,
@@ -451,6 +452,9 @@ async function prepareCall(
 
   const hostKeys = new Map<string, HostKeyState>();
   let dir: string | undefined;
+  // Asked once per call, and only when a selected host uses a per-call
+  // known_hosts file.
+  let neutraliseKnownHostsCommand: boolean | undefined;
   const cleanup = async () => {
     await identities.cleanup();
     if (dir !== undefined) {
@@ -500,6 +504,10 @@ async function prepareCall(
         }
       }
 
+      neutraliseKnownHostsCommand ??= await probeKnownHostsCommand(
+        g.sshBinary,
+        timeoutSec * 1000,
+      );
       dir ??= await makeSafeTempDir("swamp-ssh-hosts-");
       const alias = await hostKeyAlias(host.address, port);
       const file = `${dir}/${hostKeys.size}.known_hosts`;
@@ -509,7 +517,12 @@ async function prepareCall(
       const pinned: string[] = [];
       for (const k of keys) pinned.push(await computeFingerprint(k.base64Data));
       hostKeys.set(host.name, {
-        argv: { strict: keys.length > 0, knownHostsFile: file, alias },
+        argv: {
+          strict: keys.length > 0,
+          knownHostsFile: file,
+          alias,
+          neutraliseKnownHostsCommand,
+        },
         address: host.address,
         port,
         pinned,

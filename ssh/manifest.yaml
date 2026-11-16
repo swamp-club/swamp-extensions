@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/ssh"
-version: "2026.11.15.1"
+version: "2026.11.15.2"
 license: "AGPL-3.0-or-later"
 description: |
   Run commands, copy files, and open port forwards across a declared set of
@@ -49,7 +49,9 @@ description: |
     from `collect-host-public-key`), `tofu` (first-seen key pinned as a
     `hostKeyPin` resource, a changed key fails closed, `repin` replaces it),
     `accept-new`, or `insecure`. Pinned and tofu hosts verify only against a
-    per-call known_hosts file — the runner's ssh_config cannot widen it.
+    per-call known_hosts file — the runner's ssh_config cannot widen it
+    (global known_hosts, SSHFP and, on OpenSSH 8.5+, `KnownHostsCommand` are
+    switched off on the command line).
   - `exec` takes `argv` (POSIX-quoted, passed literally) as an alternative
     to `command`; `copy` takes `atomic: true` with optional `mode`, `owner`
     and `verifySha256` — staged next to `dst` and renamed into place.

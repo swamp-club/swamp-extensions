@@ -46,6 +46,12 @@ export interface HostKeyArgv {
   strict: boolean;
   knownHostsFile: string;
   alias: string;
+  /**
+   * true → emit `KnownHostsCommand=none`, so a `KnownHostsCommand` in the
+   * runner's ssh_config is not a key source. Set only when the ssh client
+   * knows the keyword (OpenSSH 8.5+); see `probeKnownHostsCommand`.
+   */
+  neutraliseKnownHostsCommand: boolean;
 }
 
 /** `hostKeyPolicy`, or `pinned` when only `hostKeys` is set. */

@@ -118,17 +118,62 @@ function ok(stdout = ""): Promise<ExecOutcome> {
   return Promise.resolve({ code: 0, signal: null, stdout, stderr: "" });
 }
 
+/** Is this the once-per-call `ssh -G -o KnownHostsCommand=none` probe? */
+function isKnownHostsCommandProbe(req: ExecRequest): boolean {
+  return req.args.includes("-G") &&
+    req.args.includes("KnownHostsCommand=none");
+}
+
+/** What `ssh -G` prints for the probe on an OpenSSH 8.5+ client (excerpt). */
+const MODERN_CLIENT_PROBE_STDOUT = "user deploy\nhostname swamp-probe\n";
+
+/** stderr of a pre-8.5 OpenSSH client rejecting the probe's keyword. */
+const OLD_CLIENT_PROBE: ExecOutcome = {
+  code: 255,
+  signal: null,
+  stdout: "",
+  stderr: "command-line: line 0: Bad configuration option: knownhostscommand\n",
+};
+
+/**
+ * Records every spawn except the KnownHostsCommand probe, which goes to
+ * `probes` and is answered by `probe` (an OpenSSH 8.5+ client by default),
+ * so tests can index `requests` by the connections they care about.
+ */
 function recording(
   respond: (req: ExecRequest) => Promise<ExecOutcome> = () => ok(),
-): { executor: CommandExecutor; requests: ExecRequest[] } {
+  probe: () => Promise<ExecOutcome> = () => ok(MODERN_CLIENT_PROBE_STDOUT),
+): {
+  executor: CommandExecutor;
+  requests: ExecRequest[];
+  probes: ExecRequest[];
+} {
   const requests: ExecRequest[] = [];
+  const probes: ExecRequest[] = [];
   return {
     requests,
+    probes,
     executor: (req) => {
+      if (isKnownHostsCommandProbe(req)) {
+        probes.push(req);
+        return probe();
+      }
       requests.push(req);
       return respond(req);
     },
   };
+}
+
+/**
+ * Install `executor`, answering the KnownHostsCommand probe as an OpenSSH
+ * 8.5+ client so the executor only sees the connections it scripts.
+ */
+function setExecutor(executor: CommandExecutor): void {
+  setCommandExecutor((req) =>
+    isKnownHostsCommandProbe(req)
+      ? ok(MODERN_CLIENT_PROBE_STDOUT)
+      : executor(req)
+  );
 }
 
 async function pinFor(address: string, port: number, b64: string) {
@@ -177,7 +222,7 @@ Deno.test({
       fileContent = await Deno.readTextFile(opt(req, "UserKnownHostsFile")!);
       return ok();
     });
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     try {
       await model.methods.exec.execute(
         model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -199,11 +244,128 @@ Deno.test({
 });
 
 Deno.test({
+  name:
+    "pinned/tofu: KnownHostsCommand=none neutralises the runner's ssh_config, probed once per call",
+  fn: async () => {
+    const h = harness(
+      fleet({ hostKeyPolicy: "tofu" }, {
+        hosts: [
+          { name: "web-1", address: "10.0.0.1" },
+          {
+            name: "web-2",
+            address: "10.0.0.2",
+            transport: { hostKeyPolicy: "pinned", hostKeys: [KEY_A] },
+          },
+        ],
+      }),
+    );
+    const rec = recording();
+    setCommandExecutor(rec.executor);
+    try {
+      await model.methods.exec.execute(
+        model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
+        h.ctx,
+      ).catch(() => undefined); // tofu read-back fails on the stub; irrelevant
+      assertEquals(rec.probes.length, 1, "one probe for the whole call");
+      assertEquals(rec.probes[0].command, "ssh");
+      assertEquals(rec.probes[0].args.slice(0, 3), ["-F", "/dev/null", "-G"]);
+      const conns = rec.requests.filter((r) => r.args.includes("true"));
+      assertEquals(conns.length, 2);
+      for (const req of conns) {
+        assertEquals(opt(req, "KnownHostsCommand"), "none");
+      }
+    } finally {
+      resetCommandExecutor();
+    }
+  },
+});
+
+Deno.test({
+  name:
+    "pinned: a pre-8.5 client gets no KnownHostsCommand option and still connects",
+  fn: async () => {
+    const h = harness(fleet({ hostKeys: [KEY_A] }));
+    const rec = recording(() => ok(), () => Promise.resolve(OLD_CLIENT_PROBE));
+    setCommandExecutor(rec.executor);
+    try {
+      await model.methods.exec.execute(
+        model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
+        h.ctx,
+      );
+      assertEquals(rec.probes.length, 1);
+      assertEquals(rec.requests.length, 1);
+      assertEquals(opt(rec.requests[0], "KnownHostsCommand"), undefined);
+      assertEquals(opt(rec.requests[0], "VerifyHostKeyDNS"), "no");
+    } finally {
+      resetCommandExecutor();
+    }
+  },
+});
+
+Deno.test({
+  name: "pinned: an inconclusive probe refuses the call before any connection",
+  fn: async () => {
+    const h = harness(fleet({ hostKeys: [KEY_A] }));
+    const rec = recording(
+      () => ok(),
+      () =>
+        Promise.resolve({
+          code: 127,
+          signal: null,
+          stdout: "",
+          stderr: "my-ssh-wrapper: unknown flag -G\n",
+        }),
+    );
+    setCommandExecutor(rec.executor);
+    try {
+      const err = await assertRejects(() =>
+        model.methods.exec.execute(
+          model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
+          h.ctx,
+        )
+      );
+      assertStringIncludes(
+        (err as Error).message,
+        "could not check whether ssh supports KnownHostsCommand",
+      );
+      assertStringIncludes((err as Error).message, "unknown flag -G");
+      assertEquals(rec.requests.length, 0, "nothing connected");
+    } finally {
+      resetCommandExecutor();
+    }
+  },
+});
+
+Deno.test({
+  name: "accept-new and no-policy hosts run no KnownHostsCommand probe",
+  fn: async () => {
+    for (const transport of [{ hostKeyPolicy: "accept-new" }, {}]) {
+      const h = harness(fleet(transport));
+      const rec = recording();
+      setCommandExecutor(rec.executor);
+      try {
+        await model.methods.exec.execute(
+          model.methods.exec.arguments.parse({
+            hosts: "all",
+            command: "true",
+          }),
+          h.ctx,
+        );
+        assertEquals(rec.probes.length, 0);
+        assertEquals(opt(rec.requests[0], "KnownHostsCommand"), undefined);
+      } finally {
+        resetCommandExecutor();
+      }
+    }
+  },
+});
+
+Deno.test({
   name: "pinned: OpenSSH refusal becomes a typed host-key-changed error",
   fn: async () => {
     const h = harness(fleet({ hostKeys: [KEY_A] }));
     const presented = await computeFingerprint(KEY_B_B64);
-    setCommandExecutor(() =>
+    setExecutor(() =>
       Promise.resolve({
         code: 255,
         signal: null,
@@ -256,7 +418,7 @@ Deno.test({
   fn: async () => {
     const h = harness(fleet({ hostKeyPolicy: "tofu" }));
     const requests: ExecRequest[] = [];
-    setCommandExecutor(acceptNew(KEY_A_B64, requests));
+    setExecutor(acceptNew(KEY_A_B64, requests));
     try {
       const args = model.methods.exec.arguments.parse({
         hosts: "all",
@@ -304,7 +466,7 @@ Deno.test({
     });
     let content = "";
     const presented = await computeFingerprint(KEY_B_B64);
-    setCommandExecutor(async (req) => {
+    setExecutor(async (req) => {
       content = await Deno.readTextFile(opt(req, "UserKnownHostsFile")!);
       return {
         code: 255,
@@ -338,7 +500,7 @@ Deno.test({
     const pin = await pinFor("10.0.0.1", 22, KEY_A_B64);
     const h = harness(fleet({ hostKeyPolicy: "tofu" }));
     const inner = acceptNew(KEY_A_B64);
-    setCommandExecutor(async (req) => {
+    setExecutor(async (req) => {
       const out = await inner(req);
       h.resources.set(pin.name, pin.data); // parallel first contact won
       return out;
@@ -362,7 +524,7 @@ Deno.test({
     const pin = await pinFor("10.0.0.1", 22, KEY_B_B64);
     const h = harness(fleet({ hostKeyPolicy: "tofu" }));
     const inner = acceptNew(KEY_A_B64);
-    setCommandExecutor(async (req) => {
+    setExecutor(async (req) => {
       const out = await inner(req);
       h.resources.set(pin.name, pin.data);
       return out;
@@ -393,7 +555,7 @@ Deno.test({
         { name: "c", address: "10.0.0.1", transport: { port: 2222 } },
       ],
     });
-    setCommandExecutor(acceptNew(KEY_A_B64));
+    setExecutor(acceptNew(KEY_A_B64));
     try {
       await model.methods.exec.execute(
         model.methods.exec.arguments.parse({
@@ -430,7 +592,7 @@ Deno.test({
       [pin.name]: pin.data,
     });
     const requests: ExecRequest[] = [];
-    setCommandExecutor(acceptNew(KEY_B_B64, requests));
+    setExecutor(acceptNew(KEY_B_B64, requests));
     try {
       await model.methods.repin.execute(
         model.methods.repin.arguments.parse({ hosts: "all" }),
@@ -472,7 +634,7 @@ Deno.test({
   name: "repin: fails when ssh recorded no key",
   fn: async () => {
     const h = harness(fleet({ hostKeyPolicy: "tofu" }));
-    setCommandExecutor(() => ok());
+    setExecutor(() => ok());
     try {
       await assertRejects(
         () =>
@@ -502,7 +664,7 @@ Deno.test({
       extraOptions: ["LogLevel=ERROR"],
     }));
     const rec = recording();
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     try {
       await model.methods.open.execute(
         model.methods.open.arguments.parse({ hosts: "all" }),
@@ -529,7 +691,7 @@ Deno.test({
       knownHostsFile: "/etc/swamp/known_hosts",
     }));
     const rec = recording();
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     try {
       await model.methods.open.execute(
         model.methods.open.arguments.parse({ hosts: "all" }),
@@ -550,7 +712,7 @@ Deno.test({
   name: "open: tofu first contact pins from the master connection",
   fn: async () => {
     const h = harness(fleet({ hostKeyPolicy: "tofu" }));
-    setCommandExecutor(acceptNew(KEY_A_B64));
+    setExecutor(acceptNew(KEY_A_B64));
     try {
       await model.methods.open.execute(
         model.methods.open.arguments.parse({ hosts: "all" }),
@@ -570,7 +732,7 @@ Deno.test({
 Deno.test("exec argv: elements are quoted and recorded", async () => {
   const h = harness(fleet({}));
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({
@@ -602,7 +764,7 @@ Deno.test({
     await Deno.writeTextFile(src, "payload");
     const h = harness(fleet({}));
     const rec = recording();
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     try {
       await model.methods.copy.execute(
         model.methods.copy.arguments.parse({
@@ -665,7 +827,7 @@ Deno.test({
           : { code: 0, signal: null, stdout: "", stderr: "" },
       )
     );
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     try {
       const err = await assertRejects(() =>
         model.methods.copy.execute(
@@ -708,7 +870,7 @@ Deno.test({
           : { code: 0, signal: null, stdout: "", stderr: "" },
       )
     );
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     try {
       const err = await assertRejects(() =>
         model.methods.copy.execute(
@@ -819,7 +981,7 @@ Deno.test({
     const requests: ExecRequest[] = [];
     const pubContents = new Map<string, string>();
     const inner = agentExecutor(requests);
-    setCommandExecutor(async (req) => {
+    setExecutor(async (req) => {
       if (req.command === "ssh") {
         const i = req.args.indexOf("-i");
         pubContents.set(
@@ -892,7 +1054,7 @@ for (const mode of ["auto", "agent"] as const) {
       const requests: ExecRequest[] = [];
       const identity = new Map<string, string>();
       const inner = agentExecutor(requests);
-      setCommandExecutor((req) => {
+      setExecutor((req) => {
         if (req.command === "ssh") {
           const i = req.args.indexOf("-i");
           identity.set(req.args.at(-2)!, req.args[i + 1]);
@@ -947,7 +1109,7 @@ Deno.test({
     const h = twoEncodingsFleet();
     const requests: ExecRequest[] = [];
     // Loads: PEM_1, PEM_2, PEM_1_RSA, PEM_1_RSA alone, then the PEM_1 reload.
-    setCommandExecutor(agentExecutor(requests, false, 5));
+    setExecutor(agentExecutor(requests, false, 5));
     try {
       await model.methods.exec.execute(
         model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -975,7 +1137,7 @@ Deno.test({
   fn: async () => {
     const h = twoEncodingsFleet({ identityContentMode: "agent" });
     const requests: ExecRequest[] = [];
-    setCommandExecutor(agentExecutor(requests, false, 5));
+    setExecutor(agentExecutor(requests, false, 5));
     try {
       await assertRejects(
         () =>
@@ -1005,7 +1167,7 @@ Deno.test({
   fn: async () => {
     const h = harness(fleet({ identityContent: PEM_1 }));
     const requests: ExecRequest[] = [];
-    setCommandExecutor(agentExecutor(requests, true));
+    setExecutor(agentExecutor(requests, true));
     try {
       await model.methods.exec.execute(
         model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1033,7 +1195,7 @@ Deno.test({
       fleet({ identityContent: PEM_1 }, { identityContentMode: "agent" }),
     );
     const requests: ExecRequest[] = [];
-    setCommandExecutor(agentExecutor(requests, true));
+    setExecutor(agentExecutor(requests, true));
     try {
       await assertRejects(
         () =>
@@ -1064,7 +1226,7 @@ Deno.test("tofu: an unreadable pin fails closed before connecting", async () => 
     [name]: { fleet: "fleet", address: "10.0.0.1", port: 22, keys: [] },
   });
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await assertRejects(
       () =>
@@ -1087,7 +1249,7 @@ Deno.test("repin: replaces an unreadable pin", async () => {
   const h = harness(fleet({ hostKeyPolicy: "tofu" }), {
     [name]: { garbage: true },
   });
-  setCommandExecutor(acceptNew(KEY_A_B64));
+  setExecutor(acceptNew(KEY_A_B64));
   try {
     await model.methods.repin.execute(
       model.methods.repin.arguments.parse({ hosts: "all" }),
@@ -1105,7 +1267,7 @@ Deno.test("repin: a probe that fails auth does not replace the pin", async () =>
     [pin.name]: pin.data,
   });
   const inner = acceptNew(KEY_B_B64);
-  setCommandExecutor(async (req) => {
+  setExecutor(async (req) => {
     await inner(req); // key exchange completed and recorded the key
     return {
       code: 255,
@@ -1131,7 +1293,7 @@ Deno.test("identityContent agent: warns when it overrides a configured identityA
   const h = harness(
     fleet({ identityContent: PEM_1, identityAgent: "/run/user/agent.sock" }),
   );
-  setCommandExecutor(agentExecutor([]));
+  setExecutor(agentExecutor([]));
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1176,7 +1338,7 @@ Deno.test({
       let offered: string | undefined;
       let agentSock: string | undefined;
       // Real ssh-agent/ssh-add; only the ssh connection itself is faked.
-      setCommandExecutor(async (req) => {
+      setExecutor(async (req) => {
         if (req.command !== "ssh") return await denoExecutor(req);
         agentSock = opt(req, "IdentityAgent");
         offered = await Deno.readTextFile(
@@ -1204,7 +1366,7 @@ Deno.test("repin: retires the existing ControlMaster after a successful repin", 
     [pin.name]: pin.data,
   });
   const requests: ExecRequest[] = [];
-  setCommandExecutor(acceptNew(KEY_B_B64, requests));
+  setExecutor(acceptNew(KEY_B_B64, requests));
   try {
     await model.methods.repin.execute(
       model.methods.repin.arguments.parse({ hosts: "all" }),
@@ -1215,7 +1377,7 @@ Deno.test("repin: retires the existing ControlMaster after a successful repin", 
     assertEquals(exit.args.slice(0, 2), ["-O", "exit"]);
     // The master addressed is the one normal tofu calls multiplex over.
     const rec = recording();
-    setCommandExecutor(rec.executor);
+    setExecutor(rec.executor);
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
       h.ctx,
@@ -1228,7 +1390,7 @@ Deno.test("repin: retires the existing ControlMaster after a successful repin", 
 
 Deno.test("tofu: a call that rode a master while unpinned warns", async () => {
   const h = harness(fleet({ hostKeyPolicy: "tofu" }));
-  setCommandExecutor(() => ok()); // no key exchange → nothing recorded
+  setExecutor(() => ok()); // no key exchange → nothing recorded
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1255,7 +1417,7 @@ Deno.test("copy atomic: a failed prepare skips upload and never removes the path
         : { code: 0, signal: null, stdout: "", stderr: "" },
     )
   );
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     const err = await assertRejects(() =>
       model.methods.copy.execute(
@@ -1279,7 +1441,7 @@ Deno.test("copy atomic: a failed prepare skips upload and never removes the path
 Deno.test("copy atomic: rsync upload is kept private with --chmod=go=", async () => {
   const h = harness(fleet({}));
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await model.methods.copy.execute(
       model.methods.copy.arguments.parse({
@@ -1302,7 +1464,7 @@ Deno.test("copy atomic: rsync upload is kept private with --chmod=go=", async ()
 Deno.test("copy: a plain rsync copy keeps its permissions unchanged", async () => {
   const h = harness(fleet({}));
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await model.methods.copy.execute(
       model.methods.copy.arguments.parse({
@@ -1323,7 +1485,7 @@ Deno.test("copy: a plain rsync copy keeps its permissions unchanged", async () =
 Deno.test("identityContent agent: IdentitiesOnly is forced even when the host sets false", async () => {
   const h = harness(fleet({ identityContent: PEM_1, identitiesOnly: false }));
   const requests: ExecRequest[] = [];
-  setCommandExecutor(agentExecutor(requests));
+  setExecutor(agentExecutor(requests));
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1353,7 +1515,7 @@ Deno.test("tofu: a schema-shaped pin with an unparseable key fails closed", asyn
     },
   });
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await assertRejects(
       () =>
@@ -1383,7 +1545,7 @@ Deno.test("identityContent agent: the same key with CRLF endings is loaded once"
     ],
   });
   const requests: ExecRequest[] = [];
-  setCommandExecutor(agentExecutor(requests));
+  setExecutor(agentExecutor(requests));
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1412,7 +1574,7 @@ Deno.test("copy atomic: a prepare killed by timeout still gets its staging file 
         : { code: 0, signal: null, stdout: "", stderr: "" },
     )
   );
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await assertRejects(() =>
       model.methods.copy.execute(
@@ -1438,7 +1600,7 @@ Deno.test("copy atomic: a prepare killed by timeout still gets its staging file 
 
 Deno.test("pinned: a remote command mentioning host keys is not a key change", async () => {
   const h = harness(fleet({ hostKeys: [KEY_A] }));
-  setCommandExecutor(() =>
+  setExecutor(() =>
     Promise.resolve({
       code: 1,
       signal: null,
@@ -1469,7 +1631,7 @@ Deno.test("tofu: a rejected first-contact key retires the master it may have ope
   const h = harness(fleet({ hostKeyPolicy: "tofu" }));
   const requests: ExecRequest[] = [];
   const inner = acceptNew(KEY_A_B64, requests);
-  setCommandExecutor(async (req) => {
+  setExecutor(async (req) => {
     const out = await inner(req);
     if (!req.args.includes("-O")) h.resources.set(pin.name, pin.data);
     return out;
@@ -1499,7 +1661,7 @@ Deno.test("tofu: a failed pin write retires the first-contact master and rethrow
       ? Promise.reject(new Error("datastore unavailable"))
       : write(spec, name, data, o);
   const requests: ExecRequest[] = [];
-  setCommandExecutor(acceptNew(KEY_A_B64, requests));
+  setExecutor(acceptNew(KEY_A_B64, requests));
   try {
     await assertRejects(
       () =>
@@ -1519,7 +1681,7 @@ Deno.test("tofu: a failed pin write retires the first-contact master and rethrow
 Deno.test("repin: a datastore read error is not mistaken for an unreadable pin", async () => {
   const h = harness(fleet({ hostKeyPolicy: "tofu" }));
   h.ctx.readResource = () => Promise.reject(new Error("datastore unavailable"));
-  setCommandExecutor(acceptNew(KEY_A_B64));
+  setExecutor(acceptNew(KEY_A_B64));
   try {
     await assertRejects(
       () =>
@@ -1541,7 +1703,7 @@ Deno.test("identityContent agent: the shared agent is never forwarded", async ()
     fleet({ identityContent: PEM_1, extraOptions: ["ForwardAgent=yes"] }),
   );
   const requests: ExecRequest[] = [];
-  setCommandExecutor(agentExecutor(requests));
+  setExecutor(agentExecutor(requests));
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1562,7 +1724,7 @@ Deno.test("identityContent file mode: extraOptions are passed through unchanged"
     }),
   );
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await model.methods.exec.execute(
       model.methods.exec.arguments.parse({ hosts: "all", command: "true" }),
@@ -1577,7 +1739,7 @@ Deno.test("identityContent file mode: extraOptions are passed through unchanged"
 Deno.test("pinned: an scp refusal (exit 1) is typed as host key changed", async () => {
   const h = harness(fleet({ hostKeys: [KEY_A] }));
   const presented = await computeFingerprint(KEY_B_B64);
-  setCommandExecutor(() =>
+  setExecutor(() =>
     Promise.resolve({
       code: 1,
       signal: null,
@@ -1606,7 +1768,7 @@ Deno.test("pinned: an scp refusal (exit 1) is typed as host key changed", async 
 Deno.test("copy atomic: verifySha256 with an unreadable src fails with a clear error", async () => {
   const h = harness(fleet({}));
   const rec = recording();
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await assertRejects(
       () =>
@@ -1658,7 +1820,7 @@ Deno.test("copy atomic: a finalize that never connected gets its staging file re
         : { code: 0, signal: null, stdout: "", stderr: "" },
     )
   );
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await assertRejects(() => model.methods.copy.execute(atomicArgs(), h.ctx));
     assertEquals(rec.requests.length, 4, "prepare, upload, finalize, cleanup");
@@ -1680,7 +1842,7 @@ Deno.test("copy atomic: a finalize whose script failed relies on its own trap", 
         : { code: 0, signal: null, stdout: "", stderr: "" },
     )
   );
-  setCommandExecutor(rec.executor);
+  setExecutor(rec.executor);
   try {
     await assertRejects(() => model.methods.copy.execute(atomicArgs(), h.ctx));
     assertEquals(rec.requests.length, 3, "no extra cleanup");
@@ -1700,7 +1862,7 @@ function failingPinWrites(h: ReturnType<typeof harness>) {
 Deno.test("tofu: a failed pin write still records every host's run", async () => {
   const h = harness(fleet({ hostKeyPolicy: "tofu" }));
   failingPinWrites(h);
-  setCommandExecutor(acceptNew(KEY_A_B64));
+  setExecutor(acceptNew(KEY_A_B64));
   try {
     await assertRejects(
       () =>
@@ -1724,7 +1886,7 @@ Deno.test("repin: a failed pin write still retires the old master", async () => 
   });
   failingPinWrites(h);
   const requests: ExecRequest[] = [];
-  setCommandExecutor(acceptNew(KEY_B_B64, requests));
+  setExecutor(acceptNew(KEY_B_B64, requests));
   try {
     await assertRejects(
       () =>
@@ -1774,7 +1936,7 @@ function exitsFor(requests: ExecRequest[], address: string): ExecRequest[] {
 Deno.test("tofu: a failed pin write does not stop later hosts being pinned", async () => {
   const h = twoHostsFirstPinFails();
   const requests: ExecRequest[] = [];
-  setCommandExecutor(acceptNew(KEY_A_B64, requests));
+  setExecutor(acceptNew(KEY_A_B64, requests));
   try {
     await assertRejects(
       () =>
@@ -1806,7 +1968,7 @@ Deno.test("tofu: a failed pin write does not stop a later host's refusal being t
   const h = twoHostsFirstPinFails({ [pin.name]: pin.data });
   const presented = await computeFingerprint(KEY_B_B64);
   const accept = acceptNew(KEY_A_B64);
-  setCommandExecutor((req) =>
+  setExecutor((req) =>
     req.args.some((a) => a.endsWith("@10.0.0.2")) &&
       !(req.args[0] === "-O")
       ? Promise.resolve({
@@ -1850,7 +2012,7 @@ Deno.test("tofu: an unexpected settle error retires only the masters left unpinn
   );
   const requests: ExecRequest[] = [];
   // web-2's recorded key is not valid base64, so fingerprinting it throws.
-  setCommandExecutor(async (req) => {
+  setExecutor(async (req) => {
     requests.push(req);
     const file = opt(req, "UserKnownHostsFile");
     const alias = opt(req, "HostKeyAlias");
@@ -1885,7 +2047,7 @@ Deno.test("tofu: an unexpected settle error retires only the masters left unpinn
 Deno.test("open: a failed pin write audits only that host's master as an error", async () => {
   const h = twoHostsFirstPinFails();
   const requests: ExecRequest[] = [];
-  setCommandExecutor(acceptNew(KEY_A_B64, requests));
+  setExecutor(acceptNew(KEY_A_B64, requests));
   try {
     await assertRejects(
       () =>
@@ -1912,7 +2074,7 @@ Deno.test("open: a failed pin write audits only that host's master as an error",
 
 Deno.test("tofu: an unsupported key algorithm is refused instead of pinned", async () => {
   const h = harness(fleet({ hostKeyPolicy: "tofu" }));
-  setCommandExecutor(async (req) => {
+  setExecutor(async (req) => {
     const file = opt(req, "UserKnownHostsFile");
     const alias = opt(req, "HostKeyAlias");
     if (file && alias) {
