@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked, RecordedFailure } from "./_lib/checks.ts";
@@ -40,6 +41,7 @@ const GlobalArgsSchema = z.object({
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
   nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  nodeHostKeys,
   become: z.boolean().default(false).describe(
     "Enable sudo privilege escalation",
   ),
@@ -91,6 +93,7 @@ function connect(g: GlobalArgs) {
     port: g.nodePort,
     username: g.nodeUser,
     privateKeyPath: g.nodeIdentityFile,
+    hostKeys: g.nodeHostKeys,
   });
 }
 
@@ -172,7 +175,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/archive",
-  version: "2026.11.15.3",
+  version: "2026.11.15.4",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -194,6 +197,12 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.15.4",
+      description:
+        "Add optional nodeHostKeys (pinned SSH host keys); existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -203,6 +212,7 @@ export const model = {
     nodeUser: z.string().optional().describe("SSH username"),
     nodePort: z.number().optional().describe("SSH port"),
     nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    nodeHostKeys: nodeHostKeysInput,
     become: z.boolean().optional().describe("Enable sudo privilege escalation"),
     becomeUser: z.string().optional().describe("User to become via sudo"),
     becomePassword: z.string().optional().meta({ sensitive: true }).describe(

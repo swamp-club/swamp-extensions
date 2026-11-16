@@ -14,6 +14,8 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { hostKeyLineIssue, knownHostsContent } from "./host_keys.ts";
+
 // ControlMaster sockets live in a per-user directory under /tmp (a short
 // path: unix socket paths are capped near 104 bytes). Whoever holds a socket
 // can run commands on the remote host, so the directory must be ours and
@@ -74,6 +76,35 @@ export interface SshConn {
   identityFile?: string;
   socketPath: string;
   strictHostKeyChecking: string;
+  /**
+   * With pinned host keys: the per-connection known_hosts file holding them,
+   * and the alias they are filed under. It outlives the connection, because a
+   * command whose master has gone connects on its own, and other runs pinning
+   * the same host use the same file.
+   */
+  knownHostsFile?: string;
+  hostKeyAlias?: string;
+}
+
+/**
+ * The ssh/scp options that verify the host's key. With pinned keys only the
+ * connection's own known_hosts file is consulted, under its alias, so the
+ * runner's known_hosts is neither read nor written and its ssh_config
+ * HostName mappings cannot change which entry is used.
+ */
+export function hostKeyArgs(conn: SshConn): string[] {
+  const args = ["-o", `StrictHostKeyChecking=${conn.strictHostKeyChecking}`];
+  if (conn.knownHostsFile && conn.hostKeyAlias) {
+    args.push(
+      "-o",
+      `UserKnownHostsFile=${conn.knownHostsFile}`,
+      "-o",
+      "GlobalKnownHostsFile=/dev/null",
+      "-o",
+      `HostKeyAlias=${conn.hostKeyAlias}`,
+    );
+  }
+  return args;
 }
 
 const POOL_KEY = "__cfgmgmt_ssh_pool";
@@ -107,6 +138,18 @@ export interface ConnectOpts {
   username: string;
   privateKeyPath?: string;
   strictHostKeyChecking?: string;
+  /**
+   * Expected host public keys (OpenSSH lines). When set the key is checked
+   * strictly against these alone, and `strictHostKeyChecking` is ignored.
+   */
+  hostKeys?: string[];
+}
+
+/** The host-key policy a connection uses: pinned keys are always strict. */
+function hostKeyPolicy(opts: ConnectOpts): string {
+  return opts.hostKeys?.length
+    ? "yes"
+    : opts.strictHostKeyChecking ?? "accept-new";
 }
 
 async function checkMaster(
@@ -127,10 +170,15 @@ async function checkMaster(
 }
 
 // FNV-1a: a short, stable tag that keeps connections with different identity
-// files or host-key policies on separate control sockets.
-function connectionTag(identityFile: string | undefined, policy: string) {
+// files, host-key policies or pinned keys on separate control sockets, so a
+// master opened with accept-new never serves a pinned connection.
+function connectionTag(
+  identityFile: string | undefined,
+  policy: string,
+  hostKeys: string[] = [],
+) {
   let h = 0x811c9dc5;
-  for (const ch of `${identityFile ?? ""}\0${policy}`) {
+  for (const ch of `${identityFile ?? ""}\0${policy}\0${hostKeys.join("\n")}`) {
     h ^= ch.codePointAt(0)!;
     h = Math.imul(h, 0x01000193) >>> 0;
   }
@@ -165,6 +213,14 @@ export function validateConnectOpts(opts: ConnectOpts): void {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error(`Invalid SSH port ${port}: use an integer from 1 to 65535`);
   }
+  for (const line of opts.hostKeys ?? []) {
+    const issue = hostKeyLineIssue(line);
+    if (issue) {
+      throw new Error(
+        `Invalid host key ${JSON.stringify(line.slice(0, 40))}: ${issue}`,
+      );
+    }
+  }
 }
 
 /**
@@ -180,7 +236,8 @@ export function getConnection(opts: ConnectOpts): Promise<SshConn> {
   const port = opts.port ?? 22;
   const tag = connectionTag(
     opts.privateKeyPath,
-    opts.strictHostKeyChecking ?? "accept-new",
+    hostKeyPolicy(opts),
+    opts.hostKeys,
   );
   const key = `${opts.host}:${port}:${opts.username}:${tag}`;
 
@@ -240,7 +297,7 @@ async function _establishConnection(
   port: number,
 ): Promise<SshConn> {
   const target = `${opts.username}@${opts.host}`;
-  const hostKeyCheck = opts.strictHostKeyChecking ?? "accept-new";
+  const hostKeyCheck = hostKeyPolicy(opts);
   const existing = pool().get(key);
   if (existing && await checkMaster(existing.socketPath, target)) {
     return existing;
@@ -249,7 +306,8 @@ async function _establishConnection(
 
   // A fixed-length name: unix socket paths are capped near 104 bytes, and a
   // long hostname plus ssh's temporary suffix would otherwise exceed it.
-  const socketPath = `${await socketDir()}/${await socketName(key)}`;
+  const name = await socketName(key);
+  const socketPath = `${await socketDir()}/${name}`;
   const conn: SshConn = {
     host: opts.host,
     port,
@@ -258,6 +316,22 @@ async function _establishConnection(
     socketPath,
     strictHostKeyChecking: hostKeyCheck,
   };
+  if (opts.hostKeys?.length) {
+    // In the private socket directory, so nobody else can swap the keys.
+    conn.knownHostsFile = `${socketPath}.known_hosts`;
+    conn.hostKeyAlias = `swamp-cfgmgmt-${name}`;
+    // Written beside and renamed over, so a concurrent run pinning the same
+    // host never reads it half-written. It is left in place afterwards: the
+    // path is shared by every run pinning that host, and it holds only
+    // public keys.
+    const tmp = `${conn.knownHostsFile}.${crypto.randomUUID()}`;
+    await Deno.writeTextFile(
+      tmp,
+      knownHostsContent(conn.hostKeyAlias, opts.hostKeys),
+      { mode: 0o600 },
+    );
+    await Deno.rename(tmp, conn.knownHostsFile);
+  }
 
   if (await checkMaster(socketPath, target)) {
     pool().set(key, conn);
@@ -274,8 +348,7 @@ async function _establishConnection(
     "ControlPersist=600",
     "-p",
     String(port),
-    "-o",
-    `StrictHostKeyChecking=${hostKeyCheck}`,
+    ...hostKeyArgs(conn),
     "-o",
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
@@ -338,8 +411,7 @@ export async function exec(
     `ControlPath=${conn.socketPath}`,
     "-p",
     String(conn.port),
-    "-o",
-    `StrictHostKeyChecking=${conn.strictHostKeyChecking}`,
+    ...hostKeyArgs(conn),
     "-o",
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
@@ -415,8 +487,7 @@ export async function writeFile(
       `ControlPath=${conn.socketPath}`,
       "-P",
       String(conn.port),
-      "-o",
-      `StrictHostKeyChecking=${conn.strictHostKeyChecking}`,
+      ...hostKeyArgs(conn),
       "-o",
       "BatchMode=yes",
       ...DEAD_LINK_OPTS,
@@ -504,12 +575,28 @@ export async function execSudo(
  * does not own) or the rename is refused (a bind-mounted file such as a
  * container's /etc/hosts), the content is written in place instead. A new
  * file is owned by `owner`.
+ *
+ * With `final`, the new file gets that owner, group and mode before it is
+ * renamed into place, so it is never visible with looser permissions than
+ * asked for. When the rename is refused, the destination gets them before the
+ * content is written into it (with owner write held until the content is in,
+ * so a read-only mode does not lock out a non-root writer). Until the final
+ * mode is applied, the copy keeps mktemp's 0600, never a looser mode. When the existing owner cannot be kept, the
+ * content goes in place under the file's existing mode, and a later chmod
+ * reports its own failure; private content is refused there instead, since
+ * the existing mode may let others read it.
  */
 export function installStagedScript(
   staged: string,
   remotePath: string,
   owner: string,
+  final?: FinalAttrs,
 ): string {
+  const apply = (target: string) => [
+    ...(final?.owner ? [`chown ${shellEscape(final.owner)} ${target}`] : []),
+    ...(final?.group ? [`chgrp ${shellEscape(final.group)} ${target}`] : []),
+    ...(final?.mode ? [`chmod ${shellEscape(final.mode)} ${target}`] : []),
+  ];
   return [
     "set -e",
     `tmp=${shellEscape(staged)}`,
@@ -538,15 +625,51 @@ export function installStagedScript(
     'if [ -e "$dest" ]; then',
     '  own=$(stat -L -c %u:%g "$dest" 2>/dev/null || stat -L -f %u:%g "$dest")',
     '  mode=$(stat -L -c %a "$dest" 2>/dev/null || stat -L -f %Lp "$dest")',
-    '  if ! chown "$own" "$new" 2>/dev/null; then cat "$tmp" > "$dest"; exit 0; fi',
-    '  chmod "$mode" "$new"',
+    '  if ! chown "$own" "$new" 2>/dev/null; then',
+    // Writing in place keeps the file's existing mode, which may let others
+    // read it: never do that with private content.
+    ...(isPrivate(final)
+      ? [
+        '    echo "refusing to write private content into $dest: its owner cannot be kept, so it would be written in place under its existing mode" >&2',
+        "    exit 1",
+      ]
+      : ['    cat "$tmp" > "$dest"', "    exit 0"]),
+    "  fi",
+    // With a final mode the copy keeps mktemp's 0600 until that mode is
+    // applied: never the old, possibly looser, mode in between.
+    ...(final?.mode ? [] : ['  chmod "$mode" "$new"']),
     "else",
     `  chown ${shellEscape(owner)} "$new"`,
     `  chgrp "$(id -gn ${shellEscape(owner)})" "$new"`,
-    '  chmod 0644 "$new"',
+    ...(final?.mode ? [] : ['  chmod 0644 "$new"']),
     "fi",
-    'if ! mv -f "$new" "$dest" 2>/dev/null; then cat "$new" > "$dest"; fi',
+    ...apply('"$new"'),
+    'if ! mv -f "$new" "$dest" 2>/dev/null; then',
+    ...apply('"$dest"').map((line) => `  ${line}`),
+    // A read-only final mode must not stop the owner writing the content;
+    // adding owner write exposes nothing to anyone else.
+    ...(final?.mode ? ['  chmod u+w "$dest"'] : []),
+    '  cat "$new" > "$dest"',
+    ...(final?.mode ? [`  chmod ${shellEscape(final.mode)} "$dest"`] : []),
+    "fi",
   ].join("\n");
+}
+
+/** Owner, group and mode a written file must have before anyone can see it. */
+export interface FinalAttrs {
+  owner?: string;
+  group?: string;
+  mode?: string;
+  /**
+   * The content must not be readable by other users while staged. Implied by
+   * a mode that gives others no read access.
+   */
+  private?: boolean;
+}
+
+function isPrivate(final: FinalAttrs | undefined): boolean {
+  if (final?.private) return true;
+  return final?.mode !== undefined && (parseInt(final.mode, 8) & 0o004) === 0;
 }
 
 async function installStaged(
@@ -555,11 +678,12 @@ async function installStaged(
   remotePath: string,
   opts: BecomeOpts | undefined,
   label: string,
+  final?: FinalAttrs,
 ): Promise<void> {
   const owner = opts?.become ? opts.becomeUser || "root" : conn.username;
   const result = await execSudo(
     conn,
-    installStagedScript(staged, remotePath, owner),
+    installStagedScript(staged, remotePath, owner, final),
     opts,
   );
   // The staged file is removed by withStagedUpload, on success or failure.
@@ -573,43 +697,70 @@ async function installStaged(
 }
 
 /**
- * Uploads through a staging file in /tmp (a plain name scp never has to
- * quote), runs `install` with its path, and removes it afterwards.
+ * Uploads into a fresh 0700 directory in /tmp (a plain name scp never has to
+ * quote), runs `install` with the staged path, and removes the directory
+ * afterwards. scp gives the upload its local source's mode, so the directory
+ * is what keeps a 0644 source from being read by other users while staged.
  *
- * The SSH user owns the staged file and it is mode 0600, which root and the
- * SSH user itself can read. A non-root become user cannot, so for one the
- * file goes in a fresh 0711 directory with an unguessable name and is made
- * 0644: reachable by path, not listable, and gone when the install is done.
+ * Root and the SSH user can read the upload where it is. A non-root become
+ * user is granted read access alone, with setfacl; the staged path is in the
+ * install command line, which every local user can see, so it is no secret.
+ * Without setfacl a private write is refused, and anything else falls back to
+ * a 0711 directory and a 0644 file.
  */
 async function withStagedUpload(
   conn: SshConn,
   opts: BecomeOpts | undefined,
   upload: (staged: string) => Promise<void>,
   install: (staged: string) => Promise<void>,
+  final?: FinalAttrs,
 ): Promise<void> {
-  const id = crypto.randomUUID();
   const becomeUser = opts?.become ? opts.becomeUser || "root" : null;
-  if (becomeUser === null || becomeUser === "root") {
-    const staged = `/tmp/.swamp-upload-${id}`;
-    try {
-      await upload(staged);
-      await install(staged);
-    } finally {
-      await exec(conn, `rm -f ${shellEscape(staged)}`).catch(() => {});
-    }
-    return;
-  }
-  const dir = `/tmp/.swamp-stage-${id}`;
+  const dir = `/tmp/.swamp-stage-${crypto.randomUUID()}`;
   const staged = `${dir}/upload`;
-  const made = await exec(conn, `mkdir -m 0711 ${shellEscape(dir)}`);
+  const made = await exec(conn, `mkdir -m 0700 ${shellEscape(dir)}`);
   if (made.exitCode !== 0) {
     throw new Error(`creating staging dir ${dir} failed: ${made.stderr}`);
   }
   try {
+    const other = becomeUser !== null && becomeUser !== "root"
+      ? becomeUser
+      : null;
+    let acl = true;
+    if (other !== null) {
+      const granted = await exec(
+        conn,
+        `setfacl -m ${shellEscape(`u:${other}:x`)} ${shellEscape(dir)}`,
+      );
+      acl = granted.exitCode === 0;
+      if (!acl && isPrivate(final)) {
+        throw new Error(
+          `refusing to stage a private file for become user ${other}: ` +
+            `setfacl could not grant that user alone access (${
+              granted.stderr.trim() || `exit ${granted.exitCode}`
+            }), and making the staged copy readable to every local user ` +
+            `would expose it. Install the acl package on the host, or ` +
+            `become root instead`,
+        );
+      }
+    }
     await upload(staged);
-    const shared = await exec(conn, `chmod 0644 ${shellEscape(staged)}`);
-    if (shared.exitCode !== 0) {
-      throw new Error(`chmod of staged upload failed: ${shared.stderr}`);
+    if (other !== null) {
+      const own = await exec(
+        conn,
+        acl
+          ? `chmod 0600 ${shellEscape(staged)} && setfacl -m ${
+            shellEscape(`u:${other}:r`)
+          } ${shellEscape(staged)}`
+          : `chmod 0711 ${shellEscape(dir)} && chmod 0644 ${
+            shellEscape(staged)
+          }`,
+      );
+      if (own.exitCode !== 0) {
+        throw new Error(
+          `sharing the staged upload with ${other} failed: ${own.stderr}`,
+        );
+      }
     }
     await install(staged);
   } finally {
@@ -645,12 +796,15 @@ export async function writeFileAs(
   remotePath: string,
   content: string,
   opts?: BecomeOpts,
+  final?: FinalAttrs,
 ): Promise<void> {
   await withStagedUpload(
     conn,
     opts,
     (staged) => writeFile(conn, staged, content),
-    (staged) => installStaged(conn, staged, remotePath, opts, "writeFileAs"),
+    (staged) =>
+      installStaged(conn, staged, remotePath, opts, "writeFileAs", final),
+    final,
   );
 }
 
@@ -665,8 +819,7 @@ export async function scpFile(
     `ControlPath=${conn.socketPath}`,
     "-P",
     String(conn.port),
-    "-o",
-    `StrictHostKeyChecking=${conn.strictHostKeyChecking}`,
+    ...hostKeyArgs(conn),
     "-o",
     "BatchMode=yes",
     ...DEAD_LINK_OPTS,
@@ -696,12 +849,15 @@ export async function scpFileAs(
   localPath: string,
   remotePath: string,
   opts?: BecomeOpts,
+  final?: FinalAttrs,
 ): Promise<void> {
   await withStagedUpload(
     conn,
     opts,
     (staged) => scpFile(conn, localPath, staged),
-    (staged) => installStaged(conn, staged, remotePath, opts, "scpFileAs"),
+    (staged) =>
+      installStaged(conn, staged, remotePath, opts, "scpFileAs", final),
+    final,
   );
 }
 

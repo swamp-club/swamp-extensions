@@ -134,3 +134,68 @@ Deno.test("sysctl apply: a failed removal of the persistence file records failed
     assertEquals(ctx.writes[0].data.status, "failed");
   });
 });
+
+Deno.test("sysctl: a line break in value is refused before anything connects", () => {
+  for (
+    const value of [
+      "0\nkernel.sysrq = 1",
+      "0\r\nkernel.sysrq=1",
+      "0\x00",
+      "1\x1b",
+    ]
+  ) {
+    const r = model.globalArguments.safeParse({
+      key: "net.ipv4.ip_forward",
+      value,
+      nodeHost: "web-1",
+    });
+    assert(!r.success, JSON.stringify(value));
+    assertStringIncludes(r.error.message, "control character");
+  }
+});
+
+Deno.test("sysctl: a tab-separated multi-value is still accepted", () => {
+  assert(
+    model.globalArguments.safeParse({
+      key: "net.ipv4.tcp_rmem",
+      value: "4096\t131072\t6291456",
+      nodeHost: "web-1",
+    }).success,
+  );
+});
+
+Deno.test("sysctl: key must look like a sysctl name", () => {
+  for (
+    const key of [
+      "net.ipv4.ip_forward",
+      "net/ipv4/conf/eth0.100/rp_filter",
+      "net.ipv4.conf.eth0/100.rp_filter",
+      "net.ipv4.conf.br-lan.forwarding",
+      "vm.swappiness",
+    ]
+  ) {
+    assert(
+      model.globalArguments.safeParse({ key, value: "1", nodeHost: "h" })
+        .success,
+      key,
+    );
+  }
+  for (
+    const key of [
+      "",
+      "-net.ipv4.ip_forward",
+      "net.ipv4.ip_forward = 1",
+      "net.ipv4.ip_forward=1",
+      "net.ipv4.conf.*.rp_filter",
+      "net..ipv4",
+      ".net",
+      "net.ipv4.\nkernel.sysrq",
+    ]
+  ) {
+    assert(
+      !model.globalArguments.safeParse({ key, value: "1", nodeHost: "h" })
+        .success,
+      JSON.stringify(key),
+    );
+  }
+});

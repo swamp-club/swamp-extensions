@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertRejects } from "@std/assert";
+import { assert, assertEquals, assertRejects } from "@std/assert";
 import { model } from "./file.ts";
 import { fakeContext, type LogLine, withFakeSsh } from "./_lib/fake_ssh.ts";
 
@@ -427,5 +427,63 @@ Deno.test("file check: a zero-padded numeric owner converges", async () => {
     await model.methods.check.execute({}, ctx);
     assertEquals(ctx.writes[0].data.status, "compliant");
     assertEquals(ctx.writes[0].data.changes, []);
+  });
+});
+
+Deno.test("file apply: a 0600 file gets its mode and owner before it is moved into place", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "NOTFOUND\n", once: true },
+    { match: "stat -c", stdout: "regular file|app|app|600\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}  /x\n` },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({
+        path: "/etc/app/token",
+        mode: "0600",
+        owner: "app",
+        group: "app",
+      }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    const install = (await fake.commands()).find((c) => c.includes("set -e"))!;
+    const at = (s: string) => install.indexOf(s);
+    assert(at(`chmod '0600' "$new"`) !== -1, install);
+    assert(at(`chmod '0600' "$new"`) < at("mv -f"), install);
+    assert(at(`chown 'app' "$new"`) < at("mv -f"), install);
+  });
+});
+
+Deno.test("file: secret keeps the content hash out of state but still converges", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|root|root|600\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}  /x\n` },
+  ], async () => {
+    const ctx = fakeContext(args({ mode: "0600", secret: true }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.contentSha256, null);
+    assert(!JSON.stringify(ctx.writes).includes(HELLO_SHA));
+    assert(!JSON.stringify(ctx.logs).includes(HELLO_SHA));
+  });
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|root|root|600\n" },
+    { match: "sha256sum", stdout: `${"0".repeat(64)}  /x\n` },
+  ], async () => {
+    const ctx = fakeContext(args({ mode: "0600", secret: true }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, ["content differs"]);
+  });
+});
+
+Deno.test("file: without secret the hash is still recorded", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|root|root|644\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}  /x\n` },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.check.execute({}, ctx);
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.contentSha256, HELLO_SHA);
   });
 });

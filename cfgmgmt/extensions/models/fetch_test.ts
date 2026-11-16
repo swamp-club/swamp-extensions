@@ -14,8 +14,13 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { model } from "./fetch.ts";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
+import { downloadCommand, model } from "./fetch.ts";
 import { fakeContext, type LogLine, withFakeSsh } from "./_lib/fake_ssh.ts";
 
 // sha256 of "hello\n"
@@ -259,4 +264,135 @@ Deno.test("fetch apply: stages through mktemp, never a fixed name", async () => 
       false,
     );
   });
+});
+
+/** Runs apply and asserts it fails with `message` before any remote command. */
+async function refusedBeforeConnecting(
+  overrides: Record<string, unknown>,
+  message: string,
+) {
+  await withFakeSsh([MKTEMP], async (fake) => {
+    const ctx = fakeContext(args(overrides));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      message,
+    );
+    assertEquals(await fake.commands(), []);
+    assertEquals(ctx.writes[0].data.status, "failed");
+  });
+}
+
+Deno.test("fetch: an empty checksum is refused instead of skipping verification", async () => {
+  await refusedBeforeConnecting({ checksum: "" }, "it is empty");
+  await refusedBeforeConnecting({ checksum: "   " }, "it is empty");
+  await refusedBeforeConnecting({ checksum: "sha256:" }, "it is empty");
+});
+
+Deno.test("fetch: a digest of the wrong length or alphabet is refused", async () => {
+  await refusedBeforeConnecting(
+    { checksum: `sha256:${HELLO_SHA.slice(1)}` },
+    "64 hex digits",
+  );
+  await refusedBeforeConnecting(
+    { checksum: `sha256:${HELLO_SHA.slice(1)}z` },
+    "64 hex digits",
+  );
+  await refusedBeforeConnecting(
+    { checksumType: "sha1", checksum: HELLO_SHA },
+    "40 hex digits",
+  );
+});
+
+Deno.test("fetch: requireChecksum refuses a download without one", async () => {
+  await refusedBeforeConnecting(
+    { checksum: undefined, requireChecksum: true },
+    "requireChecksum is set",
+  );
+});
+
+Deno.test("fetch: http and ftp are refused unless allowInsecureUrl", async () => {
+  await refusedBeforeConnecting(
+    { url: "http://example.com/hello.txt" },
+    "only https is allowed",
+  );
+  await refusedBeforeConnecting(
+    { url: "ftp://example.com/hello.txt" },
+    "only https is allowed",
+  );
+  await withFakeSsh([
+    MKTEMP,
+    { match: "stat -c", stdout: "NOTFOUND\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ url: "http://example.com/hello.txt", allowInsecureUrl: true }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    const curl = (await fake.commands()).find((c) => c.includes("curl -f"))!;
+    assertStringIncludes(curl, "--proto =https,http,ftp");
+  });
+});
+
+Deno.test("fetch: curl keeps redirects on https and bounds the download", () => {
+  const cmd = downloadCommand("curl", args(), "/opt/x.stage");
+  assertStringIncludes(cmd, "--proto =https --proto-redir =https");
+  assertStringIncludes(cmd, "--connect-timeout 30 --max-time 600");
+  const custom = downloadCommand(
+    "curl",
+    args({ connectTimeout: 5, timeout: 60 }),
+    "/opt/x.stage",
+  );
+  assertStringIncludes(custom, "--connect-timeout 5 --max-time 60");
+});
+
+Deno.test("fetch: wget gets only flags every wget accepts, and timeout(1) only when present", () => {
+  const cmd = downloadCommand("wget", args(), "/opt/x.stage");
+  // BusyBox wget has no --https-only, --timeout= or --tries.
+  assert(!cmd.includes("--https-only"), cmd);
+  assert(!cmd.includes("--tries"), cmd);
+  assertStringIncludes(cmd, "wget -q -T 30 -O");
+  assertStringIncludes(
+    cmd,
+    "if command -v timeout >/dev/null 2>&1; then timeout 600 wget",
+  );
+  assertStringIncludes(cmd, "; else wget -q -T 30");
+});
+
+Deno.test("fetch: without curl, an https download needs a checksum or allowInsecureUrl", async () => {
+  // wget cannot keep a redirect on https.
+  await withFakeSsh([
+    MKTEMP,
+    { match: "stat -c", stdout: "NOTFOUND\n" },
+    { match: "command -v curl", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args({ checksum: undefined }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "wget cannot keep a redirect on https",
+    );
+    const cmds = await fake.commands();
+    assert(!cmds.some((c) => c.includes("wget ")), cmds.join("\n"));
+    assert(cmds.some((c) => c.startsWith("rm -f ")), "staged file removed");
+  });
+  await withFakeSsh([
+    MKTEMP,
+    { match: "stat -c", stdout: "NOTFOUND\n" },
+    { match: "command -v curl", exitCode: 1 },
+    { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+  ], async (fake) => {
+    await model.methods.apply.execute({}, fakeContext(args()));
+    assert((await fake.commands()).some((c) => c.includes("wget -q -T 30")));
+  });
+});
+
+Deno.test("fetch: the download command is accepted by a real shell", async () => {
+  for (const tool of ["curl", "wget"] as const) {
+    const out = await new Deno.Command("sh", {
+      args: ["-n", "-c", downloadCommand(tool, args(), "/tmp/x y")],
+      stderr: "piped",
+    }).output();
+    assertEquals(out.code, 0, new TextDecoder().decode(out.stderr));
+  }
 });

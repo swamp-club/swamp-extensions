@@ -1401,3 +1401,294 @@ Deno.test("firewall apply: a firewalld --help that fails or prints nothing refus
     });
   }
 });
+
+// swamp-club #4775: the lockdown case. SSH open to one admin address, then
+// closed to everyone else.
+const LOCKDOWN =
+  "-A INPUT -s 203.0.113.7/32 -p tcp -m tcp --dport 22 -j ACCEPT\n" +
+  "-A INPUT -p tcp -m tcp --dport 22 -j DROP\n";
+
+/** Runs apply, expecting a refusal that names `deny` before any rule is written. */
+async function refusedWidening(
+  rules: FakeRule[],
+  overrides: Record<string, unknown>,
+  deny: string,
+) {
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args(overrides));
+    const err = await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "Set allowWidening",
+    );
+    assertStringIncludes(err.message, deny);
+    for (const cmd of await fake.commands()) {
+      assert(!/iptables -[AID] |ufw (allow|deny|reject)|--add-/.test(cmd), cmd);
+    }
+  });
+}
+
+Deno.test("firewall: an allow from every address over a deny is refused (iptables)", async () => {
+  for (const source of [undefined, "0.0.0.0/0", "::/0", "198.51.100.9/0"]) {
+    await refusedWidening(
+      iptables(LOCKDOWN),
+      { port: 22, source },
+      "-A INPUT -p tcp -m tcp --dport 22 -j DROP",
+    );
+  }
+});
+
+Deno.test("firewall: an allow from every address over a deny is refused (ufw)", async () => {
+  await refusedWidening(
+    ufw(
+      "22/tcp                     ALLOW       203.0.113.7\n" +
+        "22/tcp                     DENY        Anywhere\n",
+    ),
+    { port: 22 },
+    "22/tcp                     DENY        Anywhere",
+  );
+});
+
+Deno.test("firewall: an allow from every address over a deny is refused (firewalld)", async () => {
+  await refusedWidening(
+    [...FIREWALLD, {
+      match: "firewall-cmd --list-rich-rules",
+      stdout: 'rule port port="22" protocol="tcp" reject\n',
+    }],
+    { port: 22, source: "0.0.0.0/0" },
+    'rule port port="22" protocol="tcp" reject',
+  );
+});
+
+Deno.test("firewall: check reports the widening it would refuse", async () => {
+  await withFakeSsh(iptables(LOCKDOWN), async () => {
+    const ctx = fakeContext(args({ port: 22, source: "0.0.0.0/0" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "non_compliant");
+    assertStringIncludes(
+      String((ctx.writes[0].data.changes as string[])[0]),
+      "refused: an allow from every address would override",
+    );
+  });
+});
+
+Deno.test("firewall: a narrow allow beside a deny, or a wide one on a port with none, is not refused", async () => {
+  for (
+    const [rules, overrides] of [
+      [LOCKDOWN, { port: 22, source: "10.0.0.0/8" }],
+      [LOCKDOWN, { port: 80 }],
+      ["", { port: 22, source: "0.0.0.0/0" }],
+    ] as const
+  ) {
+    await withFakeSsh(iptables(rules), async (fake) => {
+      await model.methods.apply.execute({}, fakeContext(args(overrides)));
+      assert(
+        (await fake.commands()).some((c) => c.includes("iptables -A INPUT")),
+        JSON.stringify(overrides),
+      );
+    });
+  }
+});
+
+Deno.test("firewall: allowWidening adds the rule, and a deny before it is reported as shadowing it", async () => {
+  await withFakeSsh(iptables(LOCKDOWN), async (fake) => {
+    const ctx = fakeContext(args({ port: 22, allowWidening: true }));
+    await model.methods.apply.execute({}, ctx);
+    assert(
+      (await fake.commands()).some((c) => c.includes("iptables -A INPUT")),
+    );
+  });
+  // The rule is now in place after the deny: iptables never reaches it.
+  await withFakeSsh(
+    iptables(LOCKDOWN + "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n"),
+    async () => {
+      const ctx = fakeContext(args({ port: 22, allowWidening: true }));
+      await model.methods.apply.execute({}, ctx);
+      const data = ctx.writes[0].data;
+      assertEquals(data.status, "compliant");
+      const current = data.current as Record<string, unknown>;
+      assertEquals(
+        current.shadowedBy,
+        "-A INPUT -p tcp -m tcp --dport 22 -j DROP",
+      );
+      assert(
+        ctx.logs.some((l) =>
+          l.level === "warn" && l.message.includes("no effect")
+        ),
+      );
+    },
+  );
+});
+
+Deno.test("firewall: an allow before the deny, or one the deny only partly covers, is not shadowed", async () => {
+  const cases: [string, Record<string, unknown>][] = [
+    // The admin allow precedes the deny.
+    [LOCKDOWN, { port: 22, source: "203.0.113.7/32" }],
+    // A deny for one address does not cover an allow for everyone.
+    [
+      "-A INPUT -s 192.0.2.1/32 -p tcp -m tcp --dport 22 -j DROP\n" +
+      "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n",
+      { port: 22, allowWidening: true },
+    ],
+  ];
+  for (const [rules, overrides] of cases) {
+    await withFakeSsh(iptables(rules), async () => {
+      const ctx = fakeContext(args(overrides));
+      await model.methods.check.execute({}, ctx);
+      const current = ctx.writes[0].data.current as Record<string, unknown>;
+      assertEquals(current.ruleExists, true);
+      assertEquals(current.shadowedBy, null, JSON.stringify(overrides));
+    });
+  }
+});
+
+Deno.test("firewall: outbound wideness is judged on the destination", async () => {
+  const deny = iptables("-A OUTPUT -p tcp -m tcp --dport 25 -j REJECT\n");
+  // No destination: open to every address, even with a source set.
+  await refusedWidening(
+    deny,
+    { port: 25, direction: "out", source: "10.0.0.5" },
+    "-A OUTPUT -p tcp -m tcp --dport 25 -j REJECT",
+  );
+  await withFakeSsh(deny, async (fake) => {
+    await model.methods.apply.execute(
+      {},
+      fakeContext(
+        args({ port: 25, direction: "out", destination: "192.0.2.25" }),
+      ),
+    );
+    assert(
+      (await fake.commands()).some((c) => c.includes("iptables -A OUTPUT")),
+    );
+  });
+});
+
+Deno.test("firewall: a /0 rule is found again as iptables and ufw list it, not re-added", async () => {
+  // iptables -A ... -s 0.0.0.0/0 is listed without -s.
+  await withFakeSsh(
+    iptables("-A INPUT -p tcp -m tcp --dport 2222 -j ACCEPT\n"),
+    async () => {
+      const ctx = fakeContext(args({ port: 2222, source: "0.0.0.0/0" }));
+      await model.methods.check.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "compliant");
+    },
+  );
+  // ufw allow from 0.0.0.0/0 is listed as Anywhere.
+  await withFakeSsh(
+    ufw("2222/tcp                   ALLOW       Anywhere\n"),
+    async () => {
+      const ctx = fakeContext(args({ port: 2222, source: "0.0.0.0/0" }));
+      await model.methods.check.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "compliant");
+    },
+  );
+  // A /32 source is still told apart from no source.
+  await withFakeSsh(
+    iptables("-A INPUT -p tcp -m tcp --dport 2222 -j ACCEPT\n"),
+    async () => {
+      const ctx = fakeContext(args({ port: 2222, source: "203.0.113.7" }));
+      await model.methods.check.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "non_compliant");
+    },
+  );
+});
+
+Deno.test("firewall: a deny with extra conditions, or an IPv4 /0 deny before an IPv6 allow, is not reported as shadowing", async () => {
+  for (
+    const [rules, source] of [
+      // Negated source: the deny never matches 192.0.2.0/24.
+      [
+        "-A INPUT ! -s 192.0.2.0/24 -p tcp -m tcp --dport 22 -j DROP\n" +
+        "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n",
+        undefined,
+      ],
+      // Interface-bound deny.
+      [
+        "-A INPUT -i eth1 -p tcp -m tcp --dport 22 -j DROP\n" +
+        "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n",
+        undefined,
+      ],
+      // Conntrack-bound deny.
+      [
+        "-A INPUT -p tcp -m tcp --dport 22 -m conntrack --ctstate NEW -j DROP\n" +
+        "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n",
+        undefined,
+      ],
+    ] as const
+  ) {
+    await withFakeSsh(iptables(rules), async () => {
+      const ctx = fakeContext(
+        args({ port: 22, source, allowWidening: true }),
+      );
+      await model.methods.check.execute({}, ctx);
+      const current = ctx.writes[0].data.current as Record<string, unknown>;
+      assertEquals(current.ruleExists, true, rules);
+      assertEquals(current.shadowedBy, null, rules);
+      // Still listed, and still refused without allowWidening.
+      assertEquals((current.denyRules as string[]).length, 1);
+    });
+  }
+  await withFakeSsh([...FIREWALLD, {
+    match: "firewall-cmd --list-rich-rules",
+    stdout:
+      'rule family="ipv4" source address="0.0.0.0/0" port port="22" protocol="tcp" drop\n' +
+      'rule family="ipv6" source address="2001:db8::/32" port port="22" protocol="tcp" accept\n',
+  }], async () => {
+    const ctx = fakeContext(
+      args({ port: 22, source: "2001:db8::/32", allowWidening: true }),
+    );
+    await model.methods.check.execute({}, ctx);
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.ruleExists, true);
+    assertEquals(current.shadowedBy, null);
+  });
+});
+
+Deno.test("firewall: a /0 matches only the rule of its own family", async () => {
+  const both = ufw(
+    "22/tcp                     ALLOW       Anywhere\n" +
+      "22/tcp (v6)                ALLOW       Anywhere (v6)\n",
+  );
+  const v4only = ufw("22/tcp                     ALLOW       Anywhere\n");
+  for (
+    const [rules, source, exists] of [
+      [both, "0.0.0.0/0", true],
+      [both, "::/0", true],
+      [v4only, "0.0.0.0/0", true],
+      // The v4 line is not the IPv6 rule: it is still to be added.
+      [v4only, "::/0", false],
+    ] as const
+  ) {
+    await withFakeSsh(rules, async () => {
+      const ctx = fakeContext(args({ port: 22, source }));
+      await model.methods.check.execute({}, ctx);
+      const current = ctx.writes[0].data.current as Record<string, unknown>;
+      assertEquals(current.ruleExists, exists, `${source}`);
+    });
+  }
+  // iptables lists IPv4 only: ::/0 is never its "no address" rule.
+  await withFakeSsh(
+    iptables("-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n"),
+    async () => {
+      const ctx = fakeContext(args({ port: 22, source: "::/0" }));
+      await model.methods.check.execute({}, ctx);
+      const current = ctx.writes[0].data.current as Record<string, unknown>;
+      assertEquals(current.ruleExists, false);
+    },
+  );
+});
+
+Deno.test("firewall: an iptables REJECT before the allow is reported as shadowing it", async () => {
+  await withFakeSsh(
+    iptables(
+      "-A INPUT -p tcp -m tcp --dport 22 -j REJECT --reject-with icmp-port-unreachable\n" +
+        "-A INPUT -p tcp -m tcp --dport 22 -j ACCEPT\n",
+    ),
+    async () => {
+      const ctx = fakeContext(args({ port: 22, allowWidening: true }));
+      await model.methods.check.execute({}, ctx);
+      const current = ctx.writes[0].data.current as Record<string, unknown>;
+      assertStringIncludes(String(current.shadowedBy), "-j REJECT");
+    },
+  );
+});

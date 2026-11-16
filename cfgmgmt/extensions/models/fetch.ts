@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
 import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import {
@@ -31,12 +32,20 @@ const GlobalArgsSchema = z.object({
   url: z.string().regex(
     /^(https?|ftp):\/\/\S+$/,
     "url must be an http, https or ftp URL",
-  ).describe("URL to download (http, https or ftp)"),
+  ).describe(
+    "URL to download: https, or http and ftp when allowInsecureUrl is set",
+  ),
+  allowInsecureUrl: z.boolean().default(false).describe(
+    "Allow an http or ftp URL, and redirects to one. Off by default: a plain download can be replaced in transit",
+  ),
   path: z.string().describe(
     "Absolute path where the downloaded file should be placed on the remote node",
   ),
   checksum: z.string().optional().describe(
-    "Expected checksum of the file (e.g. sha256:abc123...). Used for idempotency.",
+    "Expected checksum of the file (e.g. sha256:abc123...). The download is installed only when it matches. Set but empty, or a prefix with no digest, is an error",
+  ),
+  requireChecksum: z.boolean().default(false).describe(
+    "Refuse to download without a checksum",
   ),
   checksumType: z.enum(["sha256", "sha1", "md5"]).default("sha256").describe(
     "Checksum algorithm to use (md5 is deprecated, prefer sha256)",
@@ -45,6 +54,12 @@ const GlobalArgsSchema = z.object({
   group: z.string().optional().describe("File group"),
   mode: z.string().regex(/^[0-7]{3,4}$/, "Mode must be 3-4 octal digits")
     .optional().describe("File permissions in octal (e.g. 0755)"),
+  connectTimeout: z.number().int().min(1).default(30).describe(
+    "Seconds to wait for the server to accept the connection",
+  ),
+  timeout: z.number().int().min(1).default(600).describe(
+    "Seconds the whole download may take",
+  ),
   force: z.boolean().default(false).describe(
     "Re-download even if the file already exists and checksum matches",
   ),
@@ -52,6 +67,7 @@ const GlobalArgsSchema = z.object({
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
   nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  nodeHostKeys,
   become: z.boolean().default(false).describe(
     "Enable sudo privilege escalation",
   ),
@@ -104,6 +120,7 @@ function connect(g: GlobalArgs) {
     port: g.nodePort,
     username: g.nodeUser,
     privateKeyPath: g.nodeIdentityFile,
+    hostKeys: g.nodeHostKeys,
   });
 }
 
@@ -164,24 +181,98 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   };
 }
 
+const DIGEST_LENGTH = { sha256: 64, sha1: 40, md5: 32 };
+
 /**
  * The expected digest with any `<algo>:` prefix (as in `sha256:abc...`)
- * stripped, or null when no checksum is set. A prefix naming a different
- * algorithm than checksumType is an error rather than a perpetual mismatch.
+ * stripped, or null when no checksum is set. A checksum that is set must be
+ * a whole digest: an empty one, or a prefix with nothing after it, would
+ * otherwise turn a verified install into an unverified one with no error. A
+ * prefix naming a different algorithm than checksumType is an error rather
+ * than a perpetual mismatch.
  */
 function expectedChecksum(g: GlobalArgs): string | null {
-  if (!g.checksum) return null;
-  const m = g.checksum.trim().match(/^([A-Za-z0-9]+):(.*)$/);
-  if (!m) return g.checksum.trim().toLowerCase();
-  const algo = m[1].toLowerCase();
-  if (algo !== g.checksumType) {
+  if (g.checksum === undefined) {
+    if (g.requireChecksum) {
+      throw new Error(
+        "requireChecksum is set but no checksum was given; refusing an unverified download",
+      );
+    }
+    return null;
+  }
+  const given = g.checksum.trim();
+  const m = given.match(/^([A-Za-z0-9]+):(.*)$/);
+  if (m && m[1].toLowerCase() !== g.checksumType) {
     throw new Error(
       `checksum prefix "${
         m[1]
       }:" does not match checksumType "${g.checksumType}"`,
     );
   }
-  return m[2].trim().toLowerCase();
+  const digest = (m ? m[2] : given).trim().toLowerCase();
+  const length = DIGEST_LENGTH[g.checksumType];
+  if (!new RegExp(`^[0-9a-f]{${length}}$`).test(digest)) {
+    throw new Error(
+      `checksum must be a ${g.checksumType} digest of ${length} hex digits${
+        digest === "" ? ", but it is empty" : ""
+      }; leave checksum unset to download without verification`,
+    );
+  }
+  return digest;
+}
+
+/** Refuses what no download should start with, before connecting. */
+function validateRequest(g: GlobalArgs): void {
+  if (!g.allowInsecureUrl && !/^https:\/\//i.test(g.url)) {
+    throw new Error(
+      `refusing ${
+        g.url.split(":")[0]
+      } URL: only https is allowed unless allowInsecureUrl is set`,
+    );
+  }
+  expectedChecksum(g);
+}
+
+/**
+ * The download command. curl holds redirects to the same schemes as the URL
+ * (it follows them with -L) and gives up on a server that stops answering.
+ *
+ * wget has no way to keep a redirect on https (GNU --https-only applies only
+ * to recursive downloads, and BusyBox wget lacks it), so it gets only the
+ * flags every wget accepts: -T bounds a stalled read, and timeout(1) bounds
+ * the whole download where the host has it (macOS and some busybox builds do
+ * not). `wgetAllowed` decides whether wget may be used at all.
+ */
+export function downloadCommand(
+  tool: "curl" | "wget",
+  g: GlobalArgs,
+  staged: string,
+): string {
+  const url = shellEscape(g.url);
+  const out = shellEscape(staged);
+  if (tool === "curl") {
+    const protos = g.allowInsecureUrl ? "=https,http,ftp" : "=https";
+    return `curl -fsSL --proto ${protos} --proto-redir ${protos} ` +
+      `--connect-timeout ${g.connectTimeout} --max-time ${g.timeout} ` +
+      `-o ${out} ${url}`;
+  }
+  const wget = `wget -q -T ${g.connectTimeout} -O ${out} ${url}`;
+  return `if command -v timeout >/dev/null 2>&1; then timeout ${g.timeout} ${wget}; else ${wget}; fi`;
+}
+
+/**
+ * Refuses a wget download that could arrive over plain http unverified: wget
+ * cannot stop an https URL redirecting to http, so without curl a download is
+ * allowed only with a checksum (which catches a replaced file whatever the
+ * transport) or with allowInsecureUrl.
+ */
+export function wgetAllowed(g: GlobalArgs): void {
+  if (g.allowInsecureUrl || expectedChecksum(g) !== null) return;
+  throw new Error(
+    "curl is not installed on the host, and wget cannot keep a redirect on " +
+      "https; set checksum (or install curl) to download without " +
+      "allowInsecureUrl",
+  );
 }
 
 function detectChanges(g: GlobalArgs, current: Current) {
@@ -219,7 +310,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/fetch",
-  version: "2026.11.15.3",
+  version: "2026.11.15.4",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -242,6 +333,12 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.15.4",
+      description:
+        "Add optional nodeHostKeys, allowInsecureUrl and requireChecksum (default false), connectTimeout (30) and timeout (600); http and ftp URLs and empty or partial checksums are now refused",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -251,6 +348,7 @@ export const model = {
     nodeUser: z.string().optional().describe("SSH username"),
     nodePort: z.number().optional().describe("SSH port"),
     nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    nodeHostKeys: nodeHostKeysInput,
     become: z.boolean().optional().describe("Enable sudo privilege escalation"),
     becomeUser: z.string().optional().describe("User to become via sudo"),
     becomePassword: z.string().optional().meta({ sensitive: true }).describe(
@@ -277,6 +375,7 @@ export const model = {
           host: g.nodeHost,
         });
         try {
+          validateRequest(g);
           const client = await connect(g);
           const current = await gather(client, g);
           const changes = detectChanges(g, current);
@@ -327,6 +426,7 @@ export const model = {
           host: g.nodeHost,
         });
         try {
+          validateRequest(g);
           const client = await connect(g);
           const current = await gather(client, g);
           const changes = detectChanges(g, current);
@@ -390,16 +490,16 @@ export const model = {
               "command -v curl",
               so,
             );
-            let downloadCmd: string;
-            if (curlCheck.exitCode === 0) {
-              downloadCmd = `curl -fsSL -o ${shellEscape(staged)} ${
-                shellEscape(g.url)
-              }`;
-            } else {
-              downloadCmd = `wget -q -O ${shellEscape(staged)} ${
-                shellEscape(g.url)
-              }`;
+            const tool = curlCheck.exitCode === 0 ? "curl" : "wget";
+            if (tool === "wget") {
+              try {
+                wgetAllowed(g);
+              } catch (err) {
+                await discardStaged();
+                throw err;
+              }
             }
+            const downloadCmd = downloadCommand(tool, g, staged);
 
             const dlResult = await execSudo(
               client,
@@ -409,7 +509,13 @@ export const model = {
             if (dlResult.exitCode !== 0) {
               await discardStaged();
               throw new Error(
-                `Download failed: ${dlResult.stderr || dlResult.stdout}`,
+                // wget -q prints nothing; the exit code (124 from
+                // timeout(1), 4 for a network failure) is all there is.
+                `Download failed (exit ${dlResult.exitCode})${
+                  (dlResult.stderr || dlResult.stdout).trim()
+                    ? `: ${(dlResult.stderr || dlResult.stdout).trim()}`
+                    : ""
+                }`,
               );
             }
 

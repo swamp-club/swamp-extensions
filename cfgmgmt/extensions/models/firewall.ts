@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { exec, execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked } from "./_lib/checks.ts";
@@ -48,6 +49,9 @@ const GlobalArgsSchema = z.object({
   ensure: z.enum(["present", "absent"]).default("present").describe(
     "Whether the rule should be present or absent",
   ),
+  allowWidening: z.boolean().default(false).describe(
+    "Add an allow rule open to every address (no address, or any /0, on the remote side: source inbound, destination outbound) even though a deny or reject rule covers the same port",
+  ),
   allowRemovingOwnAccess: z.boolean().default(false).describe(
     "Remove an inbound allow rule even when it admits this run's own SSH session",
   ),
@@ -55,6 +59,7 @@ const GlobalArgsSchema = z.object({
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
   nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  nodeHostKeys,
   become: z.boolean().default(false).describe(
     "Enable sudo privilege escalation",
   ),
@@ -89,6 +94,12 @@ const StateSchema = z.object({
     ),
     ruleExists: z.boolean().describe("Whether the rule currently exists"),
     ruleDetails: z.string().nullable().describe("Details of the matched rule"),
+    denyRules: z.array(z.string()).optional().describe(
+      "Deny and reject rules on the same port, protocol and direction (single-port rules only)",
+    ),
+    shadowedBy: z.string().nullable().optional().describe(
+      "For an allow rule that exists: a deny or reject rule evaluated before it that covers its traffic, so the allow has no effect",
+    ),
     narrowerRule: z.string().nullable().describe(
       "A rule limited to a destination that the wanted rule would widen",
     ),
@@ -220,12 +231,210 @@ function unmapped(n: Network): Network {
   return { family: 4, bits: n.bits & 0xffffffffn, prefix: n.prefix - 96 };
 }
 
+/** The address on the far side of the traffic: source inbound, destination outbound. */
+function remoteOf(g: Pick<GlobalArgs, "direction" | "source" | "destination">) {
+  return g.direction === "in" ? g.source : g.destination;
+}
+
+/** An address that admits everyone: none at all, or a /0 in either family. */
+export function isWholeAddressSpace(address: string | null | undefined) {
+  if (address === undefined || address === null) return true;
+  const net = parseNetwork(address);
+  return net !== null && unmapped(net).prefix === 0;
+}
+
+/**
+ * Whether network `outer` contains all of network `inner`. No address is
+ * every address in both families; an explicit network, /0 included, covers
+ * only its own family.
+ */
+function covers(outer: string | null, inner: string | null): boolean {
+  if (outer === null) return true;
+  if (inner === null) return false;
+  const o = parseNetwork(outer!);
+  const i = parseNetwork(inner!);
+  if (!o || !i) return false;
+  const a = unmapped(o);
+  const b = unmapped(i);
+  if (a.family !== b.family || a.prefix > b.prefix) return false;
+  const shift = BigInt((a.family === 4 ? 32 : 128) - a.prefix);
+  return (a.bits >> shift) === (b.bits >> shift);
+}
+
+/** A deny or reject rule found in a backend listing, with its addresses. */
+interface DenyRule {
+  line: string;
+  /**
+   * Whether the rule has no conditions beyond protocol, port, addresses and
+   * target (no `!` negation, interface or state match), so it is known to
+   * drop all the traffic its addresses describe.
+   */
+  plain: boolean;
+  /** Position in evaluation order; firewalld evaluates every deny first. */
+  index: number;
+  source: string | null;
+  destination: string | null;
+}
+
+/**
+ * Deny and reject rules on the wanted port, protocol and direction, in the
+ * single-port forms this model writes. Port ranges, multiport rules and
+ * firewalld services are not recognised.
+ */
+function findDenies(
+  backend: string,
+  listing: string,
+  g: GlobalArgs,
+): DenyRule[] {
+  const out: DenyRule[] = [];
+  for (const [index, raw] of listing.split("\n").entries()) {
+    const line = raw.trim();
+    if (backend === "ufw") {
+      const m = line.match(
+        /^(?:(\S+)\s+)?(\d+\/\w+)(?:\s+\(v6\))?\s+(DENY|REJECT)(?:\s+(IN|OUT|FWD))?\s+(\S+)/,
+      );
+      if (!m || m[2] !== `${g.port}/${g.protocol}`) continue;
+      if ((m[4] === "OUT" ? "out" : "in") !== g.direction) continue;
+      const address = (a: string | undefined) =>
+        a === undefined || a === "Anywhere" ? null : a;
+      out.push({
+        line,
+        plain: true,
+        index,
+        source: address(m[5]),
+        destination: address(m[1]),
+      });
+    } else if (backend === "firewalld") {
+      const port = line.match(/\bport port="([^"]*)" protocol="([^"]*)"/);
+      if (!port || port[1] !== String(g.port) || port[2] !== g.protocol) {
+        continue;
+      }
+      if (!/\s(drop|reject)(?:\s|$)/.test(line)) continue;
+      out.push({
+        line,
+        // Only an address, a port and the action: no other condition.
+        plain:
+          !/\b(not|interface|ipset|mark|icmp|forward-port|limit|log|audit)\b/
+            .test(line.replace(/"[^"]*"/g, '""')),
+        index: -1,
+        source: line.match(/\bsource address="([^"]*)"/)?.[1] ?? null,
+        destination: firewalldDestination(line),
+      });
+    } else if (backend === "iptables") {
+      if (!/^-A\s/.test(line)) continue;
+      const opt = iptablesOptions(line);
+      const proto = opt("-p");
+      if (proto !== g.protocol && proto !== PROTOCOL_NUMBER[g.protocol]) {
+        continue;
+      }
+      if (opt("--dport") !== String(g.port)) continue;
+      const target = opt("-j");
+      if (target !== "DROP" && target !== "REJECT") continue;
+      out.push({
+        line,
+        plain: iptablesPlain(line),
+        index,
+        source: opt("-s"),
+        destination: opt("-d"),
+      });
+    }
+  }
+  return out;
+}
+
+/** iptables options a deny may carry and still drop all traffic to its port. */
+const PLAIN_IPTABLES = new Set([
+  "-A",
+  "-p",
+  "-m",
+  "--dport",
+  "-s",
+  "-d",
+  "-j",
+  // iptables -S always prints REJECT with the reply it sends.
+  "--reject-with",
+]);
+
+/**
+ * Whether an `iptables -S` rule has only protocol, port, address and target
+ * options: no `!`, no `-i`/`-o`, no state or conntrack match.
+ */
+function iptablesPlain(line: string): boolean {
+  const tokens = line.replace(IPTABLES_COMMENT, "").trim().split(/\s+/);
+  for (let i = 0; i < tokens.length; i += 2) {
+    if (!PLAIN_IPTABLES.has(tokens[i])) return false;
+    if (tokens[i] === "-m" && !["tcp", "udp"].includes(tokens[i + 1])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * The first deny that is evaluated before the allow at `allowIndex` and
+ * covers all its traffic: its far-side address contains the allow's, and its
+ * near side is unrestricted or the same.
+ */
+function shadowingDeny(
+  denies: DenyRule[],
+  allowIndex: number,
+  g: GlobalArgs,
+): string | null {
+  const near = (r: { source?: string | null; destination?: string | null }) =>
+    (g.direction === "in" ? r.destination : r.source) ?? null;
+  const far = (r: { source?: string | null; destination?: string | null }) =>
+    (g.direction === "in" ? r.source : r.destination) ?? null;
+  for (const d of denies) {
+    if (!d.plain || d.index >= allowIndex) continue;
+    if (!covers(far(d), far(g))) continue;
+    if (near(d) !== null && near(d) !== near(g)) continue;
+    return d.line;
+  }
+  return null;
+}
+
+/**
+ * Refuses an allow open to every address on a port a deny or reject covers:
+ * on a backend that evaluates the new rule first, or once the deny is gone,
+ * it opens the port to everyone.
+ */
+function refuseWidening(g: GlobalArgs, current: Current): void {
+  if (
+    g.ensure !== "present" || g.action !== "allow" || g.allowWidening ||
+    !isWholeAddressSpace(remoteOf(g)) || !current.denyRules?.length
+  ) {
+    return;
+  }
+  throw new Error(
+    `refusing to allow ${g.port}/${g.protocol} ${
+      g.direction === "in" ? "from" : "to"
+    } every address: it would override ${current.denyRules.join("; ")}. ` +
+      `Set allowWidening to add it anyway`,
+  );
+}
+
+/** Says so when the allow rule has no effect because a deny comes first. */
+function warnShadowed(context: Context, g: GlobalArgs, current: Current) {
+  if (!current.shadowedBy) return;
+  context.logger.warn(
+    "Firewall rule {port}/{protocol} ({action}) on {host} has no effect: {deny} is evaluated first",
+    {
+      port: g.port,
+      protocol: g.protocol,
+      action: g.action,
+      host: g.nodeHost,
+      deny: current.shadowedBy,
+    },
+  );
+}
+
 function connect(g: GlobalArgs) {
   return getConnection({
     host: g.nodeHost,
     port: g.nodePort,
     username: g.nodeUser,
     privateKeyPath: g.nodeIdentityFile,
+    hostKeys: g.nodeHostKeys,
   });
 }
 
@@ -281,20 +490,25 @@ function ufwAddress(cidr: string): string {
  */
 function ufwLineMatches(line: string, g: GlobalArgs): boolean {
   const m = line.trim().match(
-    /^(?:(\S+)\s+)?(\d+\/\w+)(?:\s+\(v6\))?\s+(ALLOW|DENY|REJECT|LIMIT)(?:\s+(IN|OUT|FWD))?\s+(\S+)/,
+    /^(?:(\S+)\s+)?(\d+\/\w+)(\s+\(v6\))?\s+(ALLOW|DENY|REJECT|LIMIT)(?:\s+(IN|OUT|FWD))?\s+(\S+)/,
   );
   if (!m) return false;
-  const [, destination, to, action, dir, from] = m;
-  if (
-    (destination ?? null) !==
-      (g.destination ? ufwAddress(g.destination) : null)
-  ) {
+  const [, destination, to, v6, action, dir, from] = m;
+  // ufw lists a rule for every address as two lines, the IPv6 one marked
+  // (v6): a /0 in one family names only that family's line.
+  for (const address of [g.source, g.destination]) {
+    const family = wholeSpaceFamily(address);
+    if (family !== null && family !== (v6 ? 6 : 4)) return false;
+  }
+  const wanted = asListed(g.destination);
+  if ((destination ?? null) !== (wanted ? ufwAddress(wanted) : null)) {
     return false;
   }
   if (to !== `${g.port}/${g.protocol}`) return false;
   if (action !== UFW_ACTION[g.action]) return false;
   if ((dir === "OUT" ? "out" : "in") !== g.direction) return false;
-  if (from !== (g.source ? ufwAddress(g.source) : "Anywhere")) return false;
+  const source = asListed(g.source);
+  if (from !== (source ? ufwAddress(source) : "Anywhere")) return false;
   if (g.comment === undefined) return true;
   return line.trim().match(/\s#\s(.*)$/)?.[1].trim() === g.comment;
 }
@@ -334,6 +548,31 @@ function firewalldRuleMatches(line: string, g: GlobalArgs): boolean {
   if (firewalldDestination(line) !== (g.destination ?? null)) return false;
   const action = line.match(/\s(accept|drop|reject)(?:\s|$)/);
   return action?.[1] === FIREWALLD_ACTION[g.action];
+}
+
+/**
+ * An address as ufw and iptables list it: a /0 network, which matches every
+ * address, is stored as no address at all (`-s 0.0.0.0/0` is listed without
+ * `-s`, and ufw shows `Anywhere`). Compared as written, a rule added with one
+ * would never be found again and would be re-added on every run.
+ */
+function asListed(
+  address: string | undefined,
+  family?: 4 | 6,
+): string | undefined {
+  const whole = wholeSpaceFamily(address);
+  return whole !== null && (family === undefined || whole === family)
+    ? undefined
+    : address;
+}
+
+/** The family of an explicit /0 network (0.0.0.0/0 is 4, ::/0 is 6), else null. */
+function wholeSpaceFamily(address: string | undefined): 4 | 6 | null {
+  if (address === undefined) return null;
+  const net = parseNetwork(address);
+  if (net === null) return null;
+  const u = unmapped(net);
+  return u.prefix === 0 ? u.family : null;
 }
 
 function withPrefix(cidr: string): string {
@@ -380,16 +619,19 @@ function iptablesRuleMatches(line: string, g: GlobalArgs): boolean {
   if (opt("--dport") !== String(g.port)) return false;
   if (opt("-j") !== IPTABLES_TARGET[g.action]) return false;
   const source = opt("-s");
+  // iptables -S lists IPv4 rules only, so only an IPv4 /0 is "no address".
+  const wantedSource = asListed(g.source, 4);
   if (
     (source === null ? null : withPrefix(source)) !==
-      (g.source ? withPrefix(g.source) : null)
+      (wantedSource ? withPrefix(wantedSource) : null)
   ) {
     return false;
   }
   const destination = opt("-d");
+  const wantedDestination = asListed(g.destination, 4);
   if (
     (destination === null ? null : withPrefix(destination)) !==
-      (g.destination ? withPrefix(g.destination) : null)
+      (wantedDestination ? withPrefix(wantedDestination) : null)
   ) {
     return false;
   }
@@ -441,16 +683,21 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   let ruleExists = false;
   let ruleDetails: string | null = null;
   let narrowerRule: string | null = null;
+  let denies: DenyRule[] = [];
+  // Where the wanted rule sits in evaluation order, for shadowing.
+  let ruleIndex = Infinity;
 
   if (backend === "ufw") {
     const result = await execChecked(client, `ufw status`, so, "ufw status");
-    for (const line of result.stdout.split("\n")) {
+    for (const [i, line] of result.stdout.split("\n").entries()) {
       if (ufwLineMatches(line, g)) {
         ruleExists = true;
         ruleDetails = line.trim();
+        ruleIndex = i;
         break;
       }
     }
+    denies = findDenies(backend, result.stdout, g);
   } else if (backend === "firewalld") {
     if (g.direction !== "in") {
       throw new Error("the firewalld backend manages inbound rules only");
@@ -470,20 +717,25 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
         ruleExists = true;
         ruleDetails = pattern;
       }
-    } else {
-      const result = await execChecked(
-        client,
-        `firewall-cmd --list-rich-rules`,
-        so,
-        "firewall-cmd --list-rich-rules",
-      );
+    }
+    const rich = await execChecked(
+      client,
+      `firewall-cmd --list-rich-rules`,
+      so,
+      "firewall-cmd --list-rich-rules",
+    );
+    if (!firewalldUsesPort(g)) {
       ({ ruleExists, ruleDetails, narrowerRule } = findRule(
-        result.stdout,
+        rich.stdout,
         g,
         firewalldRuleMatches,
         firewalldDestination,
       ));
     }
+    // firewalld evaluates drop and reject rich rules before accept rich
+    // rules and plain ports, so any covering deny comes first.
+    denies = findDenies(backend, rich.stdout, g);
+    ruleIndex = 0;
   } else if (backend === "iptables") {
     const chain = g.direction === "in" ? "INPUT" : "OUTPUT";
     const result = await execChecked(
@@ -498,13 +750,41 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
       iptablesRuleMatches,
       iptablesDestination,
     ));
+    if (ruleDetails !== null) {
+      ruleIndex = result.stdout.split("\n").findIndex((l) =>
+        l.trim() === ruleDetails
+      );
+    }
+    denies = findDenies(backend, result.stdout, g);
   }
 
-  return { backend, ruleExists, ruleDetails, narrowerRule };
+  const shadowedBy = g.action === "allow" && ruleExists
+    ? shadowingDeny(denies, ruleIndex, g)
+    : null;
+  return {
+    backend,
+    ruleExists,
+    ruleDetails,
+    narrowerRule,
+    denyRules: denies.map((d) => d.line),
+    shadowedBy,
+  };
 }
 
 function detectChanges(g: GlobalArgs, current: Current) {
   const changes: string[] = [];
+  if (
+    g.ensure === "present" && !current.ruleExists && g.action === "allow" &&
+    !g.allowWidening && isWholeAddressSpace(remoteOf(g)) &&
+    current.denyRules?.length
+  ) {
+    changes.push(
+      `refused: an allow from every address would override ${
+        current.denyRules.join("; ")
+      } (set allowWidening)`,
+    );
+    return changes;
+  }
   if (g.ensure === "present" && !current.ruleExists) {
     changes.push(
       current.narrowerRule
@@ -795,6 +1075,8 @@ function emptyCurrent(): Current {
     ruleExists: false,
     ruleDetails: null,
     narrowerRule: null,
+    denyRules: [],
+    shadowedBy: null,
   };
 }
 
@@ -805,7 +1087,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.11.15.3",
+  version: "2026.11.15.4",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -830,6 +1112,12 @@ export const model = {
         "No schema changes; firewalld undoes only its own write, and iptables does not guard IPv6 sessions",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.15.4",
+      description:
+        "Add optional nodeHostKeys and allowWidening (default false); an allow from every address on a port a deny or reject covers is now refused unless allowWidening is set; state reports denyRules and shadowedBy; a /0 rule on ufw or iptables is found again instead of re-added",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -839,6 +1127,7 @@ export const model = {
     nodeUser: z.string().optional().describe("SSH username"),
     nodePort: z.number().optional().describe("SSH port"),
     nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    nodeHostKeys: nodeHostKeysInput,
     become: z.boolean().optional().describe("Enable sudo privilege escalation"),
     becomeUser: z.string().optional().describe("User to become via sudo"),
     becomePassword: z.string().optional().meta({ sensitive: true }).describe(
@@ -872,6 +1161,7 @@ export const model = {
           validateAddresses(g);
           const client = await connect(g);
           const current = await gather(client, g);
+          warnShadowed(context, g, current);
           const changes = detectChanges(g, current);
           const status = changes.length === 0
             ? "compliant" as const
@@ -945,6 +1235,7 @@ export const model = {
           const changes = detectChanges(g, current);
 
           if (changes.length === 0) {
+            warnShadowed(context, g, current);
             const handle = await context.writeResource("state", g.nodeHost, {
               port: g.port,
               protocol: g.protocol,
@@ -968,6 +1259,8 @@ export const model = {
             );
             return { dataHandles: [handle] };
           }
+
+          refuseWidening(g, current);
 
           if (g.ensure === "present" && current.narrowerRule) {
             throw new Error(
@@ -999,6 +1292,7 @@ export const model = {
           }
 
           const updated = await gather(client, g);
+          warnShadowed(context, g, updated);
           const handle = await context.writeResource("state", g.nodeHost, {
             port: g.port,
             protocol: g.protocol,

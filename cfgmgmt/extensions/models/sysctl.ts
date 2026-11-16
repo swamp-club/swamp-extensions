@@ -15,6 +15,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execChecked } from "./_lib/checks.ts";
 import {
@@ -25,9 +26,33 @@ import {
 } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 
+/**
+ * A sysctl name: segments separated by `.` or `/` (the slash form keeps a dot
+ * inside a segment, as in an interface name like eth0.100). Nothing that
+ * sysctl.d would read as more than one name: no spaces, `=`, globs, or a
+ * leading `-` (which tells systemd to ignore errors).
+ */
+const SYSCTL_KEY =
+  /^[A-Za-z0-9_][A-Za-z0-9_+@-]*(?:[./][A-Za-z0-9_][A-Za-z0-9_+@-]*)*$/;
+
+/**
+ * Control characters other than tab. A line break would end the setting in
+ * the sysctl.d file, and the text after it would be read as another one.
+ */
+// deno-lint-ignore no-control-regex
+const CONTROL_CHARS = /[\x00-\x08\x0a-\x1f\x7f]/;
+
 const GlobalArgsSchema = z.object({
-  key: z.string().describe("Sysctl key (e.g. net.ipv4.ip_forward)"),
-  value: z.string().describe("Desired value"),
+  key: z.string().regex(
+    SYSCTL_KEY,
+    "key must be a sysctl name: letters, digits, '_', '-', '+', '@' in segments separated by '.' or '/'",
+  ).describe("Sysctl key (e.g. net.ipv4.ip_forward)"),
+  value: z.string().refine((v) => !CONTROL_CHARS.test(v), {
+    message:
+      "value must not contain a line break or other control character (tab is allowed): text after a line break would become a separate kernel setting",
+  }).describe(
+    "Desired value (multi-value keys separate values with spaces or tabs)",
+  ),
   ensure: z.enum(["present", "absent"]).default("present").describe(
     "Whether the sysctl parameter should be present or absent",
   ),
@@ -35,6 +60,7 @@ const GlobalArgsSchema = z.object({
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
   nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  nodeHostKeys,
   become: z.boolean().default(false).describe(
     "Enable sudo privilege escalation",
   ),
@@ -84,6 +110,7 @@ function connect(g: GlobalArgs) {
     port: g.nodePort,
     username: g.nodeUser,
     privateKeyPath: g.nodeIdentityFile,
+    hostKeys: g.nodeHostKeys,
   });
 }
 
@@ -159,7 +186,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/sysctl",
-  version: "2026.11.15.3",
+  version: "2026.11.15.4",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -181,6 +208,12 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.15.4",
+      description:
+        "Add optional nodeHostKeys; key must be a sysctl name and value may not contain a line break or other control character; existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -190,6 +223,7 @@ export const model = {
     nodeUser: z.string().optional().describe("SSH username"),
     nodePort: z.number().optional().describe("SSH port"),
     nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    nodeHostKeys: nodeHostKeysInput,
     become: z.boolean().optional().describe("Enable sudo privilege escalation"),
     becomeUser: z.string().optional().describe("User to become via sudo"),
     becomePassword: z.string().optional().meta({ sensitive: true }).describe(

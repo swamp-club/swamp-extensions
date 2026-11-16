@@ -195,12 +195,13 @@ Every model writes a `status` field to its output. The four possible values are:
 All models (except `@swamp/cfgmgmt/node`, which uses its own field names) share
 these connection fields:
 
-| Field              | Type   | Default  | Required | Notes                             |
-| ------------------ | ------ | -------- | -------- | --------------------------------- |
-| `nodeHost`         | string | —        | yes      | Hostname or IP of the remote node |
-| `nodeUser`         | string | `"root"` | no       | SSH username                      |
-| `nodePort`         | number | `22`     | no       | SSH port                          |
-| `nodeIdentityFile` | string | —        | no       | Path to SSH private key           |
+| Field              | Type     | Default  | Required | Notes                             |
+| ------------------ | -------- | -------- | -------- | --------------------------------- |
+| `nodeHost`         | string   | —        | yes      | Hostname or IP of the remote node |
+| `nodeUser`         | string   | `"root"` | no       | SSH username                      |
+| `nodePort`         | number   | `22`     | no       | SSH port                          |
+| `nodeIdentityFile` | string   | —        | no       | Path to SSH private key           |
+| `nodeHostKeys`     | string[] | —        | no       | Expected host public keys (below) |
 
 Connections are multiplexed via OpenSSH `ControlMaster` sockets, so multiple
 models targeting the same host reuse a single SSH connection. Different identity
@@ -210,12 +211,23 @@ connection that goes silent mid-run (a firewall change that drops it, a host
 that disappears) is given up after about a minute, and the command running over
 it fails instead of waiting forever.
 
-**Host keys:** the models connect with `StrictHostKeyChecking=accept-new`. A
-host seen for the first time has its key accepted and stored in the runner's
-`known_hosts`; from then on, a key that changes is refused. To pin keys from the
-start instead of trusting the first connection, add each host's key to
-`~/.ssh/known_hosts` on the runner before the first run (for example from
-`ssh-keyscan`, checked against a fingerprint you obtained out of band).
+**Host keys:** set `nodeHostKeys` (`sshHostKeys` on `@swamp/cfgmgmt/node`) to
+the host's public keys, one OpenSSH line each, as in
+`/etc/ssh/ssh_host_ed25519_key.pub`. The host must then present one of them on
+every connection, or the model fails at once. The keys are checked against a
+known_hosts file swamp writes for that connection in its private socket
+directory, so the runner's own `~/.ssh/known_hosts` is neither read nor written,
+and ssh_config `HostName` mappings cannot point the lookup at another entry. A
+`KnownHostsCommand` in the runner's ssh_config is still consulted. Get the keys
+from the host's provisioning (cloud-init output, an image build) or from
+`ssh-keyscan` checked against a fingerprint you obtained out of band. In a
+factory, put `nodeHostKeys` in `inputs` beside the other connection fields so
+each host gets its own.
+
+Without `nodeHostKeys` the models connect with
+`StrictHostKeyChecking=accept-new`: a host seen for the first time has its key
+accepted and stored in the runner's `known_hosts`; from then on, a key that
+changes is refused.
 
 ## Multi-host factory pattern
 
@@ -314,6 +326,15 @@ privilege escalation via `sudo`:
 When `become: true`, all remote commands are wrapped with `sudo`. If
 `becomePassword` is set, the password is piped to `sudo -S`; otherwise `sudo -n`
 (passwordless) is used.
+
+**Staging uploads.** Files the models write are uploaded into a fresh 0700
+directory in `/tmp` and moved into place from there, already carrying the
+`owner`, `group` and `mode` you asked for, so another local user never sees the
+content with looser permissions. With a `becomeUser` other than root, the staged
+copy is granted to that one user with `setfacl`. Hosts without it (no `acl`
+package, or macOS) refuse a write whose `mode` gives others no read access, or
+one marked `secret`, rather than make the staged copy readable to everyone;
+other writes fall back to a 0644 copy in a 0711 directory.
 
 `@swamp/cfgmgmt/node` does not support `become` — it connects as the SSH user
 directly. `@swamp/cfgmgmt/homebrew` accepts the `become` fields in its schema
@@ -428,16 +449,17 @@ ownership/permissions, or remove.
 
 ### Fields
 
-| Field             | Type   | Default | Required | Notes                                                                                                                                          |
-| ----------------- | ------ | ------- | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `path`            | string | —       | yes      | Absolute path of the file on the remote node                                                                                                   |
-| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                                                                                                      |
-| `content`         | string | —       | no       | Desired file content (only when `ensure: present`). When omitted, a missing file is created empty and an existing file's content is left alone |
-| `owner`           | string | —       | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                                                          |
-| `group`           | string | —       | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                                                          |
-| `mode`            | string | —       | no       | File permissions in octal (e.g. `"0644"`)                                                                                                      |
-| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                                                                                          |
-| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)                                                                                       |
+| Field             | Type    | Default | Required | Notes                                                                                                                                              |
+| ----------------- | ------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`            | string  | —       | yes      | Absolute path of the file on the remote node                                                                                                       |
+| `ensure`          | enum    | —       | yes      | `"present"` or `"absent"`                                                                                                                          |
+| `content`         | string  | —       | no       | Desired file content (only when `ensure: present`). When omitted, a missing file is created empty and an existing file's content is left alone     |
+| `owner`           | string  | —       | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                                                              |
+| `group`           | string  | —       | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                                                              |
+| `mode`            | string  | —       | no       | File permissions in octal (e.g. `"0644"`)                                                                                                          |
+| `secret`          | boolean | `false` | no       | The content is a secret: `current.contentSha256` is not stored, and staging never exposes it (see [Staging uploads](#privilege-escalation-become)) |
+| _(SSH fields)_    |         |         |          | See [SSH connection](#ssh-connection)                                                                                                              |
+| _(become fields)_ |         |         |          | See [Privilege escalation](#privilege-escalation-become)                                                                                           |
 
 ### Methods
 
@@ -458,7 +480,7 @@ ownership/permissions, or remove.
 | `current.owner`         | string?  | Current file owner                                   |
 | `current.group`         | string?  | Current file group                                   |
 | `current.mode`          | string?  | Current permissions (e.g. `"0644"`)                  |
-| `current.contentSha256` | string?  | SHA-256 hash of current content                      |
+| `current.contentSha256` | string?  | SHA-256 hash of current content; null with `secret`  |
 | `changes`               | string[] | List of changes detected or applied                  |
 | `error`                 | string?  | Error message if status is `failed`                  |
 | `timestamp`             | string   | ISO 8601 timestamp                                   |
@@ -527,17 +549,18 @@ interpolation), since this model generates config files, not HTML.
 
 ### Fields
 
-| Field             | Type   | Default | Required | Notes                                                                                 |
-| ----------------- | ------ | ------- | -------- | ------------------------------------------------------------------------------------- |
-| `path`            | string | —       | yes      | Absolute path of the file on the remote node                                          |
-| `ensure`          | enum   | —       | yes      | `"present"` or `"absent"`                                                             |
-| `template`        | string | —       | no       | EJS template string. Required when `ensure: present`                                  |
-| `variables`       | object | `{}`    | no       | Key-value map passed to the EJS template                                              |
-| `owner`           | string | —       | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names)) |
-| `group`           | string | —       | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names)) |
-| `mode`            | string | —       | no       | File permissions in octal (e.g. `"0644"`)                                             |
-| _(SSH fields)_    |        |         |          | See [SSH connection](#ssh-connection)                                                 |
-| _(become fields)_ |        |         |          | See [Privilege escalation](#privilege-escalation-become)                              |
+| Field             | Type    | Default | Required | Notes                                                                                                                                              |
+| ----------------- | ------- | ------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `path`            | string  | —       | yes      | Absolute path of the file on the remote node                                                                                                       |
+| `ensure`          | enum    | —       | yes      | `"present"` or `"absent"`                                                                                                                          |
+| `template`        | string  | —       | no       | EJS template string. Required when `ensure: present`                                                                                               |
+| `variables`       | object  | `{}`    | no       | Key-value map passed to the EJS template                                                                                                           |
+| `owner`           | string  | —       | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                                                              |
+| `group`           | string  | —       | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                                                              |
+| `mode`            | string  | —       | no       | File permissions in octal (e.g. `"0644"`)                                                                                                          |
+| `secret`          | boolean | `false` | no       | The content is a secret: `current.contentSha256` is not stored, and staging never exposes it (see [Staging uploads](#privilege-escalation-become)) |
+| _(SSH fields)_    |         |         |          | See [SSH connection](#ssh-connection)                                                                                                              |
+| _(become fields)_ |         |         |          | See [Privilege escalation](#privilege-escalation-become)                                                                                           |
 
 ### Methods
 
@@ -558,7 +581,7 @@ interpolation), since this model generates config files, not HTML.
 | `current.owner`         | string?  | Current file owner                                   |
 | `current.group`         | string?  | Current file group                                   |
 | `current.mode`          | string?  | Current permissions (e.g. `"0644"`)                  |
-| `current.contentSha256` | string?  | SHA-256 hash of current content                      |
+| `current.contentSha256` | string?  | SHA-256 hash of current content; null with `secret`  |
 | `changes`               | string[] | List of changes detected or applied                  |
 | `error`                 | string?  | Error message if status is `failed`                  |
 | `timestamp`             | string   | ISO 8601 timestamp                                   |
@@ -1763,10 +1786,17 @@ Manage kernel parameters via sysctl, with persistence.
 | Field             | Type   | Default     | Required | Notes                                                    |
 | ----------------- | ------ | ----------- | -------- | -------------------------------------------------------- |
 | `key`             | string | —           | yes      | Sysctl key (e.g. `net.ipv4.ip_forward`)                  |
-| `value`           | string | —           | yes      | Desired value                                            |
+| `value`           | string | —           | yes      | Desired value; no line breaks or control characters      |
 | `ensure`          | enum   | `"present"` | no       | `"present"` or `"absent"`                                |
 | _(SSH fields)_    |        |             |          | See [SSH connection](#ssh-connection)                    |
 | _(become fields)_ |        |             |          | See [Privilege escalation](#privilege-escalation-become) |
+
+Both are checked before anything connects. `key` must be a sysctl name: segments
+of letters, digits, `_`, `-`, `+` or `@`, separated by `.` or `/` (the slash
+form keeps a dot inside a segment, as in `net.ipv4.conf.eth0/100.rp_filter`).
+`value` may contain spaces and tabs (for multi-value keys) but no line break or
+other control character: the value is written to a file in `/etc/sysctl.d`,
+where text after a line break would become a second kernel setting.
 
 ### Methods
 
@@ -1959,6 +1989,7 @@ iptables).
 | `destination`            | string  | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)                          |
 | `comment`                | string  | —           | no       | Rule comment; ufw and iptables only (see below)                            |
 | `ensure`                 | enum    | `"present"` | no       | `"present"` or `"absent"`                                                  |
+| `allowWidening`          | boolean | `false`     | no       | Add an allow open to every address on a port a deny covers (see below)     |
 | `allowRemovingOwnAccess` | boolean | `false`     | no       | Remove the rule even when it admits this run's own SSH session (see below) |
 | _(SSH fields)_           |         |             |          | See [SSH connection](#ssh-connection)                                      |
 | _(become fields)_        |         |             |          | See [Privilege escalation](#privilege-escalation-become)                   |
@@ -1983,6 +2014,8 @@ iptables).
 | `current.ruleExists`   | boolean  | Whether the rule exists                                     |
 | `current.ruleDetails`  | string?  | Details of the matched rule                                 |
 | `current.narrowerRule` | string?  | Rule limited to a destination (see below)                   |
+| `current.denyRules`    | string[] | Deny and reject rules on the same port (see below)          |
+| `current.shadowedBy`   | string?  | A deny evaluated before the allow that covers it (below)    |
 | `changes`              | string[] | List of changes detected or applied                         |
 | `preCheck`             | string?  | The backend check `apply` ran before the change (see below) |
 | `error`                | string?  | Error message if status is `failed`                         |
@@ -2007,6 +2040,8 @@ Set `destination` and `comment` when several rules share a port and source, so
   `198.51.100.5` does not match a stored `198.51.100.5/32`. Use canonical form:
   `198.51.100.5/24` or upper-case IPv6 may never match, and the rule would be
   re-applied on every run.
+- **A `/0` network** (`0.0.0.0/0`, `::/0`) matches a rule with no address on ufw
+  and iptables, which list it that way (ufw shows `Anywhere`).
 
 Comments differ per backend:
 
@@ -2058,8 +2093,33 @@ destinations never match.
   `allowRemovingOwnAccess: true` to remove the rule anyway. Adding `deny` or
   `reject` rules is never refused.
 
-Apart from the address check, these checks run only in `apply`: `check` can
+- **The allow opens a port a deny guards to every address.** `ensure: present`
+  on an `allow` rule open to every address is refused when a `deny` or `reject`
+  rule on the same port, protocol and direction exists, and the error names that
+  rule. Open to every address means the far side of the traffic (`source` for
+  `in`, `destination` for `out`) is unset or a `/0` in either family
+  (`0.0.0.0/0`, `::/0`). Whether such a rule would take effect depends on rule
+  order, which differs between backends and changes when the deny is removed, so
+  opening the port to everyone has to be asked for: set `allowWidening: true`.
+  `check` reports the refusal as a change.
+
+Apart from the address checks, these checks run only in `apply`: `check` can
 report `non_compliant` for a change `apply` then refuses.
+
+### Deny rules and shadowing
+
+`current.denyRules` lists the deny and reject rules on the wanted port, protocol
+and direction, in the single-port form this model writes. Port ranges
+(`20:25/tcp`), iptables `multiport` rules and firewalld services are not
+recognised, so this is not an audit of the whole ruleset. On the iptables
+backend only the IPv4 rules (`iptables`, not `ip6tables`) are read.
+
+`current.shadowedBy` names a deny that comes before an existing allow and covers
+all its traffic, so the allow has no effect: the deny's far-side address
+contains the allow's, and its near side is unset or the same. Order is the
+listing order for ufw and iptables; firewalld evaluates every deny and reject
+rich rule before accept rules and plain ports. A shadowed allow is also logged
+as a warning.
 
 ### Narrower rules
 
@@ -2515,22 +2575,44 @@ Ansible's `get_url` or Chef's `remote_file`.
 
 ### Fields
 
-| Field             | Type    | Default    | Required | Notes                                                                                                   |
-| ----------------- | ------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------- |
-| `url`             | string  | —          | yes      | URL to download                                                                                         |
-| `path`            | string  | —          | yes      | Absolute destination path on the remote node                                                            |
-| `checksum`        | string  | —          | no       | Expected checksum for idempotency; may carry an algorithm prefix (`sha256:...`) matching `checksumType` |
-| `checksumType`    | enum    | `"sha256"` | no       | `"sha256"`, `"sha1"`, or `"md5"`                                                                        |
-| `owner`           | string  | —          | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                   |
-| `group`           | string  | —          | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                   |
-| `mode`            | string  | —          | no       | File permissions in octal (e.g. `0755`)                                                                 |
-| `force`           | boolean | `false`    | no       | Re-download even if file exists and checksum matches                                                    |
-| _(SSH fields)_    |         |            |          | See [SSH connection](#ssh-connection)                                                                   |
-| _(become fields)_ |         |            |          | See [Privilege escalation](#privilege-escalation-become)                                                |
+| Field              | Type    | Default    | Required | Notes                                                                                                   |
+| ------------------ | ------- | ---------- | -------- | ------------------------------------------------------------------------------------------------------- |
+| `url`              | string  | —          | yes      | URL to download: https, or http and ftp with `allowInsecureUrl`                                         |
+| `allowInsecureUrl` | boolean | `false`    | no       | Allow http and ftp URLs, and redirects to them                                                          |
+| `path`             | string  | —          | yes      | Absolute destination path on the remote node                                                            |
+| `checksum`         | string  | —          | no       | Expected checksum for idempotency; may carry an algorithm prefix (`sha256:...`) matching `checksumType` |
+| `checksumType`     | enum    | `"sha256"` | no       | `"sha256"`, `"sha1"`, or `"md5"`                                                                        |
+| `requireChecksum`  | boolean | `false`    | no       | Refuse to download without a `checksum`                                                                 |
+| `connectTimeout`   | number  | `30`       | no       | Seconds to wait for the server to accept the connection                                                 |
+| `timeout`          | number  | `600`      | no       | Seconds the whole download may take                                                                     |
+| `owner`            | string  | —          | no       | File owner — a name or numeric id (see [User and group names](#user-and-group-names))                   |
+| `group`            | string  | —          | no       | File group — a name or numeric id (see [User and group names](#user-and-group-names))                   |
+| `mode`             | string  | —          | no       | File permissions in octal (e.g. `0755`)                                                                 |
+| `force`            | boolean | `false`    | no       | Re-download even if file exists and checksum matches                                                    |
+| _(SSH fields)_     |         |            |          | See [SSH connection](#ssh-connection)                                                                   |
+| _(become fields)_  |         |            |          | See [Privilege escalation](#privilege-escalation-become)                                                |
 
 **Idempotency:** If `checksum` is set, the file is only downloaded when the
 existing file's checksum doesn't match. After download, the checksum is verified
 and the file is removed on mismatch.
+
+**Checked before connecting:** a `checksum` that is set must be a whole digest
+of the right length for `checksumType` (64 hex digits for sha256). An empty one,
+or a prefix such as `sha256:` with nothing after it, is an error rather than a
+silent download without verification. An http or ftp `url` is refused unless
+`allowInsecureUrl` is set: a plain download can be replaced in transit.
+Redirects are held to the same rule by curl (`--proto-redir`). wget cannot keep
+a redirect on https, so on a host without curl a download needs a `checksum`
+(which catches a replaced file whatever the transport) or `allowInsecureUrl`.
+
+**Time limits:** curl gets `--connect-timeout` and `--max-time`. wget gets `-T`
+(a server that stops sending is given up on; the one timeout flag GNU and
+BusyBox wget share) and, where the host has `timeout(1)`, a limit on the whole
+download; macOS and some busybox hosts have no `timeout(1)`.
+
+**Upgrading:** a definition with an http or ftp `url`, or with `checksum: ""`,
+fails from 2026.11.15.4 on until it sets `allowInsecureUrl` or drops the empty
+checksum. Nothing is changed for it on upgrade.
 
 ### Methods
 

@@ -209,3 +209,49 @@ Deno.test("reboot check: always non_compliant with the current boot time", async
     }
   });
 });
+
+Deno.test("reboot apply: the probe for the host coming back checks the pinned host key", async () => {
+  const KEY =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+  await fast(() =>
+    withFakeSsh([
+      { match: "echo ready", stdout: `ready\n${AFTER}\n` },
+      { match: "uptime", stdout: `${BEFORE}\n` },
+    ], async () => {
+      // Records the probe's own ssh options, then hands over to the fake.
+      const dir = await Deno.makeTempDir();
+      const inner = Deno.env.get("PATH") ?? "";
+      try {
+        await Deno.writeTextFile(
+          `${dir}/ssh`,
+          `#!/bin/sh
+case "$*" in *"echo ready"*) printf '%s\\n' "$@" > "${dir}/probe-args" ;; esac
+PATH="${inner}" exec ssh "$@"
+`,
+          { mode: 0o755 },
+        );
+        Deno.env.set("PATH", `${dir}:${inner}`);
+        const ctx = fakeContext(
+          model.globalArguments.parse({
+            nodeHost: "reboot-pinned",
+            nodeHostKeys: [KEY],
+          }),
+        );
+        await model.methods.apply.execute({}, ctx);
+        assertEquals(ctx.writes[0].data.status, "applied");
+        const args = (await Deno.readTextFile(`${dir}/probe-args`)).split("\n");
+        assert(args.includes("StrictHostKeyChecking=yes"), args.join(" "));
+        assert(
+          args.some((a) => a.startsWith("UserKnownHostsFile=/")),
+          args.join(" "),
+        );
+        assert(args.includes("GlobalKnownHostsFile=/dev/null"), args.join(" "));
+        assert(args.some((a) => a.startsWith("HostKeyAlias=swamp-cfgmgmt-")));
+        assert(!args.includes("StrictHostKeyChecking=accept-new"));
+      } finally {
+        Deno.env.set("PATH", inner);
+        await Deno.remove(dir, { recursive: true });
+      }
+    })
+  );
+});

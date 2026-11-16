@@ -152,3 +152,33 @@ Deno.test("copy_file: a missing local source fails before touching the node", as
     });
   }
 });
+
+Deno.test("copy_file: a 0644 source is staged in a private dir and installed 0600", async () => {
+  await withSource(async (source) => {
+    await Deno.chmod(source, 0o644);
+    await withFakeSsh([
+      { match: "stat -c", stdout: "NOTFOUND\n", once: true },
+      { match: "stat -c", stdout: "regular file|root|root|600\n" },
+      { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+    ], async (fake) => {
+      const ctx = fakeContext(
+        args(source, { path: "/etc/app/key", mode: "0600", secret: true }),
+      );
+      await model.methods.apply.execute({}, ctx);
+      const cmds = await fake.commands();
+      const mkdir = cmds.find((c) =>
+        c.startsWith("mkdir -m 0700 '/tmp/.swamp-stage-")
+      );
+      const install = cmds.find((c) => c.includes("set -e"))!;
+      assertEquals(typeof mkdir, "string");
+      assertEquals(
+        install.indexOf(`chmod '0600' "$new"`) < install.indexOf("mv -f"),
+        true,
+      );
+      assertEquals(
+        (ctx.writes[0].data.current as Record<string, unknown>).contentSha256,
+        null,
+      );
+    });
+  });
+});

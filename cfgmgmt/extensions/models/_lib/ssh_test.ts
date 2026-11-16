@@ -21,9 +21,11 @@ import {
   assertStringIncludes,
 } from "@std/assert";
 import {
+  closeAll,
   exec,
   execSudo,
   getConnection,
+  hostKeyArgs,
   installStagedScript,
   prepareSocketDir,
   shellEscape,
@@ -95,9 +97,10 @@ Deno.test("writeFileAs without become stages then renames as the SSH user", asyn
   await withFakeSsh([], async (fake) => {
     await writeFileAs(await conn(), "/home/deploy/a", "hello");
     assertEquals(await fake.uploads(), new Map([["/home/deploy/a", "hello"]]));
-    const [install] = await fake.commands();
+    const [mkdir, install] = await fake.commands();
+    assert(mkdir.startsWith("mkdir -m 0700 '/tmp/.swamp-stage-"), mkdir);
     assert(!install.includes("sudo"), install);
-    assertStringIncludes(install, "/tmp/.swamp-upload-");
+    assertStringIncludes(install, "/tmp/.swamp-stage-");
     assertStringIncludes(install, "dest='/home/deploy/a'");
   });
 });
@@ -106,9 +109,9 @@ Deno.test("writeFileAs with become stages in /tmp then sudo-moves", async () => 
   await withFakeSsh([], async (fake) => {
     await writeFileAs(await conn(), "/etc/motd", "hi", { become: true });
     assertEquals(await fake.uploads(), new Map([["/etc/motd", "hi"]]));
-    const [install] = await fake.commands();
+    const [, install] = await fake.commands();
     assertStringIncludes(install, "sudo -n -u 'root' -- sh -c");
-    assertStringIncludes(install, "/tmp/.swamp-upload-");
+    assertStringIncludes(install, "/tmp/.swamp-stage-");
     assertStringIncludes(install, "/etc/motd");
   });
 });
@@ -125,8 +128,8 @@ Deno.test("writeFileAs removes the staged file when the move fails", async () =>
       }
       assert(threw);
       const cmds = await fake.commands();
-      assertEquals(cmds.length, 2);
-      assert(cmds[1].startsWith("rm -f '/tmp/.swamp-upload-"));
+      assertEquals(cmds.length, 3);
+      assert(cmds[2].startsWith("rm -rf '/tmp/.swamp-stage-"), cmds[2]);
     },
   );
 });
@@ -434,6 +437,360 @@ exit 0
   } finally {
     if (originalPath === undefined) Deno.env.delete("PATH");
     else Deno.env.set("PATH", originalPath);
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+async function runInstallFinal(
+  staged: string,
+  dest: string,
+  final: { mode?: string },
+): Promise<number> {
+  const user = new TextDecoder().decode(
+    (await new Deno.Command("id", { args: ["-un"], stdout: "piped" }).output())
+      .stdout,
+  ).trim();
+  const out = await new Deno.Command("sh", {
+    args: ["-c", installStagedScript(staged, dest, user, final)],
+    stderr: "piped",
+  }).output();
+  return out.code;
+}
+
+Deno.test("staged install gives a new file its final mode before the rename", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${dir}/staged`, "token", { mode: 0o644 });
+    assertEquals(
+      await runInstallFinal(`${dir}/staged`, `${dir}/dest`, { mode: "0600" }),
+      0,
+    );
+    assertEquals(await Deno.readTextFile(`${dir}/dest`), "token");
+    assertEquals((await Deno.stat(`${dir}/dest`)).mode! & 0o777, 0o600);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("staged install sets the final mode before mv, never after", () => {
+  const script = installStagedScript("/s", "/d", "root", {
+    owner: "app",
+    group: "app",
+    mode: "0600",
+  });
+  const lines = script.split("\n");
+  const mv = lines.findIndex((l) => l.startsWith('if ! mv -f "$new"'));
+  for (
+    const cmd of [
+      "chown 'app' \"$new\"",
+      "chgrp 'app' \"$new\"",
+      "chmod '0600' \"$new\"",
+    ]
+  ) {
+    const at = lines.indexOf(cmd);
+    assert(at !== -1 && at < mv, `${cmd} before mv:\n${script}`);
+  }
+  // When the rename is refused, the destination is locked down before the
+  // content is written into it.
+  const chmodDest = lines.indexOf(`  chmod '0600' "$dest"`);
+  const cat = lines.indexOf(`  cat "$new" > "$dest"`);
+  assert(chmodDest !== -1 && chmodDest < cat, script);
+});
+
+Deno.test("staged install tightens an existing file's mode before the rename", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${dir}/dest`, "old");
+    await Deno.chmod(`${dir}/dest`, 0o644);
+    await Deno.writeTextFile(`${dir}/staged`, "secret");
+    assertEquals(
+      await runInstallFinal(`${dir}/staged`, `${dir}/dest`, { mode: "0600" }),
+      0,
+    );
+    assertEquals(await Deno.readTextFile(`${dir}/dest`), "secret");
+    assertEquals((await Deno.stat(`${dir}/dest`)).mode! & 0o777, 0o600);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+const nonRootBecome = { become: true, becomeUser: "app" };
+
+Deno.test("a non-root become user is granted the staged file with setfacl alone", async () => {
+  await withFakeSsh([], async (fake) => {
+    await writeFileAs(await conn(), "/srv/app/token", "s3cret", nonRootBecome, {
+      mode: "0600",
+    });
+    const cmds = await fake.commands();
+    assert(cmds[0].startsWith("mkdir -m 0700 '/tmp/.swamp-stage-"), cmds[0]);
+    assertStringIncludes(cmds[1], "setfacl -m 'u:app:x'");
+    assertStringIncludes(cmds[2], "chmod 0600");
+    assertStringIncludes(cmds[2], "setfacl -m 'u:app:r'");
+    assert(!cmds.some((c) => c.includes("0644") && c.includes("chmod 0644 '")));
+    assert(!cmds.some((c) => c.includes("chmod 0711")));
+  });
+});
+
+Deno.test("a private write for a non-root become user is refused without setfacl", async () => {
+  await withFakeSsh(
+    [{ match: "setfacl", exitCode: 127, stdout: "" }],
+    async (fake) => {
+      await assertRejects(
+        async () =>
+          writeFileAs(await conn(), "/srv/app/token", "s3cret", nonRootBecome, {
+            mode: "0600",
+          }),
+        Error,
+        "refusing to stage a private file for become user app",
+      );
+      // Nothing was uploaded, and the staging dir was removed.
+      assertEquals((await fake.uploads()).size, 0);
+      const cmds = await fake.commands();
+      assert(cmds.at(-1)!.startsWith("rm -rf '/tmp/.swamp-stage-"));
+    },
+  );
+});
+
+Deno.test("a secret write is private even with a world-readable mode", async () => {
+  await withFakeSsh(
+    [{ match: "setfacl", exitCode: 1, stdout: "" }],
+    async () => {
+      await assertRejects(
+        async () =>
+          writeFileAs(await conn(), "/srv/app/token", "s3cret", nonRootBecome, {
+            mode: "0644",
+            private: true,
+          }),
+        Error,
+        "refusing to stage a private file",
+      );
+    },
+  );
+});
+
+Deno.test("a public write for a non-root become user falls back without setfacl", async () => {
+  await withFakeSsh(
+    [{ match: "setfacl", exitCode: 127, stdout: "" }],
+    async (fake) => {
+      await writeFileAs(await conn(), "/srv/app/motd", "hi", nonRootBecome);
+      const cmds = await fake.commands();
+      assert(cmds.some((c) => c.includes("chmod 0711") && c.includes("0644")));
+      assertEquals(await fake.uploads(), new Map([["/srv/app/motd", "hi"]]));
+    },
+  );
+});
+
+const ED25519 =
+  "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl";
+
+Deno.test("getConnection refuses a malformed pinned host key before connecting", async () => {
+  await assertRejects(
+    () =>
+      getConnection({
+        host: "web-pin",
+        username: "deploy",
+        hostKeys: ["ssh-ed25519 not-base64!"],
+      }),
+    Error,
+    "Invalid host key",
+  );
+  await assertRejects(
+    () =>
+      getConnection({
+        host: "web-pin",
+        username: "deploy",
+        hostKeys: ["ssh-foo AAAA"],
+      }),
+    Error,
+    "algorithm must be one of",
+  );
+});
+
+Deno.test("pinned host keys are checked strictly against a per-connection known_hosts", async () => {
+  const dir = await Deno.makeTempDir();
+  const originalPath = Deno.env.get("PATH");
+  try {
+    await Deno.writeTextFile(
+      `${dir}/ssh`,
+      `#!/bin/sh
+case " $* " in *" -O "*) [ -e "${dir}/up" ] && exit 0; exit 1 ;; esac
+case " $* " in *" -M "*) printf '%s\\n' "$@" > "${dir}/master-args"; : > "${dir}/up"; exit 0 ;; esac
+printf '%s\\n' "$@" > "${dir}/exec-args"
+exit 0
+`,
+      { mode: 0o755 },
+    );
+    Deno.env.set("PATH", `${dir}:${originalPath ?? ""}`);
+    const pinned = await getConnection({
+      host: "web-pinned",
+      username: "deploy",
+      hostKeys: [ED25519],
+    });
+    const plain = await getConnection({
+      host: "web-pinned",
+      username: "deploy",
+    });
+    assert(pinned.socketPath !== plain.socketPath, "pinned shares a master");
+    assertEquals(plain.knownHostsFile, undefined);
+    assertEquals(hostKeyArgs(plain), [
+      "-o",
+      "StrictHostKeyChecking=accept-new",
+    ]);
+
+    const file = pinned.knownHostsFile!;
+    assertEquals(
+      await Deno.readTextFile(file),
+      `${pinned.hostKeyAlias} ${ED25519}\n`,
+    );
+    assertEquals((await Deno.stat(file)).mode! & 0o077, 0);
+
+    await exec(pinned, "true");
+    for (const name of ["master-args", "exec-args"]) {
+      const args = (await Deno.readTextFile(`${dir}/${name}`)).split("\n");
+      for (
+        const opt of [
+          "StrictHostKeyChecking=yes",
+          `UserKnownHostsFile=${file}`,
+          "GlobalKnownHostsFile=/dev/null",
+          `HostKeyAlias=${pinned.hostKeyAlias}`,
+        ]
+      ) {
+        assert(args.includes(opt), `${name} lacks ${opt}: ${args.join(" ")}`);
+      }
+    }
+    // A command whose master died reconnects with the same file, and other
+    // runs pinning this host share it, so closing does not remove it.
+    closeAll();
+    assertEquals(
+      await Deno.readTextFile(file),
+      `${pinned.hostKeyAlias} ${ED25519}\n`,
+    );
+  } finally {
+    if (originalPath === undefined) Deno.env.delete("PATH");
+    else Deno.env.set("PATH", originalPath);
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("a pinned host key that does not match fails at once instead of retrying", async () => {
+  const dir = await Deno.makeTempDir();
+  const originalPath = Deno.env.get("PATH");
+  try {
+    await Deno.writeTextFile(
+      `${dir}/ssh`,
+      `#!/bin/sh
+case " $* " in *" -O "*) exit 1 ;; esac
+echo "Host key verification failed." >&2
+exit 255
+`,
+      { mode: 0o755 },
+    );
+    Deno.env.set("PATH", `${dir}:${originalPath ?? ""}`);
+    const started = Date.now();
+    await assertRejects(
+      () =>
+        getConnection({
+          host: "web-wrongkey",
+          username: "deploy",
+          hostKeys: [ED25519],
+        }),
+      Error,
+      "Host key verification failed",
+    );
+    assert(Date.now() - started < 5000, "retried a host key mismatch");
+  } finally {
+    if (originalPath === undefined) Deno.env.delete("PATH");
+    else Deno.env.set("PATH", originalPath);
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("staged install into a file it cannot rename over still lands with a read-only mode", async () => {
+  // A rename refused (as on a bind mount) is stood in for by a destination
+  // directory the user cannot write in, holding a file the user owns.
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.mkdir(`${dir}/ro`);
+    await Deno.writeTextFile(`${dir}/ro/dest`, "old");
+    await Deno.writeTextFile(`${dir}/staged`, "new");
+    const script = installStagedScript(`${dir}/staged`, `${dir}/ro/dest`, "x", {
+      mode: "0444",
+    })
+      // mktemp beside the destination needs a writable directory; use one.
+      .replace('mktemp "$dest.swamp-new.XXXXXX"', `mktemp "${dir}/new.XXXXXX"`);
+    await Deno.chmod(`${dir}/ro`, 0o555);
+    const out = await new Deno.Command("sh", {
+      args: ["-c", script],
+      stderr: "piped",
+    }).output();
+    await Deno.chmod(`${dir}/ro`, 0o755);
+    assertEquals(out.code, 0, new TextDecoder().decode(out.stderr));
+    assertEquals(await Deno.readTextFile(`${dir}/ro/dest`), "new");
+    assertEquals((await Deno.stat(`${dir}/ro/dest`)).mode! & 0o777, 0o444);
+  } finally {
+    await Deno.chmod(`${dir}/ro`, 0o755).catch(() => {});
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("with a final mode the copy never takes the old or default mode first", () => {
+  for (const final of [{ mode: "0600" }, { mode: "0600", private: true }]) {
+    const script = installStagedScript("/s", "/d", "root", final);
+    assert(!script.includes('chmod "$mode" "$new"'), script);
+    assert(!script.includes('chmod 0644 "$new"'), script);
+  }
+  // Without one, an existing file keeps its mode and a new one gets 0644.
+  const plain = installStagedScript("/s", "/d", "root");
+  assertStringIncludes(plain, 'chmod "$mode" "$new"');
+  assertStringIncludes(plain, 'chmod 0644 "$new"');
+});
+
+/** Runs the install with a `chown` that always fails: the owner cannot be kept. */
+async function installWithoutChown(
+  dir: string,
+  final: { mode?: string; private?: boolean },
+) {
+  await Deno.mkdir(`${dir}/bin`);
+  await Deno.writeTextFile(`${dir}/bin/chown`, "#!/bin/sh\nexit 1\n", {
+    mode: 0o755,
+  });
+  return await new Deno.Command("sh", {
+    args: [
+      "-c",
+      installStagedScript(`${dir}/staged`, `${dir}/dest`, "nobody", final),
+    ],
+    env: { PATH: `${dir}/bin:${Deno.env.get("PATH") ?? ""}` },
+    stderr: "piped",
+  }).output();
+}
+
+Deno.test("private content is refused, not written in place, when the owner cannot be kept", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${dir}/dest`, "old");
+    await Deno.chmod(`${dir}/dest`, 0o664);
+    await Deno.writeTextFile(`${dir}/staged`, "s3cret");
+    const out = await installWithoutChown(dir, { mode: "0600" });
+    assertEquals(out.code, 1);
+    assertStringIncludes(
+      new TextDecoder().decode(out.stderr),
+      "refusing to write private content",
+    );
+    assertEquals(await Deno.readTextFile(`${dir}/dest`), "old");
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("public content is still written in place when the owner cannot be kept", async () => {
+  const dir = await Deno.makeTempDir();
+  try {
+    await Deno.writeTextFile(`${dir}/dest`, "old");
+    await Deno.writeTextFile(`${dir}/staged`, "motd");
+    const out = await installWithoutChown(dir, { mode: "0644" });
+    assertEquals(out.code, 0, new TextDecoder().decode(out.stderr));
+    assertEquals(await Deno.readTextFile(`${dir}/dest`), "motd");
+  } finally {
     await Deno.remove(dir, { recursive: true });
   }
 });

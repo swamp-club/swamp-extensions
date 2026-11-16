@@ -15,9 +15,15 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "zod";
+import { nodeHostKeys, nodeHostKeysInput } from "./_lib/host_keys.ts";
 import { ownershipFormat, sameOwner } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
-import { getConnection, shellEscape, writeFileAs } from "./_lib/ssh.ts";
+import {
+  type FinalAttrs,
+  getConnection,
+  shellEscape,
+  writeFileAs,
+} from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 import {
   execChecked,
@@ -39,10 +45,14 @@ const GlobalArgsSchema = z.object({
   group: z.string().optional().describe("File group"),
   mode: z.string().regex(/^[0-7]{3,4}$/, "Mode must be 3-4 octal digits")
     .optional().describe("File permissions in octal (e.g. 0644)"),
+  secret: z.boolean().default(false).describe(
+    "The content is a secret: no hash of it is kept in state, and it is never staged where other users could read it",
+  ),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
   nodePort: z.number().default(22).describe("SSH port"),
   nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+  nodeHostKeys,
   become: z.boolean().default(false).describe(
     "Enable sudo privilege escalation",
   ),
@@ -54,6 +64,19 @@ const GlobalArgsSchema = z.object({
 
 type GlobalArgs = z.infer<typeof GlobalArgsSchema>;
 type Context = ModelContext<GlobalArgs>;
+
+/** State never holds a hash of a secret file's content. */
+function forState<T extends { contentSha256: string | null }>(
+  g: GlobalArgs,
+  current: T,
+): T {
+  return g.secret ? { ...current, contentSha256: null } : current;
+}
+
+/** The file gets these before it appears at its path, not after. */
+function finalAttrs(g: GlobalArgs): FinalAttrs {
+  return { owner: g.owner, group: g.group, mode: g.mode, private: g.secret };
+}
 
 function sudoOpts(g: GlobalArgs) {
   return {
@@ -92,6 +115,7 @@ function connect(g: GlobalArgs) {
     port: g.nodePort,
     username: g.nodeUser,
     privateKeyPath: g.nodeIdentityFile,
+    hostKeys: g.nodeHostKeys,
   });
 }
 
@@ -180,7 +204,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/file",
-  version: "2026.11.15.3",
+  version: "2026.11.15.4",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -203,6 +227,12 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.15.4",
+      description:
+        "Add optional nodeHostKeys and secret (default false); the file gets its mode and owner before it is moved into place; existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: z.object({
@@ -212,6 +242,7 @@ export const model = {
     nodeUser: z.string().optional().describe("SSH username"),
     nodePort: z.number().optional().describe("SSH port"),
     nodeIdentityFile: z.string().optional().describe("Path to SSH private key"),
+    nodeHostKeys: nodeHostKeysInput,
     become: z.boolean().optional().describe("Enable sudo privilege escalation"),
     becomeUser: z.string().optional().describe("User to become via sudo"),
     becomePassword: z.string().optional().meta({ sensitive: true }).describe(
@@ -256,7 +287,7 @@ export const model = {
             path: g.path,
             ensure: g.ensure,
             status,
-            current,
+            current: forState(g, current),
             changes,
             error: null,
             timestamp: new Date().toISOString(),
@@ -329,7 +360,7 @@ export const model = {
               path: g.path,
               ensure: g.ensure,
               status: "compliant",
-              current,
+              current: forState(g, current),
               changes: [],
               error: null,
               timestamp: new Date().toISOString(),
@@ -366,7 +397,7 @@ export const model = {
               );
             }
             if (g.content !== undefined) {
-              await writeFileAs(client, g.path, g.content, so);
+              await writeFileAs(client, g.path, g.content, so, finalAttrs(g));
             } else if (!current.exists || linkRemoved) {
               // No content to manage: create the file empty, then leave its
               // content alone on later runs.
@@ -403,7 +434,7 @@ export const model = {
             path: g.path,
             ensure: g.ensure,
             status: "applied",
-            current: updated,
+            current: forState(g, updated),
             changes,
             error: null,
             timestamp: new Date().toISOString(),

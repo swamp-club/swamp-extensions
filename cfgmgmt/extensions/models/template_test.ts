@@ -199,3 +199,18 @@ Deno.test("template apply: a directory at the path is refused, not written into"
     assertEquals(await fake.uploads(), new Map());
   });
 });
+
+Deno.test("template: secret keeps the rendered content's hash out of state", async () => {
+  await withFakeSsh([
+    { match: "stat -c", stdout: "regular file|root|root|644\n" },
+    { match: "sha256sum", stdout: `${HELLO_SHA}\n` },
+  ], async () => {
+    const ctx = fakeContext(args({ secret: true }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    assertEquals(
+      (ctx.writes[0].data.current as Record<string, unknown>).contentSha256,
+      null,
+    );
+  });
+});
