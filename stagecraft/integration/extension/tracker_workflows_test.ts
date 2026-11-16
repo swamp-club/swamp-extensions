@@ -346,8 +346,13 @@ Deno.test("tracker workflows: a long catch-up makes a round's many writes in ord
     const jobs = (JSON.parse(run.stdout) as {
       jobs: { name: string; steps: { name: string; status: string }[] }[];
     }).jobs;
-    const skipped = jobs.filter((j) => j.name.startsWith("write-"))
-      .flatMap((j) => j.steps).filter((step) => step.status === "skipped");
+    // swamp names each forEach item's step operate-NNNN, even for one item;
+    // a round with nothing to write (or after the last round) has an empty
+    // list, which swamp reports as one skipped, unexpanded operate step.
+    const writes = jobs.filter((j) => j.name.startsWith("write-"))
+      .flatMap((j) => j.steps).filter((step) => /-\d{4}$/.test(step.name));
+    assert(writes.length > 15, `${writes.length} writes`);
+    const skipped = writes.filter((step) => step.status === "skipped");
     assertEquals(skipped.map((step) => step.name), []);
     const journal = (await repo.run(id)).journal.length;
     assertEquals(

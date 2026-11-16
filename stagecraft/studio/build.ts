@@ -80,6 +80,7 @@ export const ENGINE_INPUTS = [
   "design_view.ts",
   "dispatch.ts",
   "entry_summary.ts",
+  "gate_clauses.ts",
   "gates.ts",
   "graph.ts",
   "journal.ts",

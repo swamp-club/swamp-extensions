@@ -788,18 +788,20 @@ stages:
 
 // --- ambiguous exits ----------------------------------------------------------
 
-Deno.test("graph: sibling transitions told apart only by cel are ambiguous", () => {
-  const report = analyzeDefinition(definition(`
+/** Stage a: ship and drop told apart by the cel gates given; also-ship shares
+ * ship's target, and ask is manual. */
+function celSiblings(ship: string, drop: string): GraphReport {
+  return analyzeDefinition(definition(`
 stages:
   - id: a
     initial: true
     transitions:
       - name: ship
         to: done
-        gates: [{ type: cel, config: { expr: "item.key != ''" } }]
+        gates: [{ type: cel, config: { expr: ${JSON.stringify(ship)} } }]
       - name: drop
         to: dropped
-        gates: [{ type: cel, config: { expr: "item.key == ''" } }]
+        gates: [{ type: cel, config: { expr: ${JSON.stringify(drop)} } }]
       - name: also-ship
         to: done
       - name: ask
@@ -810,14 +812,24 @@ stages:
   - id: dropped
     terminal: true
 `));
-  // ship/also-ship share a target; ask is manual.
-  assertEquals(codes(report.warnings), [
+}
+
+Deno.test("graph: sibling transitions told apart only by cel are ambiguous unless the cel is complementary", () => {
+  // ship/also-ship share a target; ask is manual; drop/also-ship stay
+  // ambiguous either way.
+  const different = celSiblings("item.key == 'a'", "item.key == 'b'");
+  assertEquals(codes(different.warnings), [
     "ambiguous-exit stages.0.transitions.0 [a]",
     "ambiguous-exit stages.0.transitions.1 [a]",
   ]);
   assert(
-    report.warnings[0].message.includes("cel gates could not be compared"),
+    different.warnings[0].message.includes("cel gates could not be compared"),
   );
+  assert(different.warnings[0].message.includes("DESIGN.md"));
+  const complement = celSiblings("item.key != ''", "item.key == ''");
+  assertEquals(codes(complement.warnings), [
+    "ambiguous-exit stages.0.transitions.1 [a]",
+  ]);
 });
 
 Deno.test("graph: a conditional approval is not a person choosing; an unconditional one is", () => {
@@ -910,6 +922,104 @@ Deno.test("graph: a cel gate that can pass while the sibling's evidence exists s
     assert(
       report.warnings[0].message.includes("cel gates could not be compared"),
       expr,
+    );
+  }
+});
+
+const NOT_HERE = '!("review-feedback" in evidence && ' +
+  'evidence["review-feedback"].stage == stage.id && ' +
+  'evidence["review-feedback"].cycle == stage.cycle)';
+
+/** The review stage from swamp-club #4765: accept and again need the
+ * feedback absent in this stage and cycle (by `absent`) and split on the
+ * review's version (by `accept` and `again`); revise needs the feedback. */
+function review4765(
+  absent = NOT_HERE,
+  accept = 'artifacts["review"].version >= 2',
+  again = 'artifacts["review"].version < 2',
+): GraphReport {
+  const q = JSON.stringify;
+  return analyzeDefinition(definition(`
+stages:
+  - id: research
+    initial: true
+    artifacts: [{ name: notes, schema: ${OBJECT} }]
+    transitions: [{ name: go, to: review }]
+  - id: review
+    maxCycles: 5
+    artifacts: [{ name: review, kind: findings, reviews: notes }]
+    evidence: [{ name: review-feedback, schema: ${OBJECT} }]
+    transitions:
+      - name: accept
+        to: deliver
+        gates:
+          - { type: cel, config: { expr: ${q(absent)} } }
+          - type: findings-clear
+            config: { artifact: review, blocking: [critical, high] }
+          - { type: cel, config: { expr: ${q(accept)} } }
+      - name: again
+        to: review
+        description: review the revised notes once more
+        gates:
+          - { type: cel, config: { expr: ${q(absent)} } }
+          - type: findings-clear
+            config: { artifact: review, blocking: [critical, high] }
+          - { type: cel, config: { expr: ${q(again)} } }
+      - name: revise
+        to: research
+        description: the reviewer asked for more research
+        gates:
+          - type: evidence-recorded
+            config: { name: review-feedback }
+  - id: deliver
+    terminal: true
+`));
+}
+
+Deno.test("graph: the #4765 review stage, absent in this stage and cycle and split on version, has no ambiguous exits", () => {
+  const report = review4765();
+  assertEquals(report.errors, []);
+  assertEquals(report.warnings, []);
+  const deMorgan = review4765(
+    '!("review-feedback" in evidence) || ' +
+      'evidence["review-feedback"].stage != stage.id || ' +
+      'evidence["review-feedback"].cycle != stage.cycle',
+  );
+  assertEquals(deMorgan.warnings, []);
+});
+
+Deno.test("graph: near misses of the #4765 forms stay ambiguous", () => {
+  const revise = (absent: string) =>
+    codes(review4765(absent).warnings).filter((c) =>
+      c.startsWith("ambiguous-exit")
+    );
+  for (
+    const absent of [
+      '!("review-feedback" in evidence && item.key == "")',
+      '!("review-feedback" in evidence && ' +
+      'evidence["review-feedback"].stage == "review")',
+      '!("review-feedback" in evidence && ' +
+      'evidence["review-feedback"].payload.done == true)',
+    ]
+  ) {
+    assertEquals(revise(absent), [
+      "ambiguous-exit stages.1.transitions.0 [review]",
+      "ambiguous-exit stages.1.transitions.1 [review]",
+    ], absent);
+  }
+  for (
+    const [accept, again] of [
+      ['artifacts["review"].version <= 2', 'artifacts["review"].version >= 2'],
+      ['artifacts["review"].version >= 2', 'artifacts["review"].version < 3'],
+      ['artifacts["review"].version >= 2', 'artifacts["review"].version < 2.0'],
+    ]
+  ) {
+    const report = review4765(NOT_HERE, accept, again);
+    assertEquals(codes(report.warnings), [
+      "ambiguous-exit stages.1.transitions.0 [review]",
+    ], `${accept} / ${again}`);
+    assert(
+      report.warnings[0].message.includes("cel gates could not be compared"),
     );
   }
 });

@@ -15,7 +15,8 @@
 
 import { parse as parseCel } from "npm:@marcbachmann/cel-js@7.6.1";
 import { canonicalJson, fieldAt, type Json } from "./canonical.ts";
-import { absentEvidence, productKind, productRefs } from "./cel_refs.ts";
+import { productKind, productRefs } from "./cel_refs.ts";
+import { clausesExclusive } from "./gate_clauses.ts";
 import {
   type FactoryDefinition,
   type GateSpec,
@@ -738,17 +739,10 @@ function personChooses(t: TransitionSpec): boolean {
     );
 }
 
-/** Evidence a cel expression requires to be absent; none if it does not parse. */
-function celAbsent(expr: string): string[] {
-  try {
-    return absentEvidence(parseCel(expr).ast);
-  } catch {
-    return [];
-  }
-}
-
 /** Whether two sibling transitions can never both pass. */
 function exclusive(a: TransitionSpec, b: TransitionSpec): boolean {
+  // cel and evidence-recorded gates, as required clauses (gate_clauses.ts).
+  if (clausesExclusive(a.gates ?? [], b.gates ?? [])) return true;
   for (const x of a.gates ?? []) {
     for (const y of b.gates ?? []) {
       if (
@@ -768,17 +762,6 @@ function exclusive(a: TransitionSpec, b: TransitionSpec): boolean {
           clear.type === "findings-clear" && open.type === "findings-open" &&
           clear.config.artifact === open.config.artifact &&
           open.config.blocking.every((s) => clear.config.blocking.includes(s))
-        ) {
-          return true;
-        }
-      }
-      // evidence-recorded passes only on evidence recorded in this stage and
-      // cycle, and a cel gate's evidence map holds the latest record of each
-      // name in the era (cel_context.ts), so it then sees that evidence.
-      for (const [recorded, cel] of [[x, y], [y, x]]) {
-        if (
-          recorded.type === "evidence-recorded" && cel.type === "cel" &&
-          celAbsent(cel.config.expr).includes(recorded.config.name)
         ) {
           return true;
         }
@@ -993,7 +976,10 @@ export function analyzeDefinition(
           `${describe(a)} and ${
             describe(b)
           } from stage '${id}' can both pass with no person choosing between them` +
-            (cel ? "; their cel gates could not be compared" : "") +
+            (cel
+              ? "; their cel gates could not be compared (the propulsion " +
+                "rule in stagecraft's DESIGN.md lists the forms compared)"
+              : "") +
             (severities !== undefined
               ? `; findings-open on '${severities}' counts severities its ` +
                 "findings-clear does not block on, so both can pass"

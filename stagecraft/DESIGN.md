@@ -839,14 +839,39 @@ and the other `findings-open` on the same findings artifact and every severity
 `findings-open` counts is one `findings-clear` blocks on. An open finding at
 such a severity fails `findings-clear`.
 
-An `evidence-recorded` gate is also exclusive with a sibling `cel` gate that
-requires the same evidence to be absent: `!("pr" in evidence)` or
-`!has(evidence.pr)`, as the whole expression or one term of its top-level `&&`.
-The gate passes only on evidence recorded in this stage and cycle, and the cel
-`evidence` map holds the latest record of each name since the last reset, so the
-negated test then fails. Under `||`, a ternary or a deeper
-`has(evidence.pr.payload.f)` the two can still both pass, and no other part of a
-`cel` gate is compared.
+`cel` and `evidence-recorded` gates are compared as required clauses
+(`gate_clauses.ts`). Each gate yields clauses, each an `||` of literals that say
+what a comparison or test evaluates to, at least one of which holds whenever the
+gate passes. `&&`, `||` and `!` are taken apart, so `!(a && b)` requires `a`
+false or `b` false. Every other expression is one atom, written one way:
+`x != y` is `x == y` false, `a > b` is `b < a`, `m["k"]` is `m.k`, and
+`has(evidence.x)` is `"x" in evidence`. An `evidence-recorded` gate on `x`
+passes only on evidence recorded in this stage and cycle, and the cel `evidence`
+map holds that same record, so the gate requires `"x" in evidence`,
+`evidence.x.stage == stage.id` and `evidence.x.cycle == stage.cycle`, all true.
+
+Two exits are then exclusive when one requires a clause every literal of which
+contradicts something the other requires on its own. Two literals contradict
+when they give the same atom opposite values, or when `a < b` and `b <= a` are
+both true. `a < b` and `b <= a` both false is no contradiction, since NaN makes
+both comparisons false. Some forms this covers:
+
+- A test that the evidence is absent in this stage and cycle, against
+  `evidence-recorded` on it:
+  `!("x" in evidence && evidence["x"].stage == stage.id && evidence["x"].cycle == stage.cycle)`,
+  with its terms in any order, or its De Morgan form
+  `!("x" in evidence) || evidence["x"].stage != stage.id || evidence["x"].cycle != stage.cycle`.
+  `!("x" in evidence)` and `!has(evidence.x)` count too, but they keep failing in
+  every later cycle once `x` is recorded.
+- Complementary comparisons of the same operands: `v >= 2` and `v < 2`,
+  `v <= 2` and `v > 2`, `v == 2` and `v != 2`, in either operand order.
+- An expression and its negation: `e` and `!(e)`.
+
+Each form also works as one term of a top-level `&&`. Some pairs that can
+never both pass are still not recognised: operands must match as written, so
+`2` and `2.0` differ, ranges such as `v >= 3` and `v < 2` are not compared, and a
+literal stage name is not `stage.id`. Such pairs get the warning, which says
+their cel gates could not be compared.
 
 ### What the analysis assumes
 
