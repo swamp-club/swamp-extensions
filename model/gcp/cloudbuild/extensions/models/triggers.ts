@@ -608,7 +608,7 @@ const GlobalArgsSchema = z.object({
           "MACHINE_SERIES_C",
         ]),
       ).describe(
-        "Optional. Ranked list (earlier items have higher priority) of Machine Series to consider when provisioning Worker VMs. A concrete machine type will be selected based on machine availability in the given region. This field must be empty for the Build to be eligible to be paired with a pre-provisioned worker VM.",
+        "Optional. Deprecated: Use PrivatePoolV1Config.WorkerConfig.ranked_machine_series instead. This field has no effect.",
       ).optional(),
       requestedVerifyOption: z.enum(["NOT_VERIFIED", "VERIFIED", "BEST_EFFORT"])
         .describe("Requested verifiability options.").optional(),
@@ -2432,7 +2432,7 @@ const InputsSchema = z.object({
           "MACHINE_SERIES_C",
         ]),
       ).describe(
-        "Optional. Ranked list (earlier items have higher priority) of Machine Series to consider when provisioning Worker VMs. A concrete machine type will be selected based on machine availability in the given region. This field must be empty for the Build to be eligible to be paired with a pre-provisioned worker VM.",
+        "Optional. Deprecated: Use PrivatePoolV1Config.WorkerConfig.ranked_machine_series instead. This field has no effect.",
       ).optional(),
       requestedVerifyOption: z.enum(["NOT_VERIFIED", "VERIFIED", "BEST_EFFORT"])
         .describe("Requested verifiability options.").optional(),
@@ -3316,7 +3316,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Build Triggers. Registered at `@swamp/gcp/cloudbuild/triggers`. */
 export const model = {
   type: "@swamp/gcp/cloudbuild/triggers",
-  version: "2026.11.15.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -3395,6 +3395,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
