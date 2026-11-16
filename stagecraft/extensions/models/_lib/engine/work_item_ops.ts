@@ -147,6 +147,8 @@ export interface MethodContextLike extends ResourceContext {
  * `attributes` and `content`; claim reads the one, publish the other.
  */
 export interface ModelDataRecord {
+  /** The instance the record belongs to; queryData gives it. */
+  modelName?: string;
   name?: string;
   version: number;
   isLatest?: boolean;

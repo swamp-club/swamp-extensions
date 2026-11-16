@@ -326,3 +326,102 @@ Deno.test("studio board: each work item's card says where it is, who it waits on
     }
   });
 });
+
+// The Board reads the products its cycle-limit parks need in a batch
+// (swamp-club #4799): swamp's own query must take the batched predicates
+// (`in` lists over work items and record names), and the quick answer
+// (parks=later) must leave exactly those parks for the full one.
+const GATED = {
+  schemaVersion: DEFINITION_SCHEMA_VERSION,
+  stages: [
+    {
+      id: "write",
+      initial: true,
+      maxCycles: 2,
+      work: { mode: "interactive", systemPrompt: "Write it." },
+      artifacts: [{ name: "draft", schema: { type: "object" } }],
+      transitions: [{ name: "submit", to: "review" }],
+    },
+    {
+      id: "review",
+      work: { mode: "interactive", systemPrompt: "Review it." },
+      transitions: [
+        {
+          name: "ship",
+          to: "done",
+          gates: [{ type: "human-approval", config: { id: "ship-approval" } }],
+        },
+        {
+          name: "again",
+          to: "write",
+          gates: [{ type: "artifact-exists", config: { artifact: "draft" } }],
+        },
+      ],
+    },
+    { id: "done", terminal: true },
+  ],
+};
+
+Deno.test("studio board: cycle-limit parks gated on products are read in a batch through swamp's query, and parks=later leaves only them for the full read", async () => {
+  await withRepo(async (repo) => {
+    await repo.factory("team", GATED);
+    const record = async (key: string, text: string) =>
+      repo.workItem(key, "record_artifact", {
+        name: "draft",
+        payload: JSON.stringify({ text }),
+        ...await repo.expected(key),
+      });
+    const looped = ["team-g0", "team-g1", "team-g2"];
+    for (const key of looped) {
+      // Written twice: write has had its two entries, so again is closed by
+      // its cycle limit while its gate, on the draft, passes.
+      await repo.workItem(key, "start", { factory: "team" });
+      await record(key, "first");
+      await step(repo, key).go("submit");
+      await step(repo, key).go("again");
+      await record(key, "second");
+      await step(repo, key).go("submit");
+    }
+    // In review once: again is open, so its park needs no read.
+    await repo.workItem("team-fresh", "start", { factory: "team" });
+    await record("team-fresh", "only");
+    await step(repo, "team-fresh").go("submit");
+
+    const studio = await serve(repo);
+    try {
+      const read = async (query: string) => {
+        const res = await fetch(`${studio.base}/api/work-items?${query}`);
+        assertEquals(res.status, 200);
+        const answer = await res.json() as {
+          items: BoardCard[];
+          problems: unknown[];
+        };
+        assertEquals(answer.problems, []);
+        return new Map(answer.items.map((c) => [c.key, c]));
+      };
+      const park = {
+        kind: "cycle-limit" as const,
+        transition: "again",
+        to: "write",
+        count: 2,
+        limit: 2,
+        granted: 0,
+      };
+      const full = await read("factory=team");
+      for (const key of looped) {
+        assertEquals(full.get(key)?.parked, [park], key);
+        assertEquals(full.get(key)?.parksPending, undefined, key);
+      }
+      assertEquals(full.get("team-fresh")?.parked, []);
+
+      const quick = await read("factory=team&parks=later");
+      for (const key of looped) {
+        assertEquals(quick.get(key)?.parked, [], key);
+        assertEquals(quick.get(key)?.parksPending, true, key);
+      }
+      assertEquals(quick.get("team-fresh")?.parksPending, undefined);
+    } finally {
+      await studio.stop();
+    }
+  });
+});

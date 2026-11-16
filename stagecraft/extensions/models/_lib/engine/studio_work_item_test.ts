@@ -152,6 +152,31 @@ Deno.test("work item: readWorkItem gives the run, its pinned definition, payload
   assertEquals(await readWorkItem(item.query, "no-such-item", testEnv()), null);
 });
 
+Deno.test("work item: readWorkItem reads its products in a batch, not once per exit or recorded version (#4799)", async () => {
+  const item = await scenarioItem(BUILD, LOOPED_REVIEW, KEY);
+  const singly = queryStore(item.query, KEY);
+  item.asked.length = 0;
+  const batched = await readWorkItem(item.query, KEY, testEnv(), {
+    payloads: true,
+  });
+  assert(batched !== null);
+  const reads = [...item.asked];
+  // The run, its pinned definition, the latest products and the older
+  // recorded versions (the scenario names no ticket): none reads one product
+  // at a time.
+  assertEquals(reads.length, 4, reads.join("\n"));
+  assertEquals(
+    reads.filter((p) =>
+      p.startsWith(`modelName == "${KEY}" && name == "artifact-`)
+    )
+      .length,
+    0,
+    reads.join("\n"),
+  );
+  // The same payloads the single reads give.
+  assertEquals(batched.payloads, await productPayloads(singly, batched.run));
+});
+
 Deno.test("work item: a pinned definition that fails its digest is an error", async () => {
   const store = recordStore();
   const item = await scenarioItem(BUILD, "plan-churn", KEY, store);

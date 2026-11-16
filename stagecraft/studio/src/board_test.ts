@@ -258,6 +258,22 @@ Deno.test("board: the filters keep waiting, parked or stale work items, and text
   assertEquals(keys({}).length, 4);
 });
 
+Deno.test("board: the Parked filter keeps a card whose parks are pending only once they are known (#4799)", () => {
+  const cards = [
+    card("team-pending", "plan", { parksPending: true }),
+    card("team-park", "plan", {
+      parked: [{ kind: "dispatch-cap", count: 3, limit: 3, granted: 0 }],
+      parksPending: true,
+    }),
+  ];
+  assertEquals(
+    columns(cards, { filter: { ...NO_FILTER, parked: true } })[0].cards.map((
+      c,
+    ) => c.key),
+    ["team-park"],
+  );
+});
+
 Deno.test("board: a column shows a page of cards, and more when asked, with its full count", () => {
   const many = Array.from(
     { length: COLUMN_PAGE + 7 },

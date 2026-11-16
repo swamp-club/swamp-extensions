@@ -316,6 +316,7 @@ export function fakeSwamp(): FakeSwamp {
               );
               if (hit !== true) return;
               records.push({
+                modelName,
                 name: resource,
                 version: i + 1,
                 isLatest: i === versions.length - 1,

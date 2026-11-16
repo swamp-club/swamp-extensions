@@ -613,13 +613,19 @@ function eventStream(deps: StudioDeps): Response {
  * The board's work items: a card for each work item started on the
  * factory, and what could not be read. The factory must be one the repo
  * lists; asking also keeps its poll alive, so the page hears of changes.
+ * `parks=later` leaves the cycle-limit parks, the reads that cost most on
+ * a remote serve, for a later full read (#4799).
  */
 async function workItems(
   deps: StudioDeps,
   factory: string | null,
+  parks: string | null = null,
 ): Promise<Response> {
   if (factory === null || factory === "") {
     return error(400, "name a factory: /api/work-items?factory=<name>");
+  }
+  if (parks !== null && parks !== "later") {
+    return error(400, `parks can only be 'later', not '${parks}'`);
   }
   if (deps.query === undefined) {
     return error(422, "this studio cannot read work items");
@@ -637,7 +643,9 @@ async function workItems(
       { kind: "work-items", factory },
       runsPredicate(factory),
     ).catch(() => {});
-    const board = await readBoard(deps.query, factory, deps.env ?? systemEnv);
+    const board = await readBoard(deps.query, factory, deps.env ?? systemEnv, {
+      parks: parks === "later" ? "later" : "now",
+    });
     return json({ factory, items: board.cards, problems: board.problems });
   } catch (e) {
     return error(422, message(e));
@@ -880,7 +888,11 @@ export async function handleStudioRequest(
     return eventStream(deps);
   }
   if (parts.length === 2 && parts[1] === "work-items") {
-    return await workItems(deps, url.searchParams.get("factory"));
+    return await workItems(
+      deps,
+      url.searchParams.get("factory"),
+      url.searchParams.get("parks"),
+    );
   }
   if (parts.length === 3 && parts[1] === "work-items") {
     return await workItem(

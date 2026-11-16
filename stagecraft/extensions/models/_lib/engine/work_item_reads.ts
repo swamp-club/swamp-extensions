@@ -28,7 +28,12 @@ import {
   lastAwaitingEvent,
 } from "./run_ops.ts";
 import { currentCycle, parseRun, type RunRecord } from "./run_record.ts";
-import { payloadName, RUN_NAME, type RunStore } from "./run_store.ts";
+import {
+  type PayloadKind,
+  payloadName,
+  RUN_NAME,
+  type RunStore,
+} from "./run_store.ts";
 import type {
   BoardCard,
   CardExit,
@@ -56,7 +61,8 @@ import {
 // A value put in a predicate passes safePart first, so no factory name or key
 // can change the query. The board reads every work item of one factory with
 // one query for their run records and one for their pinned factory
-// definitions; the work-item page (#2944) reads one.
+// definitions, and reads the products its parks need in a batch (#4799); the
+// work-item page (#2944) reads one.
 // ---------------------------------------------------------------------------
 
 /** swamp's data query, as the method context gives it. */
@@ -307,6 +313,167 @@ export function queryStore(query: QueryData, key: string): RunStore {
   };
 }
 
+// --- payloads read in a batch (swamp-club #4799) -------------------------------
+
+/** One payload version a read needs: a work item's product at a version. */
+export interface PayloadRef {
+  key: string;
+  kind: PayloadKind;
+  name: string;
+  version: number;
+}
+
+/** Payloads read in a batch, by work item, record name and version. */
+export type PayloadCache = Map<string, unknown>;
+
+function cacheId(key: string, record: string, version: number): string {
+  return JSON.stringify([key, record, version]);
+}
+
+/** How many work items or exact versions one batched query names at most,
+ * so no predicate grows with the factory. */
+export const BATCH_SIZE = 100;
+
+function chunks<T>(items: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += BATCH_SIZE) {
+    out.push(items.slice(i, i + BATCH_SIZE));
+  }
+  return out;
+}
+
+/** The product versions a run's index names: what its gates and lets read. */
+export function indexedRefs(run: RunRecord): PayloadRef[] {
+  const refs: PayloadRef[] = [];
+  for (const kind of ["artifact", "evidence"] as const) {
+    const index = kind === "artifact"
+      ? run.products.artifacts
+      : run.products.evidence;
+    for (const [name, ref] of Object.entries(index)) {
+      refs.push({ key: run.key, kind, name, version: ref.version });
+    }
+  }
+  return refs;
+}
+
+/**
+ * Read many payload versions in a few queries, not one each: one query reads
+ * the latest copy of every named record of the named work items (swamp's
+ * query gives latest versions unless a predicate names a version), and one
+ * more reads, by exact version, each ref whose latest copy is another. Each
+ * query names at most BATCH_SIZE work items or versions. A ref whose names
+ * are not path-safe is left out, so the single read refuses it as before; a
+ * ref neither query finds is left out too, for the single read to settle.
+ */
+export async function prefetchPayloads(
+  query: QueryData,
+  refs: PayloadRef[],
+): Promise<PayloadCache> {
+  const cache: PayloadCache = new Map();
+  const wanted = new Map<
+    string,
+    { key: string; record: string; version: number }
+  >();
+  for (const ref of refs) {
+    const record = payloadName(ref.kind, ref.name);
+    try {
+      safePart("work item", ref.key);
+      safePart("record", record);
+    } catch {
+      continue;
+    }
+    wanted.set(cacheId(ref.key, record, ref.version), {
+      key: ref.key,
+      record,
+      version: ref.version,
+    });
+  }
+  if (wanted.size === 0) return cache;
+  const keep = (records: unknown[]) => {
+    for (const record of records) {
+      const key = modelNameOf(record);
+      const name = record !== null && typeof record === "object"
+        ? (record as { name?: unknown }).name
+        : undefined;
+      if (key === undefined || typeof name !== "string") continue;
+      const id = cacheId(key, name, versionOf(record));
+      if (!wanted.has(id) || cache.has(id)) continue;
+      const data = recordObject(record);
+      if (data !== null) cache.set(id, data);
+    }
+  };
+  const quoted = (values: Iterable<string>) =>
+    [...new Set(values)].sort().map((v) => `"${v}"`).join(", ");
+  const byKey = new Map<string, Set<string>>();
+  for (const w of wanted.values()) {
+    const names = byKey.get(w.key) ?? new Set<string>();
+    names.add(w.record);
+    byKey.set(w.key, names);
+  }
+  for (const keys of chunks([...byKey.keys()].sort())) {
+    const names = keys.flatMap((k) => [...(byKey.get(k) ?? [])]);
+    keep(
+      await query(
+        `modelName in [${quoted(keys)}] && name in [${quoted(names)}]`,
+      ),
+    );
+  }
+  const missing = [...wanted.entries()]
+    .filter(([id]) => !cache.has(id))
+    .map(([, w]) => w);
+  for (const part of chunks(missing)) {
+    keep(
+      await query(
+        part.map((w) =>
+          `(modelName == "${w.key}" && name == "${w.record}" && ` +
+          `version == ${w.version})`
+        ).join(" || "),
+      ),
+    );
+  }
+  return cache;
+}
+
+/**
+ * prefetchPayloads, or an empty batch when its query fails: the single reads
+ * then settle each payload, so one failed batch costs speed, never the
+ * Board or the page (a failed single read is one card's problem).
+ */
+export function prefetchOrNone(
+  query: QueryData,
+  refs: PayloadRef[],
+): Promise<PayloadCache> {
+  return prefetchPayloads(query, refs).catch(() => new Map());
+}
+
+/**
+ * A work item's records, read-only, answering payloads from a batch read
+ * first. A payload the batch does not hold is read singly, as queryStore
+ * reads it; every answer is kept, so the gate checks of each exit read
+ * nothing more.
+ */
+export function cachedStore(
+  query: QueryData,
+  key: string,
+  cache: PayloadCache,
+): RunStore {
+  const single = queryStore(query, key);
+  const kept = new Map<string, Promise<unknown | null>>();
+  return {
+    ...single,
+    readPayload: (kind, name, version) => {
+      const id = cacheId(key, payloadName(kind, name), version);
+      if (cache.has(id)) return Promise.resolve(cache.get(id));
+      let read = kept.get(id);
+      if (read === undefined) {
+        read = single.readPayload(kind, name, version);
+        kept.set(id, read);
+      }
+      return read;
+    },
+  };
+}
+
 // --- the board's cards -----------------------------------------------------------
 
 /**
@@ -358,15 +525,36 @@ export function waitingOf(
 }
 
 /**
+ * Whether working out a run's parks reads its products: it is active and an
+ * exit with gates leads to a stage its cycle limit refuses, so parksOf
+ * checks that exit's gates.
+ */
+export function needsGateReads(
+  run: RunRecord,
+  definition: FactoryDefinition,
+): boolean {
+  if (run.status !== "active") return false;
+  const stage = findStage(definition, run.stage);
+  if (stage === undefined) return false;
+  return transitionsFrom(definition, stage).some((transition) => {
+    const limit = cycleLimitFor(run, definition, transition);
+    return limit !== null && !limit.allowed &&
+      (transition.gates ?? []).length > 0;
+  });
+}
+
+/**
  * What only an override lets go on: a dispatch cap the stage entry is parked
  * at, and each exit whose gates all pass but whose cycle limit refuses entry
  * to the stage it leads to. Gates are checked only for an exit a cycle limit
- * closes, so most work items read nothing more.
+ * closes, so most work items read nothing more. Without a store (`null`) the
+ * cycle-limit parks are not worked out: only the dispatch cap, which reads
+ * nothing, is given.
  */
 export async function parksOf(
   run: RunRecord,
   definition: FactoryDefinition,
-  store: RunStore,
+  store: RunStore | null,
   env: Env,
 ): Promise<Park[]> {
   if (run.status !== "active") return [];
@@ -386,7 +574,7 @@ export async function parksOf(
     });
   }
   const stage = findStage(definition, run.stage);
-  if (stage === undefined) return parks;
+  if (stage === undefined || store === null) return parks;
   for (const transition of transitionsFrom(definition, stage)) {
     const limit = cycleLimitFor(run, definition, transition);
     if (limit === null || limit.allowed) continue;
@@ -414,11 +602,13 @@ export function trackerRefOf(run: RunRecord): string | null {
 /**
  * A work item's card. Without its pinned definition (`definition` null),
  * the card still shows where the work is, and says why parks are unknown.
+ * Without a store (`null`), its cycle-limit parks are left for a later read
+ * and the card says so (`parksPending`).
  */
 export async function boardCard(
   run: RunRecord,
   definition: FactoryDefinition | null,
-  store: RunStore,
+  store: RunStore | null,
   env: Env,
 ): Promise<BoardCard> {
   const card: BoardCard = {
@@ -442,6 +632,7 @@ export async function boardCard(
   // digests the factory's file: a copy pinned at an older schemaVersion is
   // not stale when its upgrade is what the factory holds now.
   card.pinnedDigest = await digestOf(definition);
+  if (store === null) card.parksPending = true;
   try {
     card.parked = await parksOf(run, definition, store, env);
   } catch (e) {
@@ -453,25 +644,52 @@ export async function boardCard(
 }
 
 /**
+ * When the Board works out cycle-limit parks: in the answer (`now`), or left
+ * for a later read (`later`), so a slow serve still shows the cards at once.
+ */
+export type ParksWhen = "now" | "later";
+
+/**
  * The board for one factory, with the run each card was made from: what both
- * the Board and the waiting method read, so they cannot disagree.
+ * the Board and the waiting method read, so they cannot disagree. The
+ * products the cycle-limit parks need are read in a batch for every work
+ * item at once (prefetchPayloads), so the reads do not grow with the work
+ * items: one query for the runs, one for their pinned definitions, and a few
+ * for the products. With `later`, those products are not read and the cards
+ * that need them say their parks are pending.
  */
 async function readBoardRuns(
   query: QueryData,
   factory: string,
   env: Env,
+  parks: ParksWhen = "now",
 ): Promise<{
   entries: Array<{ run: RunRecord; card: BoardCard }>;
   problems: WorkItemProblem[];
 }> {
   const { runs, problems } = await readRuns(query, factory);
   const pinned = await pinnedDefinitions(query, factory, runs);
+  const definitionOf = (run: RunRecord) =>
+    pinned.definitions.get(run.definition.digest) ?? null;
+  const reading = new Set<string>();
+  const refs: PayloadRef[] = [];
+  for (const run of runs) {
+    const definition = definitionOf(run);
+    if (definition === null || !needsGateReads(run, definition)) continue;
+    reading.add(run.key);
+    refs.push(...indexedRefs(run));
+  }
+  const cache = parks === "now" && refs.length > 0
+    ? await prefetchOrNone(query, refs)
+    : new Map();
   const entries: Array<{ run: RunRecord; card: BoardCard }> = [];
   for (const run of runs) {
     const card = await boardCard(
       run,
-      pinned.definitions.get(run.definition.digest) ?? null,
-      queryStore(query, run.key),
+      definitionOf(run),
+      parks === "later" && reading.has(run.key)
+        ? null
+        : cachedStore(query, run.key, cache),
       env,
     );
     entries.push({ run, card });
@@ -484,8 +702,14 @@ export async function readBoard(
   query: QueryData,
   factory: string,
   env: Env,
+  options: { parks?: ParksWhen } = {},
 ): Promise<{ cards: BoardCard[]; problems: WorkItemProblem[] }> {
-  const { entries, problems } = await readBoardRuns(query, factory, env);
+  const { entries, problems } = await readBoardRuns(
+    query,
+    factory,
+    env,
+    options.parks,
+  );
   return { cards: entries.map((e) => e.card), problems };
 }
 
@@ -538,7 +762,8 @@ function nextLift(run: RunRecord, now: string): string | null {
  * What is waiting on a person on one factory: the Board's cards it marks
  * waiting on a person or parked, read the way the Board reads them. Reads
  * only; one query for the run records, one for their pinned definitions, and
- * payloads only for an exit a cycle limit closes.
+ * a batch of payload reads only when some exit a cycle limit closes. Its parks
+ * are always worked out: a script gets the full answer.
  */
 export async function readWaiting(
   query: QueryData,

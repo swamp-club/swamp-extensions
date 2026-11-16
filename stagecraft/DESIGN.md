@@ -1625,7 +1625,7 @@ read commands against it (below).
 | `GET /api/factories`                                   | every factory, with its model definition file                                                                            |
 | `GET /api/factories/<factory>`                         | that file: path, text, digest                                                                                            |
 | `GET /api/events`                                      | server-sent events when a watched file changes, or a watched set of work items                                           |
-| `GET /api/work-items?factory=<factory>`                | the Board's card for each work item of the factory, and what could not be read                                           |
+| `GET /api/work-items?factory=<factory>`                | the Board's card for each work item of the factory, and what could not be read; `&parks=later` leaves cycle-limit parks  |
 | `GET /api/work-items/<key>`                            | one work item: its run, pinned definition, status and readiness, and its ticket; `?payloads=1` adds its product payloads |
 | `GET /api/work-items/<key>/ticket`                     | the work item's ticket as its tracker instance last recorded it: content, comments and lifecycle entries, relations      |
 | `GET /api/tickets?factory=<factory>`                   | the Board's ticket columns: the factory's tracker's open tickets with no work item, and the claimed ones not started     |
@@ -1650,6 +1650,25 @@ run, so it is worked out: an exit whose cycle limit refuses entry and whose
 gates all pass, checked through a read-only store over the same query, and only
 for items with such an exit. Every value put in a predicate passes `safePart`
 first.
+
+**The products those checks read are read in a batch** (swamp-club #4799). On a
+remote serve each query is one paced swamp command, 20 a minute, so one query
+per product version, repeated for each closed exit, kept a real factory's Board
+from loading. `prefetchPayloads` reads the latest copy of every product the
+items with a closed, gated exit index, in one query of `modelName in [...] &&
+name in [...]` (swamp gives latest versions unless a predicate names a
+version), then reads by exact version, in one more query of
+`(modelName == k && name == n && version == v) || ...`, each ref whose latest
+copy is another. Each query names at most `BATCH_SIZE` work items or versions.
+`cachedStore` answers the gate checks from that batch, falls back to the single
+read for what it does not hold, and keeps every answer, so each further exit
+reads nothing. The work-item page reads its products, and with `?payloads=1`
+every version its journal records, the same way. `?parks=later` answers without
+those reads: a card that needs them has `parksPending: true` and only its
+dispatch-cap park, which reads nothing. The page asks for it on a first look at
+a factory's Board, shows it, then reads in full; a refresh after a change
+reads in full once, so the poll costs no extra command. The factory's
+`waiting` method always reads in full.
 
 **The factory's `waiting` method gives the Board's answer without the studio**
 (swamp-club #3297; `_lib/engine/waiting.ts`). It keeps the cards the Board

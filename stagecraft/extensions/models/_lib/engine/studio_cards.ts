@@ -76,6 +76,9 @@ export interface BoardCard {
    * current form (definition_upgrade.ts); the recorded one when it could not
    * be read. */
   pinnedDigest: string;
+  /** Its cycle-limit parks are not worked out yet: the Board's quick answer
+   * (parks=later) leaves them for the full one. Absent when they are known. */
+  parksPending?: true;
   /** Why some of the card could not be worked out, if so. */
   problem?: string;
 }

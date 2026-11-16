@@ -160,6 +160,11 @@ function Card(props: {
         {card.parked.map((p, i) => (
           <span class="badge b-park" key={i}>{parkText(p)}</span>
         ))}
+        {card.parksPending === true && (
+          <span class="card-pending">
+            whether a cycle limit parks it is still being worked out
+          </span>
+        )}
         {stale && (
           <span class="badge b-stale">
             STALE PIN: an older definition than the factory's

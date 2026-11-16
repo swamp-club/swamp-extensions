@@ -38,6 +38,7 @@ import {
   TEST_TRACKER,
 } from "./test_support.ts";
 import {
+  definitionItem,
   LOOPED_REVIEW,
   recordStore,
   scenarioItem,
@@ -282,6 +283,66 @@ Deno.test("studio: /api/work-items gives the board a card per work item of the f
     query.asked.every((p) => p.includes('"team-a"') || p.includes('"team"')),
     query.asked.join("\n"),
   );
+});
+
+Deno.test("studio: /api/work-items?parks=later leaves cycle-limit parks for the full read; any other parks value is refused (#4799)", async () => {
+  const { deps } = setup();
+  const store = recordStore();
+  // A stage whose own loop is closed by its cycle limit and gated on the
+  // report: working out the park reads the report.
+  await definitionItem(
+    {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "review",
+          initial: true,
+          maxCycles: 1,
+          artifacts: [{ name: "report", schema: { type: "object" } }],
+          transitions: [{
+            name: "again",
+            to: "review",
+            gates: [{
+              type: "artifact-exists",
+              config: { artifact: "report" },
+            }],
+          }, { name: "ship", to: "done" }],
+        },
+        { id: "done", terminal: true },
+      ],
+    },
+    {
+      scenario: "looped",
+      steps: [{ record: { artifact: "report" }, payload: { ok: true } }],
+    },
+    "team-a",
+    store,
+  );
+  deps.query = store.query;
+  deps.env = settableEnv("2026-10-02T11:00:00.000Z");
+  const read = async (path: string) => {
+    store.asked.length = 0;
+    const res = await handleStudioRequest(get(path), deps);
+    assertEquals(res.status, 200, path);
+    const [card] = (await body(res)).items as Record<string, unknown>[];
+    return { card, asked: store.asked.length };
+  };
+  const quick = await read("/api/work-items?factory=team&parks=later");
+  assertEquals(quick.card.parksPending, true);
+  assertEquals(quick.card.parked, []);
+  const full = await read("/api/work-items?factory=team");
+  assertEquals(full.card.parksPending, undefined);
+  assertEquals(
+    (full.card.parked as { kind: string }[]).map((p) => p.kind),
+    ["cycle-limit"],
+  );
+  assert(quick.asked < full.asked, `${quick.asked} < ${full.asked}`);
+  const res = await handleStudioRequest(
+    get("/api/work-items?factory=team&parks=soon"),
+    deps,
+  );
+  assertEquals(res.status, 400);
+  await res.body?.cancel();
 });
 
 Deno.test("studio: a poll that cannot start leaves the board readable", async () => {

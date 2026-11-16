@@ -526,6 +526,73 @@ Deno.test("state: a board whose read failed is read again when the remote serve 
   }
 });
 
+Deno.test("state: a first view of a board shows the cards before their parks, then the full read; a refresh reads once in full (#4799)", async () => {
+  const text = await exampleText(NAME);
+  const realFetch = globalThis.fetch;
+  const asked: string[] = [];
+  const card = (parksPending: boolean) => ({
+    key: "team-a",
+    title: null,
+    trackerRef: null,
+    status: "active",
+    stage: "plan",
+    cycle: 1,
+    enteredAt: null,
+    waiting: null,
+    parked: [],
+    pinnedDigest: "sha256:x",
+    ...(parksPending ? { parksPending: true } : {}),
+  });
+  let shownQuick: unknown = undefined;
+  globalThis.fetch = (input) => {
+    const url = String(input);
+    asked.push(url);
+    const body = url.startsWith("/api/work-items?")
+      ? {
+        factory: NAME,
+        items: [card(url.endsWith("&parks=later"))],
+        problems: [],
+      }
+      : url.startsWith("/api/tickets?")
+      ? { tracker: null, tickets: [], claimed: [] }
+      : url === "/api/factories"
+      ? { factories: [{ name: NAME, path: modelPath(NAME) }] }
+      : { path: modelPath(NAME), text, digest: "sha256:x" };
+    // The full read answers after the quick one has been shown.
+    if (url.startsWith("/api/work-items?") && !url.endsWith("&parks=later")) {
+      shownQuick = board.value?.items[0]?.parksPending;
+    }
+    return Promise.resolve(
+      new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  };
+  try {
+    await selectFactory(NAME);
+    mode.value = "board";
+    asked.length = 0;
+    await loadBoard();
+    const reads = asked.filter((u) => u.startsWith("/api/work-items?"));
+    assertEquals(reads, [
+      `/api/work-items?factory=${NAME}&parks=later`,
+      `/api/work-items?factory=${NAME}`,
+    ]);
+    assertEquals(shownQuick, true);
+    assertEquals(board.value?.items[0]?.parksPending, undefined);
+    asked.length = 0;
+    await loadBoard();
+    assertEquals(
+      asked.filter((u) => u.startsWith("/api/work-items?")),
+      [`/api/work-items?factory=${NAME}`],
+    );
+  } finally {
+    mode.value = "design";
+    globalThis.fetch = realFetch;
+  }
+});
+
 // --- the address -------------------------------------------------------------------
 
 /** A browser's address bar and history, for the routing tests. */

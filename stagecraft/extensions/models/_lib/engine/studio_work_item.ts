@@ -25,9 +25,12 @@ import type {
   WorkItemResponse,
 } from "./studio_item_types.ts";
 import {
+  cachedStore,
+  indexedRefs,
+  type PayloadRef,
   pinnedByVersion,
+  prefetchOrNone,
   type QueryData,
-  queryStore,
   readRun,
 } from "./work_item_reads.ts";
 import { recordObject, safePart } from "./work_item_ops.ts";
@@ -163,7 +166,17 @@ export async function readWorkItem(
     digest: await digestOf(definition),
     definition,
   };
-  const store = queryStore(query, key);
+  // Every payload the page reads, in a batch (#4799): the indexed products
+  // the status view and each exit's gates read, and when asked, every version
+  // the journal records.
+  const refs: PayloadRef[] = indexedRefs(run);
+  if (options.payloads === true) {
+    for (const e of run.journal) {
+      if (e.type !== "recorded") continue;
+      refs.push({ key, kind: e.kind, name: e.name, version: e.version });
+    }
+  }
+  const store = cachedStore(query, key, await prefetchOrNone(query, refs));
   const at = env.now();
   const { view, readiness } = await runStatus(run, pinned, store, {
     ...env,

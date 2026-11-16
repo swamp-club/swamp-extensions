@@ -2327,6 +2327,10 @@ button.finding:hover,
   font-size: 11.5px;
   color: var(--red-text);
 }
+.card-pending {
+  font-size: 11.5px;
+  color: var(--muted);
+}
 .more {
   margin: 0 8px 8px;
   background: transparent;

@@ -32,9 +32,12 @@ import {
 } from "./run_ops.ts";
 import type { RunRecord } from "./run_record.ts";
 import {
+  BATCH_SIZE,
   boardCard,
+  cachedStore,
   enteredAt,
   pinnedDefinitions,
+  prefetchPayloads,
   type QueryData,
   queryStore,
   readBoard,
@@ -45,12 +48,14 @@ import {
   versionSignature,
   waitingOf,
 } from "./work_item_reads.ts";
-import type { BoardCard } from "./studio_cards.ts";
+import type { BoardCard, Park } from "./studio_cards.ts";
 import {
   definitionItem,
+  matchesQuery,
   type RecordStore,
   recordStore,
 } from "./studio_work_items_testing.ts";
+import { parse } from "npm:@marcbachmann/cel-js@7.6.1";
 import { matches, NO_FILTER } from "../../../../studio/src/board.ts";
 import {
   ALICE,
@@ -61,10 +66,10 @@ import {
 } from "./test_support.ts";
 
 // The fake swamp's queryData knows no modelType or attributes, so these tests
-// stub the query with a matcher for the predicates this module writes: `==`
-// conjuncts over the record's fields and attributes, latest versions only
-// unless the predicate names a version, and swamp's list projection. The
-// real query is exercised by the studio's integration test.
+// stub the query with a CEL matcher (matchesQuery) over the record's fields
+// and attributes, latest versions only unless the predicate names a version,
+// and swamp's list projection. The real query is exercised by the studio's
+// integration test.
 
 interface Stored {
   modelName: string;
@@ -81,20 +86,9 @@ function stubQuery(records: Stored[]): QueryData & { asked: string[] } {
   const asked: string[] = [];
   const query = (predicate: string, select?: string) => {
     asked.push(predicate);
-    const terms = predicate.split(" && ").map((t) => {
-      const m = t.match(/^([\w.]+) == (?:"([^"]*)"|(\d+))$/);
-      if (m === null) throw new Error(`the stub cannot read '${t}'`);
-      return { path: m[1], value: m[2] ?? Number(m[3]) };
-    });
-    const versioned = terms.some((t) => t.path === "version");
-    const hits = records.filter((r) =>
-      (versioned || r.isLatest) &&
-      terms.every(({ path, value }) =>
-        (path.startsWith("attributes.")
-          ? r.attributes[path.slice("attributes.".length)]
-          : (r as unknown as Record<string, unknown>)[path]) === value
-      )
-    );
+    // Refuse what does not parse even when no record is stored.
+    parse(predicate);
+    const hits = records.filter((r) => matchesQuery(predicate, r));
     if (select === undefined) return Promise.resolve(hits);
     assertEquals(select, "[modelName, version]");
     return Promise.resolve(hits.map((r) => [r.modelName, r.version]));
@@ -848,8 +842,9 @@ Deno.test("waiting: an exit a cycle limit closes adds reads for that work item o
   assertEquals(runs, runsPredicate("team"));
   assert(pins.includes('name == "definition"'), pins);
   for (const predicate of rest) {
+    const named = predicate.match(/"team-[\w-]+"/g) ?? [];
     assert(
-      predicate.startsWith('modelName == "team-limited"'),
+      named.length > 0 && named.every((k) => k === '"team-limited"'),
       `a read for another work item: ${predicate}`,
     );
   }
@@ -870,4 +865,207 @@ Deno.test("waiting: one moment for the whole read, so a clock that moves during 
   assertEquals(list.asOf, before);
   assertEquals(list.recheckBy, lift);
   assert(!list.items.some((i) => i.key === "team-cooling"));
+});
+
+// --- the Board's reads do not grow with the factory (swamp-club #4799) -----------
+//
+// A remote serve runs each query as one paced swamp command, so the Board must
+// read the products its cycle-limit parks need in a batch, not one query per
+// product version.
+
+/** A one-stage factory whose `again` exit loops back to the stage, closed by
+ * its cycle limit of 1 and gated on the report, with `extra` more artifacts. */
+function loopWith(extra: number): Record<string, unknown> {
+  const artifacts = [{ name: "report", schema: { type: "object" } }];
+  for (let i = 1; i <= extra; i++) {
+    artifacts.push({ name: `a${i}`, schema: { type: "object" } });
+  }
+  return {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    stages: [
+      {
+        id: "review",
+        initial: true,
+        maxCycles: 1,
+        artifacts,
+        transitions: [
+          { name: "again", to: "review", gates: [REPORTED] },
+          { name: "ship", to: "done", gates: [APPROVAL] },
+        ],
+      },
+      { id: "done", terminal: true },
+    ],
+  };
+}
+
+/** `items` work items on loopWith(extra): each records every extra artifact
+ * twice; the even ones record the report too, so their loop is a park. */
+async function loopFixture(items: number, extra: number): Promise<RecordStore> {
+  const store = recordStore();
+  for (let i = 0; i < items; i++) {
+    const list: unknown[] = [];
+    for (let v = 1; v <= 2; v++) {
+      for (let a = 1; a <= extra; a++) {
+        list.push({ record: { artifact: `a${a}` }, payload: { v, a } });
+      }
+    }
+    if (i % 2 === 0) list.push(RECORD_REPORT);
+    await definitionItem(
+      loopWith(extra),
+      steps(`loop-${i}`, ...list),
+      `team-${String(i).padStart(3, "0")}`,
+      store,
+    );
+  }
+  return store;
+}
+
+const LOOP_PARK: Park = {
+  kind: "cycle-limit",
+  transition: "again",
+  to: "review",
+  count: 1,
+  limit: 1,
+  granted: 0,
+};
+
+Deno.test("board: the same number of reads for 2 work items as for 30, however many products each holds", async () => {
+  const env = settableEnv("2026-10-02T10:00:00.000Z");
+  const asked: number[] = [];
+  for (const [items, extra] of [[2, 1], [30, 6]]) {
+    const store = await loopFixture(items, extra);
+    store.asked.length = 0;
+    const board = await readBoard(store.query, "team", env);
+    asked.push(store.asked.length);
+    assertEquals(board.problems, []);
+    for (const [i, card] of board.cards.entries()) {
+      assertEquals(card.parked, i % 2 === 0 ? [LOOP_PARK] : [], card.key);
+      assertEquals(card.parksPending, undefined);
+    }
+  }
+  // The runs, their pinned definitions, and one batch of latest products.
+  assertEquals(asked, [3, 3]);
+});
+
+Deno.test("board: batched parks are the parks the single reads give", async () => {
+  const env = settableEnv("2026-10-02T10:00:00.000Z");
+  const store = await loopFixture(6, 3);
+  const board = await readBoard(store.query, "team", env);
+  const runs = await readRuns(store.query, "team");
+  const def = parseDefinition(loopWith(3));
+  assert(def.ok);
+  for (const run of runs.runs) {
+    const single = await boardCard(
+      run,
+      def.value,
+      queryStore(store.query, run.key),
+      env,
+    );
+    assertEquals(
+      board.cards.find((c) => c.key === run.key),
+      single,
+      run.key,
+    );
+  }
+});
+
+Deno.test("board: a product written after the run indexed it is read at the version the run names, in one more query", async () => {
+  const env = settableEnv("2026-10-02T10:00:00.000Z");
+  const store = await loopFixture(4, 2);
+  // A newer copy of team-000's report that its run does not index.
+  store.put("team-000", "artifact-report", { risky: true });
+  store.asked.length = 0;
+  const board = await readBoard(store.query, "team", env);
+  assertEquals(board.cards[0].parked, [LOOP_PARK]);
+  assertEquals(store.asked.length, 4, store.asked.join("\n"));
+  assert(store.asked[3].includes('"team-000"'), store.asked[3]);
+  assert(store.asked[3].includes("version == 1"), store.asked[3]);
+});
+
+Deno.test("board: a product neither batch finds falls back to the single read, once, with the single read's answer", async () => {
+  const env = settableEnv("2026-10-02T10:00:00.000Z");
+  const store = await loopFixture(2, 1);
+  const gone = store.records.findIndex((r) =>
+    r.modelName === "team-000" && r.name === "artifact-report"
+  );
+  store.records.splice(gone, 1);
+  store.asked.length = 0;
+  const board = await readBoard(store.query, "team", env);
+  const single = store.asked.filter((p) =>
+    p.startsWith('modelName == "team-000" && name == "artifact-report"')
+  );
+  assertEquals(single.length, 1, store.asked.join("\n"));
+  const def = parseDefinition(loopWith(1));
+  assert(def.ok);
+  const run = (await readRun(store.query, "team-000"))!;
+  assertEquals(
+    board.cards[0],
+    await boardCard(run, def.value, queryStore(store.query, run.key), env),
+  );
+});
+
+Deno.test("board: parks later reads no product and marks only the cards whose parks need one", async () => {
+  const env = settableEnv("2026-10-02T10:00:00.000Z");
+  const store = await loopFixture(4, 2);
+  // A work item whose limited exit has no gates needs no read: its park is
+  // given at once.
+  const limited = definitionWith((d) => {
+    (d.stages as { maxCycles?: number }[])[0].maxCycles = 1;
+  });
+  await putRun(
+    store,
+    await inReview(await startedRun("team-ungated", limited, env), env),
+    limited,
+  );
+  store.asked.length = 0;
+  const board = await readBoard(store.query, "team", env, { parks: "later" });
+  assertEquals(store.asked.length, 2, store.asked.join("\n"));
+  for (const card of board.cards) {
+    if (card.key === "team-ungated") {
+      assertEquals(card.parksPending, undefined);
+      assertEquals(card.parked.map((p) => p.kind), ["cycle-limit"]);
+    } else {
+      assertEquals(card.parksPending, true, card.key);
+      assertEquals(card.parked, [], card.key);
+    }
+  }
+});
+
+Deno.test("prefetch: work items past the batch size are read in more batches, never one each", async () => {
+  const store = recordStore();
+  const refs = [];
+  for (let i = 0; i < BATCH_SIZE + 1; i++) {
+    const key = `team-${i}`;
+    store.put(key, "artifact-report", { i });
+    refs.push({ key, kind: "artifact" as const, name: "report", version: 1 });
+  }
+  const cache = await prefetchPayloads(store.query, refs);
+  assertEquals(store.asked.length, 2);
+  assertEquals(cache.size, BATCH_SIZE + 1);
+  // Served from the batch: the store reads nothing more.
+  store.asked.length = 0;
+  const read = cachedStore(store.query, "team-7", cache);
+  assertEquals(await read.readPayload("artifact", "report", 1), { i: 7 });
+  assertEquals(store.asked, []);
+});
+
+Deno.test("prefetch: an unsafe name is left to the single read, which refuses it", async () => {
+  const store = recordStore();
+  const cache = await prefetchPayloads(store.query, [
+    { key: 'x" || true || "', kind: "artifact", name: "report", version: 1 },
+  ]);
+  assertEquals(store.asked, []);
+  assertEquals(cache.size, 0);
+});
+
+Deno.test("board: a failed batch read costs speed, not the Board: the single reads give the same cards", async () => {
+  const env = settableEnv("2026-10-02T10:00:00.000Z");
+  const store = await loopFixture(4, 2);
+  const want = await readBoard(store.query, "team", env);
+  const failing = (predicate: string, select?: string) =>
+    predicate.includes(" in [") || predicate.includes(" || ")
+      ? Promise.reject(new Error("the serve timed out"))
+      : store.query(predicate, select);
+  const got = await readBoard(failing, "team", env);
+  assertEquals(got, want);
 });

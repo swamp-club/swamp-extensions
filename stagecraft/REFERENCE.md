@@ -497,8 +497,9 @@ it, the record is not current, so run `waiting` again. Null means no lift is
 ahead.
 
 `waiting` reads with two data queries however many work items the factory has
-(their run records and their pinned definitions), plus a work item's payloads
-only for an exit a cycle limit closes. It runs no work-item method and writes
+(their run records and their pinned definitions). When an exit with gates is
+closed by a cycle limit, a few more queries read the products those gates need,
+for every such work item at once. It runs no work-item method and writes
 only the factory's `waiting` record (five versions are kept). It is a read, so
 it takes no lock: work items are written as usual while it runs. It works
 against a remote serve too, with `--server <url>`, reading the serve's work
@@ -554,7 +555,11 @@ the page shows them as the agent saves.
   without the studio
   ([What is waiting on a person](#what-is-waiting-on-a-person)). Filters keep
   any of those, and search matches the key or title. A column shows
-  50 cards, then **Show more**. The cards move as work items change: while a
+  50 cards, then **Show more**. On a first look at a factory's Board the cards
+  show at once and a cycle-limit park gated on the work's products fills in
+  after ("whether a cycle limit parks it is still being worked out" until then),
+  so a remote serve's paced reads do not hold the Board back. The cards move as
+  work items change: while a
   board is open, `serve` reads each of its work items' run record versions every
   3 seconds and tells the page when one is written, added or removed.
   **Keyboard:** each column is one tab stop; ↑ and ↓ move between its cards, ←

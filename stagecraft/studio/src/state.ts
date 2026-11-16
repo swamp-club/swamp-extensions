@@ -1010,12 +1010,23 @@ export function loadTicket(): Promise<void> {
 let boardLoading: Promise<void> | null = null;
 let boardAgain = false;
 
+type BoardRead = {
+  factory: string;
+  items: BoardCard[];
+  problems: WorkItemProblem[];
+};
+
 /**
  * Read the factory's work items, and its tickets with no work item. Asking
  * also keeps the server's polls of them alive, which tell the page when one
  * changes. Both are read whichever changed: a work item starting changes no
  * ticket record, but takes its ticket off the ticket columns. A read while
  * one is in flight asks for one more after it, never more.
+ *
+ * When no board of this factory is shown yet, the cards are read first with
+ * their cycle-limit parks left for later (parks=later), so a remote serve,
+ * where each product read is a paced command, shows the cards at once; the
+ * full read then fills the parks in (#4799). A refresh reads in full once.
  */
 export function loadBoard(): Promise<void> {
   if (boardLoading !== null) {
@@ -1027,15 +1038,30 @@ export function loadBoard(): Promise<void> {
       boardAgain = false;
       const name = factory.value;
       if (name === null) return;
+      const path = `/api/work-items?factory=${encodeURIComponent(name)}`;
+      const ticketRead = getJson<TicketsResponse>(
+        `/api/tickets?factory=${encodeURIComponent(name)}`,
+      );
+      // Settled below; this keeps a failure from going unheard meanwhile.
+      ticketRead.catch(() => {});
+      if (board.value?.factory !== name) {
+        try {
+          const quick = await getJson<BoardRead>(`${path}&parks=later`);
+          if (factory.value === name) {
+            batch(() => {
+              board.value = quick;
+              boardError.value = null;
+              clock.value = Date.now();
+            });
+          }
+        } catch {
+          // The full read below says why, or shows the board anyway.
+        }
+        if (factory.value !== name) continue;
+      }
       const [items, waiting] = await Promise.allSettled([
-        getJson<{
-          factory: string;
-          items: BoardCard[];
-          problems: WorkItemProblem[];
-        }>(`/api/work-items?factory=${encodeURIComponent(name)}`),
-        getJson<TicketsResponse>(
-          `/api/tickets?factory=${encodeURIComponent(name)}`,
-        ),
+        getJson<BoardRead>(path),
+        ticketRead,
       ]);
       if (factory.value !== name) continue;
       batch(() => {

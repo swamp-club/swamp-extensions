@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { evaluate, parse } from "npm:@marcbachmann/cel-js@7.6.1";
 import { digestOf, jsonSafe } from "./canonical.ts";
 import { parseDefinition } from "./definition_schema.ts";
 import { parseExample } from "./fake_swamp.ts";
@@ -24,7 +25,7 @@ import { DEFINITION_NAME, WORK_ITEM_TYPE } from "./work_item_ops.ts";
 // A work item for the studio's tests, made by playing a saved scenario on the
 // engine and storing what it left as a work item's records: every run
 // version, the pinned definition and every product version. The query over
-// them follows swamp's data query as the studio uses it: `==` conjuncts over
+// them follows swamp's data query as the studio uses it: a CEL predicate over
 // a record's fields and attributes, latest versions only unless the
 // predicate names a version. The real query runs in the integration test.
 
@@ -43,6 +44,44 @@ export interface Stored {
   version: number;
   isLatest: boolean;
   attributes: Record<string, unknown>;
+}
+
+/**
+ * Whether a CEL predicate matches a stored record, as swamp's data query
+ * reads it: latest versions only unless the predicate names `version` (swamp
+ * then reaches history). A record without an attribute the predicate names
+ * does not match; any other predicate the matcher cannot read throws, so a
+ * test never passes on a predicate that matched by accident.
+ */
+export function matchesQuery(
+  predicate: string,
+  record: {
+    modelName: string;
+    modelType: string;
+    name: string;
+    specName?: string;
+    version: number;
+    isLatest: boolean;
+    attributes: Record<string, unknown>;
+  },
+): boolean {
+  const versioned = /\bversion\b/.test(
+    predicate.replace(/"(?:[^"\\]|\\.)*"/g, '""'),
+  );
+  if (!versioned && !record.isLatest) return false;
+  try {
+    return evaluate(predicate, {
+      modelName: record.modelName,
+      modelType: record.modelType,
+      name: record.name,
+      specName: record.specName ?? "",
+      version: record.version,
+      attributes: record.attributes,
+    }) === true;
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("No such key")) return false;
+    throw new Error(`the query cannot read '${predicate}': ${e}`);
+  }
 }
 
 /** Records and a query over them; `put` writes a record's next version. */
@@ -72,21 +111,11 @@ export function recordStore() {
   };
   const query: QueryData = (predicate) => {
     asked.push(predicate);
-    const terms = predicate.split(" && ").map((t) => {
-      const m = t.match(/^([\w.]+) == (?:"([^"]*)"|(\d+))$/);
-      if (m === null) throw new Error(`the query cannot read '${t}'`);
-      return { path: m[1], value: m[2] ?? Number(m[3]) };
-    });
-    const versioned = terms.some((t) => t.path === "version");
+    // Refuse what does not parse even when no record is stored.
+    parse(predicate);
     return Promise.resolve(
-      records.filter((r) =>
-        (versioned || r.isLatest) &&
-        terms.every(({ path, value }) =>
-          (path.startsWith("attributes.")
-            ? r.attributes[path.slice("attributes.".length)]
-            : (r as unknown as Record<string, unknown>)[path]) === value
-        )
-      ).map((r) => ({ ...r, content: structuredClone(r.attributes) })),
+      records.filter((r) => matchesQuery(predicate, r))
+        .map((r) => ({ ...r, content: structuredClone(r.attributes) })),
     );
   };
   return { records, asked, put, query };
