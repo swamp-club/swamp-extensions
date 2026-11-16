@@ -37,6 +37,9 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "private_key"
+
 const GlobalArgsSchema = z.object({
   zone_id: z.string().describe("Cloudflare zone ID"),
   name: z.string().describe(
@@ -62,8 +65,8 @@ const GlobalArgsSchema = z.object({
   policy: z.string().describe(
     'Specify the policy that determines the region where your private key will be held locally. HTTPS connections to any excluded data center will still be fully encrypted, but will incur some latency while Keyless SSL is used to complete the handshake with the nearest allowed data center. Any combination of countries, specified by their two letter country code (https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2#Officially_assigned_code_elements) can be chosen, such as \'country: IN\', as well as \'region: EU\' which refers to the EU region. If there are too few data centers satisfying the policy, it will be rejected.\nNote: The API accepts this field as either "policy" or "policy_restrictions" in requests. Responses return this field as "policy_restrictions".',
   ).optional(),
-  private_key: z.string().describe(
-    "The zone's private key. Not required if custom_csr_id is provided, in which case the private key is retrieved from the CSR record held by Cloudflare.",
+  private_key: z.string().meta({ sensitive: true }).describe(
+    "The zone's private key. Not required if custom_csr_id is provided, in which case the private key is retrieved from the CSR record held by Cloudflare. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   type: z.enum(["legacy_custom", "sni_custom"]).describe(
     "The type 'legacy_custom' enables support for legacy clients which do not include SNI in the TLS handshake.",
@@ -126,7 +129,7 @@ const InputsSchema = z.object({
     label: z.enum(["us", "eu", "highest_security"]).optional(),
   }).optional(),
   policy: z.string().optional(),
-  private_key: z.string().optional(),
+  private_key: z.string().meta({ sensitive: true }).optional(),
   type: z.enum(["legacy_custom", "sni_custom"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -136,7 +139,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Custom Certificates. Registered at `@swamp/cloudflare/ssl/custom-certificates`. */
 export const model = {
   type: "@swamp/cloudflare/ssl/custom-certificates",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -176,6 +179,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: private_key. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -288,9 +297,6 @@ export const model = {
         }
         if (g.deploy !== undefined) filters.push(["deploy", String(g.deploy)]);
         if (g.policy !== undefined) filters.push(["policy", String(g.policy)]);
-        if (g.private_key !== undefined) {
-          filters.push(["private_key", String(g.private_key)]);
-        }
         if (g.type !== undefined) filters.push(["type", String(g.type)]);
         if (filters.length === 0) {
           throw new Error(

@@ -37,6 +37,9 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "psk"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   automatic_return_routing: z.boolean().describe(
@@ -83,8 +86,8 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "The name of the IPsec tunnel. The name cannot share a name with other tunnels.",
   ).optional(),
-  psk: z.string().describe(
-    "A randomly generated or provided string for use in the IPsec tunnel.",
+  psk: z.string().meta({ sensitive: true }).describe(
+    "A randomly generated or provided string for use in the IPsec tunnel. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   replay_protection: z.boolean().describe(
     "If `true`, then IPsec replay protection will be supported in the Cloudflare-to-customer direction.",
@@ -188,7 +191,7 @@ const InputsSchema = z.object({
   interface_address: z.string().optional(),
   interface_address6: z.string().optional(),
   name: z.string().optional(),
-  psk: z.string().optional(),
+  psk: z.string().meta({ sensitive: true }).optional(),
   replay_protection: z.boolean().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -198,7 +201,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Ipsec Tunnels. Registered at `@swamp/cloudflare/magic/ipsec-tunnels`. */
 export const model = {
   type: "@swamp/cloudflare/magic/ipsec-tunnels",
-  version: "2026.11.05.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -263,6 +266,12 @@ export const model = {
     {
       toVersion: "2026.11.05.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: psk. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update no longer copies psk from the live resource, so set it on every update or Cloudflare may clear it",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -403,7 +412,6 @@ export const model = {
           filters.push(["interface_address6", String(g.interface_address6)]);
         }
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
-        if (g.psk !== undefined) filters.push(["psk", String(g.psk)]);
         if (g.replay_protection !== undefined) {
           filters.push(["replay_protection", String(g.replay_protection)]);
         }

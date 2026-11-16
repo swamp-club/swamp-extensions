@@ -1,7 +1,15 @@
 import { assertSnapshot } from "@std/testing/snapshot";
 import { findBareSpecifiers } from "../shared/importSpecifiers.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { generateCloudflareExtensionModel } from "./extensionModelGenerator.ts";
+import {
+  generateCloudflareExtensionModel,
+  readSensitiveComment,
+  sensitiveFieldPaths,
+  sensitiveUpgradeNote,
+  updateFilledWithSecretFields,
+  updateNotFilledFields,
+  updateNowRequiredFields,
+} from "./extensionModelGenerator.ts";
 import type { CloudflareProperty, CloudflareResource } from "./pipeline.ts";
 
 function makeResource(
@@ -1333,5 +1341,517 @@ Deno.test("generateCloudflareExtensionModel - PUT update does not live-fill a un
   assertStringIncludes(
     matching,
     `const unset = ["actions","name","value"].filter((k) => body[k] === undefined);`,
+  );
+});
+
+// --- Sensitive fields (swamp-club#4437, #4425) ---
+
+function sensitiveResource(updateMethod: "PATCH" | "PUT" = "PATCH") {
+  const secret: CloudflareProperty = {
+    type: "string",
+    description: "The client secret.",
+    sensitive: true,
+  };
+  const props: Record<string, CloudflareProperty> = {
+    name: stringProp,
+    client_secret: secret,
+    destination_conf: { type: "string", sensitive: true },
+    config: {
+      type: "object",
+      properties: { access_client_secret: { type: "string", sensitive: true } },
+    },
+    keys: {
+      type: "array",
+      items: { type: "string", sensitive: true },
+    },
+    source: {
+      type: "object",
+      variants: [
+        {
+          type: "object",
+          properties: { secretAccessKey: { type: "string", sensitive: true } },
+        },
+        {
+          type: "object",
+          properties: { privateKey: { type: "string", sensitive: true } },
+        },
+      ],
+    },
+  };
+  return makeResource({
+    resourcePath: "things",
+    service: "things",
+    modelSlug: "things",
+    fileName: "things.ts",
+    createProperties: props,
+    updateProperties: props,
+    resourceProperties: {
+      id: stringProp,
+      name: stringProp,
+      client_secret: { type: "string", sensitive: true },
+      destination_conf: { type: "string", sensitive: true },
+      config: {
+        type: "object",
+        properties: {
+          access_client_secret: { type: "string", sensitive: true },
+        },
+      },
+    },
+    updateMethod,
+  });
+}
+
+Deno.test("generateCloudflareExtensionModel - marks sensitive fields at any depth in every schema", () => {
+  const code = generateCloudflareExtensionModel({
+    resource: sensitiveResource(),
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  const globalArgs = globalArgsBlock(code);
+  assertStringIncludes(
+    globalArgs,
+    `client_secret: z.string().meta({ sensitive: true }).describe("The client secret. Sensitive: wire with a vault.get(...) expression to source it from a vault.").optional()`,
+  );
+  assertStringIncludes(
+    globalArgs,
+    `destination_conf: z.string().meta({ sensitive: true }).describe("Sensitive: wire with a vault.get(...) expression to source it from a vault.").optional()`,
+  );
+  assertStringIncludes(
+    globalArgs,
+    `access_client_secret: z.string().meta({ sensitive: true }).optional()`,
+  );
+  assertStringIncludes(
+    globalArgs,
+    `z.array(z.string().meta({ sensitive: true }))`,
+  );
+  assertStringIncludes(
+    globalArgs,
+    `secretAccessKey: z.string().meta({ sensitive: true }).optional()`,
+  );
+  assertStringIncludes(
+    globalArgs,
+    `privateKey: z.string().meta({ sensitive: true }).optional()`,
+  );
+  // The credential args are unchanged.
+  assertStringIncludes(
+    globalArgs,
+    `apiToken: z.string().meta({ sensitive: true }).describe("Cloudflare API token;`,
+  );
+
+  const inputs = code.slice(
+    code.indexOf("const InputsSchema"),
+    code.indexOf("});", code.indexOf("const InputsSchema")),
+  );
+  assertStringIncludes(
+    inputs,
+    `client_secret: z.string().meta({ sensitive: true }).optional(),`,
+  );
+
+  const resource = code.slice(
+    code.indexOf("const ResourceSchema"),
+    code.indexOf("}).passthrough();"),
+  );
+  assertStringIncludes(
+    resource,
+    `client_secret: z.string().meta({ sensitive: true }).optional(),`,
+  );
+  assertStringIncludes(
+    resource,
+    `access_client_secret: z.string().meta({ sensitive: true }).optional()`,
+  );
+});
+
+Deno.test("generateCloudflareExtensionModel - records the sensitive set in a comment", () => {
+  const code = generateCloudflareExtensionModel({
+    resource: sensitiveResource(),
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  assertStringIncludes(
+    code,
+    [
+      "// Sensitive fields:",
+      '//   args "client_secret"',
+      '//   args "config.access_client_secret"',
+      '//   args "destination_conf"',
+      '//   args "keys[]"',
+      '//   args "source.privateKey"',
+      '//   args "source.secretAccessKey"',
+      '//   state "client_secret"',
+      '//   state "config.access_client_secret"',
+      '//   state "destination_conf"',
+      "",
+    ].join("\n"),
+  );
+  assertEquals(
+    readSensitiveComment(code).length,
+    9,
+  );
+});
+
+Deno.test("generateCloudflareExtensionModel - sensitive fields are never lookup filters", () => {
+  const code = generateCloudflareExtensionModel({
+    resource: sensitiveResource(),
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  const lookup = code.slice(
+    code.indexOf("lookup: {"),
+    code.indexOf("adopt: {"),
+  );
+  assert(lookup.includes(`"name"`), "name is still a filter");
+  assert(!lookup.includes(`"client_secret"`), "client_secret is not a filter");
+  assert(
+    !lookup.includes(`"destination_conf"`),
+    "destination_conf is not a filter",
+  );
+});
+
+Deno.test("generateCloudflareExtensionModel - a PUT update never fills a sensitive field from the live resource", () => {
+  const code = generateCloudflareExtensionModel({
+    resource: sensitiveResource("PUT"),
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  const unset = code.match(/const unset = (\[[^\]]*\])/);
+  assert(unset, "a live fill is generated");
+  const filled = JSON.parse(unset[1]) as string[];
+  assert(filled.includes("name"));
+  assert(
+    !filled.includes("destination_conf"),
+    "spec-marked field is not filled",
+  );
+  assert(!filled.includes("client_secret"));
+});
+
+Deno.test("sensitiveUpgradeNote - names the set when it changes, and nothing when it does not", () => {
+  const resource = sensitiveResource();
+  const before = generateCloudflareExtensionModel({
+    resource: makeResource({
+      resourcePath: "things",
+      service: "things",
+      modelSlug: "things",
+      fileName: "things.ts",
+      createProperties: { name: stringProp },
+    }),
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  const note = sensitiveUpgradeNote(before, resource);
+  assertStringIncludes(
+    note ?? "",
+    "Marks sensitive: client_secret, config.access_client_secret, destination_conf, keys[], source.privateKey, source.secretAccessKey",
+  );
+  assertStringIncludes(note ?? "", "fails when the definition is saved");
+  assertStringIncludes(note ?? "", "writing state needs one");
+
+  const after = generateCloudflareExtensionModel({
+    resource,
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  assertEquals(sensitiveUpgradeNote(after, resource), undefined);
+});
+
+Deno.test("sensitiveFieldPaths - stored fields in arrays or variants are listed as not vaulted", () => {
+  const resource = makeResource({
+    resourcePath: "things",
+    service: "things",
+    modelSlug: "things",
+    fileName: "things.ts",
+    createProperties: { name: stringProp },
+    resourceProperties: {
+      id: stringProp,
+      headers: { type: "object", sensitive: true },
+      list: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { value: { type: "string", sensitive: true } },
+        },
+      },
+      top: { type: "string", sensitive: true },
+    },
+  });
+  const paths = sensitiveFieldPaths(resource);
+  assertEquals(paths.state, ["headers", "list[].value", "top"]);
+  assertEquals(paths.stateNotVaulted, ["list[].value"]);
+  assertEquals(paths.stateObjects, ["headers"]);
+});
+
+Deno.test("readSensitiveComment - reads quoted paths back whole, with any spacing", () => {
+  const source = [
+    "// Sensitive fields:",
+    '//   args "config.client secret"',
+    '//  state   "a\\nb"',
+    "",
+    "const GlobalArgsSchema = z.object({",
+  ].join("\n");
+  assertEquals(readSensitiveComment(source), [
+    "args config.client secret",
+    "state a\nb",
+  ]);
+});
+
+Deno.test("generateCloudflareExtensionModel - a PUT update fails when a required sensitive field is unset", () => {
+  const resource = sensitiveResource("PUT");
+  resource.createRequiredProperties = ["client_secret", "name"];
+  const code = generateCloudflareExtensionModel({
+    resource,
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  assertStringIncludes(
+    code,
+    `const missingForUpdate = ["client_secret","name"].filter((k) => body[k] === undefined);`,
+  );
+  const unset = code.match(/const unset = (\[[^\]]*\])/);
+  assert(unset);
+  assert(!(JSON.parse(unset[1]) as string[]).includes("client_secret"));
+});
+
+Deno.test("sensitiveFieldPaths - a sensitive union in stored state is listed as not vaulted", () => {
+  const resource = makeResource({
+    resourcePath: "things",
+    service: "things",
+    modelSlug: "things",
+    fileName: "things.ts",
+    createProperties: { name: stringProp },
+    resourceProperties: {
+      id: stringProp,
+      secret: {
+        type: "union",
+        sensitive: true,
+        variants: [{ type: "string" }, { type: "integer" }],
+      },
+    },
+  });
+  assertEquals(sensitiveFieldPaths(resource).stateNotVaulted, ["secret"]);
+});
+
+Deno.test("sensitiveUpgradeNote - names only the fields that changed", () => {
+  const previous = [
+    "// Sensitive fields:",
+    '//   args "client_secret"',
+    '//   args "password"',
+    '//   state "client_secret"',
+    "",
+  ].join("\n");
+  const resource = makeResource({
+    resourcePath: "things",
+    service: "things",
+    modelSlug: "things",
+    fileName: "things.ts",
+    createProperties: {
+      client_secret: { type: "string", sensitive: true },
+      password: stringProp,
+      psk: { type: "string", sensitive: true },
+    },
+    resourceProperties: {
+      id: stringProp,
+      client_secret: { type: "string", sensitive: true },
+    },
+  });
+  assertEquals(
+    sensitiveUpgradeNote(previous, resource),
+    "Marks sensitive: psk. A literal value in one of these global arguments " +
+      "now fails when the definition is saved; set it with a vault.get(...) " +
+      "expression. No longer sensitive: password",
+  );
+});
+
+Deno.test("updateNotFilledFields - lists unguarded sensitive fields of a PUT update only", () => {
+  const put = sensitiveResource("PUT");
+  put.createRequiredProperties = ["client_secret"];
+  assertEquals(updateNotFilledFields(put), ["destination_conf"]);
+  assertEquals(updateNotFilledFields(sensitiveResource("PATCH")), []);
+});
+
+Deno.test("sensitiveUpgradeNote - warns when a PUT update no longer fills a new sensitive field", () => {
+  const before = generateCloudflareExtensionModel({
+    resource: makeResource({
+      resourcePath: "things",
+      service: "things",
+      modelSlug: "things",
+      fileName: "things.ts",
+      createProperties: { name: stringProp },
+    }),
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  assertStringIncludes(
+    sensitiveUpgradeNote(before, sensitiveResource("PUT")) ?? "",
+    "A PUT update no longer copies client_secret, destination_conf from the " +
+      "live resource, so set each one on every update or Cloudflare may clear it",
+  );
+});
+
+Deno.test("generateCloudflareExtensionModel - a field only the create body marks is not live-filled on PUT", () => {
+  const resource = makeResource({
+    resourcePath: "jobs",
+    service: "logpush",
+    modelSlug: "jobs",
+    fileName: "jobs.ts",
+    createProperties: {
+      name: stringProp,
+      destination_conf: { type: "string", sensitive: true },
+    },
+    updateProperties: { name: stringProp, destination_conf: stringProp },
+    resourceProperties: {
+      id: stringProp,
+      name: stringProp,
+      destination_conf: stringProp,
+    },
+    updateMethod: "PUT",
+  });
+  const code = generateCloudflareExtensionModel({
+    resource,
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  const unset = code.match(/const unset = (\[[^\]]*\])/);
+  assert(unset);
+  assertEquals(JSON.parse(unset[1]), ["name"]);
+  assertEquals(updateNotFilledFields(resource), ["destination_conf"]);
+});
+
+Deno.test("generateCloudflareExtensionModel - a field only the update body marks is still a sensitive argument", () => {
+  const resource = makeResource({
+    resourcePath: "jobs",
+    service: "logpush",
+    modelSlug: "jobs",
+    fileName: "jobs.ts",
+    createProperties: {
+      name: stringProp,
+      destination_conf: stringProp,
+      config: { type: "object", properties: { key: stringProp } },
+    },
+    updateProperties: {
+      name: stringProp,
+      destination_conf: { type: "string", sensitive: true },
+      config: {
+        type: "object",
+        properties: { key: { type: "string", sensitive: true } },
+      },
+    },
+    resourceProperties: { id: stringProp, name: stringProp },
+  });
+  const code = generateCloudflareExtensionModel({
+    resource,
+    extensionName: "@swamp/cloudflare",
+    version: "2026.01.01.1",
+  });
+  const globalArgs = globalArgsBlock(code);
+  assertStringIncludes(
+    globalArgs,
+    `destination_conf: z.string().meta({ sensitive: true }).describe(`,
+  );
+  assertStringIncludes(globalArgs, `key: z.string().meta({ sensitive: true })`);
+  assertEquals(sensitiveFieldPaths(resource).args, [
+    "config.key",
+    "destination_conf",
+  ]);
+  const lookup = code.slice(
+    code.indexOf("lookup: {"),
+    code.indexOf("adopt: {"),
+  );
+  assert(!lookup.includes(`"destination_conf"`), "not a lookup filter");
+  // The create body's definition is otherwise kept.
+  assertEquals(resource.createProperties.destination_conf.sensitive, undefined);
+});
+
+Deno.test("generateCloudflareExtensionModel - an update-body marking inside a variant reaches the argument", () => {
+  const variant = (token: CloudflareProperty): CloudflareProperty => ({
+    type: "object",
+    properties: { kind: stringProp, token },
+  });
+  const resource = makeResource({
+    resourcePath: "things",
+    service: "things",
+    modelSlug: "things",
+    fileName: "things.ts",
+    createProperties: {
+      name: stringProp,
+      auth: {
+        type: "object",
+        variants: [variant(numberProp), variant(stringProp)],
+      },
+    },
+    updateProperties: {
+      name: stringProp,
+      auth: {
+        type: "object",
+        variants: [
+          variant(numberProp),
+          variant({ type: "string", sensitive: true }),
+        ],
+      },
+    },
+  });
+  assertEquals(sensitiveFieldPaths(resource).args, ["auth.token"]);
+  assertStringIncludes(
+    globalArgsBlock(generateCloudflareExtensionModel({
+      resource,
+      extensionName: "@swamp/cloudflare",
+      version: "2026.01.01.1",
+    })),
+    `token: z.string().meta({ sensitive: true })`,
+  );
+});
+
+Deno.test("sensitiveUpgradeNote - names a field an update now requires and an object it copies whole", () => {
+  const resource = makeResource({
+    resourcePath: "jobs",
+    service: "logpush",
+    modelSlug: "jobs",
+    fileName: "jobs.ts",
+    createProperties: {
+      name: stringProp,
+      destination_conf: { type: "string", sensitive: true },
+      config: {
+        type: "object",
+        properties: { client_secret: { type: "string", sensitive: true } },
+      },
+    },
+    resourceProperties: {
+      id: stringProp,
+      name: stringProp,
+      config: {
+        type: "object",
+        properties: { client_secret: { type: "string", sensitive: true } },
+      },
+      list: {
+        type: "array",
+        items: { type: "string", sensitive: true },
+      },
+    },
+    createRequiredProperties: ["destination_conf"],
+    updateMethod: "PUT",
+  });
+  assertEquals(updateNowRequiredFields(resource), ["destination_conf"]);
+  assertEquals(updateFilledWithSecretFields(resource), ["config"]);
+  const note = sensitiveUpgradeNote("", resource) ?? "";
+  assertStringIncludes(
+    note,
+    "A PUT update no longer copies destination_conf from the live resource and fails unless it is set",
+  );
+  assertStringIncludes(note, "A PUT update still copies config whole");
+  // config.client_secret is vaulted, so the vault sentence stays.
+  assertStringIncludes(note, "writing state needs one");
+
+  const arrayOnly = makeResource({
+    resourcePath: "things",
+    service: "things",
+    modelSlug: "things",
+    fileName: "things.ts",
+    createProperties: { name: stringProp },
+    resourceProperties: {
+      id: stringProp,
+      list: { type: "array", items: { type: "string", sensitive: true } },
+    },
+  });
+  assert(
+    !(sensitiveUpgradeNote("", arrayOnly) ?? "").includes("needs one"),
+    "no vault claim when every new stored path is not vaulted",
   );
 });

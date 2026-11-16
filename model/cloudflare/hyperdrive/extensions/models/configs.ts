@@ -37,6 +37,12 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "origin.access_client_secret"
+//   args "origin.password"
+//   state "origin.access_client_secret"
+//   state "origin.password"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   caching: z.object({
@@ -56,13 +62,13 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   origin: z.object({
     database: z.string().max(2048).optional(),
-    password: z.string().max(2048).optional(),
+    password: z.string().max(2048).meta({ sensitive: true }).optional(),
     scheme: z.enum(["postgres", "postgresql", "mysql"]).optional(),
     user: z.string().max(2048).optional(),
     host: z.string().optional(),
     port: z.number().int().min(1).max(65535).optional(),
     access_client_id: z.string().optional(),
-    access_client_secret: z.string().optional(),
+    access_client_secret: z.string().meta({ sensitive: true }).optional(),
     service_id: z.string().optional(),
   }).optional(),
   origin_connection_limit: z.number().int().min(5).describe(
@@ -105,13 +111,13 @@ const ResourceSchema = z.object({
   name: z.string().optional(),
   origin: z.object({
     database: z.string().optional(),
-    password: z.string().optional(),
+    password: z.string().meta({ sensitive: true }).optional(),
     scheme: z.string().optional(),
     user: z.string().optional(),
     host: z.string().optional(),
     port: z.number().optional(),
     access_client_id: z.string().optional(),
-    access_client_secret: z.string().optional(),
+    access_client_secret: z.string().meta({ sensitive: true }).optional(),
     service_id: z.string().optional(),
   }).optional(),
   origin_connection_limit: z.number().optional(),
@@ -135,13 +141,13 @@ const InputsSchema = z.object({
   name: z.string().max(2048).optional(),
   origin: z.object({
     database: z.string().max(2048).optional(),
-    password: z.string().max(2048).optional(),
+    password: z.string().max(2048).meta({ sensitive: true }).optional(),
     scheme: z.enum(["postgres", "postgresql", "mysql"]).optional(),
     user: z.string().max(2048).optional(),
     host: z.string().optional(),
     port: z.number().int().min(1).max(65535).optional(),
     access_client_id: z.string().optional(),
-    access_client_secret: z.string().optional(),
+    access_client_secret: z.string().meta({ sensitive: true }).optional(),
     service_id: z.string().optional(),
   }).optional(),
   origin_connection_limit: z.number().int().min(5).optional(),
@@ -154,7 +160,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Configs. Registered at `@swamp/cloudflare/hyperdrive/configs`. */
 export const model = {
   type: "@swamp/cloudflare/hyperdrive/configs",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -234,6 +240,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: origin.access_client_secret, origin.password. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

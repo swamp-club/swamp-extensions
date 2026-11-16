@@ -1,5 +1,9 @@
 import { assertEquals } from "@std/assert";
-import { generateCloudflareModels, parseResources } from "./pipeline.ts";
+import {
+  generateCloudflareModels,
+  parseResources,
+  staleNotSecretFields,
+} from "./pipeline.ts";
 import { model as graphqlAnalyticsModel } from "./standalone/analytics/graphql_analytics.ts";
 
 type OApiSpec = Parameters<typeof parseResources>[0];
@@ -1503,4 +1507,191 @@ Deno.test("parseResources normalizes the loader's [Circular] marker as an untype
   assertEquals(props.loops.items?.type, "object");
   assertEquals(props.name.type, "string");
   assertEquals(props.other.type, "string");
+});
+
+// --- Sensitive fields (swamp-club#4437, #4425) ---
+
+function sensitiveSpec(
+  createProps: Record<string, unknown>,
+  responseProps: Record<string, unknown> = { id: { type: "string" } },
+  resourcePath = "things",
+): OApiSpec {
+  return {
+    paths: {
+      [`/accounts/{account_id}/${resourcePath}`]: {
+        post: {
+          requestBody: {
+            content: {
+              "application/json": {
+                schema: { type: "object", properties: createProps },
+              },
+            },
+          },
+        },
+      },
+      [`/accounts/{account_id}/${resourcePath}/{thing_id}`]: {
+        get: {
+          responses: {
+            "200": {
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      result: { type: "object", properties: responseProps },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        delete: {},
+      },
+    },
+  } as OApiSpec;
+}
+
+Deno.test("parseResources marks x-sensitive and password-format fields, beside a $ref and through allOf", () => {
+  const spec = sensitiveSpec({
+    destination_conf: { type: "string", "x-sensitive": true },
+    pin: { type: "string", format: "password" },
+    referenced: { $ref: "#/components/schemas/plain", "x-sensitive": true },
+    merged: { allOf: [{ type: "string", "x-sensitive": true }] },
+    key_jwk: { type: "object", "x-sensitive": true },
+    plain: { type: "string" },
+  }, {
+    id: { type: "string" },
+    headers: { type: "object", "x-sensitive": true },
+  });
+  (spec as Record<string, unknown>).components = {
+    schemas: { plain: { type: "string" } },
+  };
+  const [r] = parseResources(spec).resources;
+  const p = r.createProperties;
+  assertEquals(p.destination_conf.sensitive, true);
+  assertEquals(p.pin.sensitive, true);
+  assertEquals(p.referenced.sensitive, true);
+  assertEquals(p.merged.sensitive, true);
+  assertEquals(p.key_jwk.sensitive, true);
+  assertEquals(p.plain.sensitive, undefined);
+  assertEquals(r.resourceProperties.headers.sensitive, true);
+});
+
+Deno.test("parseResources does not mark a field that is only writeOnly", () => {
+  const [r] = parseResources(sensitiveSpec({
+    new_tag: { type: "string", writeOnly: true },
+  })).resources;
+  assertEquals(r.createProperties.new_tag.sensitive, undefined);
+});
+
+Deno.test("parseResources marks secret-named strings at any depth, and not ids, urls, enums or numbers", () => {
+  const [r] = parseResources(sensitiveSpec({
+    client_secret: { type: "string" },
+    secretAccessKey: { type: "string" },
+    web_analytics_token: { type: "string" },
+    token_id: { type: "string" },
+    token_url: { type: "string" },
+    public_key: { type: "string" },
+    password: { type: "string", enum: ["on", "off"] },
+    token_ttl: { type: "integer" },
+    config: {
+      type: "object",
+      properties: {
+        client_secret: { type: "string" },
+        items: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { private_key: { type: "string" } },
+          },
+        },
+      },
+    },
+    // slurper/jobs shape: `source.secret` is S3 keys or GCS credentials.
+    source: {
+      oneOf: [
+        {
+          type: "object",
+          properties: {
+            vendor: { type: "string", enum: ["s3"] },
+            secret: {
+              type: "object",
+              properties: { secretAccessKey: { type: "string" } },
+              required: ["secretAccessKey"],
+            },
+          },
+        },
+        {
+          type: "object",
+          properties: {
+            vendor: { type: "string", enum: ["gcs"] },
+            secret: {
+              type: "object",
+              properties: { privateKey: { type: "string" } },
+              required: ["privateKey"],
+            },
+          },
+        },
+      ],
+    },
+    secret: { oneOf: [{ type: "string" }, { type: "integer" }] },
+  })).resources;
+  const p = r.createProperties;
+  assertEquals(p.client_secret.sensitive, true);
+  assertEquals(p.secretAccessKey.sensitive, true);
+  assertEquals(p.web_analytics_token.sensitive, true);
+  for (
+    const name of [
+      "token_id",
+      "token_url",
+      "public_key",
+      "password",
+      "token_ttl",
+    ]
+  ) {
+    assertEquals(p[name].sensitive, undefined, name);
+  }
+  assertEquals(p.config.properties!.client_secret.sensitive, true);
+  assertEquals(
+    p.config.properties!.items.items!.properties!.private_key.sensitive,
+    true,
+  );
+  const [s3, gcs] = p.source.properties!.secret.variants!;
+  assertEquals(s3.properties!.secretAccessKey.sensitive, true);
+  assertEquals(gcs.properties!.privateKey.sensitive, true);
+  // A secret-named union is marked as a whole, so swamp, lookup filters and
+  // live-fill all see the field's own flag.
+  assertEquals(p.secret.sensitive, true);
+  assertEquals(p.secret.variants!.some((m) => m.sensitive), false);
+});
+
+Deno.test("parseResources clears the name rule on NOT_SECRET_FIELDS but keeps a spec marking", () => {
+  const [r] = parseResources(sensitiveSpec(
+    { password: { type: "string" }, username: { type: "string" } },
+    { id: { type: "string" }, password: { type: "string" } },
+    "leaked-credential-checks/detections",
+  )).resources;
+  assertEquals(r.service, "leaked-credential-checks");
+  assertEquals(r.createProperties.password.sensitive, undefined);
+  assertEquals(r.resourceProperties.password.sensitive, undefined);
+
+  const [marked] = parseResources(sensitiveSpec(
+    { password: { type: "string", "x-sensitive": true } },
+    { id: { type: "string" } },
+    "leaked-credential-checks/detections",
+  )).resources;
+  assertEquals(marked.createProperties.password.sensitive, true);
+});
+
+Deno.test("staleNotSecretFields lists entries the spec no longer has", () => {
+  const { resources } = parseResources(sensitiveSpec(
+    { expression: { type: "string" } },
+    { id: { type: "string" } },
+    "leaked-credential-checks/detections",
+  ));
+  assertEquals(
+    staleNotSecretFields(resources),
+    ["leaked-credential-checks/detections.password"],
+  );
 });

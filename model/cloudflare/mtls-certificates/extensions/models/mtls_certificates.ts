@@ -30,6 +30,9 @@
 import { z } from "npm:zod@4.6.7";
 import { create, listAll, read, remove, tryRead } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "private_key"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   ca: z.boolean().describe(
@@ -41,8 +44,8 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Optional unique name for the certificate. Only used for human readability.",
   ).optional(),
-  private_key: z.string().describe(
-    "The private key for the certificate. This field is only needed for specific use cases such as using a custom certificate with Zero Trust's block page.",
+  private_key: z.string().meta({ sensitive: true }).describe(
+    "The private key for the certificate. This field is only needed for specific use cases such as using a custom certificate with Zero Trust's block page. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -75,7 +78,7 @@ const InputsSchema = z.object({
   ca: z.boolean().optional(),
   certificates: z.string().optional(),
   name: z.string().optional(),
-  private_key: z.string().optional(),
+  private_key: z.string().meta({ sensitive: true }).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -84,7 +87,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Mtls Certificates. Registered at `@swamp/cloudflare/mtls-certificates/mtls-certificates`. */
 export const model = {
   type: "@swamp/cloudflare/mtls-certificates/mtls-certificates",
-  version: "2026.11.14.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -134,6 +137,12 @@ export const model = {
     {
       toVersion: "2026.11.14.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: private_key. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -236,9 +245,6 @@ export const model = {
           filters.push(["certificates", String(g.certificates)]);
         }
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
-        if (g.private_key !== undefined) {
-          filters.push(["private_key", String(g.private_key)]);
-        }
         if (filters.length === 0) {
           throw new Error(
             "At least one global argument must be set to filter by",

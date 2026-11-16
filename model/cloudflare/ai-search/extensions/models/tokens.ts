@@ -37,10 +37,15 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "cf_api_key"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   cf_api_id: z.string().optional(),
-  cf_api_key: z.string().optional(),
+  cf_api_key: z.string().meta({ sensitive: true }).describe(
+    "Sensitive: wire with a vault.get(...) expression to source it from a vault.",
+  ).optional(),
   legacy: z.boolean().optional(),
   name: z.string().optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
@@ -71,7 +76,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   cf_api_id: z.string().optional(),
-  cf_api_key: z.string().optional(),
+  cf_api_key: z.string().meta({ sensitive: true }).optional(),
   legacy: z.boolean().optional(),
   name: z.string().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
@@ -82,7 +87,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Tokens. Registered at `@swamp/cloudflare/ai-search/tokens`. */
 export const model = {
   type: "@swamp/cloudflare/ai-search/tokens",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -127,6 +132,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: cf_api_key. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update no longer copies cf_api_key from the live resource and fails unless it is set",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -224,9 +235,6 @@ export const model = {
         const filters: [string, string][] = [];
         if (g.cf_api_id !== undefined) {
           filters.push(["cf_api_id", String(g.cf_api_id)]);
-        }
-        if (g.cf_api_key !== undefined) {
-          filters.push(["cf_api_key", String(g.cf_api_key)]);
         }
         if (g.legacy !== undefined) filters.push(["legacy", String(g.legacy)]);
         if (g.name !== undefined) filters.push(["name", String(g.name)]);

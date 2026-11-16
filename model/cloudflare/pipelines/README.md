@@ -60,6 +60,24 @@ reports, and stored data. A few models whose own schema already defines an
 collision) — those models use the `CLOUDFLARE_API_KEY` + `CLOUDFLARE_EMAIL`
 environment variables for the legacy path, while `apiToken` remains available.
 
+## Sensitive values
+
+These fields hold secrets and are marked sensitive:
+
+| Model                                      | Global arguments                                       | Stored state |
+| ------------------------------------------ | ------------------------------------------------------ | ------------ |
+| `@swamp/cloudflare/pipelines/pipelines-v2` | `destination.credentials.secret_access_key`            | —            |
+| `@swamp/cloudflare/pipelines/sinks`        | `config.credentials.secret_access_key`, `config.token` | —            |
+
+Set a sensitive global argument with a `vault.get(...)` expression, as for
+`apiToken`. swamp refuses a literal value in one when it saves the model
+definition, so a definition that already holds a literal value fails on its next
+save until the value is moved to a vault.
+
+An `update` still copies `destination` whole from Cloudflare when left unset,
+although a secret is inside. Set it in full, with the secrets as
+`vault.get(...)` expressions, so a masked value is not sent back.
+
 ## Usage
 
 ```bash

@@ -37,6 +37,11 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "headers[].value"
+//   args "signing_secret"
+//   state "headers[].value"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   authentication_type: z.enum([
@@ -51,14 +56,14 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   headers: z.array(z.object({
     key: z.string().max(255),
-    value: z.string().max(4096).optional(),
+    value: z.string().max(4096).meta({ sensitive: true }).optional(),
   })).describe("List of custom headers to include in webhook requests.")
     .optional(),
   label: z.string().describe(
     "Account-specified display label for the webhook configuration.",
   ).optional(),
-  signing_secret: z.string().describe(
-    'Secret key used for HMAC signing when authentication_type is "HMAC-Signing".',
+  signing_secret: z.string().meta({ sensitive: true }).describe(
+    'Secret key used for HMAC signing when authentication_type is "HMAC-Signing". Sensitive: wire with a vault.get(...) expression to source it from a vault.',
   ).optional(),
   status: z.enum(["enabled", "disabled"]).describe(
     "Status of the webhook configuration. Defaults to enabled when omitted.",
@@ -80,7 +85,7 @@ const ResourceSchema = z.object({
   destination_url: z.string().optional(),
   headers: z.array(z.object({
     key: z.string().optional(),
-    value: z.string().optional(),
+    value: z.string().meta({ sensitive: true }).optional(),
   })).optional(),
   id: z.string(),
   label: z.string().optional(),
@@ -103,10 +108,10 @@ const InputsSchema = z.object({
   destination_url: z.string().optional(),
   headers: z.array(z.object({
     key: z.string().max(255),
-    value: z.string().max(4096).optional(),
+    value: z.string().max(4096).meta({ sensitive: true }).optional(),
   })).optional(),
   label: z.string().optional(),
-  signing_secret: z.string().optional(),
+  signing_secret: z.string().meta({ sensitive: true }).optional(),
   status: z.enum(["enabled", "disabled"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -116,7 +121,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Webhooks. Registered at `@swamp/cloudflare/data-security/webhooks`. */
 export const model = {
   type: "@swamp/cloudflare/data-security/webhooks",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.07.18.1",
@@ -156,6 +161,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: headers[].value, signing_secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update no longer copies signing_secret from the live resource, so set it on every update or Cloudflare may clear it. A PUT update still copies headers whole from the live resource; set it in full, with its secrets from a vault, so a masked value is not sent back",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -270,9 +281,6 @@ export const model = {
           filters.push(["destination_url", String(g.destination_url)]);
         }
         if (g.label !== undefined) filters.push(["label", String(g.label)]);
-        if (g.signing_secret !== undefined) {
-          filters.push(["signing_secret", String(g.signing_secret)]);
-        }
         if (g.status !== undefined) filters.push(["status", String(g.status)]);
         if (filters.length === 0) {
           throw new Error(

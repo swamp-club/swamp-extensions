@@ -66,6 +66,15 @@ export function generateCloudflareExtensionModel(
   // --- Scope helper ---
   const scopeType = buildScopePrefix(resource);
 
+  // The sensitive set, one path per line. The pipeline reads it back from the
+  // file on disk to tell when a regeneration changes the set.
+  const sensitive = sensitiveFieldPaths(resource);
+  const sensitiveLines = formatSensitiveComment(sensitive);
+  if (sensitiveLines.length > 0) {
+    lines.push(...sensitiveLines);
+    lines.push("");
+  }
+
   // --- GlobalArgsSchema ---
   const globalArgsProps = buildGlobalArgsProperties(resource);
   lines.push(`const GlobalArgsSchema = z.object({`);
@@ -462,11 +471,7 @@ export function generateCloudflareExtensionModel(
       `        const existing = JSON.parse(new TextDecoder().decode(content));`,
     );
     lines.push(`        const body: Record<string, unknown> = {};`);
-    const updateKeys = Object.keys(resource.updateProperties).length > 0
-      ? Object.keys(resource.updateProperties)
-      : Object.keys(resource.createProperties).filter(
-        (k) => !resource.createOnlyProperties.has(k),
-      );
+    const updateKeys = updateKeysOf(resource);
     // A PUT body replaces the resource, so every field left unset in
     // globalArgs would be cleared or reset to its default. Fill unset fields
     // from the live resource, so an unset field keeps its current value
@@ -481,13 +486,7 @@ export function generateCloudflareExtensionModel(
     // only) is still filled from the live resource, but its absence is not an
     // error. A body that declares no `required` keeps the full guard.
     const isFullReplacement = resource.updateMethod === "PUT";
-    const createRequiredSet = new Set(resource.createRequiredProperties);
-    const ownRequired = resource.updateRequiredProperties;
-    const guardedSet = new Set(
-      resource.createRequiredProperties.filter((k) =>
-        !ownRequired || ownRequired.includes(k)
-      ),
-    );
+    const guardedSet = guardedUpdateFields(resource);
     const updateRequired: string[] = [];
     for (const name of updateKeys) {
       const access = VALID_JS_IDENT.test(name)
@@ -500,20 +499,7 @@ export function generateCloudflareExtensionModel(
         updateRequired.push(name);
       }
     }
-    const requestProps = Object.keys(resource.updateProperties).length > 0
-      ? resource.updateProperties
-      : resource.createProperties;
-    const liveFill = isFullReplacement
-      ? liveFillFields(
-        updateKeys.filter((k) =>
-          createRequiredSet.has(k) ||
-          !unionMismatch(requestProps[k], resource.resourceProperties[k])
-        ),
-        unionFitShapes(requestProps, resource.resourceProperties),
-        resource.resourceProperties,
-        new Set(updateKeys.filter((k) => createRequiredSet.has(k))),
-      )
-      : [];
+    const liveFill = isFullReplacement ? liveFillList(resource) : [];
     if (liveFill.length > 0) {
       lines.push(
         `        const unset = ${
@@ -685,18 +671,18 @@ function buildGlobalArgsProperties(
 ): { line: string; nameOnly: string; baseExpr: string }[] {
   const result: { line: string; nameOnly: string; baseExpr: string }[] = [];
 
-  const allProps: Record<string, CloudflareProperty> = {
-    ...resource.updateProperties,
-    ...resource.createProperties,
-  };
+  const allProps = argProperties(resource);
 
   for (const [name, prop] of Object.entries(allProps)) {
     const baseExpr = generateFullFidelityZod(prop);
     const qName = quoteProp(name);
     let line = `${qName}: ${baseExpr}`;
 
-    if (prop.description) {
-      line += `.describe(${JSON.stringify(prop.description)})`;
+    const description = prop.sensitive
+      ? `${prop.description ? `${prop.description} ` : ""}${VAULT_HINT}`
+      : prop.description;
+    if (description) {
+      line += `.describe(${JSON.stringify(description)})`;
     }
 
     // Every resource field is optional: create-required ones are enforced by
@@ -709,15 +695,31 @@ function buildGlobalArgsProperties(
   return result;
 }
 
+/** Description suffix on a sensitive resource field, as on apiToken. */
+const VAULT_HINT =
+  "Sensitive: wire with a vault.get(...) expression to source it from a vault.";
+
+/** `expr` with `.meta({ sensitive: true })` when `prop` holds a secret. */
+function withSensitiveMeta(prop: CloudflareProperty, expr: string): string {
+  return prop.sensitive ? `${expr}.meta({ sensitive: true })` : expr;
+}
+
 /**
  * `objectCtor` is the constructor for every object at and below this point.
  * It is `z.object` except inside a variant, where the whole variant is
  * strict: a lenient nested object would still strip another variant's nested
- * fields.
+ * fields. A sensitive property gets `.meta({ sensitive: true })` at any depth.
  */
 function generateFullFidelityZod(
   prop: CloudflareProperty,
   objectCtor = "z.object",
+): string {
+  return withSensitiveMeta(prop, fullFidelityZodBase(prop, objectCtor));
+}
+
+function fullFidelityZodBase(
+  prop: CloudflareProperty,
+  objectCtor: string,
 ): string {
   switch (prop.type) {
     case "boolean":
@@ -922,10 +924,20 @@ function variantUnion(
   return `z.union([\n${members.join(",\n")},\n])`;
 }
 
-/** `objectCtor`: see generateFullFidelityZod (loose inside a variant). */
+/**
+ * `objectCtor`: see generateFullFidelityZod (loose inside a variant). A
+ * sensitive property gets `.meta({ sensitive: true })` at any depth.
+ */
 function generateSimplifiedZod(
   prop: CloudflareProperty,
   objectCtor = "z.object",
+): string {
+  return withSensitiveMeta(prop, simplifiedZodBase(prop, objectCtor));
+}
+
+function simplifiedZodBase(
+  prop: CloudflareProperty,
+  objectCtor: string,
 ): string {
   switch (prop.type) {
     case "boolean":
@@ -994,15 +1006,384 @@ function collectFilterableFields(
   resource: CloudflareResource,
   skipFields: Set<string>,
 ): string[] {
-  const allProps: Record<string, CloudflareProperty> = {
-    ...resource.updateProperties,
-    ...resource.createProperties,
-  };
+  const allProps = argProperties(resource);
   const result: string[] = [];
   for (const [name, prop] of Object.entries(allProps)) {
     if (skipFields.has(name)) continue;
+    // A sensitive value must never appear in a lookup's no-match error.
+    if (prop.sensitive) continue;
     if (!isScalar(prop)) continue;
     result.push(name);
   }
   return result;
+}
+
+/**
+ * The fields a PUT update fills from the live resource when they are unset
+ * (see liveFillFields). A sensitive field is never filled: the API may return
+ * it masked, and the mask would be sent back over the real secret.
+ * liveFillFields skips secret-like names; this also covers fields only the
+ * spec marks (logpush destination_conf). An object that only contains a
+ * sensitive field is still filled whole, as before: leaving it out would
+ * clear it (see updateFilledWithSecret).
+ */
+function liveFillList(resource: CloudflareResource): string[] {
+  const updateKeys = updateKeysOf(resource);
+  const createRequired = new Set(resource.createRequiredProperties);
+  const requestProps = Object.keys(resource.updateProperties).length > 0
+    ? resource.updateProperties
+    : resource.createProperties;
+  return liveFillFields(
+    updateKeys.filter((k) =>
+      !isSensitiveField(resource, k) && (
+        createRequired.has(k) ||
+        !unionMismatch(requestProps[k], resource.resourceProperties[k])
+      )
+    ),
+    unionFitShapes(requestProps, resource.resourceProperties),
+    resource.resourceProperties,
+    new Set(updateKeys.filter((k) => createRequired.has(k))),
+  );
+}
+
+/**
+ * The sensitive top-level fields a PUT update now requires: create-required
+ * and guarded, they were filled from the live resource before they were
+ * sensitive, so an update that leaves one unset now fails. Empty for PATCH.
+ */
+export function updateNowRequiredFields(
+  resource: CloudflareResource,
+): string[] {
+  if (!resource.handlers.update || resource.updateMethod !== "PUT") return [];
+  const guarded = guardedUpdateFields(resource);
+  return updateKeysOf(resource)
+    .filter((k) => isSensitiveField(resource, k) && guarded.has(k))
+    .sort();
+}
+
+/**
+ * The objects a PUT update still fills whole from the live resource although
+ * they contain a sensitive field, so a masked nested secret could be sent
+ * back unless the object is set in full. Empty for PATCH.
+ */
+export function updateFilledWithSecretFields(
+  resource: CloudflareResource,
+): string[] {
+  if (!resource.handlers.update || resource.updateMethod !== "PUT") return [];
+  const args = argProperties(resource);
+  return liveFillList(resource)
+    .filter((k) =>
+      containsSensitive(args[k]) ||
+      containsSensitive(resource.resourceProperties[k])
+    )
+    .sort();
+}
+
+/** Whether a property has a sensitive property anywhere below it. */
+function containsSensitive(prop: CloudflareProperty | undefined): boolean {
+  if (!prop) return false;
+  const below = [
+    ...(prop.items ? [prop.items] : []),
+    ...(prop.variants ?? []),
+    ...Object.values(prop.properties ?? {}),
+  ];
+  return below.some((p) => p.sensitive || containsSensitive(p));
+}
+
+/** The top-level fields an update sends when set. */
+function updateKeysOf(resource: CloudflareResource): string[] {
+  return Object.keys(resource.updateProperties).length > 0
+    ? Object.keys(resource.updateProperties)
+    : Object.keys(resource.createProperties).filter(
+      (k) => !resource.createOnlyProperties.has(k),
+    );
+}
+
+/**
+ * The create-required fields a PUT update fails without. When the update body
+ * declares its own `required` list, only a field that list also names.
+ */
+function guardedUpdateFields(resource: CloudflareResource): Set<string> {
+  const ownRequired = resource.updateRequiredProperties;
+  return new Set(
+    resource.createRequiredProperties.filter((k) =>
+      !ownRequired || ownRequired.includes(k)
+    ),
+  );
+}
+
+/**
+ * The global-argument properties: both bodies merged, the create body's
+ * definition winning, with a sensitive marking from either body kept at any
+ * depth, so a field only the update body marks is still a sensitive argument.
+ */
+function argProperties(
+  resource: CloudflareResource,
+): Record<string, CloudflareProperty> {
+  const merged: Record<string, CloudflareProperty> = {
+    ...resource.updateProperties,
+  };
+  for (const [name, prop] of Object.entries(resource.createProperties)) {
+    const other = resource.updateProperties[name];
+    merged[name] = other ? withSensitiveFrom(prop, other) : prop;
+  }
+  return merged;
+}
+
+/**
+ * `prop` with `other`'s sensitive markings added where the two share a path
+ * (object properties, array items, and variants or union members by
+ * position: create and update bodies list a disjunction's branches in the
+ * spec's order, so the same index is the same branch). Returns `prop` itself when nothing is
+ * added, so the merged definition is otherwise the create body's.
+ */
+function withSensitiveFrom(
+  prop: CloudflareProperty,
+  other: CloudflareProperty,
+): CloudflareProperty {
+  let result = prop;
+  const set = (patch: Partial<CloudflareProperty>) => {
+    result = { ...result, ...patch };
+  };
+  if (other.sensitive && !prop.sensitive) set({ sensitive: true });
+  if (prop.items && other.items) {
+    const items = withSensitiveFrom(prop.items, other.items);
+    if (items !== prop.items) set({ items });
+  }
+  if (prop.properties && other.properties) {
+    let changed = false;
+    const properties: Record<string, CloudflareProperty> = {};
+    for (const [name, child] of Object.entries(prop.properties)) {
+      const otherChild = other.properties[name];
+      properties[name] = otherChild
+        ? withSensitiveFrom(child, otherChild)
+        : child;
+      if (properties[name] !== child) changed = true;
+    }
+    if (changed) set({ properties });
+  }
+  // Variants and union members pair up by position: both bodies' shapes come
+  // from the same spec disjunction, in the order it lists them.
+  if (prop.variants && other.variants) {
+    const variants = prop.variants.map((variant, i) =>
+      other.variants![i]
+        ? withSensitiveFrom(variant, other.variants![i])
+        : variant
+    );
+    if (variants.some((v, i) => v !== prop.variants![i])) set({ variants });
+  }
+  return result;
+}
+
+/**
+ * Whether a top-level field is itself sensitive in the create body, the
+ * update body or stored state. argProperties keeps a marking from either
+ * body, so a field this finds in a body is also a sensitive argument.
+ */
+function isSensitiveField(resource: CloudflareResource, name: string): boolean {
+  return !!(resource.createProperties[name]?.sensitive ||
+    resource.updateProperties[name]?.sensitive ||
+    resource.resourceProperties[name]?.sensitive);
+}
+
+/**
+ * The sensitive top-level fields a PUT update leaves out when they are unset
+ * (it never fills them from the live resource, and does not require them), so
+ * an API that resets an omitted field would clear them. Empty for PATCH.
+ */
+export function updateNotFilledFields(resource: CloudflareResource): string[] {
+  if (!resource.handlers.update || resource.updateMethod !== "PUT") return [];
+  const guarded = guardedUpdateFields(resource);
+  return updateKeysOf(resource)
+    .filter((k) => isSensitiveField(resource, k) && !guarded.has(k))
+    .sort();
+}
+
+/** A model's sensitive fields, by path (`[]` steps into array items). */
+export interface CloudflareSensitivePaths {
+  /** Global argument paths. */
+  args: string[];
+  /** Stored state paths. */
+  state: string[];
+  /**
+   * Stored paths swamp core does not vault yet: inside array items, a
+   * record or a union member (swamp-club#3038).
+   */
+  stateNotVaulted: string[];
+  /** Stored paths whose value is an object, vaulted whole. */
+  stateObjects: string[];
+  /** Fields a PUT update leaves out when unset (see updateNotFilledFields). */
+  updateNotFilled: string[];
+  /** Fields a PUT update now requires (see updateNowRequiredFields). */
+  updateNowRequired: string[];
+  /** Objects a PUT update fills whole despite a secret inside them. */
+  updateFilledWithSecret: string[];
+}
+
+/** The sensitive fields of a resource, each list sorted and unique. */
+export function sensitiveFieldPaths(
+  resource: CloudflareResource,
+): CloudflareSensitivePaths {
+  const args = new Set<string>();
+  const allProps = argProperties(resource);
+  for (const [name, prop] of Object.entries(allProps)) {
+    collectSensitive(prop, name, false, (path) => args.add(path));
+  }
+  const state = new Set<string>();
+  const notVaulted = new Set<string>();
+  const objects = new Set<string>();
+  for (const [name, prop] of Object.entries(resource.resourceProperties)) {
+    collectSensitive(prop, name, false, (path, nested, p) => {
+      state.add(path);
+      if (nested) notVaulted.add(path);
+      else if (p.type === "object") objects.add(path);
+    });
+  }
+  const sorted = (s: Set<string>) => [...s].sort();
+  return {
+    args: sorted(args),
+    state: sorted(state),
+    stateNotVaulted: sorted(notVaulted),
+    stateObjects: sorted(objects),
+    updateNotFilled: updateNotFilledFields(resource),
+    updateNowRequired: updateNowRequiredFields(resource),
+    updateFilledWithSecret: updateFilledWithSecretFields(resource),
+  };
+}
+
+/**
+ * Visit every sensitive property under `prop`. `nested` is true below an
+ * array, a union member or a variant, where swamp core does not vault yet.
+ */
+function collectSensitive(
+  prop: CloudflareProperty,
+  path: string,
+  nested: boolean,
+  visit: (path: string, nested: boolean, prop: CloudflareProperty) => void,
+): void {
+  // swamp core does not vault a union value yet either (swamp-club#3038).
+  if (prop.sensitive) visit(path, nested || prop.type === "union", prop);
+  if (prop.items) collectSensitive(prop.items, `${path}[]`, true, visit);
+  for (const variant of prop.variants ?? []) {
+    collectSensitive(variant, path, true, visit);
+  }
+  for (const [name, child] of Object.entries(prop.properties ?? {})) {
+    collectSensitive(child, `${path}.${name}`, nested, visit);
+  }
+}
+
+const SENSITIVE_COMMENT_HEADER = "// Sensitive fields:";
+
+/** The generated comment that records a model's sensitive set. */
+function formatSensitiveComment(paths: CloudflareSensitivePaths): string[] {
+  if (paths.args.length === 0 && paths.state.length === 0) return [];
+  return [
+    SENSITIVE_COMMENT_HEADER,
+    // JSON-quoted, so a name with a space or newline reads back whole and
+    // cannot end the comment.
+    ...paths.args.map((p) => `//   args ${JSON.stringify(p)}`),
+    ...paths.state.map((p) => `//   state ${JSON.stringify(p)}`),
+  ];
+}
+
+/**
+ * The sensitive set recorded in a generated model's source, as sorted
+ * `args <path>` and `state <path>` entries; empty for a model generated
+ * before sensitive fields were recorded.
+ */
+export function readSensitiveComment(source: string): string[] {
+  const lines = source.split("\n");
+  const start = lines.indexOf(SENSITIVE_COMMENT_HEADER);
+  if (start === -1) return [];
+  const result: string[] = [];
+  for (const line of lines.slice(start + 1)) {
+    const match = line.match(/^\/\/\s+(args|state)\s+(".*")\s*$/);
+    if (!match) break;
+    try {
+      result.push(`${match[1]} ${JSON.parse(match[2])}`);
+    } catch {
+      break;
+    }
+  }
+  return result.sort();
+}
+
+/**
+ * The upgrade-entry note for a model whose sensitive set changed, or
+ * undefined when it did not.
+ */
+export function sensitiveUpgradeNote(
+  existingSource: string,
+  resource: CloudflareResource,
+): string | undefined {
+  const paths = sensitiveFieldPaths(resource);
+  const current = [
+    ...paths.args.map((p) => `args ${p}`),
+    ...paths.state.map((p) => `state ${p}`),
+  ].sort();
+  const previous = readSensitiveComment(existingSource);
+  if (current.join("\n") === previous.join("\n")) return undefined;
+  const before = new Set(previous);
+  const after = new Set(current);
+  const added = current.filter((e) => !before.has(e));
+  const dropped = previous.filter((e) => !after.has(e));
+  const pathOf = (entry: string) => entry.slice(entry.indexOf(" ") + 1);
+  const names = (entries: string[]) =>
+    [...new Set(entries.map(pathOf))].sort().join(", ");
+
+  const parts: string[] = [];
+  if (added.length > 0) {
+    parts.push(`Marks sensitive: ${names(added)}`);
+    if (added.some((e) => e.startsWith("args "))) {
+      parts.push(
+        "A literal value in one of these global arguments now fails when " +
+          "the definition is saved; set it with a vault.get(...) expression",
+      );
+    }
+    // Only a stored path swamp core vaults today (not inside an array,
+    // record or union, swamp-club#3038) makes writing state need a vault.
+    const notVaulted = new Set(paths.stateNotVaulted);
+    if (
+      added.some((e) => e.startsWith("state ") && !notVaulted.has(pathOf(e)))
+    ) {
+      parts.push(
+        "Stored values are written to a vault, so writing state needs one",
+      );
+    }
+    const addedNames = new Set(added.map(pathOf));
+    const notFilled = paths.updateNotFilled.filter((n) => addedNames.has(n));
+    if (notFilled.length > 0) {
+      parts.push(
+        `A PUT update no longer copies ${notFilled.join(", ")} from the ` +
+          `live resource, so set ${
+            notFilled.length > 1 ? "each one" : "it"
+          } on every update or Cloudflare may clear it`,
+      );
+    }
+    const nowRequired = paths.updateNowRequired.filter((n) =>
+      addedNames.has(n)
+    );
+    if (nowRequired.length > 0) {
+      parts.push(
+        `A PUT update no longer copies ${nowRequired.join(", ")} from the ` +
+          "live resource and fails unless it is set",
+      );
+    }
+    const filledWhole = paths.updateFilledWithSecret.filter((n) =>
+      [...addedNames].some((p) =>
+        p.startsWith(`${n}.`) || p.startsWith(`${n}[]`)
+      )
+    );
+    if (filledWhole.length > 0) {
+      parts.push(
+        `A PUT update still copies ${filledWhole.join(", ")} whole from the ` +
+          "live resource; set it in full, with its secrets from a vault, so " +
+          "a masked value is not sent back",
+      );
+    }
+  }
+  if (dropped.length > 0) {
+    parts.push(`No longer sensitive: ${names(dropped)}`);
+  }
+  return parts.join(". ");
 }

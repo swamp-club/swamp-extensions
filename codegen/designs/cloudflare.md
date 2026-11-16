@@ -131,12 +131,12 @@ target.
 | `x-cfPlanAvailability`    | 1,332 ops | Plan tier requirements (free/pro/biz/ent) |
 | `x-cfPermissionsRequired` | 674 ops   | Required API token permissions            |
 | `x-cfDeprecation`         | Some      | Deprecation notices                       |
-| `x-sensitive`             | Some      | Marks sensitive fields                    |
+| `x-sensitive`             | ~3,000    | Marks sensitive fields (see §9)           |
 | `x-api-token-group`       | Some      | Token permission grouping                 |
 
 The `x-cfPlanAvailability` data could be surfaced in model descriptions but is
-not needed for functional codegen. `x-sensitive` could inform which fields to
-redact in logs.
+not needed for functional codegen. `x-sensitive` marks fields sensitive; see
+"Sensitive resource fields" in §9.
 
 ---
 
@@ -493,10 +493,11 @@ methods"). The synthetic `name` stays required.
   back and is sent only when set. A field whose own description marks it
   output-only or read-only is not filled either, and neither is a field named
   like a secret (`secret`, `password`, `token`, `api_key`, `private_key`,
-  `credential` and similar), even when it is create-required: an API that
-  returns it masked would have the mask written over the real value. Such
-  fields, and write-only fields that never come back from `GET`, must be set
-  explicitly. A `null` live value is not copied.
+  `credential` and similar), even when it is create-required, nor a field marked
+  sensitive (see "Sensitive resource fields" in §9): an API that returns it
+  masked would have the mask written over the real value. Such fields, and
+  write-only fields that never come back from `GET`, must be set explicitly. A
+  `null` live value is not copied.
 - **`PATCH` update** sends only the fields set in globalArgs, as before.
 
 ---
@@ -829,6 +830,76 @@ half-wired. Those models therefore fall back to the `CLOUDFLARE_API_KEY` +
 `CLOUDFLARE_EMAIL` environment variables for the legacy path; `apiToken` is
 unaffected. The injected field set is mirrored into `pipeline.ts`'s
 `newFieldNames` so upgrade diffing stays accurate.
+
+### Sensitive resource fields
+
+Resource properties that hold secrets are emitted with
+`.meta({ sensitive: true })` too, at any depth: in `GlobalArgsSchema`,
+`InputsSchema` and `ResourceSchema`, inside objects, array items, object
+variants and mixed-type union members (swamp-club#4437, #4425). A property is
+sensitive when:
+
+- **The spec marks it.** `x-sensitive: true` or `format: password`, on the
+  property, beside a `$ref` or `allOf` around it, or on an `allOf` member. This
+  is the main source: logpush `destination_conf`, AI Gateway `headers`,
+  data-security webhook `headers[].value`, `psk`, `key_jwk` (an object, marked
+  whole). `markedSensitive` reads it; normalization carries it as
+  `CloudflareProperty.sensitive`.
+- **Its name says so.** A free string (not an enum) whose name, without `_` or
+  `-` and in lower case, ends in `secret`, `password`, `passphrase`, `token`,
+  `privatekey`, `apikey`, `accesskey` or `credential(s)` (`markSecretFields`):
+  `client_secret`, `secretAccessKey`, `r2_secret`. A name that only contains one
+  (`token_id`, `token_url`, `public_key`) does not match. A union with a
+  free-string member under such a name is marked as a whole.
+
+`writeOnly` alone does **not** mark a field. Both issues asked for it, but this
+spec sets it on about 1,700 fields that are only not returned, not secret
+(Workers migration `from`, `to`, `new_tag`, `renamed_classes`, `payment_nonce`),
+and every marking breaks definitions that hold the field as a literal.
+
+`NOT_SECRET_FIELDS` clears the name rule's marking on fields it gets wrong, by
+`<service>/<modelSlug>`: leaked-credential-checks `password` (a ruleset
+expression), addressing prefixes `ownership_validation_token` (published to
+prove ownership), RUM `site_token` (the public beacon token). A spec marking
+still wins. Generation fails when an entry's service is in the spec but the
+model or field is not (`staleNotSecretFields`), so drift cannot leave a stale
+entry.
+
+A sensitive top-level global argument's description ends with the same
+`vault.get(...)` hint as `apiToken`. Sensitive fields are never `lookup`
+filters, so a no-match error cannot print them. On a `PUT` update a field that
+is itself sensitive is never filled from the live resource; an object that only
+contains one (devices integration `config`) is still filled whole when left
+unset, as before, since omitting it would clear it. Set such an object in full,
+with its secrets as `vault.get(...)` expressions, to keep a masked value from
+being sent back. A create-required sensitive field the `PUT` body requires must
+be set: the update fails with `update requires global arguments` when it is not.
+
+**Behaviour change for existing users.** swamp refuses a literal value in a
+sensitive global argument when it saves a definition, so a definition that holds
+one fails on its next save until the value moves to a vault. A sensitive stored
+value is written to a vault, so writing state needs one. Data versions written
+before a field became sensitive keep the value in clear until removed. Each
+affected model records its sensitive set in a `// Sensitive fields:` comment,
+one JSON-quoted path per line. When a regeneration changes that set, the new
+upgrade entry (`sensitiveUpgradeNote`) names the fields newly marked and those
+no longer marked, and states the consequences for the newly marked ones. The
+package README gets a "Sensitive values" section. For a `PUT` model, both also
+name the sensitive top-level fields an update leaves out when unset
+(`updateNotFilledFields`): they are never copied from the live resource and not
+required, so a Cloudflare API that resets an omitted field would clear them.
+They also name the sensitive fields an update now requires
+(`updateNowRequiredFields`: create-required, so once they are no longer filled
+an update fails unless they are set, as for logpush `destination_conf`) and the
+objects an update still fills whole although a secret is inside
+(`updateFilledWithSecretFields`, e.g. identity providers `config`). The vault
+sentence appears only when a newly marked stored path is one swamp core vaults
+today. Upgrade descriptions are written with `JSON.stringify`, so a field name
+with a quote or backslash still produces valid code.
+
+**Known gap:** swamp core vaults stored fields reached through plain objects,
+but not through arrays, records or unions (swamp-club#3038). Fields there carry
+the meta but are stored in clear; the README lists them.
 
 ---
 

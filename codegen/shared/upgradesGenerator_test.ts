@@ -405,3 +405,175 @@ export const model = {
 `;
   assertEquals(extractGlobalArgsFieldNames(content), ["name", "note", "tag"]);
 });
+
+Deno.test("generateUpgradeEntry - appends a note to the description", () => {
+  const entry = generateUpgradeEntry(
+    "2026.11.15.1",
+    [],
+    [],
+    "Marks sensitive: config.client_secret",
+  );
+  assertEquals(
+    entry.includes(`description: "Marks sensitive: config.client_secret",`),
+    true,
+  );
+  const withAdded = generateUpgradeEntry("2026.11.15.1", ["a"], [], "Note");
+  assertEquals(withAdded.includes(`description: "Added: a. Note",`), true);
+});
+
+Deno.test("generateUpgradeEntry - without a note is unchanged", () => {
+  assertEquals(
+    generateUpgradeEntry("2026.11.15.1", [], []).includes(
+      `description: "No schema changes",`,
+    ),
+    true,
+  );
+});
+
+Deno.test("computeUpgradesBlock - passes the note to a new entry only", () => {
+  const existing = `const GlobalArgsSchema = z.object({
+  name: z.string(),
+});
+export const model = {
+  version: "2026.01.01.1",
+  upgrades: [
+    {
+      toVersion: "2026.01.01.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
+};`;
+  const block = computeUpgradesBlock(
+    "changed",
+    "2026.11.15.1",
+    existing,
+    ["name"],
+    "Marks sensitive: name",
+  );
+  assertEquals(block?.includes(`description: "Marks sensitive: name",`), true);
+  assertEquals(block?.match(/Marks sensitive/g)?.length, 1);
+});
+
+Deno.test("generateUpgradeEntry - escapes a note that holds a quote or backslash", () => {
+  const entry = generateUpgradeEntry(
+    "2026.11.15.1",
+    [],
+    [],
+    'Marks sensitive: a"b\\c',
+  );
+  assertEquals(
+    entry.includes(`description: "Marks sensitive: a\\"b\\\\c",`),
+    true,
+  );
+});
+
+Deno.test("computeUpgradesBlock - a stale removal rebuild keeps the entry's note", () => {
+  const existing = `const GlobalArgsSchema = z.object({
+  name: z.string(),
+  token: z.string(),
+});
+export const model = {
+  version: "2026.11.15.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.15.1",
+      description: "Removed: name. Marks sensitive: token. A \\"quoted\\" note",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { name: _name, ...rest } = old;
+        return rest;
+      },
+    },
+  ],
+};`;
+  const block = computeUpgradesBlock(
+    "unchanged",
+    "2026.11.15.1",
+    existing,
+    ["name", "token"],
+  );
+  assertEquals(
+    block?.includes(
+      `description: "Marks sensitive: token. A \\"quoted\\" note",`,
+    ),
+    true,
+  );
+  assertEquals(block?.includes("Removed:"), false);
+});
+
+Deno.test("computeUpgradesBlock - a fully stale entry with no adds or note is still dropped", () => {
+  const existing = `const GlobalArgsSchema = z.object({
+  name: z.string(),
+});
+export const model = {
+  version: "2026.11.15.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.15.1",
+      description: "Removed: name",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { name: _name, ...rest } = old;
+        return rest;
+      },
+    },
+  ],
+};`;
+  assertEquals(
+    computeUpgradesBlock("unchanged", "2026.11.15.1", existing, ["name"]),
+    undefined,
+  );
+});
+
+Deno.test("extractExistingUpgrades - brackets and braces inside a description do not end the block", () => {
+  const content = `export const model = {
+  upgrades: [
+    {
+      toVersion: "2026.11.15.1",
+      description: "Marks sensitive: a[0, b}, c{",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
+  globalArguments: GlobalArgsSchema,
+};`;
+  const entries = extractExistingUpgrades(content);
+  assertEquals(entries.length, 2);
+  assertEquals(entries[0].includes(`"Marks sensitive: a[0, b}, c{"`), true);
+  assertEquals(
+    stripUpgradesBlock(content),
+    "export const model = {\n  globalArguments: GlobalArgsSchema,\n};",
+  );
+});
+
+Deno.test("computeUpgradesBlock - reads a single-quoted description when rebuilding a stale entry", () => {
+  const existing = `const GlobalArgsSchema = z.object({
+  name: z.string(),
+});
+export const model = {
+  version: "2026.11.15.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.15.1",
+      description: 'Removed: name. Marks sensitive: a"b',
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { name: _name, ...rest } = old;
+        return rest;
+      },
+    },
+  ],
+};`;
+  const block = computeUpgradesBlock(
+    "unchanged",
+    "2026.11.15.1",
+    existing,
+    ["name"],
+  );
+  assertEquals(
+    block?.includes(`description: "Marks sensitive: a\\"b",`),
+    true,
+  );
+});

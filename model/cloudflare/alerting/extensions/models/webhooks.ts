@@ -37,13 +37,17 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "secret"
+//   state "secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   name: z.string().describe(
     "The name of the webhook destination. This will be included in the request body when you receive a webhook notification.",
   ).optional(),
-  secret: z.string().describe(
-    "Optional secret that will be passed in the `cf-webhook-auth` header when dispatching generic webhook notifications or formatted for supported destinations. Secrets are not returned in any API response body.",
+  secret: z.string().meta({ sensitive: true }).describe(
+    "Optional secret that will be passed in the `cf-webhook-auth` header when dispatching generic webhook notifications or formatted for supported destinations. Secrets are not returned in any API response body. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   url: z.string().describe(
     "The POST endpoint to call when dispatching a notification.",
@@ -65,7 +69,7 @@ const ResourceSchema = z.object({
   last_failure: z.string().optional(),
   last_success: z.string().optional(),
   name: z.string().optional(),
-  secret: z.string().optional(),
+  secret: z.string().meta({ sensitive: true }).optional(),
   type: z.string().optional(),
   url: z.string().optional(),
 }).passthrough();
@@ -75,7 +79,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   name: z.string().optional(),
-  secret: z.string().optional(),
+  secret: z.string().meta({ sensitive: true }).optional(),
   url: z.string().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -85,7 +89,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Webhooks. Registered at `@swamp/cloudflare/alerting/webhooks`. */
 export const model = {
   type: "@swamp/cloudflare/alerting/webhooks",
-  version: "2026.11.14.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -135,6 +139,12 @@ export const model = {
     {
       toVersion: "2026.11.14.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -233,7 +243,6 @@ export const model = {
           "/alerting/v3/destinations/webhooks";
         const filters: [string, string][] = [];
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
-        if (g.secret !== undefined) filters.push(["secret", String(g.secret)]);
         if (g.url !== undefined) filters.push(["url", String(g.url)]);
         if (filters.length === 0) {
           throw new Error(

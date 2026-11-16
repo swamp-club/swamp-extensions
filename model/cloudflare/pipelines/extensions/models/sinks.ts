@@ -37,6 +37,10 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "config.credentials.secret_access_key"
+//   args "config.token"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   config: z.object({
@@ -44,7 +48,7 @@ const GlobalArgsSchema = z.object({
     bucket: z.string(),
     credentials: z.object({
       access_key_id: z.string(),
-      secret_access_key: z.string(),
+      secret_access_key: z.string().meta({ sensitive: true }),
     }).optional(),
     file_naming: z.object({
       prefix: z.string().optional(),
@@ -63,7 +67,7 @@ const GlobalArgsSchema = z.object({
     }).optional(),
     namespace: z.string().optional(),
     table_name: z.string().optional(),
-    token: z.string().optional(),
+    token: z.string().meta({ sensitive: true }).optional(),
   }).optional(),
   format: z.object({
     decimal_encoding: z.enum(["number", "string", "bytes"]).optional(),
@@ -183,7 +187,7 @@ const InputsSchema = z.object({
     bucket: z.string(),
     credentials: z.object({
       access_key_id: z.string(),
-      secret_access_key: z.string(),
+      secret_access_key: z.string().meta({ sensitive: true }),
     }).optional(),
     file_naming: z.object({
       prefix: z.string().optional(),
@@ -202,7 +206,7 @@ const InputsSchema = z.object({
     }).optional(),
     namespace: z.string().optional(),
     table_name: z.string().optional(),
-    token: z.string().optional(),
+    token: z.string().meta({ sensitive: true }).optional(),
   }).optional(),
   format: z.object({
     decimal_encoding: z.enum(["number", "string", "bytes"]).optional(),
@@ -249,7 +253,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Sinks. Registered at `@swamp/cloudflare/pipelines/sinks`. */
 export const model = {
   type: "@swamp/cloudflare/pipelines/sinks",
-  version: "2026.11.11.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -324,6 +328,12 @@ export const model = {
     {
       toVersion: "2026.11.11.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: config.credentials.secret_access_key, config.token. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

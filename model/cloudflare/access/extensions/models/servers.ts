@@ -37,13 +37,17 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "auth_credentials"
+//   args "client_secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
-  auth_credentials: z.string().describe(
-    'Credential configuration for the upstream MCP server. For auth_type "bearer", either a raw token string (e.g. "sk-abc123"), which is wrapped server-side as `Authorization: Bearer <token>`, or a JSON-encoded object of the form `{"headers":{"Header-Name":"value",...}}` for custom or multiple static headers (e.g. Cloudflare Access service tokens: `{"headers":{"cf-access-client-id":"...","cf-access-client-secret":"..."}}`). For auth_type "oauth" with a pre-registered client, send a JSON-encoded object containing `auth_mode:"manual"`, `config.authorization_endpoint`, `config.token_endpoint`, and `registration_info.client_id`. Also provide `registration_info.redirect_uris` unless `is_shared_oauth_callback_enabled` is true. Optional fields include `config.issuer`, `config.revocation_endpoint`, `registration_info.scope`, and `registration_info.token_endpoint_auth_method`. Send the client secret in the separate `client_secret` field. Omit `auth_credentials` on update to preserve the existing configuration.',
+  auth_credentials: z.string().meta({ sensitive: true }).describe(
+    'Credential configuration for the upstream MCP server. For auth_type "bearer", either a raw token string (e.g. "sk-abc123"), which is wrapped server-side as `Authorization: Bearer <token>`, or a JSON-encoded object of the form `{"headers":{"Header-Name":"value",...}}` for custom or multiple static headers (e.g. Cloudflare Access service tokens: `{"headers":{"cf-access-client-id":"...","cf-access-client-secret":"..."}}`). For auth_type "oauth" with a pre-registered client, send a JSON-encoded object containing `auth_mode:"manual"`, `config.authorization_endpoint`, `config.token_endpoint`, and `registration_info.client_id`. Also provide `registration_info.redirect_uris` unless `is_shared_oauth_callback_enabled` is true. Optional fields include `config.issuer`, `config.revocation_endpoint`, `registration_info.scope`, and `registration_info.token_endpoint_auth_method`. Send the client secret in the separate `client_secret` field. Omit `auth_credentials` on update to preserve the existing configuration. Sensitive: wire with a vault.get(...) expression to source it from a vault.',
   ).optional(),
-  client_secret: z.string().describe(
-    "Provides 'client_secret' for a pre-registered OAuth client. This field is accepted on create or update only when 'auth_credentials.auth_mode' is 'manual'. It is required when creating an MCP server with manual OAuth credentials or changing an existing server to use manual OAuth credentials. Omit 'client_secret' on update to preserve the existing secret. Provide a new 'client_secret' to rotate the secret. The secret is never returned by read, create, or update requests.",
+  client_secret: z.string().meta({ sensitive: true }).describe(
+    "Provides 'client_secret' for a pre-registered OAuth client. This field is accepted on create or update only when 'auth_credentials.auth_mode' is 'manual'. It is required when creating an MCP server with manual OAuth credentials or changing an existing server to use manual OAuth credentials. Omit 'client_secret' on update to preserve the existing secret. Provide a new 'client_secret' to rotate the secret. The secret is never returned by read, create, or update requests. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   description: z.string().max(512).describe(
     "Optional description of the MCP server.",
@@ -152,8 +156,8 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 
 const InputsSchema = z.object({
   account_id: z.string().optional(),
-  auth_credentials: z.string().optional(),
-  client_secret: z.string().optional(),
+  auth_credentials: z.string().meta({ sensitive: true }).optional(),
+  client_secret: z.string().meta({ sensitive: true }).optional(),
   description: z.string().max(512).optional(),
   is_shared_oauth_callback_enabled: z.boolean().optional(),
   name: z.string().max(350).optional(),
@@ -186,7 +190,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Servers. Registered at `@swamp/cloudflare/access/servers`. */
 export const model = {
   type: "@swamp/cloudflare/access/servers",
-  version: "2026.10.30.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -281,6 +285,12 @@ export const model = {
     {
       toVersion: "2026.10.30.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: auth_credentials, client_secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update no longer copies auth_credentials, client_secret from the live resource, so set each one on every update or Cloudflare may clear it",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -395,12 +405,6 @@ export const model = {
         const endpoint = "/accounts/" + g.account_id +
           "/access/ai-controls/mcp/servers";
         const filters: [string, string][] = [];
-        if (g.auth_credentials !== undefined) {
-          filters.push(["auth_credentials", String(g.auth_credentials)]);
-        }
-        if (g.client_secret !== undefined) {
-          filters.push(["client_secret", String(g.client_secret)]);
-        }
         if (g.description !== undefined) {
           filters.push(["description", String(g.description)]);
         }

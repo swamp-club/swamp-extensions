@@ -37,6 +37,12 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "build_config.web_analytics_token"
+//   state "build_config.web_analytics_token"
+//   state "canonical_deployment.build_config.web_analytics_token"
+//   state "latest_deployment.build_config.web_analytics_token"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   build_config: z.object({
@@ -45,7 +51,7 @@ const GlobalArgsSchema = z.object({
     destination_dir: z.string().optional(),
     root_dir: z.string().optional(),
     web_analytics_tag: z.string().optional(),
-    web_analytics_token: z.string().optional(),
+    web_analytics_token: z.string().meta({ sensitive: true }).optional(),
   }).describe("Configs for the project build process.").optional(),
   deployment_configs: z.object({
     preview: z.object({
@@ -147,7 +153,7 @@ const ResourceSchema = z.object({
     destination_dir: z.string().optional(),
     root_dir: z.string().optional(),
     web_analytics_tag: z.string().optional(),
-    web_analytics_token: z.string().optional(),
+    web_analytics_token: z.string().meta({ sensitive: true }).optional(),
   }).optional(),
   build_image_auto_upgrade: z.object({
     from_version: z.number().optional(),
@@ -161,7 +167,7 @@ const ResourceSchema = z.object({
       destination_dir: z.string().optional(),
       root_dir: z.string().optional(),
       web_analytics_tag: z.string().optional(),
-      web_analytics_token: z.string().optional(),
+      web_analytics_token: z.string().meta({ sensitive: true }).optional(),
     }).optional(),
     created_on: z.string().optional(),
     deployment_trigger: z.object({
@@ -286,7 +292,7 @@ const ResourceSchema = z.object({
       destination_dir: z.string().optional(),
       root_dir: z.string().optional(),
       web_analytics_tag: z.string().optional(),
-      web_analytics_token: z.string().optional(),
+      web_analytics_token: z.string().meta({ sensitive: true }).optional(),
     }).optional(),
     created_on: z.string().optional(),
     deployment_trigger: z.object({
@@ -376,7 +382,7 @@ const InputsSchema = z.object({
     destination_dir: z.string().optional(),
     root_dir: z.string().optional(),
     web_analytics_tag: z.string().optional(),
-    web_analytics_token: z.string().optional(),
+    web_analytics_token: z.string().meta({ sensitive: true }).optional(),
   }).optional(),
   deployment_configs: z.object({
     preview: z.object({
@@ -464,7 +470,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Projects. Registered at `@swamp/cloudflare/pages/projects`. */
 export const model = {
   type: "@swamp/cloudflare/pages/projects",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -529,6 +535,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: build_config.web_analytics_token, canonical_deployment.build_config.web_analytics_token, latest_deployment.build_config.web_analytics_token. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

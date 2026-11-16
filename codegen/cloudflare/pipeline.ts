@@ -4,7 +4,11 @@
 
 import $RefParser from "@apidevtools/json-schema-ref-parser";
 import { dirname } from "@std/path";
-import { generateCloudflareExtensionModel } from "./extensionModelGenerator.ts";
+import {
+  generateCloudflareExtensionModel,
+  sensitiveFieldPaths,
+  sensitiveUpgradeNote,
+} from "./extensionModelGenerator.ts";
 import { generateCloudflareLibFile } from "./libGenerator.ts";
 import { generateManifest } from "../shared/manifestGenerator.ts";
 import {
@@ -12,7 +16,10 @@ import {
   generateLicense,
 } from "../shared/licenseGenerator.ts";
 import { generateCloudflareDenoConfig } from "../shared/denoConfigGenerator.ts";
-import { generateCloudflareReadme } from "../shared/readmeGenerator.ts";
+import {
+  type CloudflareSensitiveFields,
+  generateCloudflareReadme,
+} from "../shared/readmeGenerator.ts";
 import {
   computeManifestVersion,
   computeModelVersion,
@@ -175,6 +182,14 @@ export interface CloudflareProperty {
    * `type: "union"`. Generated as a union of the variants.
    */
   variants?: CloudflareProperty[];
+  /**
+   * The field holds a secret (see markedSensitive and markSecretFields). It is
+   * generated with `.meta({ sensitive: true })`, so swamp redacts and vaults
+   * it, and it is never a lookup filter or filled from the live resource.
+   */
+  sensitive?: boolean;
+  /** The spec itself marks the field (x-sensitive or format password). */
+  specSensitive?: boolean;
 }
 
 export type CloudflareScope = "account" | "zone" | "both";
@@ -415,6 +430,14 @@ export async function generateCloudflareModels(options: {
   const spec = JSON.parse(specText);
 
   const { resources, skipped } = parseResources(spec);
+  const stale = staleNotSecretFields(resources);
+  if (stale.length > 0) {
+    throw new Error(
+      `NOT_SECRET_FIELDS entries not in the spec: ${
+        stale.join(", ")
+      }; update the list`,
+    );
+  }
   console.log(
     `Parsed ${resources.length} resources, skipped ${skipped.length}`,
   );
@@ -462,6 +485,7 @@ export async function generateCloudflareModels(options: {
     const models: CloudflareGeneratedFile[] = [];
     const modelChanges: CloudflareModelChange[] = [];
     let hasChanges = false;
+    const sensitiveByModel: CloudflareSensitiveFields[] = [];
 
     for (const resource of svcResources) {
       try {
@@ -528,8 +552,10 @@ export async function generateCloudflareModels(options: {
           version,
           existingContent,
           newFieldNames,
+          existingContent
+            ? sensitiveUpgradeNote(existingContent, resource)
+            : undefined,
         );
-
         // Generate final code with real version
         const finalCode = generateCloudflareExtensionModel({
           resource,
@@ -540,6 +566,14 @@ export async function generateCloudflareModels(options: {
 
         models.push({ filePath, sourceCode: finalCode });
         modelChanges.push({ fileName: resource.fileName, status });
+        // Only a model that generated is listed in the README.
+        const paths = sensitiveFieldPaths(resource);
+        if (paths.args.length > 0 || paths.state.length > 0) {
+          sensitiveByModel.push({
+            modelType: `${extensionName}/${resource.modelSlug}`,
+            ...paths,
+          });
+        }
       } catch (err) {
         errors.push(
           `${serviceName}/${resource.fileName}: ${(err as Error).message}`,
@@ -562,6 +596,8 @@ export async function generateCloudflareModels(options: {
       extensionName,
       firstSlug,
       firstType,
+      true,
+      sensitiveByModel,
     );
     const readmePath = `${serviceOutputDir}/README.md`;
     try {
@@ -899,6 +935,8 @@ interface OApiSchema {
   items?: OApiSchema;
   format?: string;
   readOnly?: boolean;
+  /** Cloudflare's own marker for a field that holds a secret. */
+  "x-sensitive"?: boolean;
   minimum?: number;
   maximum?: number;
   minLength?: number;
@@ -1229,6 +1267,12 @@ function buildResource(
   // Extract properties from GET response (with envelope unwrapping)
   const responseProps = extractResponseProperties(idMethods.get, spec);
 
+  unmarkNotSecret(`${service}/${modelSlug}`, [
+    createProps,
+    updateProps,
+    responseProps,
+  ]);
+
   // Ensure `id` is present in resource properties
   if (!responseProps.id) {
     responseProps.id = { type: "string", description: "Resource identifier" };
@@ -1369,6 +1413,7 @@ function extractRequestBody(
   for (const [name, propSchema] of Object.entries(flattened.properties)) {
     properties[name] = normalizeProperty(propSchema, spec);
   }
+  markSecretFields(properties);
 
   return {
     properties,
@@ -1831,7 +1876,127 @@ function normalizeProperties(
   for (const [name, propSchema] of Object.entries(schema.properties ?? {})) {
     result[name] = normalizeProperty(propSchema, spec);
   }
+  markSecretFields(result);
   return result;
+}
+
+/**
+ * Whether the spec marks a schema as holding a secret: Cloudflare's
+ * `x-sensitive`, or `format: password`. `writeOnly` alone does not count: this
+ * spec also sets it on fields that are only not returned, not secret (Workers
+ * migration `from`, `to`, `new_tag` and `renamed_classes`, `payment_nonce`).
+ */
+function markedSensitive(schema: OApiSchema | undefined): boolean {
+  return !!schema && typeof schema === "object" &&
+    (schema["x-sensitive"] === true || schema.format === "password");
+}
+
+/**
+ * Field names that hold a secret: the name, without `_` or `-` and in lower
+ * case, ends in one of these (client_secret, access_client_secret,
+ * secretAccessKey, privateKey, web_analytics_token). A name that only contains
+ * one (token_id, token_url, public_key, tokens) does not match.
+ */
+const SECRET_NAME_SUFFIX =
+  /(?:secret|password|passphrase|token|privatekey|apikey|accesskey|credentials?)$/;
+
+/**
+ * Top-level fields the name rule would mark that do not hold a secret, by
+ * `<service>/<modelSlug>`. Each is cleared only when the spec does not mark
+ * the field itself. Entries are top-level property names only: a nested path
+ * here would clear nothing and be reported stale.
+ */
+export const NOT_SECRET_FIELDS: Record<string, string[]> = {
+  // A ruleset expression that finds the password in a request.
+  "leaked-credential-checks/detections": ["password"],
+  // Published to prove ownership of the prefix (DNS or IRR records).
+  "addressing/prefixes": ["ownership_validation_token"],
+  // The public Web Analytics beacon token, embedded in the site's pages.
+  "rum/site-info": ["site_token"],
+};
+
+/** Clear the name rule's marking on NOT_SECRET_FIELDS for one resource. */
+function unmarkNotSecret(
+  key: string,
+  propSets: Record<string, CloudflareProperty>[],
+): void {
+  for (const name of NOT_SECRET_FIELDS[key] ?? []) {
+    for (const props of propSets) {
+      const prop = props[name];
+      if (prop?.sensitive && !prop.specSensitive) delete prop.sensitive;
+    }
+  }
+}
+
+/**
+ * NOT_SECRET_FIELDS entries the parsed spec no longer has, as
+ * `<service>/<modelSlug>.<field>`: the model or the field is gone while its
+ * service is still there. Generation fails on any, so spec drift cannot leave
+ * a stale entry. A spec without the service at all (a test fixture) is not
+ * checked.
+ */
+export function staleNotSecretFields(
+  resources: CloudflareResource[],
+): string[] {
+  const services = new Set(resources.map((r) => r.service));
+  const stale: string[] = [];
+  for (const [key, names] of Object.entries(NOT_SECRET_FIELDS)) {
+    if (!services.has(key.split("/")[0])) continue;
+    const matching = resources.filter((r) =>
+      `${r.service}/${r.modelSlug}` === key
+    );
+    for (const name of names) {
+      const found = matching.some((r) =>
+        name in r.createProperties || name in r.updateProperties ||
+        name in r.resourceProperties
+      );
+      if (!found) stale.push(`${key}.${name}`);
+    }
+  }
+  return stale;
+}
+
+/** Whether a field name says the field holds a secret. */
+export function isSecretName(name: string): boolean {
+  return SECRET_NAME_SUFFIX.test(name.replace(/[_-]/g, "").toLowerCase());
+}
+
+/**
+ * Mark secret-named fields sensitive, for the secrets the spec does not mark
+ * itself, at any depth: object properties, array items, object variants and
+ * union members. A field is marked when its name says it holds a secret and
+ * it is a free string (an enum is a setting, not a secret), or a union with a
+ * free-string member.
+ */
+export function markSecretFields(
+  props: Record<string, CloudflareProperty>,
+): void {
+  for (const [name, prop] of Object.entries(props)) {
+    if (isSecretName(name)) markSecretValue(prop);
+    markNestedSecrets(prop);
+  }
+}
+
+function markSecretValue(prop: CloudflareProperty): void {
+  if (isFreeString(prop)) {
+    prop.sensitive = true;
+  } else if (
+    prop.type === "union" && (prop.variants ?? []).some(isFreeString)
+  ) {
+    // The union itself, not its members: swamp enforces the meta on the field,
+    // and lookup filters and live-fill read the field's own flag.
+    prop.sensitive = true;
+  }
+}
+
+function isFreeString(prop: CloudflareProperty): boolean {
+  return prop.type === "string" && !(prop.enum && prop.enum.length > 0);
+}
+
+function markNestedSecrets(prop: CloudflareProperty): void {
+  if (prop.items) markNestedSecrets(prop.items);
+  for (const variant of prop.variants ?? []) markNestedSecrets(variant);
+  if (prop.properties) markSecretFields(prop.properties);
 }
 
 // --- Schema resolution ---
@@ -2017,6 +2182,7 @@ function mergeAllOf(allOf: OApiSchema[], spec: OApiSpec): OApiSchema {
     }
     if (resolved.type) merged.type = resolved.type;
     if (resolved.description) merged.description = resolved.description;
+    if (markedSensitive(resolved)) merged["x-sensitive"] = true;
     // The merge keeps none of a disjunction member's branches (beside
     // properties, or nested in a distributed branch), so none of their lists.
     if (
@@ -2160,7 +2326,14 @@ function normalizeProperty(
   const added = [schema, resolved].filter((s) => !normalizingPath.has(s));
   added.forEach((s) => normalizingPath.add(s));
   try {
-    return normalizeResolvedProperty(schema, resolved, spec);
+    const prop = normalizeResolvedProperty(schema, resolved, spec);
+    // The flag can sit beside a $ref or allOf (schema) or on its target
+    // (resolved); a disjunction's branch keeps its own.
+    if (markedSensitive(schema) || markedSensitive(resolved)) {
+      prop.sensitive = true;
+      prop.specSensitive = true;
+    }
+    return prop;
   } finally {
     added.forEach((s) => normalizingPath.delete(s));
   }

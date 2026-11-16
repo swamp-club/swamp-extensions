@@ -37,12 +37,18 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "secret"
+//   state "secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   algo: z.string().describe("TSIG algorithm.").optional(),
   id: z.string().optional(),
   name: z.string().describe("TSIG key name.").optional(),
-  secret: z.string().describe("TSIG secret.").optional(),
+  secret: z.string().meta({ sensitive: true }).describe(
+    "TSIG secret. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
+  ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -58,7 +64,7 @@ const ResourceSchema = z.object({
   algo: z.string().optional(),
   id: z.string(),
   name: z.string().optional(),
-  secret: z.string().optional(),
+  secret: z.string().meta({ sensitive: true }).optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
@@ -68,7 +74,7 @@ const InputsSchema = z.object({
   algo: z.string().optional(),
   id: z.string().optional(),
   name: z.string().optional(),
-  secret: z.string().optional(),
+  secret: z.string().meta({ sensitive: true }).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -77,7 +83,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Tsigs. Registered at `@swamp/cloudflare/secondary-dns/tsigs`. */
 export const model = {
   type: "@swamp/cloudflare/secondary-dns/tsigs",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -122,6 +128,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one. A PUT update no longer copies secret from the live resource and fails unless it is set",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -220,7 +232,6 @@ export const model = {
         if (g.algo !== undefined) filters.push(["algo", String(g.algo)]);
         if (g.id !== undefined) filters.push(["id", String(g.id)]);
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
-        if (g.secret !== undefined) filters.push(["secret", String(g.secret)]);
         if (filters.length === 0) {
           throw new Error(
             "At least one global argument must be set to filter by",

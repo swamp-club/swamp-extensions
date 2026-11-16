@@ -37,6 +37,10 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "ssl.custom_cert_bundle[].custom_key"
+//   args "ssl.custom_key"
+
 const GlobalArgsSchema = z.object({
   zone_id: z.string().describe("Cloudflare zone ID"),
   name: z.string().describe(
@@ -62,11 +66,11 @@ const GlobalArgsSchema = z.object({
     cloudflare_branding: z.boolean().optional(),
     custom_cert_bundle: z.array(z.object({
       custom_certificate: z.string(),
-      custom_key: z.string(),
+      custom_key: z.string().meta({ sensitive: true }),
     })).optional(),
     custom_certificate: z.string().optional(),
     custom_csr_id: z.string().optional(),
-    custom_key: z.string().optional(),
+    custom_key: z.string().meta({ sensitive: true }).optional(),
     method: z.enum(["http", "txt", "email"]).optional(),
     settings: z.object({
       ciphers: z.array(z.string()).optional(),
@@ -177,11 +181,11 @@ const InputsSchema = z.object({
     cloudflare_branding: z.boolean().optional(),
     custom_cert_bundle: z.array(z.object({
       custom_certificate: z.string(),
-      custom_key: z.string(),
+      custom_key: z.string().meta({ sensitive: true }),
     })).optional(),
     custom_certificate: z.string().optional(),
     custom_csr_id: z.string().optional(),
-    custom_key: z.string().optional(),
+    custom_key: z.string().meta({ sensitive: true }).optional(),
     method: z.enum(["http", "txt", "email"]).optional(),
     settings: z.object({
       ciphers: z.array(z.string()).optional(),
@@ -202,7 +206,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Custom Hostnames. Registered at `@swamp/cloudflare/custom-hostnames/custom-hostnames`. */
 export const model = {
   type: "@swamp/cloudflare/custom-hostnames/custom-hostnames",
-  version: "2026.11.07.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -262,6 +266,12 @@ export const model = {
     {
       toVersion: "2026.11.07.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: ssl.custom_cert_bundle[].custom_key, ssl.custom_key. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

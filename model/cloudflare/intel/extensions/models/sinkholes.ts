@@ -37,6 +37,9 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "r2_secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   name: z.string().describe("The name of the sinkhole.").optional(),
@@ -46,8 +49,8 @@ const GlobalArgsSchema = z.object({
   r2_id: z.string().describe(
     "The id of the R2 instance. Required if you want to store large request bodies in R2.",
   ).optional(),
-  r2_secret: z.string().describe(
-    "The secret key for the R2 API token. Required if you want to store large request bodies in R2.",
+  r2_secret: z.string().meta({ sensitive: true }).describe(
+    "The secret key for the R2 API token. Required if you want to store large request bodies in R2. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -77,7 +80,7 @@ const InputsSchema = z.object({
   name: z.string().optional(),
   r2_bucket: z.string().optional(),
   r2_id: z.string().optional(),
-  r2_secret: z.string().optional(),
+  r2_secret: z.string().meta({ sensitive: true }).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -86,7 +89,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Sinkholes. Registered at `@swamp/cloudflare/intel/sinkholes`. */
 export const model = {
   type: "@swamp/cloudflare/intel/sinkholes",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -111,6 +114,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: r2_secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update no longer copies r2_secret from the live resource, so set it on every update or Cloudflare may clear it",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -211,9 +220,6 @@ export const model = {
           filters.push(["r2_bucket", String(g.r2_bucket)]);
         }
         if (g.r2_id !== undefined) filters.push(["r2_id", String(g.r2_id)]);
-        if (g.r2_secret !== undefined) {
-          filters.push(["r2_secret", String(g.r2_secret)]);
-        }
         if (filters.length === 0) {
           throw new Error(
             "At least one global argument must be set to filter by",

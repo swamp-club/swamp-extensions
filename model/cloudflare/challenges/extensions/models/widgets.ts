@@ -37,6 +37,9 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   state "secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   bot_fight_mode: z.boolean().describe(
@@ -88,7 +91,7 @@ const ResourceSchema = z.object({
   name: z.string().optional(),
   offlabel: z.boolean().optional(),
   region: z.string().optional(),
-  secret: z.string().optional(),
+  secret: z.string().meta({ sensitive: true }).optional(),
   sitekey: z.string().optional(),
   id: z.string(),
 }).passthrough();
@@ -118,7 +121,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Widgets. Registered at `@swamp/cloudflare/challenges/widgets`. */
 export const model = {
   type: "@swamp/cloudflare/challenges/widgets",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -193,6 +196,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: secret. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

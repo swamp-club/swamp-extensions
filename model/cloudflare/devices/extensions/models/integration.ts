@@ -37,17 +37,22 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "config.access_client_secret"
+//   args "config.client_key"
+//   args "config.client_secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   config: z.object({
     api_url: z.string().optional(),
     auth_url: z.string().optional(),
     client_id: z.string().optional(),
-    client_secret: z.string().optional(),
+    client_secret: z.string().meta({ sensitive: true }).optional(),
     customer_id: z.string().optional(),
-    client_key: z.string().optional(),
+    client_key: z.string().meta({ sensitive: true }).optional(),
     access_client_id: z.string().optional(),
-    access_client_secret: z.string().optional(),
+    access_client_secret: z.string().meta({ sensitive: true }).optional(),
   }).optional(),
   interval: z.string().describe(
     "The interval between each posture check with the third-party API. Use `m` for minutes (e.g. `5m`) and `h` for hours (e.g. `12h`).",
@@ -95,11 +100,11 @@ const InputsSchema = z.object({
     api_url: z.string().optional(),
     auth_url: z.string().optional(),
     client_id: z.string().optional(),
-    client_secret: z.string().optional(),
+    client_secret: z.string().meta({ sensitive: true }).optional(),
     customer_id: z.string().optional(),
-    client_key: z.string().optional(),
+    client_key: z.string().meta({ sensitive: true }).optional(),
     access_client_id: z.string().optional(),
-    access_client_secret: z.string().optional(),
+    access_client_secret: z.string().meta({ sensitive: true }).optional(),
   }).optional(),
   interval: z.string().optional(),
   name: z.string().optional(),
@@ -121,7 +126,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Integration. Registered at `@swamp/cloudflare/devices/integration`. */
 export const model = {
   type: "@swamp/cloudflare/devices/integration",
-  version: "2026.11.05.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -176,6 +181,12 @@ export const model = {
     {
       toVersion: "2026.11.05.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: config.access_client_secret, config.client_key, config.client_secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

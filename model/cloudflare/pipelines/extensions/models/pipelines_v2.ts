@@ -37,6 +37,9 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "destination.credentials.secret_access_key"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   destination: z.object({
@@ -51,7 +54,7 @@ const GlobalArgsSchema = z.object({
     credentials: z.object({
       access_key_id: z.string(),
       endpoint: z.string(),
-      secret_access_key: z.string(),
+      secret_access_key: z.string().meta({ sensitive: true }),
     }),
     format: z.enum(["json"]),
     path: z.object({
@@ -132,7 +135,7 @@ const InputsSchema = z.object({
     credentials: z.object({
       access_key_id: z.string(),
       endpoint: z.string(),
-      secret_access_key: z.string(),
+      secret_access_key: z.string().meta({ sensitive: true }),
     }),
     format: z.enum(["json"]),
     path: z.object({
@@ -160,7 +163,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Pipelines. Registered at `@swamp/cloudflare/pipelines/pipelines-v2`. */
 export const model = {
   type: "@swamp/cloudflare/pipelines/pipelines-v2",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -205,6 +208,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: destination.credentials.secret_access_key. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. A PUT update still copies destination whole from the live resource; set it in full, with its secrets from a vault, so a masked value is not sent back",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

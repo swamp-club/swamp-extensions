@@ -418,6 +418,132 @@ AGPLv3 — see [LICENSE.txt](./LICENSE.txt).
 `;
 }
 
+/** A Cloudflare model's sensitive fields, by path, for its package README. */
+export interface CloudflareSensitiveFields {
+  modelType: string;
+  /** Global argument paths, e.g. `config.client_secret` */
+  args: string[];
+  /** Stored state paths */
+  state: string[];
+  /** Stored paths swamp core does not vault yet (arrays, records, unions) */
+  stateNotVaulted: string[];
+  /** Stored paths whose value is an object, vaulted whole */
+  stateObjects: string[];
+  /** Fields a PUT update leaves out when unset, never copied from Cloudflare */
+  updateNotFilled: string[];
+  /** Fields a PUT update now requires, no longer copied from Cloudflare */
+  updateNowRequired: string[];
+  /** Objects a PUT update still copies whole although a secret is inside */
+  updateFilledWithSecret: string[];
+}
+
+/**
+ * The README section on a Cloudflare package's sensitive resource fields, or
+ * "" when no model has one beyond the credential args.
+ */
+function cloudflareSensitiveSection(
+  models: CloudflareSensitiveFields[],
+): string {
+  if (models.length === 0) return "";
+  const rows = models.map((m) =>
+    `| \`${m.modelType}\` | ${codeList(m.args)} | ${codeList(m.state)} |`
+  );
+  const state = models.flatMap((m) => m.state);
+  const notVaulted = models.flatMap((m) => m.stateNotVaulted);
+  const objects = models.flatMap((m) => m.stateObjects);
+  const notFilled = models.flatMap((m) => m.updateNotFilled);
+  const args = models.flatMap((m) => m.args);
+  const nowRequired = models.flatMap((m) => m.updateNowRequired);
+  const filledWhole = models.flatMap((m) => m.updateFilledWithSecret);
+  // Only paths swamp core vaults today make writing state need a vault.
+  const vaulted = models.flatMap((m) =>
+    m.state.filter((p) => !m.stateNotVaulted.includes(p))
+  );
+
+  let section = `## Sensitive values
+
+These fields hold secrets and are marked sensitive:
+
+| Model | Global arguments | Stored state |
+| ----- | ---------------- | ------------ |
+${rows.join("\n")}
+`;
+  if (args.length > 0) {
+    section += `
+Set a sensitive global argument with a \`vault.get(...)\` expression, as for
+\`apiToken\`. swamp refuses a literal value in one when it saves the model
+definition, so a definition that already holds a literal value fails on its
+next save until the value is moved to a vault.
+`;
+  }
+  if (vaulted.length > 0) {
+    section += `
+swamp writes sensitive stored values to a vault and keeps a \`vault.get(...)\`
+reference in the model's data. It uses the repository's default vault, or the
+first vault configured, so a method that writes state for these models fails in
+a repository with no vault: create one with \`swamp vault create\` first.
+`;
+  }
+  if (objects.length > 0) {
+    section += `
+An object field (${codeList(objects)}) is vaulted as a whole and reads back
+from stored data as a JSON string.
+`;
+  }
+  if (notFilled.length > 0) {
+    const [them, each] = notFilled.length > 1
+      ? ["them", "each one"]
+      : ["it", "it"];
+    section += `
+An \`update\` replaces the whole resource, and it never copies
+${codeList(notFilled)} from Cloudflare, which may return ${them} masked. Set
+${each} on every update: a field left unset is not sent, and Cloudflare may
+clear it.
+`;
+  }
+  if (nowRequired.length > 0) {
+    section += `
+An \`update\` no longer copies ${
+      codeList(nowRequired)
+    } from Cloudflare, and the resource
+requires ${
+      nowRequired.length > 1 ? "them" : "it"
+    }, so an update fails with \`update requires global arguments\` unless
+${nowRequired.length > 1 ? "each one is" : "it is"} set.
+`;
+  }
+  if (filledWhole.length > 0) {
+    section += `
+An \`update\` still copies ${
+      codeList(filledWhole)
+    } whole from Cloudflare when left unset, although
+a secret is inside. Set ${
+      filledWhole.length > 1 ? "each one" : "it"
+    } in full, with the secrets as \`vault.get(...)\`
+expressions, so a masked value is not sent back.
+`;
+  }
+  if (notVaulted.length > 0) {
+    section += `
+Fields inside array items or alternative shapes (${
+      codeList(notVaulted)
+    }) are marked, but swamp does not yet vault values there, so they are still
+stored in clear until a swamp release that does.
+`;
+  }
+  if (state.length > 0) {
+    section += `
+Earlier versions of these models stored these values in clear, and upgrading
+does not rewrite data already written. Run \`sync\` to write a version with the
+values vaulted, then list the earlier versions with
+\`swamp data versions <model> <data-name>\` and remove them with
+\`swamp data delete <model> <data-name> --version <n>\`. Rotate any secret
+that was stored in clear.
+`;
+  }
+  return section + "\n";
+}
+
 /**
  * Generates a README.md for a Cloudflare extension package. Standalone
  * packages that do not validate the token up front pass
@@ -429,6 +555,7 @@ export function generateCloudflareReadme(
   modelSlug: string,
   modelType: string,
   validatesToken = true,
+  sensitiveFields: CloudflareSensitiveFields[] = [],
 ): string {
   const tokenValidation = validatesToken
     ? `The token
@@ -497,7 +624,7 @@ reports, and stored data. A few models whose own schema already defines an
 collision) — those models use the \`CLOUDFLARE_API_KEY\` + \`CLOUDFLARE_EMAIL\`
 environment variables for the legacy path, while \`apiToken\` remains available.
 
-## Usage
+${cloudflareSensitiveSection(sensitiveFields)}## Usage
 
 \`\`\`bash
 # Create a new ${modelSlug} model
@@ -534,7 +661,22 @@ export interface VercelSensitiveFields {
 
 /** Inline code list for a README table cell, or an em dash when empty. */
 function codeList(paths: string[]): string {
-  return paths.length > 0 ? paths.map((p) => `\`${p}\``).join(", ") : "—";
+  return paths.length > 0 ? paths.map(codeSpan).join(", ") : "—";
+}
+
+/**
+ * A path as inline code that is safe in a table cell: `|` is escaped so it
+ * does not end the cell, and a path holding backticks gets a fence longer
+ * than any run of them.
+ */
+function codeSpan(path: string): string {
+  const text = path.replaceAll("|", "\\|");
+  if (!text.includes("`")) return `\`${text}\``;
+  // A fence one backtick longer than the longest run inside, padded so a
+  // backtick at either end is not read as part of the fence.
+  const longest = Math.max(...(text.match(/`+/g) ?? []).map((r) => r.length));
+  const fence = "`".repeat(longest + 1);
+  return `${fence} ${text} ${fence}`;
 }
 
 /**

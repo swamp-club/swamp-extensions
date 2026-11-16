@@ -37,6 +37,11 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "destination_conf"
+//   args "ownership_challenge"
+//   state "destination_conf"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().optional().describe(
     "Cloudflare account ID (provide account_id or zone_id)",
@@ -44,8 +49,8 @@ const GlobalArgsSchema = z.object({
   zone_id: z.string().optional().describe(
     "Cloudflare zone ID (provide account_id or zone_id)",
   ),
-  destination_conf: z.string().max(4096).describe(
-    "Uniquely identifies a resource (such as an s3 bucket) where data. will be pushed. Additional configuration parameters supported by the destination may be included.",
+  destination_conf: z.string().max(4096).meta({ sensitive: true }).describe(
+    "Uniquely identifies a resource (such as an s3 bucket) where data. will be pushed. Additional configuration parameters supported by the destination may be included. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   enabled: z.boolean().describe("Flag that indicates if the job is enabled.")
     .optional(),
@@ -110,8 +115,9 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   ownership_challenge: z.string().max(4096).regex(
     new RegExp("^[a-zA-Z0-9/\\+\\._-]*$"),
-  ).describe("Ownership challenge token to prove destination ownership.")
-    .optional(),
+  ).meta({ sensitive: true }).describe(
+    "Ownership challenge token to prove destination ownership. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
+  ).optional(),
   dataset: z.enum([
     "access_requests",
     "account_abuse_protection_events",
@@ -167,7 +173,7 @@ const GlobalArgsSchema = z.object({
 
 const ResourceSchema = z.object({
   dataset: z.string().optional(),
-  destination_conf: z.string().optional(),
+  destination_conf: z.string().meta({ sensitive: true }).optional(),
   destination_name: z.string().optional(),
   enabled: z.boolean().optional(),
   error_message: z.string().optional(),
@@ -204,7 +210,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   zone_id: z.string().optional(),
-  destination_conf: z.string().max(4096).optional(),
+  destination_conf: z.string().max(4096).meta({ sensitive: true }).optional(),
   enabled: z.boolean().optional(),
   filter: z.string().optional(),
   filter_attack_traffic: z.boolean().optional(),
@@ -247,7 +253,7 @@ const InputsSchema = z.object({
   }).optional(),
   ownership_challenge: z.string().max(4096).regex(
     new RegExp("^[a-zA-Z0-9/\\+\\._-]*$"),
-  ).optional(),
+  ).meta({ sensitive: true }).optional(),
   dataset: z.enum([
     "access_requests",
     "account_abuse_protection_events",
@@ -296,7 +302,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Jobs. Registered at `@swamp/cloudflare/logpush/jobs`. */
 export const model = {
   type: "@swamp/cloudflare/logpush/jobs",
-  version: "2026.11.11.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -391,6 +397,12 @@ export const model = {
     {
       toVersion: "2026.11.11.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: destination_conf, ownership_challenge. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one. A PUT update no longer copies ownership_challenge from the live resource, so set it on every update or Cloudflare may clear it. A PUT update no longer copies destination_conf from the live resource and fails unless it is set",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -534,9 +546,6 @@ export const model = {
           : "/zones/" + g.zone_id;
         const endpoint = scopePrefix + "/logpush/jobs";
         const filters: [string, string][] = [];
-        if (g.destination_conf !== undefined) {
-          filters.push(["destination_conf", String(g.destination_conf)]);
-        }
         if (g.enabled !== undefined) {
           filters.push(["enabled", String(g.enabled)]);
         }
@@ -567,9 +576,6 @@ export const model = {
           filters.push(["max_upload_records", String(g.max_upload_records)]);
         }
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
-        if (g.ownership_challenge !== undefined) {
-          filters.push(["ownership_challenge", String(g.ownership_challenge)]);
-        }
         if (g.dataset !== undefined) {
           filters.push(["dataset", String(g.dataset)]);
         }
@@ -739,7 +745,6 @@ export const model = {
           body.ownership_challenge = g.ownership_challenge;
         }
         const unset = [
-          "destination_conf",
           "enabled",
           "filter_attack_traffic",
           "frequency",

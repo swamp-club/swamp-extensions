@@ -37,6 +37,10 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "headers"
+//   state "headers"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   base_url: z.string().optional(),
@@ -44,8 +48,8 @@ const GlobalArgsSchema = z.object({
   curl_example: z.string().optional(),
   description: z.string().optional(),
   enable: z.boolean().optional(),
-  headers: z.string().max(8192).describe(
-    "JSON object of extra HTTP headers that AI Gateway sends to the provider. Values can contain credentials.",
+  headers: z.string().max(8192).meta({ sensitive: true }).describe(
+    "JSON object of extra HTTP headers that AI Gateway sends to the provider. Values can contain credentials. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   js_example: z.string().optional(),
   link: z.string().optional(),
@@ -71,7 +75,7 @@ const ResourceSchema = z.object({
   curl_example: z.string().optional(),
   description: z.string().optional(),
   enable: z.boolean().optional(),
-  headers: z.string().optional(),
+  headers: z.string().meta({ sensitive: true }).optional(),
   id: z.string(),
   js_example: z.string().optional(),
   link: z.string().optional(),
@@ -91,7 +95,7 @@ const InputsSchema = z.object({
   curl_example: z.string().optional(),
   description: z.string().optional(),
   enable: z.boolean().optional(),
-  headers: z.string().max(8192).optional(),
+  headers: z.string().max(8192).meta({ sensitive: true }).optional(),
   js_example: z.string().optional(),
   link: z.string().optional(),
   logo: z.string().optional(),
@@ -106,7 +110,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Custom-providers. Registered at `@swamp/cloudflare/ai-gateway/custom-providers`. */
 export const model = {
   type: "@swamp/cloudflare/ai-gateway/custom-providers",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -166,6 +170,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: headers. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -284,9 +294,6 @@ export const model = {
           filters.push(["description", String(g.description)]);
         }
         if (g.enable !== undefined) filters.push(["enable", String(g.enable)]);
-        if (g.headers !== undefined) {
-          filters.push(["headers", String(g.headers)]);
-        }
         if (g.js_example !== undefined) {
           filters.push(["js_example", String(g.js_example)]);
         }

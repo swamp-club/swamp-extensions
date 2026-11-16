@@ -37,6 +37,22 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "saas_app.client_secret"
+//   args "scim_config.authentication.client_secret"
+//   args "scim_config.authentication.password"
+//   args "scim_config.authentication.token"
+//   args "scim_config.authentication[].client_secret"
+//   args "scim_config.authentication[].password"
+//   args "scim_config.authentication[].token"
+//   state "result.saas_app.client_secret"
+//   state "result.scim_config.authentication.client_secret"
+//   state "result.scim_config.authentication.password"
+//   state "result.scim_config.authentication.token"
+//   state "result.scim_config.authentication[].client_secret"
+//   state "result.scim_config.authentication[].password"
+//   state "result.scim_config.authentication[].token"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().optional().describe(
     "Cloudflare account ID (provide account_id or zone_id)",
@@ -204,7 +220,7 @@ const GlobalArgsSchema = z.object({
   scim_config: z.object({
     authentication: z.union([
       z.strictObject({
-        password: z.string().optional(),
+        password: z.string().meta({ sensitive: true }).optional(),
         scheme: z.enum([
           "httpbasic",
           "oauthbearertoken",
@@ -212,15 +228,15 @@ const GlobalArgsSchema = z.object({
           "access_service_token",
         ]),
         user: z.string().optional(),
-        token: z.string().optional(),
+        token: z.string().meta({ sensitive: true }).optional(),
         authorization_url: z.string().optional(),
         client_id: z.string().optional(),
-        client_secret: z.string().optional(),
+        client_secret: z.string().meta({ sensitive: true }).optional(),
         scopes: z.array(z.string()).optional(),
         token_url: z.string().optional(),
       }),
       z.array(z.strictObject({
-        password: z.string().optional(),
+        password: z.string().meta({ sensitive: true }).optional(),
         scheme: z.enum([
           "httpbasic",
           "oauthbearertoken",
@@ -228,10 +244,10 @@ const GlobalArgsSchema = z.object({
           "access_service_token",
         ]),
         user: z.string().optional(),
-        token: z.string().optional(),
+        token: z.string().meta({ sensitive: true }).optional(),
         authorization_url: z.string().optional(),
         client_id: z.string().optional(),
-        client_secret: z.string().optional(),
+        client_secret: z.string().meta({ sensitive: true }).optional(),
         scopes: z.array(z.string()).optional(),
         token_url: z.string().optional(),
       })),
@@ -882,7 +898,7 @@ const GlobalArgsSchema = z.object({
     allow_pkce_without_client_secret: z.boolean().optional(),
     app_launcher_url: z.string().optional(),
     client_id: z.string().optional(),
-    client_secret: z.string().optional(),
+    client_secret: z.string().meta({ sensitive: true }).optional(),
     custom_claims: z.array(z.object({
       name: z.string().optional(),
       required: z.boolean().optional(),
@@ -1074,24 +1090,24 @@ const ResourceSchema = z.object({
     scim_config: z.object({
       authentication: z.union([
         z.looseObject({
-          password: z.string().optional(),
+          password: z.string().meta({ sensitive: true }).optional(),
           scheme: z.string().optional(),
           user: z.string().optional(),
-          token: z.string().optional(),
+          token: z.string().meta({ sensitive: true }).optional(),
           authorization_url: z.string().optional(),
           client_id: z.string().optional(),
-          client_secret: z.string().optional(),
+          client_secret: z.string().meta({ sensitive: true }).optional(),
           scopes: z.array(z.string()).optional(),
           token_url: z.string().optional(),
         }),
         z.array(z.looseObject({
-          password: z.string().optional(),
+          password: z.string().meta({ sensitive: true }).optional(),
           scheme: z.string().optional(),
           user: z.string().optional(),
-          token: z.string().optional(),
+          token: z.string().meta({ sensitive: true }).optional(),
           authorization_url: z.string().optional(),
           client_id: z.string().optional(),
-          client_secret: z.string().optional(),
+          client_secret: z.string().meta({ sensitive: true }).optional(),
           scopes: z.array(z.string()).optional(),
           token_url: z.string().optional(),
         })),
@@ -1714,7 +1730,7 @@ const ResourceSchema = z.object({
       allow_pkce_without_client_secret: z.boolean().optional(),
       app_launcher_url: z.string().optional(),
       client_id: z.string().optional(),
-      client_secret: z.string().optional(),
+      client_secret: z.string().meta({ sensitive: true }).optional(),
       custom_claims: z.array(z.object({
         name: z.string().optional(),
         required: z.boolean().optional(),
@@ -1898,7 +1914,7 @@ const InputsSchema = z.object({
   scim_config: z.object({
     authentication: z.union([
       z.strictObject({
-        password: z.string().optional(),
+        password: z.string().meta({ sensitive: true }).optional(),
         scheme: z.enum([
           "httpbasic",
           "oauthbearertoken",
@@ -1906,15 +1922,15 @@ const InputsSchema = z.object({
           "access_service_token",
         ]),
         user: z.string().optional(),
-        token: z.string().optional(),
+        token: z.string().meta({ sensitive: true }).optional(),
         authorization_url: z.string().optional(),
         client_id: z.string().optional(),
-        client_secret: z.string().optional(),
+        client_secret: z.string().meta({ sensitive: true }).optional(),
         scopes: z.array(z.string()).optional(),
         token_url: z.string().optional(),
       }),
       z.array(z.strictObject({
-        password: z.string().optional(),
+        password: z.string().meta({ sensitive: true }).optional(),
         scheme: z.enum([
           "httpbasic",
           "oauthbearertoken",
@@ -1922,10 +1938,10 @@ const InputsSchema = z.object({
           "access_service_token",
         ]),
         user: z.string().optional(),
-        token: z.string().optional(),
+        token: z.string().meta({ sensitive: true }).optional(),
         authorization_url: z.string().optional(),
         client_id: z.string().optional(),
-        client_secret: z.string().optional(),
+        client_secret: z.string().meta({ sensitive: true }).optional(),
         scopes: z.array(z.string()).optional(),
         token_url: z.string().optional(),
       })),
@@ -2562,7 +2578,7 @@ const InputsSchema = z.object({
     allow_pkce_without_client_secret: z.boolean().optional(),
     app_launcher_url: z.string().optional(),
     client_id: z.string().optional(),
-    client_secret: z.string().optional(),
+    client_secret: z.string().meta({ sensitive: true }).optional(),
     custom_claims: z.array(z.object({
       name: z.string().optional(),
       required: z.boolean().optional(),
@@ -2639,7 +2655,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Apps. Registered at `@swamp/cloudflare/access/apps`. */
 export const model = {
   type: "@swamp/cloudflare/access/apps",
-  version: "2026.11.05.2",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -2749,6 +2765,12 @@ export const model = {
     {
       toVersion: "2026.11.05.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: result.saas_app.client_secret, result.scim_config.authentication.client_secret, result.scim_config.authentication.password, result.scim_config.authentication.token, result.scim_config.authentication[].client_secret, result.scim_config.authentication[].password, result.scim_config.authentication[].token, saas_app.client_secret, scim_config.authentication.client_secret, scim_config.authentication.password, scim_config.authentication.token, scim_config.authentication[].client_secret, scim_config.authentication[].password, scim_config.authentication[].token. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -61,6 +61,38 @@ reports, and stored data. A few models whose own schema already defines an
 collision) — those models use the `CLOUDFLARE_API_KEY` + `CLOUDFLARE_EMAIL`
 environment variables for the legacy path, while `apiToken` remains available.
 
+## Sensitive values
+
+These fields hold secrets and are marked sensitive:
+
+| Model                                      | Global arguments                    | Stored state      |
+| ------------------------------------------ | ----------------------------------- | ----------------- |
+| `@swamp/cloudflare/data-security/webhooks` | `headers[].value`, `signing_secret` | `headers[].value` |
+
+Set a sensitive global argument with a `vault.get(...)` expression, as for
+`apiToken`. swamp refuses a literal value in one when it saves the model
+definition, so a definition that already holds a literal value fails on its next
+save until the value is moved to a vault.
+
+An `update` replaces the whole resource, and it never copies `signing_secret`
+from Cloudflare, which may return it masked. Set it on every update: a field
+left unset is not sent, and Cloudflare may clear it.
+
+An `update` still copies `headers` whole from Cloudflare when left unset,
+although a secret is inside. Set it in full, with the secrets as
+`vault.get(...)` expressions, so a masked value is not sent back.
+
+Fields inside array items or alternative shapes (`headers[].value`) are marked,
+but swamp does not yet vault values there, so they are still stored in clear
+until a swamp release that does.
+
+Earlier versions of these models stored these values in clear, and upgrading
+does not rewrite data already written. Run `sync` to write a version with the
+values vaulted, then list the earlier versions with
+`swamp data versions <model> <data-name>` and remove them with
+`swamp data delete <model> <data-name> --version <n>`. Rotate any secret that
+was stored in clear.
+
 ## Usage
 
 ```bash

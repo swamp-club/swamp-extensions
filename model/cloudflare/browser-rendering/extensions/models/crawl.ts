@@ -30,6 +30,9 @@
 import { z } from "npm:zod@4.6.7";
 import { create, listAll, read, remove, tryRead } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "authenticate.password"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   name: z.string().describe(
@@ -80,7 +83,7 @@ const GlobalArgsSchema = z.object({
     "Only allow requests that match the provided resource types, eg. 'image' or 'script'. Reject rules are applied first.",
   ).optional(),
   authenticate: z.object({
-    password: z.string().min(1),
+    password: z.string().min(1).meta({ sensitive: true }),
     username: z.string().min(1),
   }).describe("Provide credentials for HTTP authentication.").optional(),
   bestAttempt: z.boolean().describe(
@@ -297,7 +300,7 @@ const InputsSchema = z.object({
     ]),
   ).optional(),
   authenticate: z.object({
-    password: z.string().min(1),
+    password: z.string().min(1).meta({ sensitive: true }),
     username: z.string().min(1),
   }).optional(),
   bestAttempt: z.boolean().optional(),
@@ -405,7 +408,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Crawl. Registered at `@swamp/cloudflare/browser-rendering/crawl`. */
 export const model = {
   type: "@swamp/cloudflare/browser-rendering/crawl",
-  version: "2026.11.05.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.08.15.1",
@@ -455,6 +458,12 @@ export const model = {
     {
       toVersion: "2026.11.05.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: authenticate.password. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -60,6 +60,23 @@ reports, and stored data. A few models whose own schema already defines an
 collision) — those models use the `CLOUDFLARE_API_KEY` + `CLOUDFLARE_EMAIL`
 environment variables for the legacy path, while `apiToken` remains available.
 
+## Sensitive values
+
+These fields hold secrets and are marked sensitive:
+
+| Model                                | Global arguments | Stored state |
+| ------------------------------------ | ---------------- | ------------ |
+| `@swamp/cloudflare/ai-search/tokens` | `cf_api_key`     | —            |
+
+Set a sensitive global argument with a `vault.get(...)` expression, as for
+`apiToken`. swamp refuses a literal value in one when it saves the model
+definition, so a definition that already holds a literal value fails on its next
+save until the value is moved to a vault.
+
+An `update` no longer copies `cf_api_key` from Cloudflare, and the resource
+requires it, so an update fails with `update requires global arguments` unless
+it is set.
+
 ## Usage
 
 ```bash

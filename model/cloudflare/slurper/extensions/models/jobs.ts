@@ -30,6 +30,11 @@
 import { z } from "npm:zod@4.6.7";
 import { create, listAll, read, remove, tryRead } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "source.secret.privateKey"
+//   args "source.secret.secretAccessKey"
+//   args "target.secret.secretAccessKey"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   name: z.string().describe(
@@ -45,11 +50,11 @@ const GlobalArgsSchema = z.object({
     secret: z.union([
       z.strictObject({
         accessKeyId: z.string(),
-        secretAccessKey: z.string(),
+        secretAccessKey: z.string().meta({ sensitive: true }),
       }),
       z.strictObject({
         clientEmail: z.string(),
-        privateKey: z.string(),
+        privateKey: z.string().meta({ sensitive: true }),
       }),
     ]),
     vendor: z.enum(["s3", "gcs", "r2"]),
@@ -60,7 +65,7 @@ const GlobalArgsSchema = z.object({
     jurisdiction: z.string().optional(),
     secret: z.object({
       accessKeyId: z.string(),
-      secretAccessKey: z.string(),
+      secretAccessKey: z.string().meta({ sensitive: true }),
     }),
     vendor: z.enum(["r2"]),
   }).optional(),
@@ -111,11 +116,11 @@ const InputsSchema = z.object({
     secret: z.union([
       z.strictObject({
         accessKeyId: z.string(),
-        secretAccessKey: z.string(),
+        secretAccessKey: z.string().meta({ sensitive: true }),
       }),
       z.strictObject({
         clientEmail: z.string(),
-        privateKey: z.string(),
+        privateKey: z.string().meta({ sensitive: true }),
       }),
     ]),
     vendor: z.enum(["s3", "gcs", "r2"]),
@@ -126,7 +131,7 @@ const InputsSchema = z.object({
     jurisdiction: z.string().optional(),
     secret: z.object({
       accessKeyId: z.string(),
-      secretAccessKey: z.string(),
+      secretAccessKey: z.string().meta({ sensitive: true }),
     }),
     vendor: z.enum(["r2"]),
   }).optional(),
@@ -138,7 +143,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Jobs. Registered at `@swamp/cloudflare/slurper/jobs`. */
 export const model = {
   type: "@swamp/cloudflare/slurper/jobs",
-  version: "2026.11.05.2",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -193,6 +198,12 @@ export const model = {
     {
       toVersion: "2026.11.05.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: source.secret.privateKey, source.secret.secretAccessKey, target.secret.secretAccessKey. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

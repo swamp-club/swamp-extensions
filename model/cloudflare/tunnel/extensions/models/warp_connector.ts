@@ -37,11 +37,14 @@ import {
   update,
 } from "./_lib/cloudflare.ts";
 
+// Sensitive fields:
+//   args "tunnel_secret"
+
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   name: z.string().describe("A user-friendly name for a tunnel.").optional(),
-  tunnel_secret: z.string().describe(
-    "Sets the password required to run a locally-managed tunnel. Must be at least 32 bytes and encoded as a base64 string.",
+  tunnel_secret: z.string().meta({ sensitive: true }).describe(
+    "Sets the password required to run a locally-managed tunnel. Must be at least 32 bytes and encoded as a base64 string. Sensitive: wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
   ha: z.boolean().describe(
     "Indicates that the tunnel will be created to be highly available. If omitted, defaults to false.",
@@ -76,7 +79,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   name: z.string().optional(),
-  tunnel_secret: z.string().optional(),
+  tunnel_secret: z.string().meta({ sensitive: true }).optional(),
   ha: z.boolean().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -86,7 +89,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Warp Connector. Registered at `@swamp/cloudflare/tunnel/warp-connector`. */
 export const model = {
   type: "@swamp/cloudflare/tunnel/warp-connector",
-  version: "2026.10.23.1",
+  version: "2026.11.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -126,6 +129,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.16.1",
+      description:
+        "Marks sensitive: tunnel_secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -220,9 +229,6 @@ export const model = {
         const endpoint = "/accounts/" + g.account_id + "/warp_connector";
         const filters: [string, string][] = [];
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
-        if (g.tunnel_secret !== undefined) {
-          filters.push(["tunnel_secret", String(g.tunnel_secret)]);
-        }
         if (g.ha !== undefined) filters.push(["ha", String(g.ha)]);
         if (filters.length === 0) {
           throw new Error(

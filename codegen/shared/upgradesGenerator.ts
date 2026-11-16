@@ -12,27 +12,20 @@ export function extractExistingUpgrades(content: string): string[] {
   const startIdx = content.indexOf(marker);
   if (startIdx === -1) return [];
 
-  // Find the matching closing bracket using brace-depth counting
+  // Brackets and braces are counted in code only, so one inside a
+  // description (a field path in a note) cannot end the block or an entry.
+  const code = codeMask(content);
   const arrayStart = startIdx + marker.length;
-  let depth = 1;
-  let i = arrayStart;
-  while (i < content.length && depth > 0) {
-    if (content[i] === "[") depth++;
-    else if (content[i] === "]") depth--;
-    i++;
-  }
-  const arrayEnd = i - 1; // position of the closing ]
-
-  const arrayContent = content.slice(arrayStart, arrayEnd).trim();
-  if (!arrayContent) return [];
+  const arrayEnd = closingBracket(content, code, arrayStart, "[", "]");
 
   // Split into individual entry blocks by finding each top-level { ... }
   const entries: string[] = [];
   let entryDepth = 0;
   let entryStart = -1;
 
-  for (let j = 0; j < arrayContent.length; j++) {
-    const ch = arrayContent[j];
+  for (let j = arrayStart; j < arrayEnd; j++) {
+    if (!code[j]) continue;
+    const ch = content[j];
     if (ch === "{" && entryDepth === 0) {
       entryStart = j;
       entryDepth = 1;
@@ -41,13 +34,42 @@ export function extractExistingUpgrades(content: string): string[] {
     } else if (ch === "}") {
       entryDepth--;
       if (entryDepth === 0 && entryStart !== -1) {
-        entries.push(arrayContent.slice(entryStart, j + 1).trim());
+        entries.push(content.slice(entryStart, j + 1).trim());
         entryStart = -1;
       }
     }
   }
 
   return entries;
+}
+
+/** Per character of `src`, 1 where it is code (see sourceSpans), else 0. */
+function codeMask(src: string): Uint8Array {
+  const mask = new Uint8Array(src.length);
+  for (const span of sourceSpans(src)) {
+    if (span.code) mask.fill(1, span.start, span.end);
+  }
+  return mask;
+}
+
+/**
+ * The index of the bracket that closes the one open just before `from`,
+ * counting only code characters, or `src.length` when it never closes.
+ */
+function closingBracket(
+  src: string,
+  code: Uint8Array,
+  from: number,
+  open: string,
+  close: string,
+): number {
+  let depth = 1;
+  for (let i = from; i < src.length; i++) {
+    if (!code[i]) continue;
+    if (src[i] === open) depth++;
+    else if (src[i] === close && --depth === 0) return i;
+  }
+  return src.length;
 }
 
 /**
@@ -217,15 +239,12 @@ export function stripUpgradesBlock(content: string): string {
   const startIdx = content.indexOf(marker);
   if (startIdx === -1) return content;
 
-  // Find the matching closing bracket
+  // Find the matching closing bracket, counting code characters only
   const arrayStart = startIdx + marker.length;
-  let depth = 1;
-  let i = arrayStart;
-  while (i < content.length && depth > 0) {
-    if (content[i] === "[") depth++;
-    else if (content[i] === "]") depth--;
-    i++;
-  }
+  const i = Math.min(
+    closingBracket(content, codeMask(content), arrayStart, "[", "]") + 1,
+    content.length,
+  );
 
   // Include the trailing comma, newline, and any blank lines after the block.
   // deno fmt may insert blank lines after multi-entry arrays; stripping them
@@ -263,11 +282,14 @@ export function stripUpgradesBlock(content: string): string {
  * @param toVersion - The version this upgrade migrates to
  * @param addedFields - List of field names that were added
  * @param removedFields - List of field names that were removed
+ * @param note - Optional sentence appended to the description, for a change
+ *   the field lists do not show (a field newly marked sensitive)
  */
 export function generateUpgradeEntry(
   toVersion: string,
   addedFields: string[],
   removedFields: string[],
+  note?: string,
 ): string {
   const lines: string[] = [];
   lines.push(`    {`);
@@ -281,10 +303,12 @@ export function generateUpgradeEntry(
   if (removedFields.length > 0) {
     descParts.push(`Removed: ${removedFields.join(", ")}`);
   }
+  if (note) descParts.push(note);
   const description = descParts.length > 0
     ? descParts.join(". ")
     : "No schema changes";
-  lines.push(`      description: "${description}",`);
+  // JSON-quoted, so a field name with a quote or backslash stays valid code.
+  lines.push(`      description: ${JSON.stringify(description)},`);
 
   // Build upgradeAttributes function
   if (removedFields.length === 0) {
@@ -395,53 +419,79 @@ function dropStaleRemovals(
 ): string[] {
   const result: string[] = [];
   for (const entry of entries) {
-    const descMatch = entry.match(
-      /description:\s*"([^"]+)"|description:\s*\n\s*"([^"]+)"/,
-    );
-    if (!descMatch) {
+    const desc = entryDescription(entry);
+    if (desc === undefined) {
+      result.push(entry);
+      continue;
+    }
+    const { added, removed, note } = splitDescription(desc);
+    if (removed.length === 0) {
       result.push(entry);
       continue;
     }
 
-    const desc = descMatch[1] ?? descMatch[2];
-    const removedMatch = desc.match(/Removed:\s*([^."]+)/);
-    if (!removedMatch) {
-      result.push(entry);
-      continue;
-    }
-
-    const removedFields = removedMatch[1].split(",").map((s) => s.trim());
-    const bogusFields = removedFields.filter((f) => currentFields.has(f));
+    const bogusFields = removed.filter((f) => currentFields.has(f));
     if (bogusFields.length === 0) {
       result.push(entry);
       continue;
     }
 
-    if (bogusFields.length === removedFields.length) {
-      const addedMatch = desc.match(/Added:\s*([^."]+)/);
-      if (addedMatch) {
-        const versionMatch = entry.match(/toVersion:\s*"([^"]+)"/);
-        const toVersion = versionMatch ? versionMatch[1] : "";
-        const addedFields = addedMatch[1].split(",").map((s) => s.trim());
-        result.push(generateUpgradeEntry(toVersion, addedFields, []));
-      }
-      // else: fully bogus with no adds — drop entirely
-    } else {
-      const versionMatch = entry.match(/toVersion:\s*"([^"]+)"/);
-      const toVersion = versionMatch ? versionMatch[1] : "";
-      const legitimateRemovals = removedFields.filter(
-        (f) => !currentFields.has(f),
-      );
-      const addedMatch = desc.match(/Added:\s*([^."]+)/);
-      const addedFields = addedMatch
-        ? addedMatch[1].split(",").map((s) => s.trim())
-        : [];
-      result.push(
-        generateUpgradeEntry(toVersion, addedFields, legitimateRemovals),
-      );
+    const versionMatch = entry.match(/toVersion:\s*"([^"]+)"/);
+    const toVersion = versionMatch ? versionMatch[1] : "";
+    const legitimateRemovals = removed.filter((f) => !currentFields.has(f));
+    // Fully bogus with no adds and no note: drop the entry entirely. The
+    // note (a field newly marked sensitive) is kept whenever it is there.
+    if (legitimateRemovals.length === 0 && added.length === 0 && !note) {
+      continue;
     }
+    result.push(
+      generateUpgradeEntry(toVersion, added, legitimateRemovals, note),
+    );
   }
   return result;
+}
+
+/**
+ * An upgrade entry's description, decoded from its string literal (it may
+ * hold escaped quotes or backslashes), or undefined when it has none. deno fmt
+ * may rewrite a literal holding a double quote with single quotes, so both
+ * quote styles are read.
+ */
+function entryDescription(entry: string): string | undefined {
+  const match = entry.match(
+    /description:\s*(?:("(?:[^"\\\n]|\\.)*")|'((?:[^'\\\n]|\\.)*)')/,
+  );
+  if (!match) return undefined;
+  try {
+    if (match[1] !== undefined) return JSON.parse(match[1]) as string;
+    // Re-quote a single-quoted literal as JSON: unescape \', escape ".
+    const inner = match[2].replace(/\\'/g, "'").replace(/"/g, '\\"');
+    return JSON.parse(`"${inner}"`) as string;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Split a description generateUpgradeEntry wrote back into its parts, in the
+ * order it writes them: "Added: ...", "Removed: ...", then the note. The field
+ * lists hold top-level global-argument names, which are identifiers (see
+ * extractGlobalArgsFieldNames), so they never contain "." or '"'.
+ */
+function splitDescription(
+  desc: string,
+): { added: string[]; removed: string[]; note?: string } {
+  let rest = desc;
+  const take = (label: string): string[] => {
+    const match = rest.match(new RegExp(`^${label}:\\s*([^."]+)(?:\\. |$)`));
+    if (!match) return [];
+    rest = rest.slice(match[0].length);
+    return match[1].split(",").map((s) => s.trim());
+  };
+  const added = take("Added");
+  const removed = take("Removed");
+  const note = rest && rest !== "No schema changes" ? rest : undefined;
+  return { added, removed, ...(note ? { note } : {}) };
 }
 
 /**
@@ -451,6 +501,8 @@ function dropStaleRemovals(
  * @param version - The determined version for this model
  * @param existingContent - Raw content of the existing file (undefined if new)
  * @param newFieldNames - Field names in the new GlobalArgsSchema
+ * @param note - Optional sentence for a new entry's description (see
+ *   generateUpgradeEntry); unused when no entry is added
  * @returns The upgrades block string to pass to the generator, or undefined
  */
 export function computeUpgradesBlock(
@@ -458,6 +510,7 @@ export function computeUpgradesBlock(
   version: string,
   existingContent: string | undefined,
   newFieldNames: string[],
+  note?: string,
 ): string | undefined {
   if (status === "new") {
     // First version — no upgrades needed
@@ -521,6 +574,11 @@ export function computeUpgradesBlock(
     }
   }
 
-  const newEntry = generateUpgradeEntry(version, addedFields, removedFields);
+  const newEntry = generateUpgradeEntry(
+    version,
+    addedFields,
+    removedFields,
+    note,
+  );
   return buildUpgradesBlock(existingEntries, newEntry);
 }
