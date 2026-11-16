@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.15.1"
+version: "2026.11.16.1"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -58,6 +58,9 @@ description: |
   `swamp start`'s Swampify kick-off, then sends you to the Swampify page to
   review and pick; each build the page hands back runs in its own agent
   session, and the skill sends you back to the page for the next pick.
+  After each build it asks whether to wire it into your agents: the targets
+  become inputs, one run from your own repo uses `--repo-dir`, and a short
+  rule for your `CLAUDE.md` or `AGENTS.md` is offered, written only on a yes.
 
   ## Getting started
 

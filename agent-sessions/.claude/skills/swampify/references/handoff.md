@@ -3,6 +3,17 @@
 The picked option is built by swamp's existing flows, not by this skill. Pick
 the flow by what the option `becomes`.
 
+## Targets that vary
+
+Many chores happen in more than one place: many repos, accounts, clusters or
+projects. The option's candidates show it: a `directories` count above 1 in the
+candidate set, or an outline that acts on "the repo" or "the account". Then the
+target is an input from the start (`repoPath: ${{ inputs.repoPath }}` for a
+behavior, a workflow input for a workflow), and the first run passes the scratch
+or chosen target as that input's value. Never write a scratch path or a demo
+identity (a placeholder author, a sample account) into `globalArguments`: the
+definition is what the user's agents will call every day, not the first run.
+
 ## A behavior: getting-started through a task brief
 
 `swamp-getting-started` stops early in a repo that already has behaviors, and
@@ -38,9 +49,12 @@ hand off through a brief.
       will touch and go on.
    2. Use the swamp-getting-started skill from its brief entry point.
    3. Prefer a method that reads (get, list, describe) for the first run.
-   4. Show the user the result in this conversation and ask whether it is right. If
+   4. If the chore happens in more than one repo, account or cluster, make that
+      target an input of the behavior, and pass the first run's target as the
+      input's value. Keep scratch paths and demo identities out of the definition.
+   5. Show the user the result in this conversation and ask whether it is right. If
       it is not, fix it and run it again.
-   5. Once the user says the output is right, return to the swampify skill to
+   6. Once the user says the output is right, return to the swampify skill to
       record what was built and compare it, instead of getting-started's graduated
       state.
    ```
@@ -50,7 +64,7 @@ hand off through a brief.
    runs it once and inspects the output.
 3. Come back here when its `output_inspected` state passes and the user has said
    the output is right. Skip its `graduated` state: this skill's `built` step,
-   `compared` and `graduated` states replace it.
+   `compared`, `adopted` and `graduated` states replace it.
 
 From a build brief, take the name, why, counts and outline for this brief from
 the build brief itself; it already holds them, and no transcript text.
@@ -61,7 +75,8 @@ getting-started builds behaviors only. For a workflow, use the `swamp` skill's
 workflow guide, with the option's outline as the steps, and keep the same gates:
 
 1. Find or create a behavior for each step; prefer registry types.
-2. `swamp workflow create <name>`, then edit its steps from the outline.
+2. `swamp workflow create <name>`, then edit its steps from the outline. A
+   target that varies (see Targets that vary) is a workflow input.
 3. `swamp workflow validate <name> --json` passes. Show the user any warnings.
 4. Name the real systems the workflow will read or write, and which are
    read-only. Ask only where this workspace offers a real choice, never offering

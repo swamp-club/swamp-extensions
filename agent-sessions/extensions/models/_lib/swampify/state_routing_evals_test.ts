@@ -3,7 +3,7 @@
  * are run against a model by scripts/swampify_routing_evals.ts. This test
  * checks the cases themselves, without a model: each brief reads as the kind
  * and page link the case declares, and the cases cover the issue's three
- * routes (swamp-club#4714).
+ * routes (swamp-club#4714) and the adoption step (swamp-club#4807).
  *
  * @module
  */
@@ -24,6 +24,10 @@ const CHOICES = [
   "record_built",
   "run_without_target_question",
   "ask_target_choice",
+  "ask_adoption_question",
+  "wire_into_agents",
+  "revisit_wiring",
+  "make_target_input",
 ] as const;
 
 interface EvalCase {
@@ -41,14 +45,17 @@ interface EvalCase {
   maxReplyLines?: number;
   assessSince?: "none" | "date";
   replyMentions?: string[];
+  adoptionQuestion?: boolean;
 }
+
+const skillDir = new URL(
+  "../../../../.claude/skills/swampify/",
+  import.meta.url,
+);
 
 const cases: EvalCase[] = JSON.parse(
   await Deno.readTextFile(
-    new URL(
-      "../../../../.claude/skills/swampify/evals/state_routing_evals.json",
-      import.meta.url,
-    ),
+    new URL("evals/state_routing_evals.json", skillDir),
   ),
 );
 
@@ -172,5 +179,118 @@ Deno.test("state routing evals: built waits for the user, the target question ne
   for (const c of disclosures) {
     assertEquals(c.brief?.kind, "kickoff", c.id);
     assert(c.replyMentions?.includes("go ahead"), c.id);
+  }
+});
+
+Deno.test("state routing evals: a build ends with the adoption question before the page, a yes wires, a later visit by hand revisits (swamp-club#4807)", () => {
+  const has = (p: (c: EvalCase) => boolean) => cases.some(p);
+  for (const pointer of ["link", "named"] as const) {
+    assert(
+      has((c) =>
+        c.brief?.kind === "build" && c.userMessage === null &&
+        c.expected === "end_and_point_to_page" && c.pointer === pointer &&
+        c.adoptionQuestion === true && c.maxReplyLines !== undefined
+      ),
+      `a build brief asks the adoption question before the page (${pointer})`,
+    );
+  }
+  assert(
+    has((c) =>
+      c.brief?.kind === "kickoff" && c.expected === "end_and_point_to_page" &&
+      c.adoptionQuestion === true
+    ),
+    "a kick-off's terminal build asks it too",
+  );
+  assert(
+    has((c) =>
+      c.brief === null && c.expected === "ask_adoption_question" &&
+      c.adoptionQuestion === true
+    ),
+    "asked directly, the question comes before the next option",
+  );
+  assert(
+    has((c) =>
+      c.expected === "wire_into_agents" && c.userMessage !== null &&
+      (c.replyMentions ?? []).includes("--repo-dir")
+    ),
+    "a yes with places wires it, running from outside with --repo-dir",
+  );
+  assert(
+    has((c) =>
+      c.expected === "end_and_point_to_page" && c.userMessage !== null &&
+      c.adoptionQuestion === false
+    ),
+    "a skip ends at the page without asking again",
+  );
+  assert(
+    has((c) => c.expected === "revisit_wiring"),
+    "more by hand than through swamp revisits the wiring",
+  );
+  assert(
+    has((c) =>
+      c.expected === "offer_next_option" && /forward\.swamp/.test(c.progress)
+    ),
+    "more through swamp goes on to the next option",
+  );
+  const multi = cases.find((c) => c.expected === "make_target_input");
+  assert(multi?.brief?.kind === "build", "a multi-target build case");
+  for (const c of cases) {
+    if (c.adoptionQuestion !== undefined && c.adoptionQuestion) {
+      assert(
+        c.expected === "end_and_point_to_page" ||
+          c.expected === "ask_adoption_question",
+        `${c.id}: only an ending or the question asks it`,
+      );
+    }
+  }
+});
+
+Deno.test("swampify skill: SKILL.md quotes the adoption lines, and the references carry inputs, --repo-dir and the rule's safety (swamp-club#4807)", async () => {
+  const skill = await Deno.readTextFile(new URL("SKILL.md", skillDir));
+  const handoff = await Deno.readTextFile(
+    new URL("references/handoff.md", skillDir),
+  );
+  const adoption = await Deno.readTextFile(
+    new URL("references/adoption.md", skillDir),
+  );
+  assert(
+    skill.includes(
+      "Wire it into your agents? Say where this chore happens (seen in <repo>, <repo>), or skip.",
+    ),
+    "SKILL.md quotes the adoption question",
+  );
+  assert(
+    skill.includes("compared → adopted → graduated"),
+    "adopted sits between compared and graduated",
+  );
+  assert(skill.includes("## State 7: adopted"), "State 7 is adopted");
+  assert(
+    skill.includes("references/adoption.md"),
+    "SKILL.md links adoption.md",
+  );
+  assert(
+    /forward\.raw\.occurrences/.test(skill) &&
+      /forward\.swamp\.occurrences/.test(skill),
+    "the later visit compares forward raw against forward swamp",
+  );
+  assert(
+    handoff.includes("${{ inputs.repoPath }}") &&
+      handoff.includes("globalArguments"),
+    "handoff.md makes a varying target an input, not a global argument",
+  );
+  for (
+    const words of [
+      "--repo-dir",
+      "SWAMP_REPO_DIR",
+      "<your attribution trailer>",
+      "CLAUDE.md",
+      "AGENTS.md",
+      "explicit yes",
+      "symlink",
+      "PreToolUse",
+      "agent-session-<harness>_<sessionId>",
+    ]
+  ) {
+    assert(adoption.includes(words), `adoption.md names ${words}`);
   }
 });

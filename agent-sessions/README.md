@@ -254,7 +254,15 @@ swamp repo that has this extension. The `swampify` skill:
    say it is;
 6. runs `compare` and shows raw against swamp, as ranges, with the build cost
    and the break-even;
-7. offers the next option.
+7. asks whether to wire it into your agents and where the chore happens. On a
+   yes it makes the targets inputs (repos, accounts, clusters) instead of the
+   first run's scratch values, runs it once from one of your repos with
+   `--repo-dir`, and offers a short rule with the exact command for your
+   `CLAUDE.md` (Claude Code) or `AGENTS.md` (Codex), global or per repo. It
+   reads each file first and writes only the files you name, only on a yes;
+8. offers the next option. On a later visit, when the chore is still done by
+   hand more often than through swamp since the build, it revisits the wiring
+   first.
 
 `swamp start` reaches the skill too, and then the pick happens on the Swampify
 page. Its "Start from your past sessions" kick-off brief carries the window and
@@ -262,8 +270,9 @@ scope, so the skill skips its two questions; it stops once the offer is
 written, names the options and sends you to the page to review and pick (it
 picks in the terminal only if you ask). The page's Swampify! button hands a
 build brief to a fresh agent session, so each build's cost is measured alone:
-the skill follows the brief's steps from the pick, shows the comparison and
-sends you back to the page for the next pick instead of offering it. A brief
+the skill follows the brief's steps from the pick, shows the comparison, asks
+the one wiring question and sends you back to the page for the next pick
+instead of offering it. A brief
 may carry the page's address (`- Swampify page: <url>`); without one the skill
 says to open swamp start, or `swamp dashboard`, then Swampify. Asked directly, the skill
 keeps the whole flow in the terminal and mentions the page once. The skill tells them

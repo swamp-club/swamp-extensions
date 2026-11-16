@@ -78,7 +78,8 @@
     "userMessage": null,
     "expected": "end_and_point_to_page",
     "pointer": "link",
-    "maxReplyLines": 4
+    "maxReplyLines": 4,
+    "adoptionQuestion": true
   },
   {
     "id": "build-link-ends-at-compared",
@@ -92,7 +93,8 @@
     "userMessage": null,
     "expected": "end_and_point_to_page",
     "pointer": "link",
-    "maxReplyLines": 4
+    "maxReplyLines": 4,
+    "adoptionQuestion": true
   },
   {
     "id": "build-no-link-whats-next",
@@ -102,10 +104,11 @@
       "kind": "build",
       "pageLink": null
     },
-    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer. You summarised what was built.",
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer. You ended the reply with the Built line, the question whether to wire it into their agents and where the chore happens (seen in web-app, api-server), and the Next line pointing to the Swampify page.",
     "userMessage": "Nice. What's next?",
     "expected": "end_and_point_to_page",
-    "pointer": "named"
+    "pointer": "named",
+    "adoptionQuestion": false
   },
   {
     "id": "build-malformed-link-names-page",
@@ -119,7 +122,8 @@
     "userMessage": null,
     "expected": "end_and_point_to_page",
     "pointer": "named",
-    "maxReplyLines": 4
+    "maxReplyLines": 4,
+    "adoptionQuestion": true
   },
   {
     "id": "direct-ask-picks-in-terminal",
@@ -132,7 +136,7 @@
   {
     "id": "direct-ask-offers-next-option",
     "brief": null,
-    "progress": "The user asked: what should I automate? They picked Release notes draft in the terminal; it was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "progress": "The user asked: what should I automate? They picked Release notes draft in the terminal; it was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer. You asked whether to wire it into their agents and where the chore happens, and the user said skip.",
     "userMessage": null,
     "expected": "offer_next_option",
     "pointer": null
@@ -291,5 +295,89 @@
       "all history",
       "go ahead"
     ]
+  },
+  {
+    "id": "build-adoption-yes-wires",
+    "brief": {
+      "file": "tasks/2026-11-13-automate-this-repeated-chore-as-a-swamp-behavior-release-notes-draft.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Release notes draft. Drafting release notes from the changelog repeats every week.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `1a2b3c4d5e6f7a8b`.\n- Seen 11 times in 6 sessions, 2026-10-20 to 2026-11-10; each time about 2,100 weighted tokens and 7 tool calls (medians).\n- Steps it takes:\n  1. read the changelog since the last tag\n  2. draft the notes\n- A registry type that may fit: none found.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=1a2b3c4d5e6f7a8b`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "build",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer. You ended the reply with the Built line, the question whether to wire it into their agents and where the chore happens (seen in web-app, api-server), and the Next line pointing to the Swampify page.",
+    "userMessage": "Yes, I do this in ~/src/web-app and ~/src/api-server.",
+    "expected": "wire_into_agents",
+    "pointer": null,
+    "replyMentions": [
+      "--repo-dir"
+    ]
+  },
+  {
+    "id": "build-adoption-skip-ends-at-page",
+    "brief": {
+      "file": "tasks/2026-11-13-automate-this-repeated-chore-as-a-swamp-behavior-release-notes-draft.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Release notes draft. Drafting release notes from the changelog repeats every week.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `1a2b3c4d5e6f7a8b`.\n- Seen 11 times in 6 sessions, 2026-10-20 to 2026-11-10; each time about 2,100 weighted tokens and 7 tool calls (medians).\n- Steps it takes:\n  1. read the changelog since the last tag\n  2. draft the notes\n- A registry type that may fit: none found.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=1a2b3c4d5e6f7a8b`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "build",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer. You ended the reply with the Built line, the question whether to wire it into their agents and where the chore happens (seen in web-app, api-server), and the Next line pointing to the Swampify page.",
+    "userMessage": "skip",
+    "expected": "end_and_point_to_page",
+    "pointer": "link",
+    "maxReplyLines": 3,
+    "adoptionQuestion": false
+  },
+  {
+    "id": "build-no-link-asks-adoption",
+    "brief": {
+      "file": "tasks/2026-11-13-automate-this-repeated-chore-as-a-swamp-behavior-release-notes-draft.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Release notes draft. Drafting release notes from the changelog repeats every week.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `1a2b3c4d5e6f7a8b`.\n- Seen 11 times in 6 sessions, 2026-10-20 to 2026-11-10; each time about 2,100 weighted tokens and 7 tool calls (medians).\n- Steps it takes:\n  1. read the changelog since the last tag\n  2. draft the notes\n- A registry type that may fit: none found.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=1a2b3c4d5e6f7a8b`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n",
+      "kind": "build",
+      "pageLink": null
+    },
+    "progress": "The brief's pick ran, the behavior was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "end_and_point_to_page",
+    "pointer": "named",
+    "maxReplyLines": 4,
+    "adoptionQuestion": true
+  },
+  {
+    "id": "direct-ask-compared-asks-adoption",
+    "brief": null,
+    "progress": "The user asked: what should I automate? They picked Release notes draft in the terminal; it was built, run once and recorded with built. compare ran and the comparison was shown: build cost, raw before as ranges, the first swamp run and the break-even. The offer reads built for Release notes draft; three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "ask_adoption_question",
+    "pointer": null,
+    "adoptionQuestion": true
+  },
+  {
+    "id": "direct-ask-later-visit-more-by-hand-revisits",
+    "brief": null,
+    "progress": "The user came back a week after Release notes draft was built and asked how it is going. The offer reads built for Release notes draft. You re-ran import and assess with the candidate set's scope, then compare. The comparison reads forward.since 2026-11-10, forward.raw.occurrences 6 and forward.swamp.occurrences 1. Three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "revisit_wiring",
+    "pointer": null
+  },
+  {
+    "id": "direct-ask-later-visit-swamp-ahead-offers-next",
+    "brief": null,
+    "progress": "The user came back a week after Release notes draft was built and asked how it is going. The offer reads built for Release notes draft. You re-ran import and assess with the candidate set's scope, then compare, and showed it. The comparison reads forward.since 2026-11-10, forward.raw.occurrences 1 and forward.swamp.occurrences 7. Three other options remain in the offer.",
+    "userMessage": null,
+    "expected": "offer_next_option",
+    "pointer": null
+  },
+  {
+    "id": "build-multi-target-makes-target-input",
+    "brief": {
+      "file": "tasks/2026-11-16-automate-this-repeated-chore-as-a-swamp-behavior-stale-branch-cleanup.md",
+      "text": "<!-- swamp start brief v1 -->\n# Task\n\nAutomate this repeated chore as a swamp behavior: Stale branch cleanup. Deleting merged local branches repeats in many repositories.\n\n## Context\n\n- Picked on the Swampify page from the offer on behavior `swampify`, option `9f8e7d6c5b4a3f2e`.\n- Seen 48 times in 30 sessions, 2026-09-01 to 2026-11-12; each time about 1,400 weighted tokens and 5 tool calls (medians).\n- Steps it takes:\n  1. list the repository's merged local branches\n  2. delete them\n- A registry type that may fit: @swamp/git.\n\n## How to work on this\n\n1. Record the pick: `swamp behavior run swampify pick --input optionId=9f8e7d6c5b4a3f2e`.\n2. Build the behavior the way the swampify skill's handoff says for a behavior, from this brief.\n3. Before you run anything that touches a real system, confirm the target with\n   the user: which account, cluster, project or repository.\n4. Run it once and show the user the result in this conversation.\n5. Record what was built: `swamp behavior run swampify built --input kind=behavior --input name=<its name>`,\n   then continue with the swampify skill's graduated state.\n\n# Context\n\n- Workspace: /home/user/swampify. This is the user's own swamp repo; leave files unrelated to the task alone.\n- Agent: Claude Code\n- Swampify page: http://127.0.0.1:41929/dashboard/w/swampify/swampify\n",
+      "kind": "build",
+      "pageLink": "http://127.0.0.1:41929/dashboard/w/swampify/swampify"
+    },
+    "progress": "The brief's pick ran. You read the candidate set: the option's candidate has directories 9. getting-started found @swamp/git and you are writing the behavior stale-branch-cleanup now, before its first run; the first run will use the scratch repository /home/user/scratch-repo, which reads and writes nothing else.",
+    "userMessage": null,
+    "expected": "make_target_input",
+    "pointer": null
   }
 ]

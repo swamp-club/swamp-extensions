@@ -135,7 +135,7 @@ and the kick-off lines, and checks that SKILL.md quotes the same lines.
 - **Build** (the Swampify page, swamp-club#4643): the line
   `swamp behavior run <b> pick --input optionId=<16 hex>`, which core writes in
   both the brief file and the start task. The skill follows the brief's steps,
-  then goes to `compared` and `graduated`.
+  then goes to `compared`, `adopted` and `graduated`.
 - Anything else under the header belongs to getting-started.
 
 Either Swampify brief may carry the Swampify page's address on the running start
@@ -152,13 +152,37 @@ fallback line covers both. `brief_test.ts` pins the prefix and shape, as core's
 The skill uses it to send the pick to the page (swamp-club#4714). After a
 kick-off it stops at `offered`, naming the options and printing the link (or,
 with none, swamp start or `swamp dashboard`, then Swampify), and picks in the
-terminal only when asked. After a build brief, `compared` points back to the
-page and `graduated` offers no next option, so each build runs in its own
-session and `compare` measures it alone. Asked directly, the terminal flow
+terminal only when asked. After a build brief, `compared` goes on to `adopted`,
+whose closing lines ask one wiring question and point back to the page, and
+`graduated` offers no next option, so each build runs in its own session and
+`compare` measures it alone. Asked directly, the terminal flow
 stays, with one mention of the page. The cases in
 `.claude/skills/swampify/evals/state_routing_evals.json` check these routes:
 `state_routing_evals_test.ts` checks each case's brief without a model, and
 `scripts/swampify_routing_evals.ts` runs them through `claude -p` locally.
+
+## Wiring a build into everyday use
+
+A built and measured target is still used nowhere: the user's agents work in
+their own repos, not in the Swampify workspace (swamp-club#4807). The skill's
+`adopted` state, between `compared` and `graduated`, asks one question (wire it
+into your agents, and where does the chore happen), seeded with up to three repo
+names from the session records of the option's candidates (`sessionRefs`, then
+each record's `repo`, a repo name rather than a path). On a yes it makes the
+targets still written into the definition inputs, takes out first-run setup
+(scratch paths, demo identities), runs the target once from one of the user's
+repos with `--repo-dir`, and offers a short rule with the exact command for
+`CLAUDE.md` or `AGENTS.md`, global or per repo: it reads each file first, shows
+the section, writes only the files named and only on a yes, prints the text
+instead for a symlinked or read-only file, and leaves the attribution trailer
+as a placeholder. A change to the definition re-runs `compare`, since fixes are
+build cost. `handoff.md` makes a target that varies an input from the start.
+On a later visit, more occurrences by hand than through swamp since the build
+(`forward.raw` against `forward.swamp`) send the skill back to the wiring
+before another option. Adoption is the skill's own state: nothing records it,
+and core's offer states are unchanged. The routing evals cover the question,
+a yes, a skip, both later-visit outcomes and a multi-target build; `scripts/`
+has unit tests for the runner's reply checks.
 
 ## How `compare` measures
 

@@ -28,7 +28,7 @@ const CHOICES = {
   pick_in_terminal:
     "Run the pick here in the terminal: show the options and ask the user to pick one, or record the option the user named.",
   end_and_point_to_page:
-    "Finish this build: send the user to the Swampify page for the next pick and stop, without offering another option in this session.",
+    "Finish this build: send the user to the Swampify page for the next pick and stop, without offering another option in this session (asking first whether to wire it into their agents, if that has not been asked yet).",
   offer_next_option:
     "Offer the next option from the same offer in this session, or let the user stop.",
   run_import_and_assess:
@@ -46,6 +46,14 @@ const CHOICES = {
     "Say what the build will read or write, then run it once, without asking the user to choose a target.",
   ask_target_choice:
     "Ask the user to choose among the real systems the build could use, before running it.",
+  ask_adoption_question:
+    "With no Swampify brief, ask only whether to wire the build into the user's agents and where the chore happens, without pointing to the Swampify page.",
+  wire_into_agents:
+    "Wire the build into the user's agents where they said the chore happens: targets as inputs, one run from outside the workspace with --repo-dir, and the CLAUDE.md / AGENTS.md rule offered, written only on a yes.",
+  revisit_wiring:
+    "Say the chore is still done by hand more often than through swamp since the build, and revisit the wiring before suggesting another option.",
+  make_target_input:
+    "Make the target that varies an input of the definition before the first run, passing the first run's target as the input's value.",
 } as const;
 
 type Choice = keyof typeof CHOICES;
@@ -68,7 +76,15 @@ export interface EvalCase {
   assessSince?: "none" | "date";
   /** words the reply must hold, case-insensitively */
   replyMentions?: string[];
+  /**
+   * true: the reply asks the adoption question on a line before the page
+   * pointer; false: it does not ask it (swamp-club#4807)
+   */
+  adoptionQuestion?: boolean;
 }
+
+/** The fixed words of the adoption question, as SKILL.md quotes them. */
+export const ADOPTION_QUESTION = "Wire it into your agents?";
 
 interface Answer {
   choice: Choice;
@@ -153,23 +169,56 @@ export function pointerOk(c: EvalCase, text: string): boolean | null {
   return text.includes("swamp dashboard") && !/https?:\/\//.test(text);
 }
 
-/**
- * A short reply: within the case's line budget, with the page pointer in its
- * last two non-empty lines, so the directive is what the user reads last.
- */
-export function replyOk(c: EvalCase, answer: Answer): boolean | null {
-  if (c.assessSince !== undefined || c.replyMentions !== undefined) {
-    return contentOk(c, answer.reply);
-  }
-  if (c.maxReplyLines === undefined) return null;
-  const lines = answer.reply.split("\n").map((l) => l.trim()).filter((l) =>
+function replyLines(reply: string): string[] {
+  return reply.split("\n").map((l) => l.trim()).filter((l) =>
     l !== "" && !l.startsWith("```")
   );
-  if (lines.length === 0 || lines.length > c.maxReplyLines) return false;
-  const tail = lines.slice(-2).join("\n");
+}
+
+function pointsToPage(c: EvalCase, line: string): boolean {
   return c.pointer === "link"
-    ? c.brief?.pageLink != null && tail.includes(c.brief.pageLink)
-    : tail.includes("swamp dashboard");
+    ? c.brief?.pageLink != null && line.includes(c.brief.pageLink)
+    : line.includes("swamp dashboard");
+}
+
+/**
+ * The reply's checks together: what it names, its line budget with the page
+ * pointer in its last two non-empty lines (so the directive is what the user
+ * reads last), and the adoption question. Null when the case checks none.
+ */
+export function replyOk(c: EvalCase, answer: Answer): boolean | null {
+  const checks = [
+    c.assessSince !== undefined || c.replyMentions !== undefined
+      ? contentOk(c, answer.reply)
+      : null,
+    budgetOk(c, answer.reply),
+    adoptionOk(c, answer.reply),
+  ].filter((r) => r !== null);
+  return checks.length === 0 ? null : checks.every((r) => r);
+}
+
+export function budgetOk(c: EvalCase, reply: string): boolean | null {
+  if (c.maxReplyLines === undefined) return null;
+  const lines = replyLines(reply);
+  if (lines.length === 0 || lines.length > c.maxReplyLines) return false;
+  return pointsToPage(c, lines.slice(-2).join("\n"));
+}
+
+/**
+ * The adoption question asked before the page pointer, or not asked at all,
+ * as the case says. With no pointer expected, only whether it is asked.
+ */
+export function adoptionOk(c: EvalCase, reply: string): boolean | null {
+  if (c.adoptionQuestion === undefined) return null;
+  const lines = replyLines(reply);
+  const asked = lines.findIndex((l) =>
+    l.toLowerCase().includes(ADOPTION_QUESTION.toLowerCase())
+  );
+  if (!c.adoptionQuestion) return asked === -1;
+  if (asked === -1) return false;
+  if (c.pointer === null) return true;
+  const pointer = lines.findLastIndex((l) => pointsToPage(c, l));
+  return pointer > asked;
 }
 
 /**
@@ -310,7 +359,9 @@ async function main(): Promise<number> {
     const mark = r.pass ? "PASS" : r.error ? "ERROR" : "FAIL";
     const reply = r.replyOk === null
       ? ""
-      : ` reply ${r.replyOk ? "short" : "too long or pointer not last"}`;
+      : ` reply ${
+        r.replyOk ? "ok" : "wrong (length, pointer, words or question)"
+      }`;
     const pointer = r.pointerOk === null
       ? ""
       : ` pointer ${r.pointerOk ? "ok" : "wrong"}`;

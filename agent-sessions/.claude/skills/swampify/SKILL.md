@@ -5,8 +5,8 @@ description: >
   and turn one into a swamp behavior or workflow. Runs @swamp/agent-sessions'
   import and assess, has a cheaper model the user picks read a few example
   sessions of the top candidates, offers three to five options with their
-  measured cost, records the pick, has it built and run once, then compares
-  raw against swamp. Use when the user asks what to automate from their
+  measured cost, records the pick, has it built and run once, compares raw
+  against swamp, then helps wire it into the user's agents and repos. Use when the user asks what to automate from their
   history, or is handed a Swampify start brief: a kick-off ("start from your
   past sessions") or a build brief picked on the Swampify page. A start brief
   for a typed task belongs to swamp-getting-started. Triggers on "what should I
@@ -23,7 +23,7 @@ it. The first import walkthrough is the `agent-sessions` skill; this skill does
 not replace it.
 
 ```
-disclosed → assessed → understood → offered → option_picked → compared → graduated
+disclosed → assessed → understood → offered → option_picked → compared → adopted → graduated
 ```
 
 ## Rules
@@ -54,8 +54,8 @@ never by its wording:
   output with the user as `option_picked` says, and only then run the brief's
   `built` command. Where the brief says to confirm the target, ask handoff.md's
   target question instead: only about a real choice, never by default. Then go
-  to `compared`, then `graduated`, even though the brief's last step names
-  `graduated`.
+  to `compared`, `adopted` and `graduated`, even though the brief's last step
+  names `graduated`.
 - **Kick-off brief**: a line exactly `<!-- swampify kick-off v1 -->`, then
   `Window: last N days` or `Window: all history`,
   `Scope: every session on this machine`, and `Excluded paths:` followed by
@@ -267,22 +267,60 @@ swamp data query 'modelName == "<b>" && tags.type == "swampify-comparison"' \
 the target once when it has no finished run. Show the comparison as
 [references/compare.md](references/compare.md) says: raw against swamp as
 ranges, never as one number, with the build cost and the break-even always
-shown. After a kick-off or a build brief, go straight on to `graduated` in the
+shown. After a kick-off or a build brief, go straight on to `adopted` in the
 same reply. Asked directly, then name the Swampify page, where the comparison
 shows under Built (`swamp dashboard`, then Swampify).
 
 **Later visit.** Re-run `import` and `assess` with the scope the candidate set
-records, then `compare`, so the forward figures fill in.
+records, then `compare`, so the forward figures fill in. Then read
+`forward.raw.occurrences` (done by hand since `forward.since`) against
+`forward.swamp.occurrences` (done through the target). When more were done by
+hand, say both counts and the date, then go to `adopted` to revisit the wiring
+before suggesting another option. When they are equal (both 0 right after a
+build) or more went through swamp, say nothing about wiring and go on.
 
 **Verify.** The comparison reads back with `schemaVersion` 3 and was shown.
 
-## State 7: graduated
+## State 7: adopted
+
+The build is not used anywhere yet: the user's agents run in their own repos,
+not in this workspace, and keep doing the chore by hand until told otherwise.
+This state wires the target just built into their flow, and only that target.
 
 **After a kick-off or a build brief,** end the reply under the comparison with
-only this, then stop:
+only these lines, then stop:
 
 ```text
 Built: <name>, a swamp <behavior|workflow>. Refresh the figures later with import, assess and compare.
+Wire it into your agents? Say where this chore happens (seen in <repo>, <repo>), or skip.
+Next: pick the next option on the Swampify page: <url>
+```
+
+with the page line as in Pointing to the page. The repos in the parenthesis come
+from the option's sessions, as [references/adoption.md](references/adoption.md)
+says; with none, leave the parenthesis out.
+
+**Asked directly, or on a later visit,** ask only the question line.
+
+When the user names where the chore happens, wire it as
+[references/adoption.md](references/adoption.md) says: make the targets still
+written into the definition `inputs`, take out first-run setup, run it once from
+one of the user's targets with `--repo-dir`, and offer the rule for their
+`CLAUDE.md` or `AGENTS.md`, writing only on a yes. Never `pick` here, and never
+start another build. When they say skip, or answer nothing about it, change
+nothing and go to `graduated`.
+
+**Verify.** The question was asked; when the user named where, the definition
+takes its targets as inputs, the run from outside the workspace succeeded, and
+each rule file was written only on a yes.
+
+## State 8: graduated
+
+**After a kick-off or a build brief,** `adopted`'s lines already ended the
+reply. When the user then wires it or skips, end that reply with only a line
+saying what was wired (if anything), then the directive line again:
+
+```text
 Next: pick the next option on the Swampify page: <url>
 ```
 
@@ -290,11 +328,12 @@ with the page line as in Pointing to the page; the comparison also shows there
 under Built. Do not offer the next option in this session, even though a build
 brief's last step names this state.
 
-**Asked directly,** summarise what was built, and the commands that refresh the
-comparison (`import`, `assess`, `compare`); that refresh can itself become a
-swamp workflow. Offer the next option from the same offer, or stop. To take it,
-run `pick` with its id and go back to State 5. Re-running `assess` later keeps
-candidate ids, so the options and their comparisons still make sense.
+**Asked directly,** summarise what was built and wired, and the commands that
+refresh the comparison (`import`, `assess`, `compare`); that refresh can itself
+become a swamp workflow. Offer the next option from the same offer, or stop. To
+take it, run `pick` with its id and go back to State 5. Re-running `assess`
+later keeps candidate ids, so the options and their comparisons still make
+sense.
 
 **Verify.** After a kick-off or a build brief, the reply ended with the
 directive line; asked directly, the user chose the next option or stopped.
