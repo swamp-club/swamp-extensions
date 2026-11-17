@@ -2014,20 +2014,23 @@ iptables).
 
 ### Fields
 
-| Field                    | Type    | Default     | Required | Notes                                                                      |
-| ------------------------ | ------- | ----------- | -------- | -------------------------------------------------------------------------- |
-| `port`                   | number  | —           | yes      | Port number                                                                |
-| `protocol`               | enum    | `"tcp"`     | no       | `"tcp"` or `"udp"`                                                         |
-| `action`                 | enum    | —           | yes      | `"allow"`, `"deny"`, or `"reject"`                                         |
-| `direction`              | enum    | `"in"`      | no       | `"in"` or `"out"`                                                          |
-| `source`                 | string  | —           | no       | Source CIDR (e.g. `198.51.100.0/24`)                                       |
-| `destination`            | string  | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)                          |
-| `comment`                | string  | —           | no       | Rule comment; ufw and iptables only (see below)                            |
-| `ensure`                 | enum    | `"present"` | no       | `"present"` or `"absent"`                                                  |
-| `allowWidening`          | boolean | `false`     | no       | Add an allow open to every address on a port a deny covers (see below)     |
-| `allowRemovingOwnAccess` | boolean | `false`     | no       | Remove the rule even when it admits this run's own SSH session (see below) |
-| _(SSH fields)_           |         |             |          | See [SSH connection](#ssh-connection)                                      |
-| _(become fields)_        |         |             |          | See [Privilege escalation](#privilege-escalation-become)                   |
+| Field                    | Type    | Default     | Required | Notes                                                                              |
+| ------------------------ | ------- | ----------- | -------- | ---------------------------------------------------------------------------------- |
+| `port`                   | number  | —           | yes      | Port number                                                                        |
+| `protocol`               | enum    | `"tcp"`     | no       | `"tcp"` or `"udp"`                                                                 |
+| `action`                 | enum    | —           | yes      | `"allow"`, `"deny"`, or `"reject"`                                                 |
+| `direction`              | enum    | `"in"`      | no       | `"in"` or `"out"`                                                                  |
+| `source`                 | string  | —           | no       | Source CIDR (e.g. `198.51.100.0/24`)                                               |
+| `destination`            | string  | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)                                  |
+| `comment`                | string  | —           | no       | Rule comment; ufw and iptables only (see below)                                    |
+| `ensure`                 | enum    | `"present"` | no       | `"present"` or `"absent"`                                                          |
+| `allowWidening`          | boolean | `false`     | no       | Add an allow open to every address on a port a deny covers (see below)             |
+| `allowRemovingOwnAccess` | boolean | `false`     | no       | Remove or move the rule even when it admits this run's own SSH session (see below) |
+| `before`                 | string  | —           | no       | ufw only: keep the rule above the rule with this comment (see below)               |
+| `after`                  | string  | —           | no       | ufw only: keep the rule below the rule with this comment (see below)               |
+| `first`                  | boolean | `false`     | no       | ufw only: keep the rule above rules it conflicts with (see below)                  |
+| _(SSH fields)_           |         |             |          | See [SSH connection](#ssh-connection)                                              |
+| _(become fields)_        |         |             |          | See [Privilege escalation](#privilege-escalation-become)                           |
 
 ### Methods
 
@@ -2038,23 +2041,24 @@ iptables).
 
 ### Output — `state`
 
-| Field                  | Type     | Description                                                 |
-| ---------------------- | -------- | ----------------------------------------------------------- |
-| `port`                 | number   | Port number                                                 |
-| `protocol`             | string   | Protocol                                                    |
-| `action`               | string   | Firewall action                                             |
-| `ensure`               | string   | Desired state                                               |
-| `status`               | enum     | `compliant`, `non_compliant`, `applied`, or `failed`        |
-| `current.backend`      | string?  | Detected backend (ufw, firewalld, iptables)                 |
-| `current.ruleExists`   | boolean  | Whether the rule exists                                     |
-| `current.ruleDetails`  | string?  | Details of the matched rule                                 |
-| `current.narrowerRule` | string?  | Rule limited to a destination (see below)                   |
-| `current.denyRules`    | string[] | Deny and reject rules on the same port (see below)          |
-| `current.shadowedBy`   | string?  | A deny evaluated before the allow that covers it (below)    |
-| `changes`              | string[] | List of changes detected or applied                         |
-| `preCheck`             | string?  | The backend check `apply` ran before the change (see below) |
-| `error`                | string?  | Error message if status is `failed`                         |
-| `timestamp`            | string   | ISO 8601 timestamp                                          |
+| Field                  | Type     | Description                                                  |
+| ---------------------- | -------- | ------------------------------------------------------------ |
+| `port`                 | number   | Port number                                                  |
+| `protocol`             | string   | Protocol                                                     |
+| `action`               | string   | Firewall action                                              |
+| `ensure`               | string   | Desired state                                                |
+| `status`               | enum     | `compliant`, `non_compliant`, `applied`, or `failed`         |
+| `current.backend`      | string?  | Detected backend (ufw, firewalld, iptables)                  |
+| `current.ruleExists`   | boolean  | Whether the rule exists                                      |
+| `current.ruleDetails`  | string?  | Details of the matched rule                                  |
+| `current.narrowerRule` | string?  | Rule limited to a destination (see below)                    |
+| `current.denyRules`    | string[] | Deny and reject rules on the same port (see below)           |
+| `current.shadowedBy`   | string?  | A deny evaluated before the allow that covers it (below)     |
+| `current.misplaced`    | string?  | With `before`, `after` or `first`: why the rule is misplaced |
+| `changes`              | string[] | List of changes detected or applied                          |
+| `preCheck`             | string?  | The backend check `apply` ran before the change (see below)  |
+| `error`                | string?  | Error message if status is `failed`                          |
+| `timestamp`            | string   | ISO 8601 timestamp                                           |
 
 > **Note:** iptables rules are not persistent across reboots. Use ufw or
 > firewalld for persistent rules.
@@ -2154,7 +2158,58 @@ all its traffic, so the allow has no effect: the deny's far-side address
 contains the allow's, and its near side is unset or the same. Order is the
 listing order for ufw and iptables; firewalld evaluates every deny and reject
 rich rule before accept rules and plain ports. A shadowed allow is also logged
-as a warning.
+as a warning. On ufw, set `before` on the deny (see
+[Rule order](#rule-order-ufw)) to keep it above the allow it should win over.
+
+### Rule order (ufw)
+
+ufw applies the first rule that matches, so a deny for one address has to sit
+above a broader allow. Without `before`, `after` or `first`, a new rule is
+appended and its position is never checked. Set one of them (only one) to place
+the rule and keep it there:
+
+- **`before: <comment>`**: the rule is anywhere above the rule whose comment
+  this is. Anywhere, not directly: several rules can all be `before` the same
+  anchor without moving each other on every run.
+- **`after: <comment>`**: the rule is anywhere below the anchor.
+- **`first: true`**: the rule is above every rule on the same port, protocol and
+  direction with a different action, e.g. a deny above the allows on its port. A
+  rule added without a protocol (`ufw allow 80`) counts for tcp and udp. Rules
+  on other ports, port ranges and app profiles are not looked at.
+
+ufw lists every IPv4 rule before every IPv6 one, and positions are compared
+within each family. A rule with no address is one rule per family on ufw, and
+each is placed on its own: `apply` adds them as `from 0.0.0.0/0` and
+`from ::/0`, which ufw stores and lists exactly as the rule without an address
+(a config without placement still finds and removes them). With `IPV6=no` in
+`/etc/default/ufw`, ufw keeps no IPv6 rules, and such a rule is placed as IPv4
+only. An anchor must be one rule in each family it appears in, and in at least
+one of the rule's families; a missing or repeated anchor fails `check` and
+`apply` before anything changes. Give anchor rules a `comment` no other rule
+has. When the rule found is the anchor itself (no `comment` set, and the
+existing rule carries the anchor's comment), `check` and `apply` refuse it too.
+
+- **`check`** reports a rule that exists in the wrong place as `non_compliant`,
+  with `current.misplaced` and a `move` change. A rule with a different comment
+  is reported too.
+- **`apply`** inserts a new rule at its place (`ufw insert N`, or a plain add
+  when that is the end of its family), after a `--dry-run` of the same command.
+  A misplaced rule is deleted by its number and inserted again, keeping its
+  comment unless `comment` is set: ufw skips inserting a rule it already has, so
+  there is a moment without the rule (for a deny, its port is briefly open). If
+  the insert fails, the rule is put back where it was and the error says whether
+  that worked. A rule in its place with another comment is updated in place. The
+  rule numbers are read again before each change.
+- **Moving an inbound tcp `allow` that admits this run's SSH session** is
+  refused like removing it (see
+  [Checks before the change](#checks-before-the-change)), unless
+  `allowRemovingOwnAccess` is set; a session of the other family is not
+  affected. Moving an `allow` open to every address on a port a deny covers
+  needs `allowWidening`, like adding it.
+- **firewalld and iptables** refuse these fields: firewalld evaluates every deny
+  and reject rule before accept rules whatever their order.
+- Two configs that disagree (A `before` B and B `before` A) move each other on
+  every run; nothing can see both, so keep anchors consistent.
 
 ### Narrower rules
 

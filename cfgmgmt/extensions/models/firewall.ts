@@ -30,6 +30,10 @@ import { exec, execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import { execChecked } from "./_lib/checks.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 
+const COMMENT_PATTERN = /^[A-Za-z0-9._:@\/+=,-]+(?: [A-Za-z0-9._:@\/+=,-]+)*$/;
+const COMMENT_MESSAGE =
+  "Letters, digits, single spaces and . _ : @ / + = , - only";
+
 const GlobalArgsSchema = z.object({
   port: z.number().int().min(1).max(65535).describe("Port number"),
   protocol: z.enum(["tcp", "udp"]).default("tcp").describe(
@@ -49,12 +53,10 @@ const GlobalArgsSchema = z.object({
   ).optional().describe(
     "Destination address or CIDR; the rule matches only with this destination",
   ),
-  comment: z.string().max(255).regex(
-    /^[A-Za-z0-9._:@\/+=,-]+(?: [A-Za-z0-9._:@\/+=,-]+)*$/,
-    "Letters, digits, single spaces and . _ : @ / + = , - only",
-  ).optional().describe(
-    "Rule comment on ufw and iptables; firewalld has no comments and rejects it",
-  ),
+  comment: z.string().max(255).regex(COMMENT_PATTERN, COMMENT_MESSAGE)
+    .optional().describe(
+      "Rule comment on ufw and iptables; firewalld has no comments and rejects it",
+    ),
   ensure: z.enum(["present", "absent"]).default("present").describe(
     "Whether the rule should be present or absent",
   ),
@@ -62,7 +64,18 @@ const GlobalArgsSchema = z.object({
     "Add an allow rule open to every address (no address, or any /0, on the remote side: source inbound, destination outbound) even though a deny or reject rule covers the same port",
   ),
   allowRemovingOwnAccess: z.boolean().default(false).describe(
-    "Remove an inbound allow rule even when it admits this run's own SSH session",
+    "Remove or move an inbound allow rule even when it admits this run's own SSH session",
+  ),
+  before: z.string().max(255).regex(COMMENT_PATTERN, COMMENT_MESSAGE)
+    .optional().describe(
+      "ufw only: keep the rule above the rule whose comment is this",
+    ),
+  after: z.string().max(255).regex(COMMENT_PATTERN, COMMENT_MESSAGE)
+    .optional().describe(
+      "ufw only: keep the rule below the rule whose comment is this",
+    ),
+  first: z.boolean().default(false).describe(
+    "ufw only: keep the rule above every rule on the same port, protocol and direction with a different action",
   ),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
@@ -113,6 +126,9 @@ const StateSchema = z.object({
     ),
     narrowerRule: z.string().nullable().describe(
       "A rule limited to a destination that the wanted rule would widen",
+    ),
+    misplaced: z.string().nullable().optional().describe(
+      "ufw with before, after or first: why the existing rule is not where it should be",
     ),
   }).describe("Current firewall state"),
   changes: z.array(z.string()).describe("List of changes detected or applied"),
@@ -217,6 +233,44 @@ function validateAddresses(g: GlobalArgs): void {
         `${field} ${value} is not an IPv4 or IPv6 address or network`,
       );
     }
+  }
+}
+
+/** Where the rule should sit: above or below an anchor rule, or above conflicts. */
+type Placement =
+  | { kind: "before" | "after"; anchor: string }
+  | { kind: "first" };
+
+function placementOf(g: GlobalArgs): Placement | null {
+  if (g.before !== undefined) return { kind: "before", anchor: g.before };
+  if (g.after !== undefined) return { kind: "after", anchor: g.after };
+  return g.first ? { kind: "first" } : null;
+}
+
+/** Refuses placement arguments that cannot be honoured, before connecting. */
+function validatePlacement(g: GlobalArgs): void {
+  const set = [
+    g.before !== undefined && "before",
+    g.after !== undefined && "after",
+    g.first && "first",
+  ].filter((s): s is string => typeof s === "string");
+  if (set.length > 1) {
+    throw new Error(
+      `set only one of before, after and first, not ${set.join(" and ")}`,
+    );
+  }
+  if (set.length === 1 && g.ensure === "absent") {
+    throw new Error(
+      `${set[0]} places a rule, so it cannot be set with ensure absent`,
+    );
+  }
+  const anchor = g.before ?? g.after;
+  if (anchor !== undefined && anchor === g.comment) {
+    throw new Error(
+      `${
+        set[0]
+      } names the rule's own comment (${anchor}); name another rule's comment`,
+    );
   }
 }
 
@@ -526,6 +580,235 @@ function ufwLineMatches(line: string, g: GlobalArgs): boolean {
   return line.trim().match(/\s#\s(.*)$/)?.[1].trim() === g.comment;
 }
 
+/** One rule of `ufw status numbered`, without its `[ N]` prefix. */
+interface UfwLine {
+  number: number;
+  family: 4 | 6;
+  /** The rule as `ufw status` would list it, which ufwLineMatches reads. */
+  text: string;
+  comment: string | null;
+}
+
+const UFW_NUMBERED = /^\[\s*(\d+)\]\s+(.*)$/;
+
+/**
+ * The rules of `ufw status numbered`. ufw lists every IPv4 rule before every
+ * IPv6 one, and marks only rules for every address with `(v6)`: a rule with
+ * an IPv6 address is unmarked, so the first line with either starts the IPv6
+ * section.
+ */
+function parseUfwNumbered(listing: string): UfwLine[] {
+  const out: UfwLine[] = [];
+  let inV6 = false;
+  for (const raw of listing.split("\n")) {
+    const m = raw.trim().match(UFW_NUMBERED);
+    if (!m) continue;
+    const text = m[2].trim();
+    // A comment is free text, so an address in it says nothing.
+    const rule = text.replace(/\s#\s.*$/, "");
+    inV6 ||= /\s\(v6\)(\s|$)/.test(rule) ||
+      rule.split(/\s+/).some((t) => parseNetwork(t)?.family === 6);
+    out.push({
+      number: Number(m[1]),
+      family: inV6 ? 6 : 4,
+      text,
+      comment: text.match(/\s#\s(.*)$/)?.[1].trim() ?? null,
+    });
+  }
+  return out;
+}
+
+/** `ufw status numbered` with each rule's prefix removed, as `ufw status` lists it. */
+function unnumbered(listing: string): string {
+  return listing.split("\n").map((raw) => {
+    const m = raw.trim().match(UFW_NUMBERED);
+    return m ? m[2].trim() : raw;
+  }).join("\n");
+}
+
+/**
+ * The address families the rule lives in. A rule with no address is a pair
+ * of rules on ufw, one per family, and each is placed on its own: a single
+ * `ufw insert` puts only the IPv4 one at the position and appends the other.
+ */
+function ruleFamilies(g: GlobalArgs, ipv6 = true): (4 | 6)[] {
+  const address = g.source ?? g.destination;
+  if (address === undefined) return ipv6 ? [4, 6] : [4];
+  return [parseNetwork(address)?.family ?? 4];
+}
+
+/**
+ * Whether ufw manages IPv6 (`IPV6=` in /etc/default/ufw). With `IPV6=no` a
+ * rule with no address is an IPv4 rule only, and ufw refuses `::/0`. An
+ * unreadable setting counts as yes, ufw's default.
+ */
+async function ufwManagesIpv6(client: SshConn, g: GlobalArgs) {
+  const r = await execSudo(
+    client,
+    `grep -i '^IPV6=' /etc/default/ufw 2>/dev/null`,
+    sudoOpts(g),
+  );
+  return !/^IPV6=["']?no\b/im.test(r.stdout);
+}
+
+/** Port, action and direction of a `ufw status` line, for `first`. */
+function ufwRuleKey(text: string) {
+  const m = text.match(
+    /^(?:\S+\s+)?(\d+)(?:\/(\w+))?(?:\s+\(v6\))?\s+(ALLOW|DENY|REJECT|LIMIT)(?:\s+(IN|OUT|FWD))?\s/,
+  );
+  if (!m) return null;
+  return {
+    port: m[1],
+    // A rule added without a protocol (`ufw allow 80`) covers tcp and udp.
+    protocol: m[2] ?? null,
+    action: m[3],
+    direction: m[4] === "OUT" ? "out" : "in",
+  };
+}
+
+/** A listing line with ufw's column padding collapsed, for messages. */
+function oneLine(text: string): string {
+  return text.replace(/\s+/g, " ");
+}
+
+/** Where the rule is in one family, and whether that satisfies the placement. */
+interface FamilyPlacement {
+  family: 4 | 6;
+  /** The rule's line in this family, if it is there. */
+  rule: UfwLine | null;
+  /** Null when the rule is where it should be. */
+  problem: string | null;
+  /**
+   * The rule is where it should be but carries another comment: a plain add
+   * updates the comment in place (an insert would skip it as existing).
+   */
+  staleComment: boolean;
+  /** Where to insert it when it is absent; null appends to the family. */
+  insertAt: number | null;
+}
+
+/**
+ * Works out the placement of the rule in `family`. `before` is anywhere above
+ * the anchor and `after` anywhere below, so several rules placed against one
+ * anchor are all satisfied. `first` is above every rule on the same port,
+ * protocol and direction with a different action. An anchor must be one rule
+ * per family; a family without it places the rule nowhere in particular.
+ */
+function placeInFamily(
+  lines: UfwLine[],
+  g: GlobalArgs,
+  placement: Placement,
+  family: 4 | 6,
+): FamilyPlacement {
+  const inFamily = lines.filter((l) => l.family === family);
+  // ufw keeps one rule per address, port and action whatever its comment, so
+  // the rule is found without it; a differing comment is updated, not added.
+  const rule =
+    inFamily.find((l) =>
+      ufwLineMatches(l.text, { ...g, comment: undefined })
+    ) ?? null;
+  const commentDiffers = rule !== null && !ufwLineMatches(rule.text, g);
+  const last = inFamily.at(-1)?.number;
+  const name = `IPv${family}`;
+  const result = (problem: string | null, insertAt: number | null) => ({
+    family,
+    rule,
+    problem: rule === null ? `the ${name} rule is missing` : problem ??
+      (commentDiffers
+        ? `${name}: [${rule.number}] ${oneLine(rule.text)} has another comment`
+        : null),
+    staleComment: problem === null && commentDiffers,
+    insertAt,
+  });
+
+  if (placement.kind === "first") {
+    const wanted = ufwRuleKey(
+      `${g.port}/${g.protocol} ${UFW_ACTION[g.action]}${
+        g.direction === "out" ? " OUT" : ""
+      } `,
+    )!;
+    const conflicts = inFamily.filter((l) => {
+      if (l === rule) return false;
+      const k = ufwRuleKey(l.text);
+      return k !== null && k.port === wanted.port &&
+        (k.protocol === null || k.protocol === wanted.protocol) &&
+        k.direction === wanted.direction && k.action !== wanted.action;
+    });
+    const above = conflicts.find((c) =>
+      rule !== null && c.number < rule.number
+    );
+    return result(
+      above
+        ? `${name}: [${rule!.number}] ${
+          oneLine(rule!.text)
+        } is below [${above.number}] ${oneLine(above.text)}`
+        : null,
+      conflicts[0]?.number ?? null,
+    );
+  }
+
+  const anchor = inFamily.find((l) => l.comment === placement.anchor);
+  if (anchor === undefined) return result(null, null);
+  if (anchor === rule) {
+    throw new Error(
+      `${placement.kind} ${placement.anchor}: the rule found, [${rule.number}] ${
+        oneLine(rule.text)
+      }, is the anchor itself; set comment to tell it apart, or anchor on another rule`,
+    );
+  }
+  if (rule === null) {
+    if (placement.kind === "before") return result(null, anchor.number);
+    return result(null, anchor.number === last ? null : anchor.number + 1);
+  }
+  const ok = placement.kind === "before"
+    ? rule.number < anchor.number
+    : rule.number > anchor.number;
+  return result(
+    ok
+      ? null
+      : `${name}: [${rule.number}] ${
+        oneLine(rule.text)
+      } is not ${placement.kind} [${anchor.number}] ${oneLine(anchor.text)}`,
+    null,
+  );
+}
+
+/**
+ * The placement of the rule in each of its families. Refuses an anchor that
+ * names no rule in any of them, or more than one rule in a family.
+ */
+function placeRule(
+  lines: UfwLine[],
+  g: GlobalArgs,
+  placement: Placement,
+  families: (4 | 6)[],
+): FamilyPlacement[] {
+  if (placement.kind !== "first") {
+    let found = false;
+    for (const family of families) {
+      const anchors = lines.filter((l) =>
+        l.family === family && l.comment === placement.anchor
+      );
+      if (anchors.length > 1) {
+        throw new Error(
+          `${placement.kind} ${placement.anchor} names ${anchors.length} IPv${family} rules (${
+            anchors.map((a) => `[${a.number}]`).join(", ")
+          }); give the anchor rule a comment no other rule has`,
+        );
+      }
+      found ||= anchors.length === 1;
+    }
+    if (!found) {
+      throw new Error(
+        `${placement.kind} ${placement.anchor}: no ${
+          families.map((f) => `IPv${f}`).join(" or ")
+        } rule has that comment, so the rule cannot be placed`,
+      );
+    }
+  }
+  return families.map((family) => placeInFamily(lines, g, placement, family));
+}
+
 /** firewalld's rich rule for `g`, unquoted; addresses are regex-validated. */
 function firewalldRichRule(g: GlobalArgs): string {
   const parts = ["rule"];
@@ -699,10 +982,41 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   let denies: DenyRule[] = [];
   // Where the wanted rule sits in evaluation order, for shadowing.
   let ruleIndex = Infinity;
+  let misplaced: string | null = null;
+
+  const placement = placementOf(g);
+  if (placement && backend !== "ufw") {
+    throw new Error(
+      `${placement.kind} places rules on the ufw backend only, not ${backend}` +
+        (backend === "firewalld"
+          ? ", which evaluates deny and reject rules before accept rules whatever their order"
+          : ""),
+    );
+  }
 
   if (backend === "ufw") {
-    const result = await execChecked(client, `ufw status`, so, "ufw status");
-    for (const [i, line] of result.stdout.split("\n").entries()) {
+    // Placement needs rule numbers; without it, the listing is read as before.
+    const result = placement
+      ? await execChecked(
+        client,
+        `ufw status numbered`,
+        so,
+        "ufw status numbered",
+      )
+      : await execChecked(client, `ufw status`, so, "ufw status");
+    const listing = placement ? unnumbered(result.stdout) : result.stdout;
+    if (placement) {
+      const families = ruleFamilies(g, await ufwManagesIpv6(client, g));
+      const placed = placeRule(
+        parseUfwNumbered(result.stdout),
+        g,
+        placement,
+        families,
+      );
+      misplaced = placed.map((p) => p.problem).filter((p) => p !== null)
+        .join("; ") || null;
+    }
+    for (const [i, line] of listing.split("\n").entries()) {
       if (ufwLineMatches(line, g)) {
         ruleExists = true;
         ruleDetails = line.trim();
@@ -710,7 +1024,7 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
         break;
       }
     }
-    denies = findDenies(backend, result.stdout, g);
+    denies = findDenies(backend, listing, g);
   } else if (backend === "firewalld") {
     if (g.direction !== "in") {
       throw new Error("the firewalld backend manages inbound rules only");
@@ -781,6 +1095,7 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
     narrowerRule,
     denyRules: denies.map((d) => d.line),
     shadowedBy,
+    ...(placement ? { misplaced: ruleExists ? misplaced : null } : {}),
   };
 }
 
@@ -804,6 +1119,9 @@ function detectChanges(g: GlobalArgs, current: Current) {
         ? `rule for ${g.port}/${g.protocol} exists only for one destination: ${current.narrowerRule}`
         : `add ${g.action} rule for ${g.port}/${g.protocol}`,
     );
+  }
+  if (g.ensure === "present" && current.ruleExists && current.misplaced) {
+    changes.push(`move rule for ${g.port}/${g.protocol}: ${current.misplaced}`);
   }
   if (g.ensure === "absent" && current.ruleExists) {
     changes.push(`remove rule for ${g.port}/${g.protocol}`);
@@ -843,19 +1161,28 @@ async function readSession(client: SshConn): Promise<Session | null> {
  * session cannot be read, a rule on nodePort or on 22 is refused (behind port
  * forwarding the host's SSH port differs from nodePort). Other rules that
  * would still admit the session are not looked at.
+ *
+ * With `move`, the rule's line in that family is about to be deleted and
+ * inserted again elsewhere, which leaves it missing in between: a session of
+ * the other family is not affected.
  */
 async function refuseRemovingOwnAccess(
   client: SshConn,
   g: GlobalArgs,
   current: Current,
+  move?: { family: 4 | 6; line: string },
 ): Promise<void> {
   if (
-    g.ensure !== "absent" || g.action !== "allow" || g.direction !== "in" ||
-    g.protocol !== "tcp" || g.allowRemovingOwnAccess
+    (!move && g.ensure !== "absent") || g.action !== "allow" ||
+    g.direction !== "in" || g.protocol !== "tcp" || g.allowRemovingOwnAccess
   ) {
     return;
   }
   const session = await readSession(client);
+  if (move && session) {
+    const from = parseNetwork(session.client);
+    if (from && unmapped(from).family !== move.family) return;
+  }
   // The iptables backend runs iptables only, so its IPv4 rules cannot affect
   // an IPv6 session (an IPv4-mapped one is IPv4 on the wire).
   if (current.backend === "iptables" && session) {
@@ -871,6 +1198,13 @@ async function refuseRemovingOwnAccess(
   const who = session
     ? `this run's SSH session from ${session.client} to ${session.server} port ${session.port}`
     : `SSH on port ${g.port}, and this run's own session could not be read`;
+  if (move) {
+    throw new Error(
+      `refusing to move ${move.line}: it admits ${who}, and moving it ` +
+        `deletes it before inserting it again, which can cut this run off ` +
+        `and lock the operator out. Set allowRemovingOwnAccess to move it anyway`,
+    );
+  }
   throw new Error(
     `refusing to remove ${
       current.ruleDetails ?? "the rule"
@@ -880,9 +1214,17 @@ async function refuseRemovingOwnAccess(
   );
 }
 
-/** The ufw command for `g`; `--dry-run` only reports what it would do. */
-function ufwCommand(g: GlobalArgs, dryRun: boolean): string {
-  const ufw = dryRun ? "ufw --dry-run" : "ufw";
+/**
+ * The ufw command for `g`; `--dry-run` only reports what it would do. With
+ * `insertAt`, an add is inserted at that rule number.
+ */
+function ufwCommand(
+  g: GlobalArgs,
+  dryRun: boolean,
+  insertAt: number | null = null,
+): string {
+  const ufw = (dryRun ? "ufw --dry-run" : "ufw") +
+    (insertAt !== null && g.ensure === "present" ? ` insert ${insertAt}` : "");
   const del = g.ensure === "present" ? "" : "delete ";
   const out = g.direction === "out" ? " out" : "";
   // ufw finds no rule to delete when given a differing comment, and
@@ -897,6 +1239,128 @@ function ufwCommand(g: GlobalArgs, dryRun: boolean): string {
       g.destination ? shellEscape(g.destination) : "any"
     } port ${g.port} proto ${g.protocol}${comment}`
     : `${ufw} ${del}${g.action}${out} ${g.port}/${g.protocol}${comment}`;
+}
+
+/**
+ * `g` limited to one family: a rule with no address names that family's
+ * whole space, which ufw stores as the same rule it adds for no address.
+ */
+function inFamily(g: GlobalArgs, family: 4 | 6, comment: string | null) {
+  const half = g.source === undefined && g.destination === undefined
+    ? { source: family === 4 ? "0.0.0.0/0" : "::/0" }
+    : {};
+  return { ...g, ...half, comment: comment ?? undefined };
+}
+
+/** Runs a ufw command after its own --dry-run, refusing when either fails. */
+async function ufwChecked(
+  client: SshConn,
+  g: GlobalArgs,
+  rule: GlobalArgs,
+  insertAt: number | null,
+): Promise<void> {
+  const so = sudoOpts(g);
+  const dry = await execSudo(client, ufwCommand(rule, true, insertAt), so);
+  if (dry.exitCode !== 0 || /^ERROR:/m.test(`${dry.stdout}\n${dry.stderr}`)) {
+    refuse("ufw --dry-run", dry.stderr.trim() || dry.stdout.trim());
+  }
+  await execChecked(client, ufwCommand(rule, false, insertAt), so, "ufw");
+}
+
+async function readUfwNumbered(client: SshConn, g: GlobalArgs) {
+  const r = await execChecked(
+    client,
+    `ufw status numbered`,
+    sudoOpts(g),
+    "ufw status numbered",
+  );
+  return parseUfwNumbered(r.stdout);
+}
+
+/**
+ * Adds or moves the rule on ufw so it sits where `placement` says, one family
+ * at a time, re-reading the rule numbers before each change. A misplaced rule
+ * is deleted by number (ufw skips inserting a rule it already has) and
+ * inserted again; when that insert fails, the rule is put back where it was
+ * and the error says whether that worked.
+ */
+async function applyUfwPlacement(
+  client: SshConn,
+  g: GlobalArgs,
+  current: Current,
+  placement: Placement,
+): Promise<string> {
+  const so = sudoOpts(g);
+  const ipv6 = await ufwManagesIpv6(client, g);
+  for (const family of ruleFamilies(g, ipv6)) {
+    const before = await readUfwNumbered(client, g);
+    const placed = placeInFamily(before, g, placement, family);
+    if (placed.problem === null) continue;
+    const old = placed.rule;
+    if (placed.staleComment) {
+      await ufwChecked(client, g, inFamily(g, family, g.comment ?? null), null);
+      continue;
+    }
+    if (old === null) {
+      await ufwChecked(
+        client,
+        g,
+        inFamily(g, family, g.comment ?? null),
+        placed.insertAt,
+      );
+      continue;
+    }
+
+    await refuseRemovingOwnAccess(client, g, current, {
+      family,
+      line: `[${old.number}] ${oneLine(old.text)}`,
+    });
+    const del = `ufw --force delete ${old.number}`;
+    const dry = await execSudo(
+      client,
+      `ufw --dry-run --force delete ${old.number}`,
+      so,
+    );
+    if (dry.exitCode !== 0 || /^ERROR:/m.test(`${dry.stdout}\n${dry.stderr}`)) {
+      refuse("ufw --dry-run delete", dry.stderr.trim() || dry.stdout.trim());
+    }
+    await execChecked(client, del, so, "ufw delete");
+
+    // Keep the rule's comment when the config does not set one.
+    const rule = inFamily(g, family, g.comment ?? old.comment);
+    try {
+      const after = await readUfwNumbered(client, g);
+      await ufwChecked(
+        client,
+        g,
+        rule,
+        placeInFamily(after, g, placement, family).insertAt,
+      );
+    } catch (err) {
+      // Back where it was: at its old number, or appended if it was last.
+      const wasLast = !before.some((l) =>
+        l.family === family && l.number > old.number
+      );
+      const restore = inFamily(g, family, old.comment);
+      const r = await execSudo(
+        client,
+        ufwCommand(restore, false, wasLast ? null : old.number),
+        so,
+      );
+      throw new Error(
+        `moving [${old.number}] ${
+          oneLine(old.text)
+        } failed after it was deleted: ${errorMessage(err)}; ${
+          r.exitCode === 0
+            ? "the rule was put back where it was"
+            : `putting it back also failed (${
+              r.stderr.trim() || `exit ${r.exitCode}`
+            }), so the IPv${family} rule is missing`
+        }`,
+      );
+    }
+  }
+  return "ufw --dry-run";
 }
 
 /**
@@ -1100,7 +1564,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.11.16.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -1135,6 +1599,12 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Add optional nodeIdentityContent (SSH key from a vault) and nodeHostKeyPolicy; existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
+      description:
+        "Add optional before, after and first (ufw rule placement); state reports misplaced; existing attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1180,6 +1650,7 @@ export const model = {
         );
         try {
           validateAddresses(g);
+          validatePlacement(g);
           const client = await connect(g);
           const current = await gather(client, g);
           warnShadowed(context, g, current);
@@ -1251,6 +1722,7 @@ export const model = {
         );
         try {
           validateAddresses(g);
+          validatePlacement(g);
           const client = await connect(g);
           const current = await gather(client, g);
           const changes = detectChanges(g, current);
@@ -1295,6 +1767,13 @@ export const model = {
           let checked: string;
           if (current.backend === "firewalld") {
             checked = await applyFirewalld(client, g);
+          } else if (current.backend === "ufw" && placementOf(g)) {
+            checked = await applyUfwPlacement(
+              client,
+              g,
+              current,
+              placementOf(g)!,
+            );
           } else if (current.backend === "ufw") {
             checked = await preCheck(client, g, current);
             await execChecked(client, ufwCommand(g, false), so, "ufw");

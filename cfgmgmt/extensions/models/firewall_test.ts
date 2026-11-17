@@ -1692,3 +1692,485 @@ Deno.test("firewall: an iptables REJECT before the allow is reported as shadowin
     },
   );
 });
+
+// ---- Rule placement (ufw): before, after and first ----
+
+// `ufw status numbered` as ufw 0.36.2 prints it: every IPv4 rule, then every
+// IPv6 one, where only rules for every address carry (v6).
+const NUMBERED_HEADER = "Status: active\n\n" +
+  "     To                         Action      From\n" +
+  "     --                         ------      ----\n";
+
+function numbered(rows: string[]): string {
+  return NUMBERED_HEADER +
+    rows.map((r, i) => `[${String(i + 1).padStart(2)}] ${r}\n`).join("");
+}
+
+const SSH4 =
+  "22/tcp                     ALLOW IN    Anywhere                   # ssh";
+const LAN4 =
+  "80/tcp                     ALLOW IN    10.0.0.0/8                 # lan";
+const WEB4 =
+  "443/tcp                    ALLOW IN    Anywhere                   # web";
+const SSH6 =
+  "22/tcp (v6)                ALLOW IN    Anywhere (v6)              # ssh";
+const LAN6 =
+  "80/tcp                     ALLOW IN    2001:db8::/32              # lan6";
+const WEB6 =
+  "443/tcp (v6)               ALLOW IN    Anywhere (v6)              # web";
+const BAD4 =
+  "443/tcp                    DENY IN     10.0.0.5                   # bad";
+
+/**
+ * A ufw whose `ufw status numbered` answers each listing in turn (the last
+ * one from then on), so a test can follow the rules as apply changes them.
+ */
+function ufwNumbered(...listings: string[]): FakeRule[] {
+  return [
+    { match: "head -1", stdout: "Status: active\n" },
+    ...listings.slice(0, -1).map((stdout) => ({
+      match: "ufw status numbered",
+      stdout,
+      once: true,
+    })),
+    { match: "ufw status numbered", stdout: listings.at(-1)! },
+  ];
+}
+
+const DENY_BAD = {
+  port: 443,
+  action: "deny",
+  source: "10.0.0.5",
+  comment: "bad",
+  before: "web",
+};
+
+async function checkState(rules: FakeRule[], overrides = {}) {
+  let state: Record<string, unknown> = {};
+  let commands: string[] = [];
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args(overrides));
+    await model.methods.check.execute({}, ctx);
+    state = ctx.writes[0].data as Record<string, unknown>;
+    commands = await fake.commands();
+  });
+  return { state, commands };
+}
+
+async function applyFails(rules: FakeRule[], overrides = {}) {
+  let error = "";
+  let commands: string[] = [];
+  await withFakeSsh(rules, async (fake) => {
+    const err = await assertRejects(() =>
+      model.methods.apply.execute({}, fakeContext(args(overrides)))
+    );
+    error = (err as Error).message;
+    commands = await fake.commands();
+  });
+  return { error, commands };
+}
+
+/** ufw commands that change rules, live or dry-run. */
+function ufwChanges(commands: string[]) {
+  return commands.filter((c) =>
+    /ufw (--dry-run |--force )*(insert|delete|allow|deny|reject)/.test(c)
+  );
+}
+
+Deno.test("firewall: placement inputs are validated before connecting", async () => {
+  for (
+    const [overrides, message] of [
+      [{ before: "web", after: "ssh" }, "only one of before, after and first"],
+      [{ before: "web", first: true }, "only one of before, after and first"],
+      [{ after: "web", ensure: "absent" }, "cannot be set with ensure absent"],
+      [{ before: "web", comment: "web" }, "the rule's own comment"],
+    ] as const
+  ) {
+    await withFakeSsh(ufwNumbered(numbered([WEB4])), async (fake) => {
+      const err = await assertRejects(() =>
+        model.methods.check.execute({}, fakeContext(args(overrides)))
+      );
+      assertStringIncludes((err as Error).message, message);
+      assertEquals(await fake.commands(), []);
+    });
+  }
+});
+
+Deno.test("firewall: firewalld and iptables refuse placement", async () => {
+  await withFakeSsh([...FIREWALLD], async () => {
+    const err = await assertRejects(() =>
+      model.methods.check.execute({}, fakeContext(args({ before: "web" })))
+    );
+    assertStringIncludes(
+      (err as Error).message,
+      "ufw backend only, not firewalld",
+    );
+  });
+  await withFakeSsh(iptables(""), async () => {
+    const err = await assertRejects(() =>
+      model.methods.check.execute({}, fakeContext(args({ first: true })))
+    );
+    assertStringIncludes(
+      (err as Error).message,
+      "ufw backend only, not iptables",
+    );
+  });
+});
+
+Deno.test("firewall check: a rule anywhere above its before anchor is compliant", async () => {
+  const OTHER =
+    "443/tcp                    DENY IN     10.0.0.6                   # other";
+  const { state } = await checkState(
+    ufwNumbered(numbered([BAD4, OTHER, SSH4, WEB4, SSH6, WEB6])),
+    DENY_BAD,
+  );
+  assertEquals(state.status, "compliant");
+  // A second rule placed before the same anchor is satisfied too: no fight.
+  const second = await checkState(
+    ufwNumbered(numbered([BAD4, OTHER, SSH4, WEB4, SSH6, WEB6])),
+    { ...DENY_BAD, source: "10.0.0.6", comment: "other" },
+  );
+  assertEquals(second.state.status, "compliant");
+});
+
+Deno.test("firewall check: a rule below its before anchor is misplaced", async () => {
+  const { state, commands } = await checkState(
+    ufwNumbered(numbered([SSH4, WEB4, BAD4, SSH6, WEB6])),
+    DENY_BAD,
+  );
+  assertEquals(state.status, "non_compliant");
+  const current = state.current as Record<string, unknown>;
+  assertStringIncludes(String(current.misplaced), "IPv4: [3]");
+  assertStringIncludes(String(current.misplaced), "is not before [2]");
+  assertStringIncludes((state.changes as string[])[0], "move rule for 443/tcp");
+  assertEquals(ufwChanges(commands), []);
+});
+
+Deno.test("firewall check: after and first are judged per family", async () => {
+  const after = await checkState(
+    ufwNumbered(numbered([SSH4, WEB4, SSH6, WEB6])),
+    { port: 22, comment: "ssh", after: "web" },
+  );
+  assertStringIncludes(
+    String((after.state.current as Record<string, unknown>).misplaced),
+    "IPv4: [1]",
+  );
+  assertStringIncludes(
+    String((after.state.current as Record<string, unknown>).misplaced),
+    "IPv6: [3]",
+  );
+  // first: a deny on 80 only needs to be above the allows on 80, not above
+  // rules on other ports.
+  const DENY80 = "80/tcp                     DENY IN     10.0.0.5";
+  const first = await checkState(
+    ufwNumbered(numbered([SSH4, DENY80, LAN4, SSH6, LAN6])),
+    { action: "deny", source: "10.0.0.5", first: true },
+  );
+  assertEquals(first.state.status, "compliant");
+  const below = await checkState(
+    ufwNumbered(numbered([SSH4, LAN4, DENY80, SSH6, LAN6])),
+    { action: "deny", source: "10.0.0.5", first: true },
+  );
+  assertEquals(below.state.status, "non_compliant");
+});
+
+Deno.test("firewall check: deny rules and shadowing read the numbered listing", async () => {
+  const ALLOW_BAD =
+    "443/tcp                    ALLOW IN    10.0.0.5                   # ok";
+  const DENY_ALL = "443/tcp                    DENY IN     Anywhere";
+  const { state } = await checkState(
+    ufwNumbered(numbered([DENY_ALL, ALLOW_BAD, WEB4, SSH6])),
+    { port: 443, source: "10.0.0.5", comment: "ok", before: "web" },
+  );
+  const current = state.current as Record<string, unknown>;
+  assertEquals(current.denyRules, [DENY_ALL]);
+  assertEquals(current.shadowedBy, DENY_ALL);
+});
+
+Deno.test("firewall check: without placement, ufw status is read and misplaced is not reported", async () => {
+  const { state, commands } = await checkState(ufw("80/tcp ALLOW Anywhere\n"));
+  assertEquals(commands.some((c) => c.includes("ufw status numbered")), false);
+  assertEquals("misplaced" in (state.current as object), false);
+});
+
+Deno.test("firewall check: a missing or repeated anchor fails before any change", async () => {
+  const missing = await applyFails(
+    ufwNumbered(numbered([SSH4, SSH6])),
+    DENY_BAD,
+  );
+  assertStringIncludes(
+    missing.error,
+    "before web: no IPv4 rule has that comment",
+  );
+  assertEquals(ufwChanges(missing.commands), []);
+  const WEB4B =
+    "8443/tcp                   ALLOW IN    Anywhere                   # web";
+  const repeated = await applyFails(
+    ufwNumbered(numbered([WEB4, WEB4B, SSH6])),
+    DENY_BAD,
+  );
+  assertStringIncludes(repeated.error, "names 2 IPv4 rules ([1], [2])");
+  assertEquals(ufwChanges(repeated.commands), []);
+});
+
+Deno.test("firewall apply: a new rule is inserted at its before anchor after a dry run", async () => {
+  const commands = await applyCommands(
+    ufwNumbered(numbered([SSH4, WEB4, SSH6, WEB6])),
+    DENY_BAD,
+  );
+  assertEquals(
+    ufwChanges(commands),
+    [
+      "ufw --dry-run insert 2 deny from '10.0.0.5' to any port 443 proto tcp comment 'bad'",
+      "ufw insert 2 deny from '10.0.0.5' to any port 443 proto tcp comment 'bad'",
+    ].map((c) => commands.find((x) => x.includes(c)) ?? c),
+  );
+});
+
+Deno.test("firewall apply: a rule for every address is placed in each family on its own", async () => {
+  const BLK4 =
+    "8080/tcp                   DENY IN     Anywhere                   # blk";
+  const BLK6 =
+    "8080/tcp (v6)              DENY IN     Anywhere (v6)              # blk";
+  const start = numbered([SSH4, WEB4, SSH6, WEB6]);
+  const afterV4 = numbered([SSH4, BLK4, WEB4, SSH6, WEB6]);
+  const done = numbered([SSH4, BLK4, WEB4, SSH6, BLK6, WEB6]);
+  const commands = await applyCommands(
+    ufwNumbered(start, start, afterV4, done),
+    { port: 8080, action: "deny", comment: "blk", before: "web" },
+  );
+  const live = ufwChanges(commands).filter((c) => !c.includes("--dry-run"));
+  assertEquals(live.length, 2, commands.join("\n"));
+  assertStringIncludes(
+    live[0],
+    "ufw insert 2 deny from '0.0.0.0/0' to any port 8080 proto tcp comment 'blk'",
+  );
+  assertStringIncludes(
+    live[1],
+    "ufw insert 5 deny from '::/0' to any port 8080 proto tcp comment 'blk'",
+  );
+});
+
+Deno.test("firewall apply: after the last rule of a family appends", async () => {
+  const commands = await applyCommands(
+    ufwNumbered(numbered([SSH4, WEB4, SSH6])),
+    { port: 8443, source: "10.0.0.0/8", after: "web" },
+  );
+  const live = ufwChanges(commands).filter((c) => !c.includes("--dry-run"));
+  assertEquals(live.length, 1, commands.join("\n"));
+  assertStringIncludes(
+    live[0],
+    "ufw allow from '10.0.0.0/8' to any port 8443 proto tcp",
+  );
+  assertEquals(live[0].includes("insert"), false);
+});
+
+Deno.test("firewall apply: first inserts above the first conflicting rule", async () => {
+  const commands = await applyCommands(
+    ufwNumbered(numbered([SSH4, LAN4, WEB4, SSH6, LAN6])),
+    { action: "deny", source: "10.0.0.5", first: true },
+  );
+  const live = ufwChanges(commands).filter((c) => !c.includes("--dry-run"));
+  assertStringIncludes(
+    live[0],
+    "ufw insert 2 deny from '10.0.0.5' to any port 80 proto tcp",
+  );
+});
+
+Deno.test("firewall apply: a misplaced rule is deleted and inserted again, keeping its comment", async () => {
+  const misplaced = numbered([SSH4, WEB4, BAD4, SSH6, WEB6]);
+  const deleted = numbered([SSH4, WEB4, SSH6, WEB6]);
+  const done = numbered([SSH4, BAD4, WEB4, SSH6, WEB6]);
+  const { comment: _c, ...noComment } = DENY_BAD;
+  const commands = await applyCommands(
+    ufwNumbered(misplaced, misplaced, deleted, done),
+    noComment,
+  );
+  const changes = ufwChanges(commands);
+  assertEquals(changes.length, 4, commands.join("\n"));
+  assertStringIncludes(changes[0], "ufw --dry-run --force delete 3");
+  assertStringIncludes(changes[1], "ufw --force delete 3");
+  assertStringIncludes(
+    changes[2],
+    "ufw --dry-run insert 2 deny from '10.0.0.5' to any port 443 proto tcp comment 'bad'",
+  );
+  assertStringIncludes(
+    changes[3],
+    "ufw insert 2 deny from '10.0.0.5' to any port 443 proto tcp comment 'bad'",
+  );
+});
+
+Deno.test("firewall apply: a failed insert after the delete puts the rule back", async () => {
+  const misplaced = numbered([SSH4, WEB4, BAD4, SSH6, WEB6]);
+  const deleted = numbered([SSH4, WEB4, SSH6, WEB6]);
+  const restored = await applyFails(
+    [
+      ...ufwNumbered(misplaced, misplaced, deleted),
+      { match: "ufw insert 2", exitCode: 1, stdout: "ERROR: boom\n" },
+    ],
+    DENY_BAD,
+  );
+  assertStringIncludes(restored.error, "failed after it was deleted");
+  assertStringIncludes(restored.error, "the rule was put back where it was");
+  const live = ufwChanges(restored.commands).filter((c) =>
+    !c.includes("--dry-run")
+  );
+  // It was the last IPv4 rule, so it goes back by appending.
+  assertEquals(
+    live.at(-1)!.includes(
+      "ufw deny from '10.0.0.5' to any port 443 proto tcp comment 'bad'",
+    ),
+    true,
+    live.join("\n"),
+  );
+
+  const lost = await applyFails(
+    [
+      ...ufwNumbered(misplaced, misplaced, deleted),
+      { match: "ufw insert", exitCode: 1 },
+      { match: "ufw deny from", exitCode: 1 },
+    ],
+    DENY_BAD,
+  );
+  assertStringIncludes(lost.error, "putting it back also failed");
+  assertStringIncludes(lost.error, "the IPv4 rule is missing");
+});
+
+Deno.test("firewall apply: moving an allow that admits the SSH session is refused", async () => {
+  const misplaced = numbered([WEB4, SSH4, WEB6, SSH6]);
+  const moveSsh = { port: 22, comment: "ssh", before: "web" };
+  const v4session = await applyFails(
+    [
+      { match: "SSH_CONNECTION", stdout: "10.0.0.9 50000 10.0.0.1 22" },
+      ...ufwNumbered(misplaced),
+    ],
+    moveSsh,
+  );
+  assertStringIncludes(v4session.error, "refusing to move [2]");
+  assertEquals(ufwChanges(v4session.commands), []);
+
+  // An IPv6 session is not cut off by moving the IPv4 rule, so that move goes
+  // ahead; moving the IPv6 rule is refused.
+  const v6session = await applyFails(
+    [
+      { match: "SSH_CONNECTION", stdout: "2001:db8::9 50000 2001:db8::1 22" },
+      ...ufwNumbered(
+        misplaced,
+        misplaced,
+        numbered([WEB4, WEB6, SSH6]),
+        numbered([SSH4, WEB4, WEB6, SSH6]),
+      ),
+    ],
+    moveSsh,
+  );
+  assertStringIncludes(v6session.error, "refusing to move [4]");
+  assert(
+    ufwChanges(v6session.commands).some((c) =>
+      c.includes("ufw --force delete 2")
+    ),
+  );
+  assertEquals(
+    ufwChanges(v6session.commands).some((c) =>
+      c.includes("ufw --force delete 4")
+    ),
+    false,
+  );
+
+  const allowed = await applyCommands(
+    [
+      { match: "SSH_CONNECTION", stdout: "10.0.0.9 50000 10.0.0.1 22" },
+      ...ufwNumbered(misplaced, misplaced, numbered([WEB4, WEB6, SSH6])),
+    ],
+    { ...moveSsh, allowRemovingOwnAccess: true },
+  );
+  assert(allowed.some((c) => c.includes("ufw --force delete 2")));
+});
+
+Deno.test("firewall apply: a placed rule with another comment is updated in place", async () => {
+  const OLD =
+    "443/tcp                    DENY IN     10.0.0.5                   # old";
+  const commands = await applyCommands(
+    ufwNumbered(numbered([SSH4, OLD, WEB4, SSH6, WEB6])),
+    DENY_BAD,
+  );
+  const live = ufwChanges(commands).filter((c) => !c.includes("--dry-run"));
+  assertEquals(live.length, 1, commands.join("\n"));
+  assertStringIncludes(
+    live[0],
+    "ufw deny from '10.0.0.5' to any port 443 proto tcp comment 'bad'",
+  );
+  assertEquals(live[0].includes("insert"), false);
+});
+
+Deno.test("firewall check: an IPv6 address in a comment does not start the IPv6 rules", async () => {
+  const NOTE4 =
+    "8443/tcp                   ALLOW IN    Anywhere                   # was 2001:db8::1";
+  const { state } = await checkState(
+    ufwNumbered(numbered([NOTE4, SSH4, WEB4, BAD4, SSH6, WEB6])),
+    DENY_BAD,
+  );
+  assertStringIncludes(
+    String((state.current as Record<string, unknown>).misplaced),
+    "IPv4: [4]",
+  );
+});
+
+Deno.test("firewall: with IPV6=no a rule with no address is placed as IPv4 only", async () => {
+  const BLK4 =
+    "8080/tcp                   DENY IN     Anywhere                   # blk";
+  const blk = { port: 8080, action: "deny", comment: "blk", before: "web" };
+  const ipv6Off = { match: "/etc/default/ufw", stdout: "IPV6=no\n" };
+  const { state } = await checkState(
+    [ipv6Off, ...ufwNumbered(numbered([SSH4, BLK4, WEB4]))],
+    blk,
+  );
+  assertEquals(state.status, "compliant");
+  const commands = await applyCommands(
+    [ipv6Off, ...ufwNumbered(numbered([SSH4, WEB4]))],
+    blk,
+  );
+  const changes = ufwChanges(commands);
+  assertEquals(changes.some((c) => c.includes("::/0")), false);
+  assert(changes.some((c) => c.includes("ufw insert 2 deny from '0.0.0.0/0'")));
+});
+
+Deno.test("firewall: a rule that is its own anchor is refused", async () => {
+  const OWN =
+    "443/tcp                    DENY IN     10.0.0.5                   # web";
+  const { comment: _c, ...noComment } = DENY_BAD;
+  const { error, commands } = await applyFails(
+    ufwNumbered(numbered([SSH4, OWN, SSH6])),
+    noComment,
+  );
+  assertStringIncludes(error, "is the anchor itself");
+  assertEquals(ufwChanges(commands), []);
+});
+
+Deno.test("firewall check: first counts a rule with no protocol as a conflict", async () => {
+  const BARE =
+    "80                         ALLOW IN    Anywhere                   # noproto";
+  const DENY80 = "80/tcp                     DENY IN     10.0.0.5";
+  const { state } = await checkState(
+    ufwNumbered(numbered([BARE, DENY80, SSH6])),
+    { action: "deny", source: "10.0.0.5", first: true },
+  );
+  assertEquals(state.status, "non_compliant");
+});
+
+Deno.test("firewall apply: a ufw dry run that prints ERROR refuses even with exit 0", async () => {
+  const { error, commands } = await applyFails(
+    [
+      {
+        match: "ufw --dry-run insert",
+        stdout: "ERROR: Invalid position '2'\n",
+      },
+      ...ufwNumbered(numbered([SSH4, WEB4, SSH6, WEB6])),
+    ],
+    DENY_BAD,
+  );
+  assertStringIncludes(error, "ufw --dry-run rejected the rule");
+  assertEquals(
+    ufwChanges(commands).filter((c) => !c.includes("--dry-run")),
+    [],
+  );
+});
