@@ -96,6 +96,13 @@ const GlobalArgsSchema = z.object({
     SecurityGroupIds: z.array(z.string()).optional(),
     SubnetIds: z.array(z.string()).optional(),
   }).optional(),
+  Environment: z.object({
+    Variables: z.record(z.string(), z.string().max(255)).describe(
+      "A map of environment variable names to values. Up to 50 variables. Names must start with a letter and contain only letters, numbers, and underscores. Names starting with AWS_ or AIRFLOW__ are reserved, except AIRFLOW__WORKERS__SECRETS_BACKEND, AIRFLOW__WORKERS__SECRETS_BACKEND_KWARGS, and names prefixed with AIRFLOW__WORKERS__SECRETS_BACKEND_KWARG__.",
+    ),
+  }).describe(
+    "Contains the environment variables that tasks in a workflow use during execution.",
+  ).optional(),
   Tags: z.record(z.string(), z.string().min(0).max(256)).describe(
     "A map of key-value pairs to be applied as tags",
   ).optional(),
@@ -129,6 +136,9 @@ const StateSchema = z.object({
   NetworkConfiguration: z.object({
     SecurityGroupIds: z.array(z.string()),
     SubnetIds: z.array(z.string()),
+  }).partial().optional(),
+  Environment: z.object({
+    Variables: z.record(z.string(), z.unknown()),
   }).partial().optional(),
   WorkflowVersion: z.string().optional(),
   Tags: z.record(z.string(), z.unknown()).optional(),
@@ -179,6 +189,13 @@ const InputsSchema = z.object({
     SecurityGroupIds: z.array(z.string()).optional(),
     SubnetIds: z.array(z.string()).optional(),
   }).optional(),
+  Environment: z.object({
+    Variables: z.record(z.string(), z.string().max(255)).describe(
+      "A map of environment variable names to values. Up to 50 variables. Names must start with a letter and contain only letters, numbers, and underscores. Names starting with AWS_ or AIRFLOW__ are reserved, except AIRFLOW__WORKERS__SECRETS_BACKEND, AIRFLOW__WORKERS__SECRETS_BACKEND_KWARGS, and names prefixed with AIRFLOW__WORKERS__SECRETS_BACKEND_KWARG__.",
+    ).optional(),
+  }).describe(
+    "Contains the environment variables that tasks in a workflow use during execution.",
+  ).optional(),
   Tags: z.record(z.string(), z.string().min(0).max(256)).describe(
     "A map of key-value pairs to be applied as tags",
   ).optional(),
@@ -207,7 +224,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MWAAServerless Workflow. Registered at `@swamp/aws/mwaaserverless/workflow`. */
 export const model = {
   type: "@swamp/aws/mwaaserverless/workflow",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -282,6 +299,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
+      description: "Added: Environment",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

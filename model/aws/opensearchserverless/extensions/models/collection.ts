@@ -71,8 +71,9 @@ const GlobalArgsSchema = z.object({
     .describe(
       "The name of the collection. The name must meet the following criteria: Unique to your account and AWS Region Starts with a lowercase letter Contains only lowercase letters a-z, the numbers 0-9 and the hyphen (-) Contains between 3 and 64 characters",
     ).optional(),
-  Tags: z.array(TagSchema).describe("List of tags to be added to the resource")
-    .optional(),
+  Tags: z.array(TagSchema).describe(
+    "List of tags to associate with the collection. Tag changes are applied in place without replacing the collection. Reading, adding, changing or removing tags requires the aoss:ListTagsForResource, aoss:TagResource and aoss:UntagResource permissions.",
+  ).optional(),
   Type: z.enum(["SEARCH", "TIMESERIES", "VECTORSEARCH"]).describe(
     "The possible types for the collection",
   ).optional(),
@@ -147,8 +148,9 @@ const InputsSchema = z.object({
     .describe(
       "The name of the collection. The name must meet the following criteria: Unique to your account and AWS Region Starts with a lowercase letter Contains only lowercase letters a-z, the numbers 0-9 and the hyphen (-) Contains between 3 and 64 characters",
     ).optional(),
-  Tags: z.array(TagSchema).describe("List of tags to be added to the resource")
-    .optional(),
+  Tags: z.array(TagSchema).describe(
+    "List of tags to associate with the collection. Tag changes are applied in place without replacing the collection. Reading, adding, changing or removing tags requires the aoss:ListTagsForResource, aoss:TagResource and aoss:UntagResource permissions.",
+  ).optional(),
   Type: z.enum(["SEARCH", "TIMESERIES", "VECTORSEARCH"]).describe(
     "The possible types for the collection",
   ).optional(),
@@ -201,7 +203,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for OpenSearchServerless Collection. Registered at `@swamp/aws/opensearchserverless/collection`. */
 export const model = {
   type: "@swamp/aws/opensearchserverless/collection",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -290,6 +292,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -408,7 +415,6 @@ export const model = {
           desiredState,
           [
             "Name",
-            "Tags",
             "Type",
             "StandbyReplicas",
             "CollectionGroupName",

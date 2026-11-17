@@ -242,10 +242,12 @@ const GlobalArgsSchema = z.object({
   SecurityProfileArns: z.array(
     z.string().regex(
       new RegExp(
-        "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/security-profile/[-a-zA-Z0-9]*$",
+        "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:(?:[0-9]{12}:instance/[-a-zA-Z0-9]*/security-profile/[-a-zA-Z0-9]*|aws:security-profile/[a-zA-Z][a-zA-Z0-9_-]{0,127})$",
       ),
     ),
-  ).describe("One or more security profile arns for the user").optional(),
+  ).describe(
+    "One or more customer-managed or AWS-managed security profile ARNs for the user.",
+  ).optional(),
   Tags: z.array(TagSchema).describe("One or more tags.").optional(),
   UserProficiencies: z.array(UserProficiencySchema).describe(
     "One or more predefined attributes assigned to a user, with a level that indicates how skilled they are.",
@@ -372,10 +374,12 @@ const InputsSchema = z.object({
   SecurityProfileArns: z.array(
     z.string().regex(
       new RegExp(
-        "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/security-profile/[-a-zA-Z0-9]*$",
+        "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:(?:[0-9]{12}:instance/[-a-zA-Z0-9]*/security-profile/[-a-zA-Z0-9]*|aws:security-profile/[a-zA-Z][a-zA-Z0-9_-]{0,127})$",
       ),
     ),
-  ).describe("One or more security profile arns for the user").optional(),
+  ).describe(
+    "One or more customer-managed or AWS-managed security profile ARNs for the user.",
+  ).optional(),
   Tags: z.array(TagSchema).describe("One or more tags.").optional(),
   UserProficiencies: z.array(UserProficiencySchema).describe(
     "One or more predefined attributes assigned to a user, with a level that indicates how skilled they are.",
@@ -414,7 +418,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect User. Registered at `@swamp/aws/connect/user`. */
 export const model = {
   type: "@swamp/aws/connect/user",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -493,6 +497,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -349,7 +349,6 @@ const GlobalArgsSchema = z.object({
       compressionAlgorithm: z.enum([
         "COMPRESSION_ALGORITHM_UNSPECIFIED",
         "ZLIB",
-        "ZSTD",
       ]).describe("Required. Specifies the compression algorithm to use.")
         .optional(),
       compressionMode: z.enum([
@@ -611,7 +610,6 @@ const GlobalArgsSchema = z.object({
         compressionAlgorithm: z.enum([
           "COMPRESSION_ALGORITHM_UNSPECIFIED",
           "ZLIB",
-          "ZSTD",
         ]).describe("Required. Specifies the compression algorithm to use.")
           .optional(),
         compressionMode: z.enum([
@@ -980,7 +978,6 @@ const InputsSchema = z.object({
       compressionAlgorithm: z.enum([
         "COMPRESSION_ALGORITHM_UNSPECIFIED",
         "ZLIB",
-        "ZSTD",
       ]).describe("Required. Specifies the compression algorithm to use.")
         .optional(),
       compressionMode: z.enum([
@@ -1242,7 +1239,6 @@ const InputsSchema = z.object({
         compressionAlgorithm: z.enum([
           "COMPRESSION_ALGORITHM_UNSPECIFIED",
           "ZLIB",
-          "ZSTD",
         ]).describe("Required. Specifies the compression algorithm to use.")
           .optional(),
         compressionMode: z.enum([
@@ -1333,7 +1329,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Pub/Sub Topics. Registered at `@swamp/gcp/pubsub/topics`. */
 export const model = {
   type: "@swamp/gcp/pubsub/topics",
-  version: "2026.11.16.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1611,6 +1607,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.16.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

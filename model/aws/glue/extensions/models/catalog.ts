@@ -38,6 +38,36 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const AssetsSyncConfigurationSchema = z.object({
+  Status: z.enum(["ENABLED", "DISABLED"]).describe(
+    "Whether asset synchronization is enabled.",
+  ),
+  RefreshIntervalMinutes: z.number().int().min(15).max(10080).describe(
+    "How often the crawler synchronizes assets, in minutes. Glue enforces a service-side minimum that may be higher than the minimum accepted here.",
+  ).optional(),
+});
+
+const LineageSyncConfigurationSchema = z.object({
+  Status: z.enum(["ENABLED", "DISABLED"]).describe(
+    "Whether lineage synchronization is enabled.",
+  ),
+  RefreshIntervalMinutes: z.number().int().min(15).max(10080).describe(
+    "How often the crawler synchronizes lineage, in minutes. Glue enforces a service-side minimum that may be higher than the minimum accepted here.",
+  ).optional(),
+});
+
+const SyncConfigurationSchema = z.object({
+  RoleArn: z.string().describe(
+    "The IAM role, in the catalog owner's account, that the crawlers Glue manages on your behalf assume.",
+  ),
+  AssetsSyncConfiguration: AssetsSyncConfigurationSchema.describe(
+    "Configuration for synchronizing assets from the external data source. Omitting this property on an update leaves the stored configuration unchanged; set Status to DISABLED to stop synchronizing assets.",
+  ).optional(),
+  LineageSyncConfiguration: LineageSyncConfigurationSchema.describe(
+    "Configuration for synchronizing lineage from the external data source. Omitting this property on an update leaves the stored configuration unchanged; set Status to DISABLED to stop synchronizing lineage.",
+  ).optional(),
+});
+
 const DataLakeAccessPropertiesSchema = z.object({
   DataLakeAccess: z.boolean().describe(
     "Turns on or off data lake access for Apache Spark applications that access Amazon Redshift databases in the Data Catalog from any non-Redshift engine.",
@@ -84,6 +114,35 @@ const TagSchema = z.object({
   Key: z.string().min(1).max(128).describe("The key name of the tag."),
   Value: z.string().min(0).max(256).describe("The value for the tag."),
 });
+
+const ErrorDetailStateSchema = z.object({
+  ErrorCode: z.string(),
+  ErrorMessage: z.string(),
+}).partial();
+
+const ManagedCrawlerDetailsStateSchema = z.object({
+  CrawlerArn: z.string(),
+  Status: z.string(),
+  Error: ErrorDetailStateSchema,
+}).partial();
+
+const AssetsSyncConfigurationStateSchema = z.object({
+  Status: z.string(),
+  RefreshIntervalMinutes: z.number(),
+  ManagedCrawlerDetails: ManagedCrawlerDetailsStateSchema,
+}).partial();
+
+const LineageSyncConfigurationStateSchema = z.object({
+  Status: z.string(),
+  RefreshIntervalMinutes: z.number(),
+  ManagedCrawlerDetails: ManagedCrawlerDetailsStateSchema,
+}).partial();
+
+const SyncConfigurationStateSchema = z.object({
+  RoleArn: z.string(),
+  AssetsSyncConfiguration: AssetsSyncConfigurationStateSchema,
+  LineageSyncConfiguration: LineageSyncConfigurationStateSchema,
+}).partial();
 
 const DataLakeAccessPropertiesStateSchema = z.object({
   DataLakeAccess: z.boolean(),
@@ -141,6 +200,12 @@ const GlobalArgsSchema = z.object({
     ConnectionName: z.string().describe(
       "The name of the connection to an external data source.",
     ).optional(),
+    ConnectionType: z.string().describe(
+      "The type of connection used to access the federated catalog. Synchronization is only supported for certain connection types.",
+    ).optional(),
+    SyncConfiguration: SyncConfigurationSchema.describe(
+      "Configuration for synchronizing a federated catalog with its external data source. Removing this property does not disable synchronization: Glue keeps the stored configuration for anything omitted from an update. To stop synchronizing, set the Status of each mode to DISABLED.",
+    ).optional(),
   }).describe(
     "A FederatedCatalog structure that references an entity outside the Glue Data Catalog.",
   ).optional(),
@@ -188,6 +253,8 @@ const StateSchema = z.object({
   FederatedCatalog: z.object({
     Identifier: z.string(),
     ConnectionName: z.string(),
+    ConnectionType: z.string(),
+    SyncConfiguration: SyncConfigurationStateSchema,
   }).partial().optional(),
   TargetRedshiftCatalog: z.object({
     CatalogArn: z.string(),
@@ -227,6 +294,12 @@ const InputsSchema = z.object({
     ).optional(),
     ConnectionName: z.string().describe(
       "The name of the connection to an external data source.",
+    ).optional(),
+    ConnectionType: z.string().describe(
+      "The type of connection used to access the federated catalog. Synchronization is only supported for certain connection types.",
+    ).optional(),
+    SyncConfiguration: SyncConfigurationSchema.describe(
+      "Configuration for synchronizing a federated catalog with its external data source. Removing this property does not disable synchronization: Glue keeps the stored configuration for anything omitted from an update. To stop synchronizing, set the Status of each mode to DISABLED.",
     ).optional(),
   }).describe(
     "A FederatedCatalog structure that references an entity outside the Glue Data Catalog.",
@@ -283,7 +356,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Glue Catalog. Registered at `@swamp/aws/glue/catalog`. */
 export const model = {
   type: "@swamp/aws/glue/catalog",
-  version: "2026.11.11.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -357,6 +430,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

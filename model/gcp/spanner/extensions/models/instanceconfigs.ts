@@ -158,19 +158,6 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   instanceConfig: z.object({
-    allowedProcessingUnits: z.array(z.object({
-      maxProcessingUnits: z.number().int().describe(
-        "The maximum value of processing units applicable to this interval, inclusive. If unset, there is no predefined limit to the supported number of processing units, although project quota limits still apply.",
-      ).optional(),
-      minProcessingUnits: z.number().int().describe(
-        "The minimum value of processing units applicable to this interval, inclusive.",
-      ).optional(),
-      processingUnitIncrement: z.number().int().describe(
-        "Allowed increments of processing units between “min” and “max”.",
-      ).optional(),
-    })).describe(
-      "Output only. Defines the ranges of allowed processing units supported by this instance configuration. If multiple ranges are specified, an instance using this configuration may use a valid increment in any of the given ranges. For example, an allowed_processing_units specification of `[{min_processing_units:100, max_processing_units:900, processing_unit_increment:100}, {min_processing_units:1000, processing_unit_increment:1000}]` specifies that the instance configuration supports instances with quantities of processing units in multiples of 100 processing units (100, 200, 300 and so on) up to and including 900 processing units and quantities that are at least 1000 processing units and multiples of 1000 processing units (1000, 2000, 3000 and so on).",
-    ).optional(),
     baseConfig: z.string().describe(
       "Base configuration name, e.g. projects//instanceConfigs/nam3, based on which this configuration is created. Only set for user-managed configurations. `base_config` must refer to a configuration of type `GOOGLE_MANAGED` in the same project as this configuration.",
     ).optional(),
@@ -260,13 +247,6 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
-  allowedProcessingUnits: z.array(
-    z.object({
-      maxProcessingUnits: z.number(),
-      minProcessingUnits: z.number(),
-      processingUnitIncrement: z.number(),
-    }).partial(),
-  ).optional(),
   baseConfig: z.string().optional(),
   configType: z.string().optional(),
   displayName: z.string().optional(),
@@ -306,19 +286,6 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   instanceConfig: z.object({
-    allowedProcessingUnits: z.array(z.object({
-      maxProcessingUnits: z.number().int().describe(
-        "The maximum value of processing units applicable to this interval, inclusive. If unset, there is no predefined limit to the supported number of processing units, although project quota limits still apply.",
-      ).optional(),
-      minProcessingUnits: z.number().int().describe(
-        "The minimum value of processing units applicable to this interval, inclusive.",
-      ).optional(),
-      processingUnitIncrement: z.number().int().describe(
-        "Allowed increments of processing units between “min” and “max”.",
-      ).optional(),
-    })).describe(
-      "Output only. Defines the ranges of allowed processing units supported by this instance configuration. If multiple ranges are specified, an instance using this configuration may use a valid increment in any of the given ranges. For example, an allowed_processing_units specification of `[{min_processing_units:100, max_processing_units:900, processing_unit_increment:100}, {min_processing_units:1000, processing_unit_increment:1000}]` specifies that the instance configuration supports instances with quantities of processing units in multiples of 100 processing units (100, 200, 300 and so on) up to and including 900 processing units and quantities that are at least 1000 processing units and multiples of 1000 processing units (1000, 2000, 3000 and so on).",
-    ).optional(),
     baseConfig: z.string().describe(
       "Base configuration name, e.g. projects//instanceConfigs/nam3, based on which this configuration is created. Only set for user-managed configurations. `base_config` must refer to a configuration of type `GOOGLE_MANAGED` in the same project as this configuration.",
     ).optional(),
@@ -433,7 +400,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Spanner InstanceConfigs. Registered at `@swamp/gcp/spanner/instanceconfigs`. */
 export const model = {
   type: "@swamp/gcp/spanner/instanceconfigs",
-  version: "2026.11.16.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -597,6 +564,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.16.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

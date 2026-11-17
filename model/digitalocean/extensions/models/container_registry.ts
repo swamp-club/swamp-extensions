@@ -62,6 +62,11 @@ const GlobalArgsSchema = z.object({
   ]).describe(
     "Slug of the region where registry data is stored. When not provided, a region will be selected.",
   ).optional(),
+  insights: z.object({
+    logs: z.boolean().optional(),
+  }).describe(
+    "An object specifying the Insights telemetry that the customer opts in to for the container registry. This is only accepted when creating a registry and is not returned in responses. If the object is omitted, or if `logs` is not set, the registry is created with logs not enabled.",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -98,13 +103,16 @@ const InputsSchema = z.object({
     "syd1",
     "atl1",
   ]).optional(),
+  insights: z.object({
+    logs: z.boolean().optional(),
+  }).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean container registry. Registered at `@swamp/digitalocean/container-registry`. */
 export const model = {
   type: "@swamp/digitalocean/container-registry",
-  version: "2026.10.23.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -176,6 +184,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.17.1",
+      description: "Added: insights",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -224,6 +237,7 @@ export const model = {
           body.subscription_tier_slug = g.subscription_tier_slug;
         }
         if (g.region !== undefined) body.region = g.region;
+        if (g.insights !== undefined) body.insights = g.insights;
         const result = await create(
           "/v2/registries",
           body,

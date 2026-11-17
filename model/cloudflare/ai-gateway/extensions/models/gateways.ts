@@ -105,6 +105,9 @@ const GlobalArgsSchema = z.object({
     .optional(),
   logpush: z.boolean().optional(),
   logpush_public_key: z.string().min(16).max(1024).optional(),
+  multiprovider_enabled: z.boolean().describe(
+    "Lets requests to a model use every provider that serves it. When off, a model uses only the providers it launched with, so a provider added later receives none of its traffic. A request that names providers (the cf-aig-allowed-providers header or routing.allowedProviders) can still use any of them. Model aliases (custom/) are not restricted.",
+  ).optional(),
   otel: z.array(z.object({
     authorization: z.string().max(256).optional(),
     content_type: z.enum(["json", "protobuf"]).optional(),
@@ -344,6 +347,7 @@ const InputsSchema = z.object({
     .optional(),
   logpush: z.boolean().optional(),
   logpush_public_key: z.string().min(16).max(1024).optional(),
+  multiprovider_enabled: z.boolean().optional(),
   otel: z.array(z.object({
     authorization: z.string().max(256).optional(),
     content_type: z.enum(["json", "protobuf"]).optional(),
@@ -396,7 +400,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Gateways. Registered at `@swamp/cloudflare/ai-gateway/gateways`. */
 export const model = {
   type: "@swamp/cloudflare/ai-gateway/gateways",
-  version: "2026.11.14.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -503,6 +507,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.17.1",
+      description: "Added: multiprovider_enabled",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -569,6 +578,9 @@ export const model = {
         if (g.logpush !== undefined) body.logpush = g.logpush;
         if (g.logpush_public_key !== undefined) {
           body.logpush_public_key = g.logpush_public_key;
+        }
+        if (g.multiprovider_enabled !== undefined) {
+          body.multiprovider_enabled = g.multiprovider_enabled;
         }
         if (g.otel !== undefined) body.otel = g.otel;
         if (g.rate_limiting_interval !== undefined) {
@@ -681,6 +693,12 @@ export const model = {
         }
         if (g.logpush_public_key !== undefined) {
           filters.push(["logpush_public_key", String(g.logpush_public_key)]);
+        }
+        if (g.multiprovider_enabled !== undefined) {
+          filters.push([
+            "multiprovider_enabled",
+            String(g.multiprovider_enabled),
+          ]);
         }
         if (g.rate_limiting_interval !== undefined) {
           filters.push([
@@ -862,6 +880,9 @@ export const model = {
         if (g.logpush_public_key !== undefined) {
           body.logpush_public_key = g.logpush_public_key;
         }
+        if (g.multiprovider_enabled !== undefined) {
+          body.multiprovider_enabled = g.multiprovider_enabled;
+        }
         if (g.otel !== undefined) body.otel = g.otel;
         if (g.rate_limiting_interval !== undefined) {
           body.rate_limiting_interval = g.rate_limiting_interval;
@@ -897,6 +918,7 @@ export const model = {
           "log_management_strategy",
           "logpush",
           "logpush_public_key",
+          "multiprovider_enabled",
           "otel",
           "rate_limiting_interval",
           "rate_limiting_limit",

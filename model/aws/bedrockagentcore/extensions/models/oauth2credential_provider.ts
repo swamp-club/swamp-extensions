@@ -571,7 +571,7 @@ const GlobalArgsSchema = z.object({
   ClientSecretArn: z.object({
     SecretArn: z.string().regex(
       new RegExp(
-        "^arn:(aws|aws-us-gov):secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
+        "^arn:aws(-cn|-us-gov)?:secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
       ),
     ).describe("The ARN of the secret in AWS Secrets Manager"),
   }).describe("The ARN of the client secret in AWS Secrets Manager").optional(),
@@ -719,7 +719,7 @@ const InputsSchema = z.object({
   ClientSecretArn: z.object({
     SecretArn: z.string().regex(
       new RegExp(
-        "^arn:(aws|aws-us-gov):secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
+        "^arn:aws(-cn|-us-gov)?:secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
       ),
     ).describe("The ARN of the secret in AWS Secrets Manager").optional(),
   }).describe("The ARN of the client secret in AWS Secrets Manager").optional(),
@@ -776,7 +776,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore OAuth2CredentialProvider. Registered at `@swamp/aws/bedrockagentcore/oauth2credential-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/oauth2credential-provider",
-  version: "2026.11.14.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.23.1",
@@ -860,6 +860,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.14.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

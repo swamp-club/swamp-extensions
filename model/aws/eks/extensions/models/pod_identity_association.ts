@@ -89,6 +89,27 @@ const GlobalArgsSchema = z.object({
   DisableSessionTags: z.boolean().describe(
     "The Disable Session Tags of the pod identity association.",
   ).optional(),
+  WorkloadIdentityConfig: z.object({
+    Enabled: z.boolean().describe(
+      "Whether workload identity is enabled for the association. Enabling it requires TemplateArn and ProviderArn, and cannot be combined with TargetRoleArn.",
+    ),
+    TemplateArn: z.string().min(1).regex(
+      new RegExp(
+        "^arn:aws[a-zA-Z-]*:iam::[0-9]{12}:workload-identity-template/[^/]+$",
+      ),
+    ).describe(
+      "The ARN of the customer-owned IAM workload identity template that renders the workload's SPIFFE identity.",
+    ).optional(),
+    ProviderArn: z.string().min(1).regex(
+      new RegExp(
+        "^arn:aws[a-zA-Z-]*:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-provider/[^/]+$",
+      ),
+    ).describe(
+      "The ARN of the customer-owned IAM workload identity provider that produces the trusted context assertion for the workload.",
+    ).optional(),
+  }).describe(
+    "The workload identity configuration of the pod identity association. When enabled, the association also provisions a SPIFFE identity for the workload. Setting Enabled to false disables workload identity and keeps the ARNs. Removing the property from the template leaves the association unchanged; set Enabled to false to disable workload identity.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
   ).optional(),
@@ -105,6 +126,11 @@ const StateSchema = z.object({
   Policy: z.string().optional(),
   ExternalId: z.string().optional(),
   DisableSessionTags: z.boolean().optional(),
+  WorkloadIdentityConfig: z.object({
+    Enabled: z.boolean(),
+    TemplateArn: z.string(),
+    ProviderArn: z.string(),
+  }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -137,6 +163,27 @@ const InputsSchema = z.object({
   DisableSessionTags: z.boolean().describe(
     "The Disable Session Tags of the pod identity association.",
   ).optional(),
+  WorkloadIdentityConfig: z.object({
+    Enabled: z.boolean().describe(
+      "Whether workload identity is enabled for the association. Enabling it requires TemplateArn and ProviderArn, and cannot be combined with TargetRoleArn.",
+    ).optional(),
+    TemplateArn: z.string().min(1).regex(
+      new RegExp(
+        "^arn:aws[a-zA-Z-]*:iam::[0-9]{12}:workload-identity-template/[^/]+$",
+      ),
+    ).describe(
+      "The ARN of the customer-owned IAM workload identity template that renders the workload's SPIFFE identity.",
+    ).optional(),
+    ProviderArn: z.string().min(1).regex(
+      new RegExp(
+        "^arn:aws[a-zA-Z-]*:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-provider/[^/]+$",
+      ),
+    ).describe(
+      "The ARN of the customer-owned IAM workload identity provider that produces the trusted context assertion for the workload.",
+    ).optional(),
+  }).describe(
+    "The workload identity configuration of the pod identity association. When enabled, the association also provisions a SPIFFE identity for the workload. Setting Enabled to false disables workload identity and keeps the ARNs. Removing the property from the template leaves the association unchanged; set Enabled to false to disable workload identity.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
   ).optional(),
@@ -161,7 +208,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EKS PodIdentityAssociation. Registered at `@swamp/aws/eks/pod-identity-association`. */
 export const model = {
   type: "@swamp/aws/eks/pod-identity-association",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -231,6 +278,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
+      description: "Added: WorkloadIdentityConfig",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

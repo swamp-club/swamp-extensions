@@ -39,7 +39,13 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const RequestBodyAssociatedResourceTypeConfigSchema = z.object({
-  DefaultSizeInspectionLimit: z.enum(["KB_16", "KB_32", "KB_48", "KB_64"]),
+  DefaultSizeInspectionLimit: z.enum([
+    "KB_8",
+    "KB_16",
+    "KB_32",
+    "KB_48",
+    "KB_64",
+  ]),
 });
 
 const ImmunityTimePropertySchema = z.object({
@@ -1656,7 +1662,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for WAFv2 WebACL. Registered at `@swamp/aws/wafv2/web-acl`. */
 export const model = {
   type: "@swamp/aws/wafv2/web-acl",
-  version: "2026.11.14.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1745,6 +1751,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.14.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

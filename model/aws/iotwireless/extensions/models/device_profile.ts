@@ -68,7 +68,7 @@ const GlobalArgsSchema = z.object({
   LoRaWAN: z.object({
     SupportsClassB: z.boolean().optional(),
     ClassBTimeout: z.number().int().min(0).max(1000).optional(),
-    PingSlotPeriod: z.number().int().min(128).max(4096).optional(),
+    PingSlotPeriod: z.number().int().min(32).max(4096).optional(),
     PingSlotDr: z.number().int().min(0).max(15).optional(),
     PingSlotFreq: z.number().int().min(1000000).max(16700000).optional(),
     SupportsClassC: z.boolean().optional(),
@@ -134,7 +134,7 @@ const InputsSchema = z.object({
   LoRaWAN: z.object({
     SupportsClassB: z.boolean().optional(),
     ClassBTimeout: z.number().int().min(0).max(1000).optional(),
-    PingSlotPeriod: z.number().int().min(128).max(4096).optional(),
+    PingSlotPeriod: z.number().int().min(32).max(4096).optional(),
     PingSlotDr: z.number().int().min(0).max(15).optional(),
     PingSlotFreq: z.number().int().min(1000000).max(16700000).optional(),
     SupportsClassC: z.boolean().optional(),
@@ -179,7 +179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IoTWireless DeviceProfile. Registered at `@swamp/aws/iotwireless/device-profile`. */
 export const model = {
   type: "@swamp/aws/iotwireless/device-profile",
-  version: "2026.11.08.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -243,6 +243,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

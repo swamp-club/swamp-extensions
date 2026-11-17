@@ -13,9 +13,8 @@ the live state in GCP. Available methods:
 - **delete** — remove the resource from GCP
 - **sync** — refresh all resource properties from the API
 
-Use
-`swamp model type describe @swamp/gcp/gmailpostmastertools/domains_trafficstats`
-to see the full list of configurable properties and available methods for this
+Use `swamp model type describe @swamp/gcp/gmailpostmastertools/domains_users` to
+see the full list of configurable properties and available methods for this
 model.
 
 ## Authentication
@@ -67,17 +66,17 @@ gcloud config set project my-project
 ## Usage
 
 ```bash
-# Create a new domains_trafficstats model
-swamp model create @swamp/gcp/gmailpostmastertools/domains_trafficstats my-domains_trafficstats
+# Create a new domains_users model
+swamp model create @swamp/gcp/gmailpostmastertools/domains_users my-domains_users
 
 # Edit the model to configure its properties
-swamp model edit my-domains_trafficstats
+swamp model edit my-domains_users
 
 # Create the resource in GCP
-swamp model method run my-domains_trafficstats create
+swamp model method run my-domains_users create
 
 # Sync current state from GCP
-swamp model method run my-domains_trafficstats sync
+swamp model method run my-domains_users sync
 ```
 
 ## License

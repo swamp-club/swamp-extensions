@@ -438,6 +438,10 @@ const GatewayConnectorFiltersSchema = z.object({
   AccessTypes: z.array(z.enum(["PUBLIC", "PRIVATE"])).optional(),
 });
 
+const GatewayConnectorDeregistrationDelaySchema = z.object({
+  TimeoutSeconds: z.number().int().min(0).max(3600).optional(),
+});
+
 const GatewayConnectorHealthCheckMatcherSchema = z.object({
   GrpcCode: z.string().optional(),
   HttpCode: z.string().optional(),
@@ -456,6 +460,7 @@ const GatewayConnectorHealthCheckSchema = z.object({
 
 const GatewayConnectorSchema = z.object({
   Filters: GatewayConnectorFiltersSchema.optional(),
+  DeregistrationDelay: GatewayConnectorDeregistrationDelaySchema.optional(),
   HealthCheck: GatewayConnectorHealthCheckSchema.optional(),
   PortName: z.string(),
 });
@@ -667,6 +672,10 @@ const GatewayConnectorFiltersStateSchema = z.object({
   AccessTypes: z.array(z.string()),
 }).partial();
 
+const GatewayConnectorDeregistrationDelayStateSchema = z.object({
+  TimeoutSeconds: z.number(),
+}).partial();
+
 const GatewayConnectorHealthCheckMatcherStateSchema = z.object({
   GrpcCode: z.string(),
   HttpCode: z.string(),
@@ -685,6 +694,7 @@ const GatewayConnectorHealthCheckStateSchema = z.object({
 
 const GatewayConnectorStateSchema = z.object({
   Filters: GatewayConnectorFiltersStateSchema,
+  DeregistrationDelay: GatewayConnectorDeregistrationDelayStateSchema,
   HealthCheck: GatewayConnectorHealthCheckStateSchema,
   PortName: z.string(),
 }).partial();
@@ -1099,7 +1109,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECS Service. Registered at `@swamp/aws/ecs/service`. */
 export const model = {
   type: "@swamp/aws/ecs/service",
-  version: "2026.11.08.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -1228,6 +1238,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

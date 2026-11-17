@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/vercel/ai-gateway"
-version: "2026.10.29.1"
+version: "2026.11.17.1"
 license: "AGPL-3.0-or-later"
 description: "Vercel ai-gateway infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,9 +11,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: byok_credentials
+  - Added: virtual_model_configs
 models:
   - byok_credentials.ts
+  - virtual_model_configs.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

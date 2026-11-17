@@ -557,7 +557,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   networkInfo: z.object({
     imei: z.string().describe(
-      "IMEI number of the GSM device. For example, A1000031212.",
+      "IMEI number of the GSM device. For example, A1000031212. This value corresponds to the result of TelephonyManager.getImei()(https://developer.android.com/reference/android/telephony/TelephonyManager#getImei()). On dual-SIM devices, reports the IMEI associated with the default active subscription, such as the IMEI of the eSIM slot when only an eSIM is active.",
     ).optional(),
     meid: z.string().describe(
       "MEID number of the CDMA device. For example, A00000292788E1.",
@@ -1500,7 +1500,7 @@ const InputsSchema = z.object({
   ).optional(),
   networkInfo: z.object({
     imei: z.string().describe(
-      "IMEI number of the GSM device. For example, A1000031212.",
+      "IMEI number of the GSM device. For example, A1000031212. This value corresponds to the result of TelephonyManager.getImei()(https://developer.android.com/reference/android/telephony/TelephonyManager#getImei()). On dual-SIM devices, reports the IMEI associated with the default active subscription, such as the IMEI of the eSIM slot when only an eSIM is active.",
     ).optional(),
     meid: z.string().describe(
       "MEID number of the CDMA device. For example, A00000292788E1.",
@@ -1809,7 +1809,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Android Management Enterprises.Devices. Registered at `@swamp/gcp/androidmanagement/enterprises-devices`. */
 export const model = {
   type: "@swamp/gcp/androidmanagement/enterprises-devices",
-  version: "2026.11.13.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1983,6 +1983,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

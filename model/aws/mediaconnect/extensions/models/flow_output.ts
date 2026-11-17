@@ -95,6 +95,15 @@ const SecretsManagerEncryptionKeyConfigurationSchema = z.object({
   ),
 });
 
+const TlsEncryptionSchema = z.object({
+  EncryptionType: z.enum(["PUBLIC"]).optional(),
+  EncryptionConfiguration: z.object({
+    Public: z.record(z.string(), z.unknown()).describe(
+      "The TLS encryption configuration for destinations that present a certificate from a publicly trusted certificate authority. This type does not require any additional settings.",
+    ).optional(),
+  }).describe("The configuration settings for TLS encryption."),
+});
+
 const TagSchema = z.object({
   Key: z.string(),
   Value: z.string(),
@@ -125,6 +134,13 @@ const MediaStreamOutputConfigurationStateSchema = z.object({
 const SecretsManagerEncryptionKeyConfigurationStateSchema = z.object({
   SecretArn: z.string(),
   RoleArn: z.string(),
+}).partial();
+
+const TlsEncryptionStateSchema = z.object({
+  EncryptionType: z.string(),
+  EncryptionConfiguration: z.object({
+    Public: z.record(z.string(), z.unknown()),
+  }).partial(),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -208,6 +224,7 @@ const GlobalArgsSchema = z.object({
     "st2110-jpegxs",
     "cdi",
     "ndi-speed-hq",
+    "rtmp-push",
   ]).describe("The protocol that is used by the source or output.").optional(),
   RemoteId: z.string().describe("The remote ID for the Zixi-pull stream.")
     .optional(),
@@ -256,6 +273,19 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "The configuration that defines how content is encrypted during transit between the MediaConnect router and a MediaConnect flow.",
   ).optional(),
+  RtmpPushSettings: z.object({
+    ApplicationName: z.string().describe(
+      "The name of the RTMP application on the destination server. Together with the stream name, the application name forms the RTMP URL path, in the pattern rtmp://destinationAddress/applicationName/streamName.",
+    ),
+    StreamName: z.string().describe(
+      "The name of the RTMP stream that the output publishes to the destination application. The stream name forms the final segment of the RTMP URL path.",
+    ),
+    TlsEncryption: TlsEncryptionSchema.describe(
+      "The Transport Layer Security (TLS) encryption settings used to establish a secure connection to a destination.",
+    ).optional(),
+  }).describe(
+    "The settings for an output that pushes a stream to a destination using the RTMP (Real-Time Messaging Protocol) protocol, or RTMPS (RTMP over TLS) when TLS encryption is specified. These settings include the application and stream names, and optional TLS encryption configuration.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "Key-value pairs that can be used to tag and organize this flow output.",
   ).optional(),
@@ -299,6 +329,11 @@ const StateSchema = z.object({
       SecretsManager: SecretsManagerEncryptionKeyConfigurationStateSchema,
       Automatic: z.record(z.string(), z.unknown()),
     }).partial(),
+  }).partial().optional(),
+  RtmpPushSettings: z.object({
+    ApplicationName: z.string(),
+    StreamName: z.string(),
+    TlsEncryption: TlsEncryptionStateSchema,
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -371,6 +406,7 @@ const InputsSchema = z.object({
     "st2110-jpegxs",
     "cdi",
     "ndi-speed-hq",
+    "rtmp-push",
   ]).describe("The protocol that is used by the source or output.").optional(),
   RemoteId: z.string().describe("The remote ID for the Zixi-pull stream.")
     .optional(),
@@ -420,6 +456,19 @@ const InputsSchema = z.object({
   }).describe(
     "The configuration that defines how content is encrypted during transit between the MediaConnect router and a MediaConnect flow.",
   ).optional(),
+  RtmpPushSettings: z.object({
+    ApplicationName: z.string().describe(
+      "The name of the RTMP application on the destination server. Together with the stream name, the application name forms the RTMP URL path, in the pattern rtmp://destinationAddress/applicationName/streamName.",
+    ).optional(),
+    StreamName: z.string().describe(
+      "The name of the RTMP stream that the output publishes to the destination application. The stream name forms the final segment of the RTMP URL path.",
+    ).optional(),
+    TlsEncryption: TlsEncryptionSchema.describe(
+      "The Transport Layer Security (TLS) encryption settings used to establish a secure connection to a destination.",
+    ).optional(),
+  }).describe(
+    "The settings for an output that pushes a stream to a destination using the RTMP (Real-Time Messaging Protocol) protocol, or RTMPS (RTMP over TLS) when TLS encryption is specified. These settings include the application and stream names, and optional TLS encryption configuration.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "Key-value pairs that can be used to tag and organize this flow output.",
   ).optional(),
@@ -444,7 +493,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaConnect FlowOutput. Registered at `@swamp/aws/mediaconnect/flow-output`. */
 export const model = {
   type: "@swamp/aws/mediaconnect/flow-output",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -529,6 +578,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
+      description: "Added: RtmpPushSettings",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

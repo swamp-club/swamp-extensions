@@ -49,6 +49,15 @@ const TagSchema = z.object({
   Value: z.string(),
 });
 
+const ManualRtmpPushNamingConfigurationSchema = z.object({
+  ApplicationName: z.string().describe(
+    "The name of the RTMP application. Together with the stream name, the application name forms the RTMP URL path, in the pattern rtmp://ingestAddress/applicationName/streamName.",
+  ),
+  StreamName: z.string().describe(
+    "The name of the RTMP stream. The stream name forms the final segment of the RTMP URL path.",
+  ),
+});
+
 const VpcInterfaceAttachmentStateSchema = z.object({
   VpcInterfaceName: z.string(),
 }).partial();
@@ -56,6 +65,11 @@ const VpcInterfaceAttachmentStateSchema = z.object({
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
+}).partial();
+
+const ManualRtmpPushNamingConfigurationStateSchema = z.object({
+  ApplicationName: z.string(),
+  StreamName: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -159,6 +173,7 @@ const GlobalArgsSchema = z.object({
     "rist",
     "srt-listener",
     "srt-caller",
+    "rtmp-push",
   ]).describe("The protocol that is used by the source.").optional(),
   SenderIpAddress: z.string().describe(
     "The IP address that the flow communicates with to initiate connection with the sender for fujitsu-qos protocol.",
@@ -183,6 +198,20 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   WhitelistCidr: z.string().describe(
     "The range of IP addresses that should be allowed to contribute content to your source. These IP addresses should be in the form of a Classless Inter-Domain Routing (CIDR) block; for example, 10.0.0.0/16.",
+  ).optional(),
+  RtmpPushSettings: z.object({
+    NamingConfiguration: z.object({
+      Manual: ManualRtmpPushNamingConfigurationSchema.describe(
+        "The manual RTMP naming configuration, where you specify the application and stream names.",
+      ).optional(),
+      Automatic: z.record(z.string(), z.unknown()).describe(
+        "The automatic RTMP naming configuration, where MediaConnect generates the application and stream names. This type does not require any additional settings.",
+      ).optional(),
+    }).describe(
+      "The configuration settings for the RTMP (Real-Time Messaging Protocol) application and stream names.",
+    ),
+  }).describe(
+    "The settings for the RTMP (Real-Time Messaging Protocol) source.",
   ).optional(),
 });
 
@@ -222,6 +251,16 @@ const StateSchema = z.object({
   Tags: z.array(TagStateSchema).optional(),
   VpcInterfaceName: z.string().optional(),
   WhitelistCidr: z.string().optional(),
+  RtmpPushSettings: z.object({
+    NamingConfiguration: z.object({
+      Manual: ManualRtmpPushNamingConfigurationStateSchema,
+      Automatic: z.record(z.string(), z.unknown()),
+    }).partial(),
+  }).partial().optional(),
+  RtmpPushDetails: z.object({
+    ApplicationName: z.string(),
+    StreamName: z.string(),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -317,6 +356,7 @@ const InputsSchema = z.object({
     "rist",
     "srt-listener",
     "srt-caller",
+    "rtmp-push",
   ]).describe("The protocol that is used by the source.").optional(),
   SenderIpAddress: z.string().describe(
     "The IP address that the flow communicates with to initiate connection with the sender for fujitsu-qos protocol.",
@@ -342,6 +382,20 @@ const InputsSchema = z.object({
   WhitelistCidr: z.string().describe(
     "The range of IP addresses that should be allowed to contribute content to your source. These IP addresses should be in the form of a Classless Inter-Domain Routing (CIDR) block; for example, 10.0.0.0/16.",
   ).optional(),
+  RtmpPushSettings: z.object({
+    NamingConfiguration: z.object({
+      Manual: ManualRtmpPushNamingConfigurationSchema.describe(
+        "The manual RTMP naming configuration, where you specify the application and stream names.",
+      ).optional(),
+      Automatic: z.record(z.string(), z.unknown()).describe(
+        "The automatic RTMP naming configuration, where MediaConnect generates the application and stream names. This type does not require any additional settings.",
+      ).optional(),
+    }).describe(
+      "The configuration settings for the RTMP (Real-Time Messaging Protocol) application and stream names.",
+    ).optional(),
+  }).describe(
+    "The settings for the RTMP (Real-Time Messaging Protocol) source.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -363,7 +417,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaConnect FlowSource. Registered at `@swamp/aws/mediaconnect/flow-source`. */
 export const model = {
   type: "@swamp/aws/mediaconnect/flow-source",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -433,6 +487,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
+      description: "Added: RtmpPushSettings",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

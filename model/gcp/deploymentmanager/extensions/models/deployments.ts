@@ -290,6 +290,9 @@ const StateSchema = z.object({
       }).partial(),
     }).partial(),
     getVersionOperationMetadata: z.object({
+      inlineHbomInfo: z.object({
+        hardwareComponentInfo: z.record(z.string(), z.unknown()),
+      }).partial(),
       inlineSbomInfo: z.object({
         currentComponentVersions: z.record(z.string(), z.unknown()),
         targetComponentVersions: z.record(z.string(), z.unknown()),
@@ -307,6 +310,22 @@ const StateSchema = z.object({
       troubleshootOutput: z.string(),
     }).partial(),
     kind: z.string(),
+    microVmsExportOperationMetadata: z.object({
+      archiveSha256: z.string(),
+      bucketName: z.string(),
+      bytesTransferred: z.string(),
+      filesTransferred: z.string(),
+      objectName: z.string(),
+    }).partial(),
+    microVmsImportOperationMetadata: z.object({
+      archiveSha256: z.string(),
+      bucketName: z.string(),
+      bytesTransferred: z.string(),
+      filesTransferred: z.string(),
+      objectName: z.string(),
+      phase: z.string(),
+      totalBytes: z.string(),
+    }).partial(),
     name: z.string(),
     operationGroupId: z.string(),
     operationType: z.string(),
@@ -445,7 +464,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Deployment Manager Deployments. Registered at `@swamp/gcp/deploymentmanager/deployments`. */
 export const model = {
   type: "@swamp/gcp/deploymentmanager/deployments",
-  version: "2026.11.13.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -637,6 +656,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

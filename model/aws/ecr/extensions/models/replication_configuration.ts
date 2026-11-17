@@ -60,6 +60,12 @@ const ReplicationDestinationSchema = z.object({
   ),
 });
 
+const DeleteReplicationSchema = z.object({
+  Enabled: z.boolean().describe(
+    "Whether image deletions and image tag removals in the source registry are replicated to the replication destinations.",
+  ),
+});
+
 const ReplicationRuleSchema = z.object({
   RepositoryFilters: z.array(RepositoryFilterSchema).describe(
     "An array of objects representing the filters for a replication rule. Specifying a repository filter for a replication rule provides a method for controlling which repositories in a private registry are replicated.",
@@ -67,6 +73,7 @@ const ReplicationRuleSchema = z.object({
   Destinations: z.array(ReplicationDestinationSchema).describe(
     "An array of objects representing the destination for a replication rule.",
   ),
+  DeleteReplication: DeleteReplicationSchema.optional(),
 });
 
 const RepositoryFilterStateSchema = z.object({
@@ -79,9 +86,14 @@ const ReplicationDestinationStateSchema = z.object({
   RegistryId: z.string(),
 }).partial();
 
+const DeleteReplicationStateSchema = z.object({
+  Enabled: z.boolean(),
+}).partial();
+
 const ReplicationRuleStateSchema = z.object({
   RepositoryFilters: z.array(RepositoryFilterStateSchema),
   Destinations: z.array(ReplicationDestinationStateSchema),
+  DeleteReplication: DeleteReplicationStateSchema,
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -148,7 +160,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECR ReplicationConfiguration. Registered at `@swamp/aws/ecr/replication-configuration`. */
 export const model = {
   type: "@swamp/aws/ecr/replication-configuration",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -217,6 +229,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

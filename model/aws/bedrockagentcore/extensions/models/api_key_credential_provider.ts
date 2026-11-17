@@ -89,7 +89,7 @@ const GlobalArgsSchema = z.object({
   ApiKeySecretArn: z.object({
     SecretArn: z.string().regex(
       new RegExp(
-        "^arn:(aws|aws-us-gov):secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
+        "^arn:aws(-cn|-us-gov)?:secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
       ),
     ).describe("The ARN of the secret in AWS Secrets Manager"),
   }).describe("The ARN of the API key secret in AWS Secrets Manager")
@@ -146,7 +146,7 @@ const InputsSchema = z.object({
   ApiKeySecretArn: z.object({
     SecretArn: z.string().regex(
       new RegExp(
-        "^arn:(aws|aws-us-gov):secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
+        "^arn:aws(-cn|-us-gov)?:secretsmanager:[A-Za-z0-9-]{1,64}:[0-9]{12}:secret:[a-zA-Z0-9-_/+=.@!]+$",
       ),
     ).describe("The ARN of the secret in AWS Secrets Manager").optional(),
   }).describe("The ARN of the API key secret in AWS Secrets Manager")
@@ -175,7 +175,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore ApiKeyCredentialProvider. Registered at `@swamp/aws/bedrockagentcore/api-key-credential-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/api-key-credential-provider",
-  version: "2026.11.08.2",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.03.2",
@@ -244,6 +244,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

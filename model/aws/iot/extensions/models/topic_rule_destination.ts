@@ -54,7 +54,7 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  Status: z.enum(["ENABLED", "IN_PROGRESS", "DISABLED"]).describe(
+  Status: z.enum(["ENABLED", "IN_PROGRESS", "DISABLED", "ERROR"]).describe(
     "The status of the TopicRuleDestination.",
   ).optional(),
   HttpUrlProperties: z.object({
@@ -113,7 +113,7 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  Status: z.enum(["ENABLED", "IN_PROGRESS", "DISABLED"]).describe(
+  Status: z.enum(["ENABLED", "IN_PROGRESS", "DISABLED", "ERROR"]).describe(
     "The status of the TopicRuleDestination.",
   ).optional(),
   HttpUrlProperties: z.object({
@@ -162,7 +162,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IoT TopicRuleDestination. Registered at `@swamp/aws/iot/topic-rule-destination`. */
 export const model = {
   type: "@swamp/aws/iot/topic-rule-destination",
-  version: "2026.11.08.1",
+  version: "2026.11.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -231,6 +231,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
