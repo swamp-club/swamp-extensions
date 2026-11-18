@@ -1198,7 +1198,7 @@ const GlobalArgsSchema = z.object({
       "The time that the broadcast actually started. This value will not be available until the broadcast begins.",
     ).optional(),
     concurrentViewers: z.string().describe(
-      "The number of viewers currently watching the broadcast. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended.",
+      "The number of viewers watching the broadcast at the time of the request. This count includes co-viewers when multiple people watch together on a television screen. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended. The concurrent viewer counts that the YouTube Data API returns might differ from the processed, despammed concurrent viewer counts available through YouTube Analytics. Learn more about live streaming metrics in the [YouTube Help Center](https://support.google.com/youtube/answer/2853833).",
     ).optional(),
     scheduledEndTime: z.string().describe(
       "The time that the broadcast is scheduled to end. If the value is empty or the property is not present, then the broadcast is scheduled to continue indefinitely.",
@@ -1470,7 +1470,7 @@ const GlobalArgsSchema = z.object({
       "The number of users who have indicated that they liked the video by giving it a positive rating.",
     ).optional(),
     viewCount: z.string().describe(
-      "The number of times the video has been viewed.",
+      "The number of times the video has been viewed. For all video formats (long-form, Live, and Shorts), `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts), `viewCount` includes co-views when multiple people watch together on a television screen.",
     ).optional(),
   }).describe("The statistics object contains statistics about the video.")
     .optional(),
@@ -2923,7 +2923,7 @@ const InputsSchema = z.object({
       "The time that the broadcast actually started. This value will not be available until the broadcast begins.",
     ).optional(),
     concurrentViewers: z.string().describe(
-      "The number of viewers currently watching the broadcast. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended.",
+      "The number of viewers watching the broadcast at the time of the request. This count includes co-viewers when multiple people watch together on a television screen. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended. The concurrent viewer counts that the YouTube Data API returns might differ from the processed, despammed concurrent viewer counts available through YouTube Analytics. Learn more about live streaming metrics in the [YouTube Help Center](https://support.google.com/youtube/answer/2853833).",
     ).optional(),
     scheduledEndTime: z.string().describe(
       "The time that the broadcast is scheduled to end. If the value is empty or the property is not present, then the broadcast is scheduled to continue indefinitely.",
@@ -3195,7 +3195,7 @@ const InputsSchema = z.object({
       "The number of users who have indicated that they liked the video by giving it a positive rating.",
     ).optional(),
     viewCount: z.string().describe(
-      "The number of times the video has been viewed.",
+      "The number of times the video has been viewed. For all video formats (long-form, Live, and Shorts), `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts), `viewCount` includes co-views when multiple people watch together on a television screen.",
     ).optional(),
   }).describe("The statistics object contains statistics about the video.")
     .optional(),
@@ -3378,7 +3378,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Videos. Registered at `@swamp/gcp/youtube/videos`. */
 export const model = {
   type: "@swamp/gcp/youtube/videos",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3562,6 +3562,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

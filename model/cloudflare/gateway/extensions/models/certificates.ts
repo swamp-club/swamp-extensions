@@ -35,6 +35,9 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
   ),
+  region: z.string().describe(
+    "Pin the generated certificate authority's key material to one of the account's selected Data Localization Suite regions. **Important**: This field is only settable during certificate creation. Certificates become immutable after creation - use the `/activate` and `/deactivate` endpoints to manage certificate lifecycle.",
+  ).optional(),
   validity_period_days: z.number().int().describe(
     "Sets the certificate validity period in days (range: 1-10,950 days / ~30 years). Defaults to 1,825 days (5 years). **Important**: This field is only settable during the certificate creation.  Certificates becomes immutable after creation - use the `/activate` and `/deactivate` endpoints to manage certificate lifecycle.",
   ).optional(),
@@ -70,6 +73,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   name: z.string().optional(),
+  region: z.string().optional(),
   validity_period_days: z.number().int().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -79,7 +83,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Certificates. Registered at `@swamp/cloudflare/gateway/certificates`. */
 export const model = {
   type: "@swamp/cloudflare/gateway/certificates",
-  version: "2026.10.23.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -121,6 +125,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: region",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -150,6 +159,7 @@ export const model = {
         const g = context.globalArgs;
         const endpoint = "/accounts/" + g.account_id + "/gateway/certificates";
         const body: Record<string, unknown> = {};
+        if (g.region !== undefined) body.region = g.region;
         if (g.validity_period_days !== undefined) {
           body.validity_period_days = g.validity_period_days;
         }
@@ -207,6 +217,7 @@ export const model = {
         const g = context.globalArgs;
         const endpoint = "/accounts/" + g.account_id + "/gateway/certificates";
         const filters: [string, string][] = [];
+        if (g.region !== undefined) filters.push(["region", String(g.region)]);
         if (g.validity_period_days !== undefined) {
           filters.push([
             "validity_period_days",

@@ -54,7 +54,7 @@ const TagSchema = z.object({
   Key: z.string().min(1).max(128).describe(
     "A unique identifier for the tag. The combination of tag keys and values can help you organize and categorize your resources.",
   ),
-  Value: z.string().min(1).max(256).describe(
+  Value: z.string().min(0).max(256).describe(
     "The value for the specified tag key.",
   ),
 });
@@ -211,7 +211,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudWatch CompositeAlarm. Registered at `@swamp/aws/cloudwatch/composite-alarm`. */
 export const model = {
   type: "@swamp/aws/cloudwatch/composite-alarm",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -290,6 +290,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

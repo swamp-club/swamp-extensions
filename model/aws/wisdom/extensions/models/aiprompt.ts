@@ -73,6 +73,12 @@ const GlobalArgsSchema = z.object({
     .optional(),
   Tags: z.record(z.string(), z.string().min(1).max(256)).optional(),
   TemplateConfiguration: z.record(z.string(), z.unknown()).optional(),
+  InferenceConfiguration: z.object({
+    Temperature: z.number().min(0).max(1).optional(),
+    TopP: z.number().min(0).max(1).optional(),
+    TopK: z.number().int().min(0).max(200).optional(),
+    MaxTokensToSample: z.number().int().min(1).max(4096).optional(),
+  }).optional(),
   TemplateType: z.enum(["TEXT"]).optional(),
   Type: z.enum([
     "ANSWER_GENERATION",
@@ -101,6 +107,12 @@ const StateSchema = z.object({
   Name: z.string().optional(),
   Tags: z.record(z.string(), z.unknown()).optional(),
   TemplateConfiguration: z.record(z.string(), z.unknown()).optional(),
+  InferenceConfiguration: z.object({
+    Temperature: z.number(),
+    TopP: z.number(),
+    TopK: z.number(),
+    MaxTokensToSample: z.number(),
+  }).partial().optional(),
   TemplateType: z.string().optional(),
   Type: z.string().optional(),
   ModifiedTimeSeconds: z.number().optional(),
@@ -133,6 +145,12 @@ const InputsSchema = z.object({
     .optional(),
   Tags: z.record(z.string(), z.string().min(1).max(256)).optional(),
   TemplateConfiguration: z.record(z.string(), z.unknown()).optional(),
+  InferenceConfiguration: z.object({
+    Temperature: z.number().min(0).max(1).optional(),
+    TopP: z.number().min(0).max(1).optional(),
+    TopK: z.number().int().min(0).max(200).optional(),
+    MaxTokensToSample: z.number().int().min(1).max(4096).optional(),
+  }).optional(),
   TemplateType: z.enum(["TEXT"]).optional(),
   Type: z.enum([
     "ANSWER_GENERATION",
@@ -169,7 +187,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Wisdom AIPrompt. Registered at `@swamp/aws/wisdom/aiprompt`. */
 export const model = {
   type: "@swamp/aws/wisdom/aiprompt",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -244,6 +262,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: InferenceConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

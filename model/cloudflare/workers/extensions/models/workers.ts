@@ -51,7 +51,6 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   observability: z.object({
     agents: z.object({
-      destinations: z.array(z.string()).optional(),
       enabled: z.boolean().optional(),
       head_sampling_rate: z.number().optional(),
       persist: z.boolean().optional(),
@@ -90,7 +89,6 @@ const GlobalArgsSchema = z.object({
     logpush: z.boolean().optional(),
     observability: z.object({
       agents: z.object({
-        destinations: z.array(z.string()).optional(),
         enabled: z.boolean().optional(),
         head_sampling_rate: z.number().optional(),
         persist: z.boolean().optional(),
@@ -197,7 +195,6 @@ const ResourceSchema = z.object({
   name: z.string().optional(),
   observability: z.object({
     agents: z.object({
-      destinations: z.array(z.string()).optional(),
       enabled: z.boolean().optional(),
       head_sampling_rate: z.number().optional(),
       persist: z.boolean().optional(),
@@ -236,7 +233,6 @@ const ResourceSchema = z.object({
     logpush: z.boolean().optional(),
     observability: z.object({
       agents: z.object({
-        destinations: z.array(z.string()).optional(),
         enabled: z.boolean().optional(),
         head_sampling_rate: z.number().optional(),
         persist: z.boolean().optional(),
@@ -331,7 +327,6 @@ const InputsSchema = z.object({
   name: z.string().regex(new RegExp("^[a-z0-9_][a-z0-9-_]*$")).optional(),
   observability: z.object({
     agents: z.object({
-      destinations: z.array(z.string()).optional(),
       enabled: z.boolean().optional(),
       head_sampling_rate: z.number().optional(),
       persist: z.boolean().optional(),
@@ -370,7 +365,6 @@ const InputsSchema = z.object({
     logpush: z.boolean().optional(),
     observability: z.object({
       agents: z.object({
-        destinations: z.array(z.string()).optional(),
         enabled: z.boolean().optional(),
         head_sampling_rate: z.number().optional(),
         persist: z.boolean().optional(),
@@ -460,7 +454,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Workers. Registered at `@swamp/cloudflare/workers/workers`. */
 export const model = {
   type: "@swamp/cloudflare/workers/workers",
-  version: "2026.11.11.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -539,6 +533,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

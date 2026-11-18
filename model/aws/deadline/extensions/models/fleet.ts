@@ -119,7 +119,14 @@ const Ec2EbsVolumeSchema = z.object({
 });
 
 const AcceleratorSelectionSchema = z.object({
-  Name: z.enum(["t4", "a10g", "l4", "l40s", "rtx-pro-server-6000"]),
+  Name: z.enum([
+    "t4",
+    "a10g",
+    "l4",
+    "l40s",
+    "rtx-pro-server-6000",
+    "rtx-pro-4500",
+  ]),
   Runtime: z.string().min(1).max(100).optional(),
 });
 
@@ -440,7 +447,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Deadline Fleet. Registered at `@swamp/aws/deadline/fleet`. */
 export const model = {
   type: "@swamp/aws/deadline/fleet",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -529,6 +536,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

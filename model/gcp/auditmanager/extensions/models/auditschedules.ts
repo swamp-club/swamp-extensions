@@ -179,6 +179,11 @@ const GlobalArgsSchema = z.object({
   ).describe(
     'Optional. Maps dynamic parameter overrides by Cloud Control resource name at execution time. For example, `{"organizations/123/locations/global/cloudControls/control-1": {parameters: [...]}}`',
   ).optional(),
+  reportExportFormats: z.array(
+    z.enum(["REPORT_EXPORT_FORMAT_UNSPECIFIED", "REPORT_EXPORT_FORMAT_PDF"]),
+  ).describe(
+    "Optional. Formats in which to export each scheduled audit report, in addition to the ODF report. Each format can be listed only once.",
+  ).optional(),
   reportFormat: z.enum([
     "AUDIT_REPORT_FORMAT_UNSPECIFIED",
     "AUDIT_REPORT_FORMAT_ODF",
@@ -233,6 +238,7 @@ const StateSchema = z.object({
   name: z.string(),
   nextRunTime: z.string().optional(),
   parameterOverrides: z.record(z.string(), z.unknown()).optional(),
+  reportExportFormats: z.array(z.string()).optional(),
   reportFormat: z.string().optional(),
   scheduleConfig: z.object({
     endTime: z.string(),
@@ -287,6 +293,11 @@ const InputsSchema = z.object({
     }),
   ).describe(
     'Optional. Maps dynamic parameter overrides by Cloud Control resource name at execution time. For example, `{"organizations/123/locations/global/cloudControls/control-1": {parameters: [...]}}`',
+  ).optional(),
+  reportExportFormats: z.array(
+    z.enum(["REPORT_EXPORT_FORMAT_UNSPECIFIED", "REPORT_EXPORT_FORMAT_PDF"]),
+  ).describe(
+    "Optional. Formats in which to export each scheduled audit report, in addition to the ODF report. Each format can be listed only once.",
   ).optional(),
   reportFormat: z.enum([
     "AUDIT_REPORT_FORMAT_UNSPECIFIED",
@@ -358,7 +369,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Audit Manager AuditSchedules. Registered at `@swamp/gcp/auditmanager/auditschedules`. */
 export const model = {
   type: "@swamp/gcp/auditmanager/auditschedules",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -383,6 +394,11 @@ export const model = {
     {
       toVersion: "2026.11.13.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: reportExportFormats",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -420,6 +436,9 @@ export const model = {
         if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["parameterOverrides"] !== undefined) {
           body["parameterOverrides"] = g["parameterOverrides"];
+        }
+        if (g["reportExportFormats"] !== undefined) {
+          body["reportExportFormats"] = g["reportExportFormats"];
         }
         if (g["reportFormat"] !== undefined) {
           body["reportFormat"] = g["reportFormat"];
@@ -548,6 +567,9 @@ export const model = {
         if (g["gcsUri"] !== undefined) body["gcsUri"] = g["gcsUri"];
         if (g["parameterOverrides"] !== undefined) {
           body["parameterOverrides"] = g["parameterOverrides"];
+        }
+        if (g["reportExportFormats"] !== undefined) {
+          body["reportExportFormats"] = g["reportExportFormats"];
         }
         if (g["reportFormat"] !== undefined) {
           body["reportFormat"] = g["reportFormat"];

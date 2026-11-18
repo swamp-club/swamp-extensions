@@ -259,7 +259,7 @@ const GlobalArgsSchema = z.object({
       "Seconds of a minute. Must be greater than or equal to 0 and typically must be less than or equal to 59. An API may allow the value 60 if it allows leap-seconds.",
     ).optional(),
   }).describe(
-    "Optional time of day, in UTC, that submissions for this course work are due. This must be specified if `due_date` is specified.",
+    "Optional time of day, in UTC, that submissions for this course work are due. If `due_time` is not specified on course work with a `due_date`, the course work's `due_time` is set to `23:59` on the due date.",
   ).optional(),
   gradeCategory: z.object({
     defaultGradeDenominator: z.number().int().describe(
@@ -560,7 +560,7 @@ const InputsSchema = z.object({
       "Seconds of a minute. Must be greater than or equal to 0 and typically must be less than or equal to 59. An API may allow the value 60 if it allows leap-seconds.",
     ).optional(),
   }).describe(
-    "Optional time of day, in UTC, that submissions for this course work are due. This must be specified if `due_date` is specified.",
+    "Optional time of day, in UTC, that submissions for this course work are due. If `due_time` is not specified on course work with a `due_date`, the course work's `due_time` is set to `23:59` on the due date.",
   ).optional(),
   gradeCategory: z.object({
     defaultGradeDenominator: z.number().int().describe(
@@ -723,7 +723,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Classroom Courses.CourseWork. Registered at `@swamp/gcp/classroom/courses-coursework`. */
 export const model = {
   type: "@swamp/gcp/classroom/courses-coursework",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -867,6 +867,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

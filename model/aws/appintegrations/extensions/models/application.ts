@@ -55,7 +55,7 @@ const TagSchema = z.object({
 });
 
 const ContactHandlingSchema = z.object({
-  Scope: z.enum(["CROSS_CONTACTS", "PER_CONTACT"]),
+  Scope: z.enum(["CROSS_CONTACTS", "PER_CONTACT"]).optional(),
 });
 
 const ExternalUrlConfigStateSchema = z.object({
@@ -98,7 +98,7 @@ const GlobalArgsSchema = z.object({
     "The application description.",
   ).optional(),
   ApplicationSourceConfig: z.object({
-    ExternalUrlConfig: ExternalUrlConfigSchema,
+    ExternalUrlConfig: ExternalUrlConfigSchema.optional(),
   }).describe("Application source config").optional(),
   Permissions: z.array(
     z.string().min(1).max(255).regex(new RegExp("^[a-zA-Z0-9\\/\\._\\-\\*]+$")),
@@ -110,9 +110,8 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   IsService: z.boolean().describe("Indicates if the application is a service")
     .optional(),
-  ApplicationType: z.enum(["STANDARD", "SERVICE", "MCP_SERVER"]).describe(
-    "The type of application",
-  ).optional(),
+  ApplicationType: z.enum(["STANDARD", "SERVICE", "MCP_SERVER", "A2A_SERVER"])
+    .describe("The type of application").optional(),
   InitializationTimeout: z.number().int().describe(
     "The initialization timeout in milliseconds. Required when IsService is true.",
   ).optional(),
@@ -125,6 +124,13 @@ const GlobalArgsSchema = z.object({
     Allow: z.array(z.string()).optional(),
     Sandbox: z.array(z.string()).optional(),
   }).describe("The iframe configuration").optional(),
+  AuthConfig: z.object({
+    AuthType: z.enum(["API_KEY", "CONNECT_JWT"]),
+    CredentialProviderIdentifier: z.string().min(1).max(2048).optional(),
+    AudienceOverride: z.string().min(1).max(255).optional(),
+  }).describe(
+    "The authentication configuration. Required when ApplicationType is A2A_SERVER.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -148,6 +154,13 @@ const StateSchema = z.object({
     Allow: z.array(z.string()),
     Sandbox: z.array(z.string()),
   }).partial().optional(),
+  AuthConfig: z.object({
+    AuthType: z.string(),
+    CredentialProviderIdentifier: z.string(),
+    AudienceOverride: z.string(),
+  }).partial().optional(),
+  LastModifiedTime: z.string().optional(),
+  LastModifiedRegion: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -180,9 +193,8 @@ const InputsSchema = z.object({
   ).optional(),
   IsService: z.boolean().describe("Indicates if the application is a service")
     .optional(),
-  ApplicationType: z.enum(["STANDARD", "SERVICE", "MCP_SERVER"]).describe(
-    "The type of application",
-  ).optional(),
+  ApplicationType: z.enum(["STANDARD", "SERVICE", "MCP_SERVER", "A2A_SERVER"])
+    .describe("The type of application").optional(),
   InitializationTimeout: z.number().int().describe(
     "The initialization timeout in milliseconds. Required when IsService is true.",
   ).optional(),
@@ -195,6 +207,13 @@ const InputsSchema = z.object({
     Allow: z.array(z.string()).optional(),
     Sandbox: z.array(z.string()).optional(),
   }).describe("The iframe configuration").optional(),
+  AuthConfig: z.object({
+    AuthType: z.enum(["API_KEY", "CONNECT_JWT"]).optional(),
+    CredentialProviderIdentifier: z.string().min(1).max(2048).optional(),
+    AudienceOverride: z.string().min(1).max(255).optional(),
+  }).describe(
+    "The authentication configuration. Required when ApplicationType is A2A_SERVER.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -216,7 +235,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AppIntegrations Application. Registered at `@swamp/aws/appintegrations/application`. */
 export const model = {
   type: "@swamp/aws/appintegrations/application",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -291,6 +310,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: AuthConfig",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

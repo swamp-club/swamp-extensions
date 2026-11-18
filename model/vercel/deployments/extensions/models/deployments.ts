@@ -644,13 +644,9 @@ const ResourceSchema = z.object({
           }).optional(),
         }).optional(),
         rust: z.string().optional(),
-        scheduleFunction: z.object({
-          entrypoints: z.array(z.object({
-            entrypoint: z.string().optional(),
-            scheduleNames: z.array(z.string()).optional(),
-            sourceFile: z.string().optional(),
-          })).optional(),
-          outputPath: z.string().optional(),
+        schedulesEntrypoint: z.boolean().optional(),
+        schedulesModule: z.object({
+          module: z.string().optional(),
         }).optional(),
         serviceName: z.string().optional(),
         zeroConfig: z.boolean().optional(),
@@ -839,7 +835,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Deployments. Registered at `@swamp/vercel/deployments/deployments`. */
 export const model = {
   type: "@swamp/vercel/deployments/deployments",
-  version: "2026.11.10.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -963,6 +959,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

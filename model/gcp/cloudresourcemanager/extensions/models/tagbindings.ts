@@ -116,7 +116,7 @@ const GlobalArgsSchema = z.object({
     "The TagValue of the TagBinding. Must be of the form `tagValues/456`.",
   ).optional(),
   tagValueNamespacedName: z.string().describe(
-    "The namespaced name for the TagValue of the TagBinding. Must be in the format `{parent_id}/{tag_key_short_name}/{short_name}`. For methods that support TagValue namespaced name, only one of tag_value_namespaced_name or tag_value may be filled. Requests with both fields will be rejected.",
+    "Optional. The namespaced name for the TagValue of the TagBinding. Must be in the format `{parent_id}/{tag_key_short_name}/{short_name}`. For methods that support TagValue namespaced name, only one of tag_value_namespaced_name or tag_value may be filled. Requests with both fields will be rejected.",
   ).optional(),
 });
 
@@ -144,7 +144,7 @@ const InputsSchema = z.object({
     "The TagValue of the TagBinding. Must be of the form `tagValues/456`.",
   ).optional(),
   tagValueNamespacedName: z.string().describe(
-    "The namespaced name for the TagValue of the TagBinding. Must be in the format `{parent_id}/{tag_key_short_name}/{short_name}`. For methods that support TagValue namespaced name, only one of tag_value_namespaced_name or tag_value may be filled. Requests with both fields will be rejected.",
+    "Optional. The namespaced name for the TagValue of the TagBinding. Must be in the format `{parent_id}/{tag_key_short_name}/{short_name}`. For methods that support TagValue namespaced name, only one of tag_value_namespaced_name or tag_value may be filled. Requests with both fields will be rejected.",
   ).optional(),
 });
 
@@ -174,7 +174,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Resource Manager TagBindings. Registered at `@swamp/gcp/cloudresourcemanager/tagbindings`. */
 export const model = {
   type: "@swamp/gcp/cloudresourcemanager/tagbindings",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -323,6 +323,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

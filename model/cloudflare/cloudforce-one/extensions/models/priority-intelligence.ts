@@ -324,7 +324,7 @@ const GlobalArgsSchema = z.object({
     "Free-form requirement. Required unless `definition` is sent.",
   ).optional(),
   revision: z.number().int().min(1).describe(
-    "The `revision` the change is based on. Required for structured PIRs; a different stored revision returns 409.",
+    "The `revision` the change is based on. Required for structured PIRs and when sending a `definition`; a different stored revision returns 409.",
   ).optional(),
   status: z.enum(["draft", "active"]).describe(
     "`draft`: not monitored. `active`: monitored, unless `pause_reason` is set. Setting `active` on a PIR with a `pause_reason` resumes it. Moving a PIR back to `draft` and activating it again starts matching afresh with a 30-day backfill.",
@@ -634,7 +634,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Priority-intelligence. Registered at `@swamp/cloudflare/cloudforce-one/priority-intelligence`. */
 export const model = {
   type: "@swamp/cloudflare/cloudforce-one/priority-intelligence",
-  version: "2026.11.12.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -685,6 +685,11 @@ export const model = {
     {
       toVersion: "2026.11.12.1",
       description: "Added: based_on, definition, revision",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

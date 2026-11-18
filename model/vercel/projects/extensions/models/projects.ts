@@ -1114,6 +1114,8 @@ const ResourceSchema = z.object({
     passwordProtection: z.array(z.string()).optional(),
     passwordProtectionInvoiceItem: z.array(z.string()).optional(),
     paymentMethod: z.array(z.string()).optional(),
+    perimeter: z.array(z.string()).optional(),
+    perimeterLink: z.array(z.string()).optional(),
     permissions: z.array(z.string()).optional(),
     postgres: z.array(z.string()).optional(),
     postgresStoreTokenSet: z.array(z.string()).optional(),
@@ -1775,7 +1777,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Projects. Registered at `@swamp/vercel/projects/projects`. */
 export const model = {
   type: "@swamp/vercel/projects/projects",
-  version: "2026.11.17.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -2074,6 +2076,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

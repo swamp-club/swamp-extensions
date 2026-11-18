@@ -146,6 +146,7 @@ const StateSchema = z.object({
   }).partial().optional(),
   name: z.string(),
   operationId: z.string().optional(),
+  reportExportFormats: z.array(z.string()).optional(),
   reportGenerationState: z.string().optional(),
   reportSummary: z.object({
     compliantCount: z.number(),
@@ -199,7 +200,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Audit Manager AuditReports. Registered at `@swamp/gcp/auditmanager/auditreports`. */
 export const model = {
   type: "@swamp/gcp/auditmanager/auditreports",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.10.06.1",
@@ -228,6 +229,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -396,6 +402,7 @@ export const model = {
         complianceStandard: z.any().optional(),
         gcsUri: z.any().optional(),
         parameterOverrides: z.any().optional(),
+        reportExportFormats: z.any().optional(),
         reportFormat: z.any().optional(),
         validateOnly: z.any().optional(),
       }),
@@ -430,6 +437,9 @@ export const model = {
         if (args["gcsUri"] !== undefined) body["gcsUri"] = args["gcsUri"];
         if (args["parameterOverrides"] !== undefined) {
           body["parameterOverrides"] = args["parameterOverrides"];
+        }
+        if (args["reportExportFormats"] !== undefined) {
+          body["reportExportFormats"] = args["reportExportFormats"];
         }
         if (args["reportFormat"] !== undefined) {
           body["reportFormat"] = args["reportFormat"];

@@ -13,15 +13,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Auto-generated extension model for @swamp/digitalocean/agent-workspace
+// Auto-generated extension model for @swamp/digitalocean/harness-runtime-workspace
 // Do not edit manually. Re-generate with: deno task generate:digitalocean
 
 // deno-lint-ignore-file no-explicit-any
 
 /**
- * Swamp extension model for a DigitalOcean agent workspace.
+ * Swamp extension model for a DigitalOcean harness runtime workspace.
  *
- * Wraps the `/v2/agents/workspaces` API as a swamp model so create, get, update,
+ * Wraps the `/v2/harness-runtime/workspaces` API as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
  *
  * @module
@@ -70,15 +70,15 @@ const InputsSchema = z.object({
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
-/** Swamp extension model for DigitalOcean agent workspace. Registered at `@swamp/digitalocean/agent-workspace`. */
+/** Swamp extension model for DigitalOcean harness runtime workspace. Registered at `@swamp/digitalocean/harness-runtime-workspace`. */
 export const model = {
-  type: "@swamp/digitalocean/agent-workspace",
-  version: "2026.11.05.1",
+  type: "@swamp/digitalocean/harness-runtime-workspace",
+  version: "2026.11.18.1",
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "Agent Workspace resource state",
+      description: "Harness Runtime Workspace resource state",
       schema: ResourceSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -86,7 +86,7 @@ export const model = {
   },
   methods: {
     create: {
-      description: "Create a agent workspace",
+      description: "Create a harness runtime workspace",
       arguments: z.object({
         checkExists: z.boolean().describe(
           "If true, check whether a resource with this name already exists before creating and fail if it does (default: false)",
@@ -106,7 +106,7 @@ export const model = {
         ).replace(/\.\./g, "_").replace(/\0/g, "");
         if (args.checkExists) {
           const existing = await tryFindByField(
-            "/v2/agents/workspaces",
+            "/v2/harness-runtime/workspaces",
             "name",
             g.name?.toString() ?? "",
             g.token,
@@ -121,7 +121,7 @@ export const model = {
         }
         if (g.name !== undefined) body.name = g.name;
         const result = await create(
-          "/v2/agents/workspaces",
+          "/v2/harness-runtime/workspaces",
           body,
           undefined,
           g.token,
@@ -135,15 +135,15 @@ export const model = {
       },
     },
     get: {
-      description: "Get a agent workspace",
+      description: "Get a harness runtime workspace",
       arguments: z.object({
         id: z.union([z.string(), z.number()]).describe(
-          "The ID of the agent workspace",
+          "The ID of the harness runtime workspace",
         ),
       }),
       execute: async (args: { id: string | number }, context: any) => {
         const result = await read(
-          "/v2/agents/workspaces",
+          "/v2/harness-runtime/workspaces",
           args.id,
           undefined,
           context.globalArgs.token,
@@ -159,15 +159,15 @@ export const model = {
       },
     },
     delete: {
-      description: "Delete the agent workspace",
+      description: "Delete the harness runtime workspace",
       arguments: z.object({
         id: z.union([z.string(), z.number()]).describe(
-          "The ID of the agent workspace",
+          "The ID of the harness runtime workspace",
         ),
       }),
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove(
-          "/v2/agents/workspaces",
+          "/v2/harness-runtime/workspaces",
           args.id,
           undefined,
           context.globalArgs.token,
@@ -188,7 +188,7 @@ export const model = {
       },
     },
     sync: {
-      description: "Sync agent workspace state from DigitalOcean",
+      description: "Sync harness runtime workspace state from DigitalOcean",
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
@@ -213,7 +213,7 @@ export const model = {
           );
         }
         const result = await tryRead(
-          "/v2/agents/workspaces",
+          "/v2/harness-runtime/workspaces",
           storedId,
           undefined,
           g.token,

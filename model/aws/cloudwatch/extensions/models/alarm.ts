@@ -105,7 +105,7 @@ const WallClockWindowSchema = z.object({
 });
 
 const TagSchema = z.object({
-  Value: z.string().min(1).max(256).describe(
+  Value: z.string().min(0).max(256).describe(
     "The value for the specified tag key.",
   ),
   Key: z.string().min(1).max(128).describe(
@@ -466,7 +466,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudWatch Alarm. Registered at `@swamp/aws/cloudwatch/alarm`. */
 export const model = {
   type: "@swamp/aws/cloudwatch/alarm",
-  version: "2026.11.08.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -560,6 +560,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

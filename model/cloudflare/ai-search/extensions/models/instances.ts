@@ -81,6 +81,7 @@ const GlobalArgsSchema = z.object({
     "Controls which storage backends indexing uses. Defaults to vector and keyword indexing for new instances. When set, both vector and keyword are required.",
   ).optional(),
   indexing_options: z.object({
+    file_summary: z.boolean().optional(),
     keyword_tokenizer: z.enum(["porter", "trigram"]).optional(),
     use_ocr: z.boolean().optional(),
   }).optional(),
@@ -170,8 +171,12 @@ const GlobalArgsSchema = z.object({
       parse_type: z.enum(["sitemap", "discover"]).optional(),
     }).optional(),
   }).optional(),
-  summarization: z.boolean().optional(),
-  summarization_model: z.string().optional(),
+  summarization: z.boolean().describe(
+    "Deprecated and ignored during indexing and search; changing it still re-indexes existing files on the next sync. Use indexing_options.file_summary instead.",
+  ).optional(),
+  summarization_model: z.string().describe(
+    "Deprecated and ignored during indexing and search; changing it still re-indexes existing files on the next sync. Use indexing_options.file_summary instead.",
+  ).optional(),
   sync_interval: z.union([
     z.literal(900),
     z.literal(1800),
@@ -183,7 +188,9 @@ const GlobalArgsSchema = z.object({
     z.literal(86400),
   ]).optional(),
   system_prompt_ai_search: z.string().optional(),
-  system_prompt_index_summarization: z.string().optional(),
+  system_prompt_index_summarization: z.string().describe(
+    "Deprecated and has no effect. Use indexing_options.file_summary instead.",
+  ).optional(),
   system_prompt_rewrite_query: z.string().optional(),
   token_id: z.string().optional(),
   hybrid_search_enabled: z.boolean().describe(
@@ -233,6 +240,7 @@ const ResourceSchema = z.object({
     vector: z.boolean().optional(),
   }).optional(),
   indexing_options: z.object({
+    file_summary: z.boolean().optional(),
     keyword_tokenizer: z.string().optional(),
     use_ocr: z.boolean().optional(),
   }).optional(),
@@ -362,6 +370,7 @@ const InputsSchema = z.object({
     vector: z.boolean(),
   }).optional(),
   indexing_options: z.object({
+    file_summary: z.boolean().optional(),
     keyword_tokenizer: z.enum(["porter", "trigram"]).optional(),
     use_ocr: z.boolean().optional(),
   }).optional(),
@@ -474,7 +483,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Instances. Registered at `@swamp/cloudflare/ai-search/instances`. */
 export const model = {
   type: "@swamp/cloudflare/ai-search/instances",
-  version: "2026.11.12.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -593,6 +602,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

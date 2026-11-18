@@ -442,6 +442,13 @@ const GlobalArgsSchema = z.object({
     displayName: z.string().describe(
       "Output only. The display name of the category.",
     ).optional(),
+    exclusionStatus: z.enum([
+      "CATEGORY_EXCLUSION_STATUS_UNSPECIFIED",
+      "CATEGORY_EXCLUSION_STATUS_ALLOWED",
+      "CATEGORY_EXCLUSION_STATUS_DEPRECATED",
+      "CATEGORY_EXCLUSION_STATUS_NOT_ALLOWED",
+    ]).describe("Output only. The exclusion status of the category.")
+      .optional(),
     negative: z.boolean().describe(
       "Indicates if this option is being negatively targeted.",
     ).optional(),
@@ -1684,6 +1691,7 @@ const StateSchema = z.object({
   }).partial().optional(),
   categoryDetails: z.object({
     displayName: z.string(),
+    exclusionStatus: z.string(),
     negative: z.boolean(),
     targetingOptionId: z.string(),
   }).partial().optional(),
@@ -2206,6 +2214,13 @@ const InputsSchema = z.object({
     displayName: z.string().describe(
       "Output only. The display name of the category.",
     ).optional(),
+    exclusionStatus: z.enum([
+      "CATEGORY_EXCLUSION_STATUS_UNSPECIFIED",
+      "CATEGORY_EXCLUSION_STATUS_ALLOWED",
+      "CATEGORY_EXCLUSION_STATUS_DEPRECATED",
+      "CATEGORY_EXCLUSION_STATUS_NOT_ALLOWED",
+    ]).describe("Output only. The exclusion status of the category.")
+      .optional(),
     negative: z.boolean().describe(
       "Indicates if this option is being negatively targeted.",
     ).optional(),
@@ -3381,7 +3396,7 @@ function _buildGcpCredentials(
 export const model = {
   type:
     "@swamp/gcp/displayvideo/partners-targetingtypes-assignedtargetingoptions",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3581,6 +3596,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

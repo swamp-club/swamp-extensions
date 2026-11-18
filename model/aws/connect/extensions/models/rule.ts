@@ -209,6 +209,18 @@ const TagSchema = z.object({
   ),
 });
 
+const PreEvaluationFilterSchema = z.object({
+  ResourceType: z.enum(["CONTACT", "CONTACT_EVALUATION"]).describe(
+    "The type of resource the filter applies to.",
+  ),
+  FilterType: z.enum(["TAG"]).describe("The type of the filter."),
+  FilterKey: z.string().describe("The key of the filter."),
+  FilterValue: z.string().describe("The value of the filter."),
+  Operator: z.enum(["EQUALS"]).describe(
+    "The comparison operator for the filter.",
+  ),
+});
+
 const EventBridgeActionStateSchema = z.object({
   Name: z.string(),
 }).partial();
@@ -305,6 +317,14 @@ const TagStateSchema = z.object({
   Value: z.string(),
 }).partial();
 
+const PreEvaluationFilterStateSchema = z.object({
+  ResourceType: z.string(),
+  FilterType: z.string(),
+  FilterKey: z.string(),
+  FilterValue: z.string(),
+  Operator: z.string(),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
@@ -388,6 +408,11 @@ const GlobalArgsSchema = z.object({
   Tags: z.array(TagSchema).describe(
     'The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.',
   ).optional(),
+  PreEvaluationFilters: z.object({
+    AndConditions: z.array(PreEvaluationFilterSchema).describe(
+      "A list of filter conditions that are combined with AND logic.",
+    ).optional(),
+  }).optional(),
 });
 
 const StateSchema = z.object({
@@ -415,6 +440,10 @@ const StateSchema = z.object({
   }).partial().optional(),
   PublishStatus: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
+  PreEvaluationFilters: z.object({
+    AndConditions: z.array(PreEvaluationFilterStateSchema),
+  }).partial().optional(),
+  RuleCapabilityTiers: z.array(z.string()).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -492,6 +521,11 @@ const InputsSchema = z.object({
   Tags: z.array(TagSchema).describe(
     'The tags used to organize, track, or control access for this resource. For example, { "tags": {"key1":"value1", "key2":"value2"} }.',
   ).optional(),
+  PreEvaluationFilters: z.object({
+    AndConditions: z.array(PreEvaluationFilterSchema).describe(
+      "A list of filter conditions that are combined with AND logic.",
+    ).optional(),
+  }).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -513,7 +547,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect Rule. Registered at `@swamp/aws/connect/rule`. */
 export const model = {
   type: "@swamp/aws/connect/rule",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -608,6 +642,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: PreEvaluationFilters",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

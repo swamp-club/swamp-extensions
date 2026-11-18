@@ -802,7 +802,7 @@ const GlobalArgsSchema = z.object({
       "Optional. The list of text assets shown on the call-to-action button. Must be set if headlines is set.",
     ).optional(),
     businessName: z.string().describe(
-      "Optional. The business name shown on the ad. This setting is required unless a default value is set at the advertiser level. If left unset, the default value will be applied.",
+      "Optional. The business name shown on the ad. This setting is required unless defaultBusinessName is set for the parent advertiser. If this field is unset, the advertiser's default business name is used.",
     ).optional(),
     companionBanners: z.array(z.object({
       assetId: z.string().describe("Required. The unique ID of the asset.")
@@ -859,7 +859,7 @@ const GlobalArgsSchema = z.object({
         "Output only. MIME type of the image asset.",
       ).optional(),
     }).describe(
-      "Optional. The logo image used by this ad. This setting is required unless a default value is set at the advertiser level. If left unset, the default value will be applied.",
+      "Optional. The logo image used by this ad. This setting is required unless defaultLogoAssetId is set for the parent advertiser. If this field is unset, the advertiser's default logo asset is used.",
     ).optional(),
     longHeadlines: z.array(z.string()).describe(
       "Optional. The list of long headlines shown on the call-to-action banner. Must be set unless the parent line item's lineItemType is `LINE_ITEM_TYPE_YOUTUBE_AND_PARTNERS_NON_SKIPPABLE`, in which case this field cannot be set.",
@@ -887,7 +887,7 @@ const GlobalArgsSchema = z.object({
     })).describe("Required. The list of YouTube video assets used by this ad.")
       .optional(),
   }).describe(
-    "Optional. Details of an [ad used in a video action campaign](//support.google.com/google-ads/answer/10147229) to drive actions to the business, service or product.",
+    "Optional. Details of a YouTube ad that can be served across various formats, such as in-stream (bumper, skippable, non-skippable), Shorts, and in-feed.",
   ).optional(),
 });
 
@@ -1928,7 +1928,7 @@ const InputsSchema = z.object({
       "Optional. The list of text assets shown on the call-to-action button. Must be set if headlines is set.",
     ).optional(),
     businessName: z.string().describe(
-      "Optional. The business name shown on the ad. This setting is required unless a default value is set at the advertiser level. If left unset, the default value will be applied.",
+      "Optional. The business name shown on the ad. This setting is required unless defaultBusinessName is set for the parent advertiser. If this field is unset, the advertiser's default business name is used.",
     ).optional(),
     companionBanners: z.array(z.object({
       assetId: z.string().describe("Required. The unique ID of the asset.")
@@ -1985,7 +1985,7 @@ const InputsSchema = z.object({
         "Output only. MIME type of the image asset.",
       ).optional(),
     }).describe(
-      "Optional. The logo image used by this ad. This setting is required unless a default value is set at the advertiser level. If left unset, the default value will be applied.",
+      "Optional. The logo image used by this ad. This setting is required unless defaultLogoAssetId is set for the parent advertiser. If this field is unset, the advertiser's default logo asset is used.",
     ).optional(),
     longHeadlines: z.array(z.string()).describe(
       "Optional. The list of long headlines shown on the call-to-action banner. Must be set unless the parent line item's lineItemType is `LINE_ITEM_TYPE_YOUTUBE_AND_PARTNERS_NON_SKIPPABLE`, in which case this field cannot be set.",
@@ -2013,7 +2013,7 @@ const InputsSchema = z.object({
     })).describe("Required. The list of YouTube video assets used by this ad.")
       .optional(),
   }).describe(
-    "Optional. Details of an [ad used in a video action campaign](//support.google.com/google-ads/answer/10147229) to drive actions to the business, service or product.",
+    "Optional. Details of a YouTube ad that can be served across various formats, such as in-stream (bumper, skippable, non-skippable), Shorts, and in-feed.",
   ).optional(),
 });
 
@@ -2043,7 +2043,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Display & Video 360 Advertisers.AdGroupAds. Registered at `@swamp/gcp/displayvideo/advertisers-adgroupads`. */
 export const model = {
   type: "@swamp/gcp/displayvideo/advertisers-adgroupads",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2259,6 +2259,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

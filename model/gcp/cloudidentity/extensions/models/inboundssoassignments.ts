@@ -275,7 +275,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity InboundSsoAssignments. Registered at `@swamp/gcp/cloudidentity/inboundssoassignments`. */
 export const model = {
   type: "@swamp/gcp/cloudidentity/inboundssoassignments",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -424,6 +424,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -704,7 +709,7 @@ export const model = {
       description: "List inboundSsoAssignments resources",
       arguments: z.object({
         filter: z.string().describe(
-          "A CEL expression to filter the results. The only supported filter is filtering by customer. For example: `customer==customers/C0123abc`. Omitting the filter or specifying a filter of `customer==customers/my_customer` will return the assignments for the customer that the caller (authenticated user) belongs to.",
+          'A CEL expression to filter the results. The only supported filter is filtering by customer. For example: `customer=="customers/C0123abc"`. Omitting the filter or specifying a filter of `customer=="customers/my_customer"` will return the assignments for the customer that the caller (authenticated user) belongs to.',
         ).optional(),
         pageSize: z.number().describe(
           "The maximum number of assignments to return. The service may return fewer than this value. If omitted (or defaulted to zero) the server will use a sensible default. This default may change over time. The maximum allowed value is 100, though requests with page_size greater than that will be silently interpreted as having this maximum value. This may increase in the futue.",

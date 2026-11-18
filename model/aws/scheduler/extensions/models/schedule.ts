@@ -158,6 +158,23 @@ const EventBridgeParametersSchema = z.object({
   ).describe("The source of the event."),
 });
 
+const EventBridgePutEventsV2ParametersSchema = z.object({
+  DetailType: z.string().min(1).max(128).describe(
+    "Free-form string, with a maximum of 128 characters, used to decide what fields to expect in the event detail.",
+  ),
+  Source: z.string().min(1).max(256).regex(
+    new RegExp(
+      "^(?=[/\\.\\-_A-Za-z0-9]+)((?!aws\\.).*)|(\\$(\\.[\\w_-]+(\\[(\\d+|\\*)\\])*)*)$",
+    ),
+  ).describe("The source of the event."),
+});
+
+const EventBridgePutRawEventsParametersSchema = z.object({
+  Metadata: z.record(z.string(), z.string().min(1)).describe(
+    "Customer-defined metadata key-value pairs.",
+  ).optional(),
+});
+
 const KinesisParametersSchema = z.object({
   PartitionKey: z.string().min(1).max(256).describe(
     "The custom parameter used as the Kinesis partition key. For more information, see Amazon Kinesis Streams Key Concepts in the Amazon Kinesis Streams Developer Guide.",
@@ -241,6 +258,15 @@ const EcsParametersStateSchema = z.object({
 const EventBridgeParametersStateSchema = z.object({
   DetailType: z.string(),
   Source: z.string(),
+}).partial();
+
+const EventBridgePutEventsV2ParametersStateSchema = z.object({
+  DetailType: z.string(),
+  Source: z.string(),
+}).partial();
+
+const EventBridgePutRawEventsParametersStateSchema = z.object({
+  Metadata: z.record(z.string(), z.unknown()),
 }).partial();
 
 const KinesisParametersStateSchema = z.object({
@@ -338,6 +364,10 @@ const GlobalArgsSchema = z.object({
     EventBridgeParameters: EventBridgeParametersSchema.describe(
       "EventBridge PutEvent predefined target type.",
     ).optional(),
+    EventBridgePutEventsV2Parameters: EventBridgePutEventsV2ParametersSchema
+      .describe("EventBridge PutEvent V2 predefined target type").optional(),
+    EventBridgePutRawEventsParameters: EventBridgePutRawEventsParametersSchema
+      .describe("EventBridge PutRawEvent predefined target type").optional(),
     KinesisParameters: KinesisParametersSchema.describe(
       "The custom parameter you can use to control the shard to which EventBridge Scheduler sends the event.",
     ).optional(),
@@ -373,6 +403,10 @@ const StateSchema = z.object({
     Input: z.string(),
     EcsParameters: EcsParametersStateSchema,
     EventBridgeParameters: EventBridgeParametersStateSchema,
+    EventBridgePutEventsV2Parameters:
+      EventBridgePutEventsV2ParametersStateSchema,
+    EventBridgePutRawEventsParameters:
+      EventBridgePutRawEventsParametersStateSchema,
     KinesisParameters: KinesisParametersStateSchema,
     SageMakerPipelineParameters: SageMakerPipelineParametersStateSchema,
     SqsParameters: SqsParametersStateSchema,
@@ -451,6 +485,10 @@ const InputsSchema = z.object({
     EventBridgeParameters: EventBridgeParametersSchema.describe(
       "EventBridge PutEvent predefined target type.",
     ).optional(),
+    EventBridgePutEventsV2Parameters: EventBridgePutEventsV2ParametersSchema
+      .describe("EventBridge PutEvent V2 predefined target type").optional(),
+    EventBridgePutRawEventsParameters: EventBridgePutRawEventsParametersSchema
+      .describe("EventBridge PutRawEvent predefined target type").optional(),
     KinesisParameters: KinesisParametersSchema.describe(
       "The custom parameter you can use to control the shard to which EventBridge Scheduler sends the event.",
     ).optional(),
@@ -482,7 +520,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Scheduler Schedule. Registered at `@swamp/aws/scheduler/schedule`. */
 export const model = {
   type: "@swamp/aws/scheduler/schedule",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -556,6 +594,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -13,15 +13,15 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-// Auto-generated extension model for @swamp/digitalocean/agent-config
+// Auto-generated extension model for @swamp/digitalocean/harness-runtime-config
 // Do not edit manually. Re-generate with: deno task generate:digitalocean
 
 // deno-lint-ignore-file no-explicit-any
 
 /**
- * Swamp extension model for a DigitalOcean agent config.
+ * Swamp extension model for a DigitalOcean harness runtime config.
  *
- * Wraps the `/v2/agents/configs` API as a swamp model so create, get, update,
+ * Wraps the `/v2/harness-runtime/configs` API as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
  *
  * @module
@@ -214,27 +214,15 @@ const InputsSchema = z.object({
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
-/** Swamp extension model for DigitalOcean agent config. Registered at `@swamp/digitalocean/agent-config`. */
+/** Swamp extension model for DigitalOcean harness runtime config. Registered at `@swamp/digitalocean/harness-runtime-config`. */
 export const model = {
-  type: "@swamp/digitalocean/agent-config",
-  version: "2026.10.31.1",
-  upgrades: [
-    {
-      toVersion: "2026.10.23.1",
-      description: "No schema changes",
-      upgradeAttributes: (old: Record<string, unknown>) => old,
-    },
-    {
-      toVersion: "2026.10.31.1",
-      description: "No schema changes",
-      upgradeAttributes: (old: Record<string, unknown>) => old,
-    },
-  ],
+  type: "@swamp/digitalocean/harness-runtime-config",
+  version: "2026.11.18.1",
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "Agent Config resource state",
+      description: "Harness Runtime Config resource state",
       schema: ResourceSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -242,7 +230,7 @@ export const model = {
   },
   methods: {
     create: {
-      description: "Create a agent config",
+      description: "Create a harness runtime config",
       arguments: z.object({
         checkExists: z.boolean().describe(
           "If true, check whether a resource with this name already exists before creating and fail if it does (default: false)",
@@ -264,7 +252,7 @@ export const model = {
         ).replace(/\.\./g, "_").replace(/\0/g, "");
         if (args.checkExists) {
           const existing = await tryFindByField(
-            "/v2/agents/configs",
+            "/v2/harness-runtime/configs",
             "name",
             g.name?.toString() ?? "",
             g.token,
@@ -278,7 +266,7 @@ export const model = {
         if (g.manifest_yaml !== undefined) body.manifest_yaml = g.manifest_yaml;
         if (g.insights !== undefined) body.insights = g.insights;
         const result = await create(
-          "/v2/agents/configs",
+          "/v2/harness-runtime/configs",
           body,
           undefined,
           g.token,
@@ -292,15 +280,15 @@ export const model = {
       },
     },
     get: {
-      description: "Get a agent config",
+      description: "Get a harness runtime config",
       arguments: z.object({
         id: z.union([z.string(), z.number()]).describe(
-          "The ID of the agent config",
+          "The ID of the harness runtime config",
         ),
       }),
       execute: async (args: { id: string | number }, context: any) => {
         const result = await read(
-          "/v2/agents/configs",
+          "/v2/harness-runtime/configs",
           args.id,
           undefined,
           context.globalArgs.token,
@@ -316,15 +304,15 @@ export const model = {
       },
     },
     delete: {
-      description: "Delete the agent config",
+      description: "Delete the harness runtime config",
       arguments: z.object({
         id: z.union([z.string(), z.number()]).describe(
-          "The ID of the agent config",
+          "The ID of the harness runtime config",
         ),
       }),
       execute: async (args: { id: string | number }, context: any) => {
         const { existed } = await remove(
-          "/v2/agents/configs",
+          "/v2/harness-runtime/configs",
           args.id,
           undefined,
           context.globalArgs.token,
@@ -344,7 +332,7 @@ export const model = {
       },
     },
     sync: {
-      description: "Sync agent config state from DigitalOcean",
+      description: "Sync harness runtime config state from DigitalOcean",
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
@@ -369,7 +357,7 @@ export const model = {
           );
         }
         const result = await tryRead(
-          "/v2/agents/configs",
+          "/v2/harness-runtime/configs",
           storedId,
           undefined,
           g.token,

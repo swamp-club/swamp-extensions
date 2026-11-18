@@ -241,6 +241,9 @@ const GlobalArgsSchema = z.object({
   basePlanId: z.string().describe(
     "Required. Immutable. The ID of the base plan to which this offer is an extension.",
   ).optional(),
+  endTime: z.string().describe(
+    "Optional. The timestamp when this subscription offer ceases to be available regardless of the state of the offer. If unset, the offer has no end date.",
+  ).optional(),
   offerId: z.string().describe(
     "Required. Immutable. Unique ID of this subscription offer. Must be unique within the base plan.",
   ).optional(),
@@ -392,6 +395,9 @@ const GlobalArgsSchema = z.object({
   })).describe(
     "Required. The region-specific configuration of this offer. Must contain at least one entry.",
   ).optional(),
+  startTime: z.string().describe(
+    "Optional. The timestamp when this subscription offer becomes available to eligible users. Optional. If unset, it becomes active depending on the state of the offer.",
+  ).optional(),
   targeting: z.object({
     acquisitionRule: z.object({
       scope: z.object({
@@ -408,6 +414,34 @@ const GlobalArgsSchema = z.object({
         'Required. The scope of subscriptions this rule considers. Only allows "this subscription" and "any subscription in app".',
       ).optional(),
     }).describe("Offer targeting rule for new user acquisition.").optional(),
+    retentionPerUserRule: z.object({}).describe(
+      "Offer targeting rule for retaining existing users via Developer API.",
+    ).optional(),
+    retentionRule: z.object({
+      allowMultipleClaims: z.boolean().describe(
+        "Optional. Whether this offer can be claimed multiple times by a user. If set to false, a user who has ever subscribed to this offer will never be eligible for it again. If set to true, a user may become eligible again after the duration specified in `min_offer_cooldown_duration` has passed since the end of the previous retention offer's discount period. Defaults to false if not specified.",
+      ).optional(),
+      minDuration: z.string().describe(
+        "Optional. The minimum duration a user must have been a paid subscriber to be eligible, specified in ISO 8601 format. If not specified, no minimum subscription time is considered for this rule.",
+      ).optional(),
+      minOfferCooldownDuration: z.string().describe(
+        "Optional. The minimum duration that must pass after the previous retention offer's discount period ends before the user is eligible again. Specified in ISO 8601 format. Applicable only if allow_multiple_claims is true.",
+      ).optional(),
+      scope: z.object({
+        anySubscriptionInApp: z.object({}).describe(
+          "The scope of the current targeting rule is any subscription in the parent app.",
+        ).optional(),
+        specificSubscriptionInApp: z.string().describe(
+          "The scope of the current targeting rule is the subscription with the specified subscription ID. Must be a subscription within the same parent app.",
+        ).optional(),
+        thisSubscription: z.object({}).describe(
+          "The scope of the current targeting rule is the subscription in which this offer is defined.",
+        ).optional(),
+      }).describe(
+        'Optional. The scope of subscriptions this rule considers. Only allows "this subscription".',
+      ).optional(),
+    }).describe("Offer targeting rule for retaining existing users.")
+      .optional(),
     upgradeRule: z.object({
       billingPeriodDuration: z.string().describe(
         "The specific billing period duration, specified in ISO 8601 format, that a user must be currently subscribed to to be eligible for this rule. If not specified, users subscribed to any billing period are matched.",
@@ -446,6 +480,7 @@ const GlobalArgsSchema = z.object({
 
 const StateSchema = z.object({
   basePlanId: z.string().optional(),
+  endTime: z.string().optional(),
   offerId: z.string().optional(),
   offerTags: z.array(
     z.object({
@@ -514,9 +549,21 @@ const StateSchema = z.object({
       regionCode: z.string(),
     }).partial(),
   ).optional(),
+  startTime: z.string().optional(),
   state: z.string().optional(),
   targeting: z.object({
     acquisitionRule: z.object({
+      scope: z.object({
+        anySubscriptionInApp: z.object({}).partial(),
+        specificSubscriptionInApp: z.string(),
+        thisSubscription: z.object({}).partial(),
+      }).partial(),
+    }).partial(),
+    retentionPerUserRule: z.object({}).partial(),
+    retentionRule: z.object({
+      allowMultipleClaims: z.boolean(),
+      minDuration: z.string(),
+      minOfferCooldownDuration: z.string(),
       scope: z.object({
         anySubscriptionInApp: z.object({}).partial(),
         specificSubscriptionInApp: z.string(),
@@ -547,6 +594,9 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   basePlanId: z.string().describe(
     "Required. Immutable. The ID of the base plan to which this offer is an extension.",
+  ).optional(),
+  endTime: z.string().describe(
+    "Optional. The timestamp when this subscription offer ceases to be available regardless of the state of the offer. If unset, the offer has no end date.",
   ).optional(),
   offerId: z.string().describe(
     "Required. Immutable. Unique ID of this subscription offer. Must be unique within the base plan.",
@@ -699,6 +749,9 @@ const InputsSchema = z.object({
   })).describe(
     "Required. The region-specific configuration of this offer. Must contain at least one entry.",
   ).optional(),
+  startTime: z.string().describe(
+    "Optional. The timestamp when this subscription offer becomes available to eligible users. Optional. If unset, it becomes active depending on the state of the offer.",
+  ).optional(),
   targeting: z.object({
     acquisitionRule: z.object({
       scope: z.object({
@@ -715,6 +768,34 @@ const InputsSchema = z.object({
         'Required. The scope of subscriptions this rule considers. Only allows "this subscription" and "any subscription in app".',
       ).optional(),
     }).describe("Offer targeting rule for new user acquisition.").optional(),
+    retentionPerUserRule: z.object({}).describe(
+      "Offer targeting rule for retaining existing users via Developer API.",
+    ).optional(),
+    retentionRule: z.object({
+      allowMultipleClaims: z.boolean().describe(
+        "Optional. Whether this offer can be claimed multiple times by a user. If set to false, a user who has ever subscribed to this offer will never be eligible for it again. If set to true, a user may become eligible again after the duration specified in `min_offer_cooldown_duration` has passed since the end of the previous retention offer's discount period. Defaults to false if not specified.",
+      ).optional(),
+      minDuration: z.string().describe(
+        "Optional. The minimum duration a user must have been a paid subscriber to be eligible, specified in ISO 8601 format. If not specified, no minimum subscription time is considered for this rule.",
+      ).optional(),
+      minOfferCooldownDuration: z.string().describe(
+        "Optional. The minimum duration that must pass after the previous retention offer's discount period ends before the user is eligible again. Specified in ISO 8601 format. Applicable only if allow_multiple_claims is true.",
+      ).optional(),
+      scope: z.object({
+        anySubscriptionInApp: z.object({}).describe(
+          "The scope of the current targeting rule is any subscription in the parent app.",
+        ).optional(),
+        specificSubscriptionInApp: z.string().describe(
+          "The scope of the current targeting rule is the subscription with the specified subscription ID. Must be a subscription within the same parent app.",
+        ).optional(),
+        thisSubscription: z.object({}).describe(
+          "The scope of the current targeting rule is the subscription in which this offer is defined.",
+        ).optional(),
+      }).describe(
+        'Optional. The scope of subscriptions this rule considers. Only allows "this subscription".',
+      ).optional(),
+    }).describe("Offer targeting rule for retaining existing users.")
+      .optional(),
     upgradeRule: z.object({
       billingPeriodDuration: z.string().describe(
         "The specific billing period duration, specified in ISO 8601 format, that a user must be currently subscribed to to be eligible for this rule. If not specified, users subscribed to any billing period are matched.",
@@ -778,7 +859,7 @@ function _buildGcpCredentials(
 export const model = {
   type:
     "@swamp/gcp/androidpublisher/monetization-subscriptions-baseplans-offers",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -950,6 +1031,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: endTime, startTime",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -986,6 +1072,7 @@ export const model = {
           params["basePlanId"] = String(g["basePlanId"]);
         }
         const body: Record<string, unknown> = {};
+        if (g["endTime"] !== undefined) body["endTime"] = g["endTime"];
         if (g["offerId"] !== undefined) {
           params["offerId"] = String(g["offerId"]);
         }
@@ -997,6 +1084,7 @@ export const model = {
         if (g["regionalConfigs"] !== undefined) {
           body["regionalConfigs"] = g["regionalConfigs"];
         }
+        if (g["startTime"] !== undefined) body["startTime"] = g["startTime"];
         if (g["targeting"] !== undefined) body["targeting"] = g["targeting"];
         if (g["regionsVersion_version"] !== undefined) {
           body["regionsVersion_version"] = g["regionsVersion_version"];
@@ -1130,6 +1218,7 @@ export const model = {
         }
         params["offerId"] = resourceId;
         const body: Record<string, unknown> = {};
+        if (g["endTime"] !== undefined) body["endTime"] = g["endTime"];
         if (g["offerTags"] !== undefined) body["offerTags"] = g["offerTags"];
         if (g["otherRegionsConfig"] !== undefined) {
           body["otherRegionsConfig"] = g["otherRegionsConfig"];
@@ -1138,6 +1227,7 @@ export const model = {
         if (g["regionalConfigs"] !== undefined) {
           body["regionalConfigs"] = g["regionalConfigs"];
         }
+        if (g["startTime"] !== undefined) body["startTime"] = g["startTime"];
         if (g["targeting"] !== undefined) body["targeting"] = g["targeting"];
         if (g["allowMissing"] !== undefined) {
           params["allowMissing"] = String(g["allowMissing"]);

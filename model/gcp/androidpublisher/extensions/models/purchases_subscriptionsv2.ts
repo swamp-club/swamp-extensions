@@ -130,6 +130,7 @@ const StateSchema = z.object({
         }).partial(),
         planTransitionDetails: z.object({
           basePlanId: z.string(),
+          offerId: z.string(),
           productId: z.string(),
           transitionInfo: z.object({
             expectedTransitionTime: z.unknown(),
@@ -166,6 +167,12 @@ const StateSchema = z.object({
       deferredItemReplacement: z.object({
         productId: z.string(),
       }).partial(),
+      developerTargetedOffers: z.array(
+        z.object({
+          activateTime: z.string(),
+          offerId: z.string(),
+        }).partial(),
+      ),
       expiryTime: z.string(),
       itemReplacement: z.object({
         basePlanId: z.string(),
@@ -270,7 +277,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Play Android Developer Purchases.Subscriptionsv2. Registered at `@swamp/gcp/androidpublisher/purchases-subscriptionsv2`. */
 export const model = {
   type: "@swamp/gcp/androidpublisher/purchases-subscriptionsv2",
-  version: "2026.11.13.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -442,6 +449,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -555,6 +567,61 @@ export const model = {
         }
       },
     },
+    activateoffertargeting: {
+      description: "activateoffertargeting",
+      arguments: z.object({
+        offerId: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["packageName"] !== undefined) {
+          params["packageName"] = String(g["packageName"]);
+        }
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["purchaseToken"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        const body: Record<string, unknown> = {};
+        if (args["offerId"] !== undefined) body["offerId"] = args["offerId"];
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "androidpublisher.purchases.subscriptionsv2.activateoffertargeting",
+            "path":
+              "androidpublisher/v3/applications/{packageName}/purchases/subscriptionsv2/tokens/{purchaseToken}:activateOfferTargeting",
+            "httpMethod": "POST",
+            "parameterOrder": ["packageName", "purchaseToken"],
+            "parameters": {
+              "packageName": { "location": "path", "required": true },
+              "purchaseToken": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
     cancel: {
       description: "cancel",
       arguments: z.object({
@@ -658,6 +725,61 @@ export const model = {
             "parameters": {
               "packageName": { "location": "path", "required": true },
               "token": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    deactivateoffertargeting: {
+      description: "deactivateoffertargeting",
+      arguments: z.object({
+        offerId: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["packageName"] !== undefined) {
+          params["packageName"] = String(g["packageName"]);
+        }
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["purchaseToken"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        const body: Record<string, unknown> = {};
+        if (args["offerId"] !== undefined) body["offerId"] = args["offerId"];
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "androidpublisher.purchases.subscriptionsv2.deactivateoffertargeting",
+            "path":
+              "androidpublisher/v3/applications/{packageName}/purchases/subscriptionsv2/tokens/{purchaseToken}:deactivateOfferTargeting",
+            "httpMethod": "POST",
+            "parameterOrder": ["packageName", "purchaseToken"],
+            "parameters": {
+              "packageName": { "location": "path", "required": true },
+              "purchaseToken": { "location": "path", "required": true },
             },
           },
           params,

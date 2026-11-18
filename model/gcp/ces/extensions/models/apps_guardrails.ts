@@ -427,6 +427,8 @@ const GlobalArgsSchema = z.object({
       "CUSTOM",
       "CHOPPY_AUDIO",
       "PROFANITY",
+      "THOUGHT_LEAKAGE",
+      "AUTOMATED_BOT",
     ]).describe("Optional. The type of the supervisor.").optional(),
   }).describe("Optional. Guardrail that runs supervisor intervention.")
     .optional(),
@@ -813,6 +815,8 @@ const InputsSchema = z.object({
       "CUSTOM",
       "CHOPPY_AUDIO",
       "PROFANITY",
+      "THOUGHT_LEAKAGE",
+      "AUTOMATED_BOT",
     ]).describe("Optional. The type of the supervisor.").optional(),
   }).describe("Optional. Guardrail that runs supervisor intervention.")
     .optional(),
@@ -853,7 +857,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Guardrails. Registered at `@swamp/gcp/ces/apps-guardrails`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-guardrails",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -1022,6 +1026,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

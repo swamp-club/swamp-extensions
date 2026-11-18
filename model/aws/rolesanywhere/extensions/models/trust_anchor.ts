@@ -78,6 +78,7 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  CrlDpRevocationEnabled: z.boolean().optional(),
   Enabled: z.boolean().optional(),
   Name: z.string().optional(),
   NotificationSettings: z.array(NotificationSettingSchema).optional(),
@@ -92,6 +93,7 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  CrlDpRevocationEnabled: z.boolean().optional(),
   Enabled: z.boolean().optional(),
   Name: z.string().optional(),
   NotificationSettings: z.array(NotificationSettingStateSchema).optional(),
@@ -115,6 +117,7 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  CrlDpRevocationEnabled: z.boolean().optional(),
   Enabled: z.boolean().optional(),
   Name: z.string().optional(),
   NotificationSettings: z.array(NotificationSettingSchema).optional(),
@@ -147,7 +150,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RolesAnywhere TrustAnchor. Registered at `@swamp/aws/rolesanywhere/trust-anchor`. */
 export const model = {
   type: "@swamp/aws/rolesanywhere/trust-anchor",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -217,6 +220,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: CrlDpRevocationEnabled",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

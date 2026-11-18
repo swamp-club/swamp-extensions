@@ -39,31 +39,31 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const ConformancePackInputParameterSchema = z.object({
-  ParameterValue: z.string().min(0).max(4096).describe(
-    "Value part of key-value pair with key being parameter Name",
-  ),
   ParameterName: z.string().min(0).max(255).describe(
     "Key part of key-value pair with value being parameter value",
+  ),
+  ParameterValue: z.string().min(0).max(4096).describe(
+    "Value part of key-value pair with key being parameter Name",
   ),
 });
 
 const TagSchema = z.object({
-  Value: z.string().min(0).max(256).describe(
-    "The value for the tag. You can specify a value that is 1 to 255 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
-  ),
   Key: z.string().min(1).max(128).describe(
     "The key name of the tag. You can specify a value that is 1 to 127 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+  Value: z.string().min(0).max(256).describe(
+    "The value for the tag. You can specify a value that is 1 to 255 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
   ),
 });
 
 const ConformancePackInputParameterStateSchema = z.object({
-  ParameterValue: z.string(),
   ParameterName: z.string(),
+  ParameterValue: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
-  Value: z.string(),
   Key: z.string(),
+  Value: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -79,51 +79,76 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  ConformancePackInputParameters: z.array(ConformancePackInputParameterSchema)
-    .describe("A list of ConformancePackInputParameter objects.").optional(),
-  TemplateSSMDocumentDetails: z.object({
-    DocumentVersion: z.string().min(1).max(128).optional(),
-    DocumentName: z.string().min(3).max(128).optional(),
-  }).describe(
-    "The TemplateSSMDocumentDetails object contains the name of the SSM document and the version of the SSM document.",
-  ).optional(),
-  DeliveryS3Bucket: z.string().min(0).max(63).describe(
-    "AWS Config stores intermediate files while processing conformance pack template.",
-  ).optional(),
   ConformancePackName: z.string().min(1).max(256).regex(
     new RegExp("[a-zA-Z][-a-zA-Z0-9]*"),
   ).describe(
     "Name of the conformance pack which will be assigned as the unique identifier.",
   ),
+  DeliveryS3Bucket: z.string().min(0).max(63).describe(
+    "AWS Config stores intermediate files while processing conformance pack template.",
+  ).optional(),
   DeliveryS3KeyPrefix: z.string().min(0).max(1024).describe(
     "The prefix for delivery S3 bucket.",
   ).optional(),
   TemplateBody: z.string().min(1).max(51200).describe(
     "A string containing full conformance pack template body. You can only specify one of the template body or template S3Uri fields.",
   ).optional(),
-  Tags: z.array(TagSchema).describe("The tags for the conformance pack.")
-    .optional(),
   TemplateS3Uri: z.string().min(1).max(1024).regex(new RegExp("s3://.*"))
     .describe(
       "Location of file containing the template body which points to the conformance pack template that is located in an Amazon S3 bucket. You can only specify one of the template body or template S3Uri fields.",
     ).optional(),
+  TemplateSSMDocumentDetails: z.object({
+    DocumentName: z.string().min(3).max(128).optional(),
+    DocumentVersion: z.string().min(1).max(128).optional(),
+  }).describe(
+    "The TemplateSSMDocumentDetails object contains the name of the SSM document and the version of the SSM document.",
+  ).optional(),
+  ConformancePackInputParameters: z.array(ConformancePackInputParameterSchema)
+    .describe("A list of ConformancePackInputParameter objects.").optional(),
+  Tags: z.array(TagSchema).describe("The tags for the conformance pack.")
+    .optional(),
+  Source: z.object({
+    SourceIdentifier: z.string().min(1).max(256).describe(
+      "The identifier specifying which managed conformance pack is being deployed.",
+    ),
+  }).describe(
+    "The source of a managed conformance pack. Specifying Source creates a managed conformance pack, whose Config rules are managed by AWS. You can only specify one of Source or the template body or template S3Uri fields.",
+  ).optional(),
+  Scope: z.object({
+    TagKey: z.string().min(1).max(128).describe(
+      "The tag key of the tag scope. Only resources with this tag key are in scope of the conformance pack.",
+    ),
+    TagValue: z.string().min(0).max(256).describe(
+      "The tag value of the tag scope. If omitted, resources are in scope based on the presence of the tag key alone, regardless of its value.",
+    ).optional(),
+  }).describe(
+    "The global tag scope of the managed conformance pack. If specified, only resources with this tag key and value pair are in scope of the conformance pack.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
+  ConformancePackName: z.string(),
+  DeliveryS3Bucket: z.string().optional(),
+  DeliveryS3KeyPrefix: z.string().optional(),
+  TemplateBody: z.string().optional(),
+  TemplateS3Uri: z.string().optional(),
+  TemplateSSMDocumentDetails: z.object({
+    DocumentName: z.string(),
+    DocumentVersion: z.string(),
+  }).partial().optional(),
   ConformancePackInputParameters: z.array(
     ConformancePackInputParameterStateSchema,
   ).optional(),
-  TemplateSSMDocumentDetails: z.object({
-    DocumentVersion: z.string(),
-    DocumentName: z.string(),
-  }).partial().optional(),
-  DeliveryS3Bucket: z.string().optional(),
   ConformancePackArn: z.string().optional(),
-  ConformancePackName: z.string(),
-  DeliveryS3KeyPrefix: z.string().optional(),
-  TemplateBody: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
-  TemplateS3Uri: z.string().optional(),
+  Source: z.object({
+    SourceIdentifier: z.string(),
+  }).partial().optional(),
+  Scope: z.object({
+    TagKey: z.string(),
+    TagValue: z.string(),
+  }).partial().optional(),
+  Type: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -133,21 +158,13 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  ConformancePackInputParameters: z.array(ConformancePackInputParameterSchema)
-    .describe("A list of ConformancePackInputParameter objects.").optional(),
-  TemplateSSMDocumentDetails: z.object({
-    DocumentVersion: z.string().min(1).max(128).optional(),
-    DocumentName: z.string().min(3).max(128).optional(),
-  }).describe(
-    "The TemplateSSMDocumentDetails object contains the name of the SSM document and the version of the SSM document.",
-  ).optional(),
-  DeliveryS3Bucket: z.string().min(0).max(63).describe(
-    "AWS Config stores intermediate files while processing conformance pack template.",
-  ).optional(),
   ConformancePackName: z.string().min(1).max(256).regex(
     new RegExp("[a-zA-Z][-a-zA-Z0-9]*"),
   ).describe(
     "Name of the conformance pack which will be assigned as the unique identifier.",
+  ).optional(),
+  DeliveryS3Bucket: z.string().min(0).max(63).describe(
+    "AWS Config stores intermediate files while processing conformance pack template.",
   ).optional(),
   DeliveryS3KeyPrefix: z.string().min(0).max(1024).describe(
     "The prefix for delivery S3 bucket.",
@@ -155,12 +172,37 @@ const InputsSchema = z.object({
   TemplateBody: z.string().min(1).max(51200).describe(
     "A string containing full conformance pack template body. You can only specify one of the template body or template S3Uri fields.",
   ).optional(),
-  Tags: z.array(TagSchema).describe("The tags for the conformance pack.")
-    .optional(),
   TemplateS3Uri: z.string().min(1).max(1024).regex(new RegExp("s3://.*"))
     .describe(
       "Location of file containing the template body which points to the conformance pack template that is located in an Amazon S3 bucket. You can only specify one of the template body or template S3Uri fields.",
     ).optional(),
+  TemplateSSMDocumentDetails: z.object({
+    DocumentName: z.string().min(3).max(128).optional(),
+    DocumentVersion: z.string().min(1).max(128).optional(),
+  }).describe(
+    "The TemplateSSMDocumentDetails object contains the name of the SSM document and the version of the SSM document.",
+  ).optional(),
+  ConformancePackInputParameters: z.array(ConformancePackInputParameterSchema)
+    .describe("A list of ConformancePackInputParameter objects.").optional(),
+  Tags: z.array(TagSchema).describe("The tags for the conformance pack.")
+    .optional(),
+  Source: z.object({
+    SourceIdentifier: z.string().min(1).max(256).describe(
+      "The identifier specifying which managed conformance pack is being deployed.",
+    ).optional(),
+  }).describe(
+    "The source of a managed conformance pack. Specifying Source creates a managed conformance pack, whose Config rules are managed by AWS. You can only specify one of Source or the template body or template S3Uri fields.",
+  ).optional(),
+  Scope: z.object({
+    TagKey: z.string().min(1).max(128).describe(
+      "The tag key of the tag scope. Only resources with this tag key are in scope of the conformance pack.",
+    ).optional(),
+    TagValue: z.string().min(0).max(256).describe(
+      "The tag value of the tag scope. If omitted, resources are in scope based on the presence of the tag key alone, regardless of its value.",
+    ).optional(),
+  }).describe(
+    "The global tag scope of the managed conformance pack. If specified, only resources with this tag key and value pair are in scope of the conformance pack.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -182,7 +224,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Config ConformancePack. Registered at `@swamp/aws/config/conformance-pack`. */
 export const model = {
   type: "@swamp/aws/config/conformance-pack",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -262,6 +304,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: Source, Scope",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -376,7 +423,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["ConformancePackName"],
+          ["ConformancePackName", "Source"],
           credentials,
         );
         const handle = await context.writeResource(

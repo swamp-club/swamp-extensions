@@ -507,7 +507,7 @@ const GlobalArgsSchema = z.object({
       "The number of videos uploaded to the channel.",
     ).optional(),
     viewCount: z.string().describe(
-      "The number of times the channel has been viewed.",
+      "The sum of the number of times all the videos in all formats have been viewed for a channel. For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` includes co-views when multiple people watch together on a television screen.",
     ).optional(),
   }).describe("The statistics object encapsulates statistics for the channel.")
     .optional(),
@@ -1149,7 +1149,7 @@ const InputsSchema = z.object({
       "The number of videos uploaded to the channel.",
     ).optional(),
     viewCount: z.string().describe(
-      "The number of times the channel has been viewed.",
+      "The sum of the number of times all the videos in all formats have been viewed for a channel. For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` includes co-views when multiple people watch together on a television screen.",
     ).optional(),
   }).describe("The statistics object encapsulates statistics for the channel.")
     .optional(),
@@ -1220,7 +1220,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Channels. Registered at `@swamp/gcp/youtube/channels`. */
 export const model = {
   type: "@swamp/gcp/youtube/channels",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1394,6 +1394,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

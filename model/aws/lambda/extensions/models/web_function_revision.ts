@@ -37,18 +37,7 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const S3ObjectSchema = z.object({
-  Bucket: z.string().min(3).max(63).regex(
-    new RegExp("^([a-z0-9][a-z0-9\\.\\-]{1,61}[a-z0-9])$"),
-  ).describe("The S3 bucket name."),
-  Key: z.string().min(1).max(1024).describe("The S3 object key."),
-  VersionId: z.string().describe("The S3 object version ID.").optional(),
-});
-
 const LoggingConfigSchema = z.object({
-  LogGroup: z.string().min(1).max(500).regex(
-    new RegExp("^[a-zA-Z0-9\\.\\-_/#]+$"),
-  ).describe("The CloudWatch log group name.").optional(),
   ApplicationLogLevel: z.enum([
     "TRACE",
     "DEBUG",
@@ -57,21 +46,32 @@ const LoggingConfigSchema = z.object({
     "ERROR",
     "FATAL",
   ]).describe("The application log level.").optional(),
+  LogGroup: z.string().min(1).max(500).regex(
+    new RegExp("^[a-zA-Z0-9\\.\\-_/#]+$"),
+  ).describe("The CloudWatch log group name.").optional(),
   SystemLogLevel: z.enum(["DEBUG", "INFO", "WARN"]).describe(
     "The system log level.",
   ).optional(),
 });
 
-const S3ObjectStateSchema = z.object({
-  Bucket: z.string(),
-  Key: z.string(),
-  VersionId: z.string(),
-}).partial();
+const S3ObjectSchema = z.object({
+  VersionId: z.string().describe("The S3 object version ID.").optional(),
+  Bucket: z.string().min(3).max(63).regex(
+    new RegExp("^([a-z0-9][a-z0-9\\.\\-]{1,61}[a-z0-9])$"),
+  ).describe("The S3 bucket name."),
+  Key: z.string().min(1).max(1024).describe("The S3 object key."),
+});
 
 const LoggingConfigStateSchema = z.object({
-  LogGroup: z.string(),
   ApplicationLogLevel: z.string(),
+  LogGroup: z.string(),
   SystemLogLevel: z.string(),
+}).partial();
+
+const S3ObjectStateSchema = z.object({
+  VersionId: z.string(),
+  Bucket: z.string(),
+  Key: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -99,25 +99,18 @@ const GlobalArgsSchema = z.object({
   KmsKeyArn: z.string().min(20).max(2048).regex(
     new RegExp("^arn:(aws[a-z-]*){1}:kms:[a-z0-9-]+:[0-9]{12}:key/.*$"),
   ).describe("The ARN of the KMS key used to encrypt the revision.").optional(),
-  BuildConfig: z.object({
-    CodeConfig: z.object({
-      S3Object: S3ObjectSchema.describe(
-        "The Amazon S3 location of the deployment artifact.",
-      ),
-    }).describe("The code configuration for the revision."),
-    RuntimeConfig: z.object({
-      Runtime: z.string().min(1).max(30).regex(
-        new RegExp("^[a-z][a-z0-9]*[0-9]+(\\.[a-z0-9]+)*$"),
-      ).describe("The runtime identifier."),
-    }).describe("The runtime configuration for the revision."),
-  }).describe("The build configuration for the revision.").optional(),
   ServiceConfig: z.object({
-    ExecutionRoleArn: z.string().min(20).max(2048).regex(
-      new RegExp("^arn:(aws[a-z-]*){1}:iam::[0-9]{12}:role/.*$"),
-    ).describe("The ARN of the execution role."),
     TimeoutSeconds: z.number().int().min(3).max(900).describe(
       "The function timeout in seconds.",
     ).optional(),
+    ExecutionRoleArn: z.string().min(20).max(2048).regex(
+      new RegExp("^arn:(aws[a-z-]*){1}:iam::[0-9]{12}:role/.*$"),
+    ).describe("The ARN of the execution role."),
+    MaxConcurrencyPerEnvironment: z.number().int().min(1).max(128).describe(
+      "The maximum concurrency per environment.",
+    ).optional(),
+    EnvironmentVariables: z.record(z.string(), z.string().min(1).max(4096))
+      .describe("Environment variables for the function.").optional(),
     EgressNetworkConnectorArn: z.string().min(1).max(2048).regex(
       new RegExp(
         "^arn:(aws[a-z-]*):lambda:[a-z0-9-]+:[0-9]{12}:network-connector:[a-zA-Z0-9_-]+:[0-9]+$",
@@ -125,40 +118,37 @@ const GlobalArgsSchema = z.object({
     ).describe(
       "The versioned ARN of the network connector used for outbound network access from the revision.",
     ).optional(),
-    MaxConcurrencyPerEnvironment: z.number().int().min(1).max(128).describe(
-      "The maximum concurrency per environment.",
-    ).optional(),
-    EnvironmentVariables: z.record(z.string(), z.string().min(1).max(4096))
-      .describe("Environment variables for the function.").optional(),
     TelemetryConfig: z.object({
       LoggingConfig: LoggingConfigSchema.describe(
         "The logging configuration for the web function.",
       ).optional(),
     }).describe("The telemetry configuration.").optional(),
   }).describe("The service configuration for the revision.").optional(),
+  BuildConfig: z.object({
+    RuntimeConfig: z.object({
+      Runtime: z.string().min(1).max(30).regex(
+        new RegExp("^[a-z][a-z0-9]*[0-9]+(\\.[a-z0-9]+)*$"),
+      ).describe("The runtime identifier."),
+    }).describe("The runtime configuration for the revision."),
+    CodeConfig: z.object({
+      S3Object: S3ObjectSchema.describe(
+        "The Amazon S3 location of the deployment artifact.",
+      ),
+    }).describe("The code configuration for the revision."),
+  }).describe("The build configuration for the revision.").optional(),
 });
 
 const StateSchema = z.object({
   FunctionName: z.string().optional(),
   FunctionArn: z.string().optional(),
-  RevisionId: z.string().optional(),
-  RevisionArn: z.string(),
   Description: z.string().optional(),
   KmsKeyArn: z.string().optional(),
-  BuildConfig: z.object({
-    CodeConfig: z.object({
-      S3Object: S3ObjectStateSchema,
-    }).partial(),
-    RuntimeConfig: z.object({
-      Runtime: z.string(),
-    }).partial(),
-  }).partial().optional(),
   ServiceConfig: z.object({
-    ExecutionRoleArn: z.string(),
     TimeoutSeconds: z.number(),
-    EgressNetworkConnectorArn: z.string(),
+    ExecutionRoleArn: z.string(),
     MaxConcurrencyPerEnvironment: z.number(),
     EnvironmentVariables: z.record(z.string(), z.unknown()),
+    EgressNetworkConnectorArn: z.string(),
     TelemetryConfig: z.object({
       LoggingConfig: LoggingConfigStateSchema,
     }).partial(),
@@ -166,6 +156,16 @@ const StateSchema = z.object({
   State: z.string().optional(),
   StateReason: z.string().optional(),
   CreatedAt: z.string().optional(),
+  RevisionArn: z.string(),
+  BuildConfig: z.object({
+    RuntimeConfig: z.object({
+      Runtime: z.string(),
+    }).partial(),
+    CodeConfig: z.object({
+      S3Object: S3ObjectStateSchema,
+    }).partial(),
+  }).partial().optional(),
+  RevisionId: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -185,25 +185,18 @@ const InputsSchema = z.object({
   KmsKeyArn: z.string().min(20).max(2048).regex(
     new RegExp("^arn:(aws[a-z-]*){1}:kms:[a-z0-9-]+:[0-9]{12}:key/.*$"),
   ).describe("The ARN of the KMS key used to encrypt the revision.").optional(),
-  BuildConfig: z.object({
-    CodeConfig: z.object({
-      S3Object: S3ObjectSchema.describe(
-        "The Amazon S3 location of the deployment artifact.",
-      ).optional(),
-    }).describe("The code configuration for the revision.").optional(),
-    RuntimeConfig: z.object({
-      Runtime: z.string().min(1).max(30).regex(
-        new RegExp("^[a-z][a-z0-9]*[0-9]+(\\.[a-z0-9]+)*$"),
-      ).describe("The runtime identifier.").optional(),
-    }).describe("The runtime configuration for the revision.").optional(),
-  }).describe("The build configuration for the revision.").optional(),
   ServiceConfig: z.object({
-    ExecutionRoleArn: z.string().min(20).max(2048).regex(
-      new RegExp("^arn:(aws[a-z-]*){1}:iam::[0-9]{12}:role/.*$"),
-    ).describe("The ARN of the execution role.").optional(),
     TimeoutSeconds: z.number().int().min(3).max(900).describe(
       "The function timeout in seconds.",
     ).optional(),
+    ExecutionRoleArn: z.string().min(20).max(2048).regex(
+      new RegExp("^arn:(aws[a-z-]*){1}:iam::[0-9]{12}:role/.*$"),
+    ).describe("The ARN of the execution role.").optional(),
+    MaxConcurrencyPerEnvironment: z.number().int().min(1).max(128).describe(
+      "The maximum concurrency per environment.",
+    ).optional(),
+    EnvironmentVariables: z.record(z.string(), z.string().min(1).max(4096))
+      .describe("Environment variables for the function.").optional(),
     EgressNetworkConnectorArn: z.string().min(1).max(2048).regex(
       new RegExp(
         "^arn:(aws[a-z-]*):lambda:[a-z0-9-]+:[0-9]{12}:network-connector:[a-zA-Z0-9_-]+:[0-9]+$",
@@ -211,17 +204,24 @@ const InputsSchema = z.object({
     ).describe(
       "The versioned ARN of the network connector used for outbound network access from the revision.",
     ).optional(),
-    MaxConcurrencyPerEnvironment: z.number().int().min(1).max(128).describe(
-      "The maximum concurrency per environment.",
-    ).optional(),
-    EnvironmentVariables: z.record(z.string(), z.string().min(1).max(4096))
-      .describe("Environment variables for the function.").optional(),
     TelemetryConfig: z.object({
       LoggingConfig: LoggingConfigSchema.describe(
         "The logging configuration for the web function.",
       ).optional(),
     }).describe("The telemetry configuration.").optional(),
   }).describe("The service configuration for the revision.").optional(),
+  BuildConfig: z.object({
+    RuntimeConfig: z.object({
+      Runtime: z.string().min(1).max(30).regex(
+        new RegExp("^[a-z][a-z0-9]*[0-9]+(\\.[a-z0-9]+)*$"),
+      ).describe("The runtime identifier.").optional(),
+    }).describe("The runtime configuration for the revision.").optional(),
+    CodeConfig: z.object({
+      S3Object: S3ObjectSchema.describe(
+        "The Amazon S3 location of the deployment artifact.",
+      ).optional(),
+    }).describe("The code configuration for the revision.").optional(),
+  }).describe("The build configuration for the revision.").optional(),
 });
 
 const _credentialKeys = new Set([
@@ -243,7 +243,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda WebFunctionRevision. Registered at `@swamp/aws/lambda/web-function-revision`. */
 export const model = {
   type: "@swamp/aws/lambda/web-function-revision",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.10.09.1",
@@ -267,6 +267,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

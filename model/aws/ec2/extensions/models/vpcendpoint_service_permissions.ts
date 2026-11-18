@@ -52,11 +52,15 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   AllowedPrincipals: z.array(z.string()).optional(),
+  TransitGatewayAttachmentAllowedPrincipals: z.array(z.string()).describe(
+    "The AWS account root ARNs (arn:aws:iam::account-id:root) allowed to create transit gateway attachments that connect to this Gateway Load Balancer endpoint service.",
+  ).optional(),
   ServiceId: z.string(),
 });
 
 const StateSchema = z.object({
   AllowedPrincipals: z.array(z.string()).optional(),
+  TransitGatewayAttachmentAllowedPrincipals: z.array(z.string()).optional(),
   ServiceId: z.string(),
 }).passthrough();
 
@@ -68,6 +72,9 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   AllowedPrincipals: z.array(z.string()).optional(),
+  TransitGatewayAttachmentAllowedPrincipals: z.array(z.string()).describe(
+    "The AWS account root ARNs (arn:aws:iam::account-id:root) allowed to create transit gateway attachments that connect to this Gateway Load Balancer endpoint service.",
+  ).optional(),
   ServiceId: z.string().optional(),
 });
 
@@ -90,7 +97,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 VPCEndpointServicePermissions. Registered at `@swamp/aws/ec2/vpcendpoint-service-permissions`. */
 export const model = {
   type: "@swamp/aws/ec2/vpcendpoint-service-permissions",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -160,6 +167,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
+      description: "Added: TransitGatewayAttachmentAllowedPrincipals",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

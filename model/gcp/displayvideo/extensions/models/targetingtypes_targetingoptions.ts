@@ -159,6 +159,7 @@ const StateSchema = z.object({
   }).partial().optional(),
   categoryDetails: z.object({
     displayName: z.string(),
+    exclusionStatus: z.string(),
   }).partial().optional(),
   contentDurationDetails: z.object({
     contentDuration: z.string(),
@@ -287,7 +288,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Display & Video 360 TargetingTypes.TargetingOptions. Registered at `@swamp/gcp/displayvideo/targetingtypes-targetingoptions`. */
 export const model = {
   type: "@swamp/gcp/displayvideo/targetingtypes-targetingoptions",
-  version: "2026.11.13.1",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -431,6 +432,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

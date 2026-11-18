@@ -40,7 +40,7 @@ import type { AwsCredentials } from "./_lib/aws.ts";
 
 const AmazonMskClusterSchema = z.object({
   MskClusterArn: z.string().regex(
-    new RegExp("arn:(aws|aws-us-gov|aws-cn):kafka:.*"),
+    new RegExp("arn:(aws|aws-us-gov|aws-cn|aws-eusc):kafka:.*"),
   ).describe("The ARN of an Amazon MSK cluster."),
 });
 
@@ -225,13 +225,13 @@ const ConsumerGroupReplicationSchema = z.object({
 
 const ReplicationInfoSchema = z.object({
   SourceKafkaClusterArn: z.string().regex(
-    new RegExp("arn:(aws|aws-us-gov|aws-cn):kafka:.*"),
+    new RegExp("arn:(aws|aws-us-gov|aws-cn|aws-eusc):kafka:.*"),
   ).describe("Amazon Resource Name of the source Kafka cluster.").optional(),
   SourceKafkaClusterId: z.string().describe(
     "The ID of the source Kafka cluster.",
   ).optional(),
   TargetKafkaClusterArn: z.string().regex(
-    new RegExp("arn:(aws|aws-us-gov|aws-cn):kafka:.*"),
+    new RegExp("arn:(aws|aws-us-gov|aws-cn|aws-eusc):kafka:.*"),
   ).describe("Amazon Resource Name of the target Kafka cluster.").optional(),
   TargetKafkaClusterId: z.string().describe(
     "The ID of the target Kafka cluster.",
@@ -452,7 +452,7 @@ const GlobalArgsSchema = z.object({
     "A list of replication configurations, where each configuration targets a given source cluster to target cluster replication flow.",
   ).optional(),
   ServiceExecutionRoleArn: z.string().regex(
-    new RegExp("arn:(aws|aws-us-gov|aws-cn):iam:.*"),
+    new RegExp("arn:(aws|aws-us-gov|aws-cn|aws-eusc):iam:.*"),
   ).describe(
     "The Amazon Resource Name (ARN) of the IAM role used by the replicator to access external resources.",
   ).optional(),
@@ -501,7 +501,7 @@ const InputsSchema = z.object({
     "A list of replication configurations, where each configuration targets a given source cluster to target cluster replication flow.",
   ).optional(),
   ServiceExecutionRoleArn: z.string().regex(
-    new RegExp("arn:(aws|aws-us-gov|aws-cn):iam:.*"),
+    new RegExp("arn:(aws|aws-us-gov|aws-cn|aws-eusc):iam:.*"),
   ).describe(
     "The Amazon Resource Name (ARN) of the IAM role used by the replicator to access external resources.",
   ).optional(),
@@ -534,7 +534,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MSK Replicator. Registered at `@swamp/aws/msk/replicator`. */
 export const model = {
   type: "@swamp/aws/msk/replicator",
-  version: "2026.11.08.2",
+  version: "2026.11.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -623,6 +623,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
