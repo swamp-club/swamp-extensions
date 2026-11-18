@@ -54,6 +54,7 @@ the builds a security tracker listed as of **2026-11-02 02:50 UTC**:
 | Amazon Linux 2023 | nodejs22 | not affected | Amazon Linux security center |
 | Amazon Linux 2023 | nodejs24 | fixed in 24.22.1 | ALAS2023-2026-3330 |
 | Amazon Linux 2023 | nodejs, nodejs20 | no fix planned | Amazon Linux security center |
+| RHEL 9 (any 9.x) | libbrotli, brotli, python3-brotli | fixed in 1.0.9-10.el9_8.1 | RHEL-290294 |
 | Ubuntu 26.10 (stonking) | libbrotli1, python3-brotli | fixed in 1.2.0-4ubuntu0.1 | USN-8956-1 |
 | Ubuntu 26.04 (resolute) | libbrotli1, python3-brotli | fixed in 1.2.0-3ubuntu0.1 | USN-8956-1 |
 | Ubuntu 24.04 (noble) | libbrotli1, python3-brotli | fixed in 1.1.0-2ubuntu0.1 | USN-8956-1 |
@@ -72,7 +73,7 @@ The Ubuntu rows and the bookworm and trixie library rows apply only to the
 vendor's own builds. A library build at or above the fix without the vendor's
 mark (`ubuntu` after the revision, `+deb12u`, `+deb13u`) is `check-vendor`, so a
 third-party package or a Debian backport is never rated `patched` from these
-rows. Forky/sid and Amazon Linux builds are not checked for origin, and a
+rows. A RHEL 9 build needs `.el9` in its release; one from another release stream (an EUS or E4S `el9_4`, `el9_6` build) below the fix is `check-vendor`, since that stream gets its own lower-numbered fix. Forky/sid and Amazon Linux builds are not checked for origin, and a
 third-party build that copies a vendor's version format cannot be told apart.
 A `nodejs` or .NET package of the same name from elsewhere, such as NodeSource
 or Microsoft, is judged like any other build.
@@ -91,8 +92,18 @@ is `vulnerable` with a stopgap, and the result names the build to install.
 
 A build at or below a "no fix yet" entry is `vulnerable`; a newer build that
 the snapshot does not know is `check-vendor`. Any other distro build below the
-upstream fix (RHEL, Fedora, Alpine, SUSE when this was written) is
-`check-vendor`, never guessed either way.
+upstream fix (RHEL 8, the RHEL 9 rebuilds such as AlmaLinux and Rocky, Fedora,
+Alpine, SUSE when this was written) is `check-vendor`, never guessed either way.
+
+Minimal Red Hat images (ubi9-micro, and images built on it) keep an rpm
+database but ship no `rpm` binary, so no package owner or version can be read.
+There, a curl or Node.js with no known owner in a system path (`/usr/bin`,
+`/usr/lib`, `/bin`, `/lib` and the like) is treated as the distro's own build:
+below the upstream fix it is `check-vendor`, not `vulnerable`, and its note
+says the rpm database could not be read. A binary an image author copied into
+`/usr/bin` cannot be told apart from Red Hat's own there. Check the image's `libbrotli` with
+`rpm --dbpath` from a container that has rpm. Binaries under `/usr/local`,
+`/opt` or a home directory are still judged as upstream builds.
 
 Not affected, and listed in every result so their absence is not mistaken for
 a gap: Rust `brotli-decompressor` (so Deno, and swamp itself, which is built on
@@ -270,6 +281,14 @@ users is an error, and so is a host named `fleet`: the fleet summary is logged
 under that name. A list holding both `a` and `a-log` is refused too, since
 `a`'s log would share `a-log`'s status name. Earlier versions logged under the
 status name; a scan deletes such a leftover log before it writes the status.
+
+On Windows, the characters Windows refuses in file names (`: * ? " < > |`)
+also become `_` in data names, so `grafana/otel-lgtm:0.37.0` is stored as
+`grafana_otel-lgtm_0.37.0` and its log as `grafana_otel-lgtm_0.37.0-log`.
+There, two targets stored under one name, such as `host:2222` and `host_2222`,
+are refused. Linux and macOS keep those characters, so names there are the
+same as in earlier versions; a list whose targets share a name (`a/b` and
+`a_b`) still runs, with a warning that only one status is kept.
 
 SSH runs non-interactively (`BatchMode=yes`, so a key or agent must already
 work), accepts a new host key on first connection and refuses a changed one,

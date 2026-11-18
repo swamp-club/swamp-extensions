@@ -188,9 +188,19 @@ function withUser(status: Status, sshUser: string | undefined): Status {
   return sshUser !== undefined ? { ...status, sshUser } : status;
 }
 
-/** A host label as a data instance name: no path separators or "..". */
-export function instanceName(label: string): string {
-  return label.replace(/[\/\\]/g, "_").replace(/\.\./g, "_");
+/**
+ * A host label as a data instance name: no path separators or "..". On a
+ * Windows host, the characters Windows refuses in a file name (the ':' of a
+ * name:tag image, a digest or a host:port target, and * ? " < > |) become "_"
+ * too. Other hosts keep them, so names written before Windows support stay
+ * the same.
+ */
+export function instanceName(
+  label: string,
+  os: string = Deno.build.os,
+): string {
+  const name = label.replace(/[\/\\]/g, "_").replace(/\.\./g, "_");
+  return os === "windows" ? name.replace(/[:*?"<>|]/g, "_") : name;
 }
 
 /**
@@ -202,18 +212,47 @@ export function logName(label: string): string {
 }
 
 /**
+ * Two hosts whose statuses would share a name (a/b and a_b, or on Windows
+ * host:2222 and host_2222), so one overwrites the other.
+ */
+export function statusNameClash(
+  hosts: string[],
+  os: string = Deno.build.os,
+): string | null {
+  const statuses = new Map<string, string>();
+  for (const host of hosts) {
+    const name = instanceName(host, os);
+    const prior = statuses.get(name);
+    if (prior !== undefined && prior !== host) {
+      return `${prior} and ${host} would both be stored as ${name}`;
+    }
+    statuses.set(name, host);
+  }
+  return null;
+}
+
+/**
  * Refuses hosts where one host's log would share its name with another host's
  * status (a and a-log): swamp refuses one name written as a file and a
- * resource in one run.
+ * resource in one run. On Windows, where names lost their ':' with Windows
+ * support, it also refuses two hosts whose statuses would share a name.
+ * Elsewhere such a list ran before, so the caller only warns about it.
  */
-export function logStatusClash(hosts: string[]): string | null {
-  const statuses = new Map(hosts.map((h) => [instanceName(h), h]));
+export function logStatusClash(
+  hosts: string[],
+  os: string = Deno.build.os,
+): string | null {
+  if (os === "windows") {
+    const shared = statusNameClash(hosts, os);
+    if (shared !== null) return `${shared}; give one of them another name`;
+  }
+  const statuses = new Map(hosts.map((h) => [instanceName(h, os), h]));
   for (const host of hosts) {
-    const other = statuses.get(logName(host));
+    const other = statuses.get(`${instanceName(host, os)}-log`);
     if (other !== undefined) {
       return `${host}'s log and ${other}'s status would both be stored as ${
-        logName(host)
-      }; give one of them another name`;
+        instanceName(host, os)
+      }-log; give one of them another name`;
     }
   }
   return null;
@@ -475,14 +514,17 @@ export const model = {
         const g = context.globalArgs;
         const logger = context.logger;
         const t = await openTarget(g, logger);
-        const log = logWriter(context, t.label);
-        await log.writeLine(
-          `[${
-            new Date().toISOString()
-          }] Starting Brotli (CVE-2026-111497) scan\n`,
-        );
-        await log.writeLine(`Target: ${t.label}\n\n`);
+        // Everything after the container starts sits inside the try, so a
+        // failure to open or write the log still removes the container.
+        let log: FileWriter | undefined;
         try {
+          log = logWriter(context, t.label);
+          await log.writeLine(
+            `[${
+              new Date().toISOString()
+            }] Starting Brotli (CVE-2026-111497) scan\n`,
+          );
+          await log.writeLine(`Target: ${t.label}\n\n`);
           const { status } = await scanTarget(
             makeRunner(t.transport, logger),
             makeExec(t.transport, logger),
@@ -507,7 +549,7 @@ export const model = {
             : err;
         } finally {
           if (t.started) await stopContainer(t.started, logger);
-          await log.finalize();
+          await log?.finalize();
         }
       },
     },
@@ -544,6 +586,10 @@ export const model = {
         }
         const nameClash = logStatusClash(hosts);
         if (nameClash !== null) throw new Error(nameClash);
+        const sharedName = statusNameClash(hosts);
+        if (sharedName !== null) {
+          logger.info(`Warning: ${sharedName}; only one status is kept`);
+        }
         const summaryLog = context.createFileWriter("log", FLEET_LOG);
         await summaryLog.writeLine(
           `[${
@@ -664,6 +710,14 @@ export const model = {
               sshKey: present(g.sshKey),
             }),
           }));
+          // Checked before anything starts: one target cannot clash with
+          // itself, so only a host list can.
+          const nameClash = logStatusClash(targets.map((t) => t.label));
+          if (nameClash !== null) throw new Error(nameClash);
+          const sharedName = statusNameClash(targets.map((t) => t.label));
+          if (sharedName !== null) {
+            logger.info(`Warning: ${sharedName}; only one status is kept`);
+          }
         } else {
           // An image model must never fall back to targetHost (localhost):
           // start the image as scan does, so it is reported for a rebuild.
@@ -672,54 +726,58 @@ export const model = {
           targets = [{ label: t.label, transport: t.transport }];
         }
 
-        const nameClash = logStatusClash(targets.map((t) => t.label));
-        if (nameClash !== null) throw new Error(nameClash);
-        const settled = await mapLimit(targets, 10, async (t) => {
-          const log = logWriter(context, t.label);
-          try {
-            await log.writeLine(
-              `[${
-                new Date().toISOString()
-              }] Brotli (CVE-2026-111497) mitigation${
-                args.dryRun ? " (DRY RUN)" : ""
-              }: ${t.label}\n`,
-            );
-            const result = await mitigateTarget(
-              makeRunner(t.transport, logger),
-              makeExec(t.transport, logger),
-              t.label,
-              {
-                dryRun: args.dryRun,
-                restartServices: args.restartServices,
-                upgradePython: args.upgradePython,
-                removePythonBrotli: args.removePythonBrotli &&
-                  !args.upgradePython,
-                inContainer: t.transport.kind === "docker" ||
-                  t.transport.kind === "image",
-                searchPaths,
-              },
-              log,
-            );
-            const script = result.mitigation.script;
-            if (script) {
-              const ext = script.shell === "powershell" ? "ps1" : "sh";
-              const file = context.createFileWriter(
-                "script",
-                `${instanceName(t.label)}.${ext}`,
+        let settled: PromiseSettledResult<
+          Awaited<ReturnType<typeof mitigateTarget>>
+        >[];
+        try {
+          settled = await mapLimit(targets, 10, async (t) => {
+            const log = logWriter(context, t.label);
+            try {
+              await log.writeLine(
+                `[${
+                  new Date().toISOString()
+                }] Brotli (CVE-2026-111497) mitigation${
+                  args.dryRun ? " (DRY RUN)" : ""
+                }: ${t.label}\n`,
               );
-              await file.writeLine(script.text);
-              await file.finalize();
+              const result = await mitigateTarget(
+                makeRunner(t.transport, logger),
+                makeExec(t.transport, logger),
+                t.label,
+                {
+                  dryRun: args.dryRun,
+                  restartServices: args.restartServices,
+                  upgradePython: args.upgradePython,
+                  removePythonBrotli: args.removePythonBrotli &&
+                    !args.upgradePython,
+                  inContainer: t.transport.kind === "docker" ||
+                    t.transport.kind === "image",
+                  searchPaths,
+                },
+                log,
+              );
+              const script = result.mitigation.script;
+              if (script) {
+                const ext = script.shell === "powershell" ? "ps1" : "sh";
+                const file = context.createFileWriter(
+                  "script",
+                  `${instanceName(t.label)}.${ext}`,
+                );
+                await file.writeLine(script.text);
+                await file.finalize();
+              }
+              return result;
+            } catch (err) {
+              throw started
+                ? await withContainerExit(err, started, g.dockerImage!)
+                : err;
+            } finally {
+              await log.finalize();
             }
-            return result;
-          } catch (err) {
-            throw started
-              ? await withContainerExit(err, started, g.dockerImage!)
-              : err;
-          } finally {
-            await log.finalize();
-          }
-        });
-        if (started) await stopContainer(started, logger);
+          });
+        } finally {
+          if (started) await stopContainer(started, logger);
+        }
 
         const handles = [];
         for (let i = 0; i < settled.length; i++) {

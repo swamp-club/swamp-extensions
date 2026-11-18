@@ -120,6 +120,17 @@ export type TrackerEntry = {
   build?: RegExp;
   /** What must change on the host before the fixed build can be installed. */
   prerequisite?: string;
+  /**
+   * release names major versions only, and any minor release of one matches
+   * (RHEL reports VERSION_ID 9.6, 9.9, ...).
+   */
+  majorRelease?: boolean;
+  /**
+   * The fixed version belongs to one release stream (fixed); builds from
+   * another stream (any, but not fixed) carry their own backports with lower
+   * versions, so one below the fix is check-vendor, not vulnerable.
+   */
+  stream?: { any: RegExp; fixed: RegExp };
 };
 
 /** NodeSource's and Microsoft's packages share these names but not this mark. */
@@ -197,6 +208,22 @@ export const LIBBROTLI_TRACKER: TrackerEntry[] = [
     status: "fixed",
     version: "1.1.0-1.amzn2023.0.2",
     reference: "Amazon Linux security center, ALAS2023-2026-3334",
+  },
+  {
+    // Red Hat backported the fix into 1.0.9 (changelog: CVE-2026-111497,
+    // Resolves: RHEL-290294). Rebuilds (AlmaLinux, Rocky, CentOS Stream) report
+    // other IDs and stay check-vendor until their fixed builds are confirmed.
+    distro: "rhel",
+    release: "9",
+    majorRelease: true,
+    packages: /^(libbrotli|brotli|python3-brotli)$/,
+    status: "fixed",
+    version: "1.0.9-10.el9_8.1",
+    reference: "Red Hat, RHEL-290294",
+    build: /\.el9/,
+    // EUS and E4S streams (el9_4, el9_6, ...) get their own lower-numbered
+    // fixed builds, which this entry does not know.
+    stream: { any: /\.el9_\d+/, fixed: /\.el9_8(?:\.|$)/ },
   },
   ubuntuBrotli(
     "16.04|xenial",

@@ -157,6 +157,14 @@ under that name. A list holding both `a` and `a-log` is refused too, since
 `a`'s log would share `a-log`'s status name. Earlier versions logged under the
 status name; a scan deletes such a leftover log before it writes the status.
 
+On Windows, the characters Windows refuses in file names (`: * ? " < > |`)
+also become `_` in data names, so `grafana/otel-lgtm:0.37.0` is stored as
+`grafana_otel-lgtm_0.37.0` and its log as `grafana_otel-lgtm_0.37.0-log`.
+There, two targets stored under one name, such as `host:2222` and `host_2222`,
+are refused. Linux and macOS keep those characters, so names there are the
+same as in earlier versions; a list whose targets share a name (`a/b` and
+`a_b`) still runs, with a warning that only one status is kept.
+
 SSH runs non-interactively (`BatchMode=yes`) on port 22 and accepts new host
 keys on first connection.
 A host that cannot be reached is reported as an error, and the other hosts are

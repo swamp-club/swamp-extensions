@@ -43,6 +43,11 @@ Deno.test("compareRpmVersions handles releases, tildes and epochs", () => {
   assertEquals(compareRpmVersions("1.0.9-1", "1.0.9-1"), 0);
 });
 
+Deno.test("compareRpmVersions puts Red Hat's z-stream fix between its neighbours (#4834)", () => {
+  assert(compareRpmVersions("1.0.9-10.el9_8.1", "1.0.9-10.el9_8") > 0);
+  assert(compareRpmVersions("1.0.9-10.el9_8.1", "1.0.9-11.el9") < 0);
+});
+
 Deno.test("compareApkVersions compares the version, then -rN", () => {
   // apk suffixes: _rc before the release, _p after it.
   assert(compareApkVersions("1.2.1_rc1-r0", "1.2.1-r0") < 0);

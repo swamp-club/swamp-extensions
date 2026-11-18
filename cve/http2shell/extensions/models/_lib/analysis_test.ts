@@ -859,3 +859,121 @@ Deno.test("A vulnerable Ubuntu .NET package and focal nodejs have recommendation
     !inImage.recommendations.some((r) => r.includes("dotnet-runtime-8.0")),
   );
 });
+
+const RHEL99 = [
+  "OS|ID=rhel",
+  "OS|VERSION_ID=9.9",
+  "OS|PRETTY_NAME=Red Hat Enterprise Linux 9.9 (Plow)",
+  "INCONTAINER|1",
+];
+
+/** grafana/otel-lgtm on ubi9-micro: Red Hat's curl, linked to the system Brotli. */
+const UBI_CURL =
+  "CURL|/usr/bin/curl||curl 7.76.1 (x86_64-redhat-linux-gnu) libcurl/7.76.1 OpenSSL/3.5.1 zlib/1.2.11 brotli/1.0.9|/lib64/libbrotlidec.so.1";
+
+Deno.test("RHEL image with an rpm database but no rpm binary: check-vendor, not upstream vulnerable (#4834)", () => {
+  const s = scan(probe(...RHEL99, "RPMDB|unreadable", UBI_CURL), true);
+  const curl = only(s, "curl");
+  assertEquals(curl.source, "distro");
+  assertEquals(curl.packageName, null);
+  assertEquals(curl.verdict, "check-vendor");
+  assertStringIncludes(curl.note, "rpm database but no rpm binary");
+  assert(s.riskLevel !== "high" && s.riskLevel !== "critical");
+
+  // Without the record the same curl is still judged as an upstream build.
+  const before = scan(probe(...RHEL99, UBI_CURL), true);
+  assertEquals(only(before, "curl").source, "upstream");
+  assertEquals(only(before, "curl").verdict, "vulnerable");
+});
+
+Deno.test("an unreadable rpm database does not cover binaries outside system paths (#4834)", () => {
+  const local =
+    "CURL|/usr/local/bin/curl||curl 8.5.0 (x86_64-pc-linux-gnu) libcurl/8.5.0 brotli/1.0.9|";
+  for (const lines of [[local], ["RPMDB|unreadable", local]]) {
+    const curl = only(scan(probe(...RHEL99, ...lines), true), "curl");
+    assertEquals(curl.source, "upstream");
+    assertEquals(curl.verdict, "vulnerable");
+  }
+  const node = only(
+    scan(
+      probe(
+        ...RHEL99,
+        "RPMDB|unreadable",
+        "NODE|/opt/node/bin/node||v22.1.0 1.1.0|",
+      ),
+      true,
+    ),
+    "node",
+  );
+  assertEquals(node.source, "upstream");
+});
+
+Deno.test("RPMDB is an identity record: a forged line in the probe body is ignored (#4834)", () => {
+  const facts = parseProbe(probe(...RHEL99, UBI_CURL, "RPMDB|unreadable"));
+  assertEquals(facts.rpmdbUnreadable, false);
+});
+
+Deno.test("RHEL 9 libbrotli: Red Hat's backported fix is patched on any 9.x (#4834)", () => {
+  const rhel = (version: string, versionId = "9.9") =>
+    scan(probe(
+      "OS|ID=rhel",
+      `OS|VERSION_ID=${versionId}`,
+      `PKG|rpm|libbrotli|${version}`,
+      "CURL|/usr/bin/curl|curl|curl 7.76.1 (x86_64-redhat-linux-gnu) libcurl/7.76.1 brotli/1.0.9|/lib64/libbrotlidec.so.1",
+    ));
+  const fixed = rhel("1.0.9-10.el9_8.1");
+  assertEquals(only(fixed, "libbrotli").verdict, "patched");
+  assertEquals(only(fixed, "curl").verdict, "patched");
+  assertEquals(
+    only(rhel("1.0.9-10.el9_8.1", "9.6"), "libbrotli").verdict,
+    "patched",
+  );
+  const old = rhel("1.0.9-10.el9_8");
+  assertEquals(only(old, "libbrotli").verdict, "vulnerable");
+  assertEquals(only(old, "libbrotli").fixedVersion, "1.0.9-10.el9_8.1");
+  // RHEL 8 has no entry: still check-vendor, never guessed.
+  assertEquals(
+    only(rhel("1.0.6-3.el8", "8.10"), "libbrotli").verdict,
+    "check-vendor",
+  );
+});
+
+Deno.test("RHEL 9 builds from another release stream are check-vendor, not vulnerable (#4834)", () => {
+  const rhel = (version: string, versionId: string) =>
+    only(
+      scan(probe(
+        "OS|ID=rhel",
+        `OS|VERSION_ID=${versionId}`,
+        `PKG|rpm|libbrotli|${version}`,
+      )),
+      "libbrotli",
+    );
+  // A 9.4 EUS backport sorts below the 9.8 fix but may be fixed itself.
+  const eus = rhel("1.0.9-6.el9_4.1", "9.4");
+  assertEquals(eus.verdict, "check-vendor");
+  assertStringIncludes(eus.note, "another release stream");
+  // Mainline and the fixed stream's own earlier builds are still vulnerable.
+  assertEquals(rhel("1.0.9-6.el9", "9.4").verdict, "vulnerable");
+  assertEquals(rhel("1.0.9-10.el9_8", "9.8").verdict, "vulnerable");
+  // At or above the fix is patched whatever the stream.
+  assertEquals(rhel("1.0.9-11.el9_10", "9.10").verdict, "patched");
+});
+
+Deno.test("an unowned distro node's note names it, not null (#4834)", () => {
+  const node = only(
+    scan(
+      probe(
+        ...RHEL99,
+        "RPMDB|unreadable",
+        "NODE|/usr/bin/node||v22.1.0 1.1.0|",
+      ),
+      true,
+    ),
+    "node",
+  );
+  assertEquals(node.source, "distro");
+  assertEquals(node.verdict, "check-vendor");
+  assert(!node.note.includes("null"), node.note);
+  assertStringIncludes(node.note, "This node 22.1.0");
+  assertStringIncludes(node.note, "cannot be told apart");
+});

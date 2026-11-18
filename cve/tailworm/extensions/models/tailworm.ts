@@ -2974,8 +2974,19 @@ export function failedMitigation(
   };
 }
 
-function instanceName(label: string): string {
-  return label.replace(/[\/\\]/g, "_").replace(/\.\./g, "_");
+/**
+ * A host label as a data instance name: no path separators or "..". On a
+ * Windows host, the characters Windows refuses in a file name (the ':' of a
+ * name:tag image, a digest or a host:port target, and * ? " < > |) become "_"
+ * too. Other hosts keep them, so names written before Windows support stay
+ * the same.
+ */
+export function instanceName(
+  label: string,
+  os: string = Deno.build.os,
+): string {
+  const name = label.replace(/[\/\\]/g, "_").replace(/\.\./g, "_");
+  return os === "windows" ? name.replace(/[:*?"<>|]/g, "_") : name;
 }
 
 /**
@@ -2987,18 +2998,47 @@ export function logName(label: string): string {
 }
 
 /**
+ * Two hosts whose statuses would share a name (a/b and a_b, or on Windows
+ * host:2222 and host_2222), so one overwrites the other.
+ */
+export function statusNameClash(
+  hosts: string[],
+  os: string = Deno.build.os,
+): string | null {
+  const statuses = new Map<string, string>();
+  for (const host of hosts) {
+    const name = instanceName(host, os);
+    const prior = statuses.get(name);
+    if (prior !== undefined && prior !== host) {
+      return `${prior} and ${host} would both be stored as ${name}`;
+    }
+    statuses.set(name, host);
+  }
+  return null;
+}
+
+/**
  * Refuses hosts where one host's log would share its name with another host's
  * status (a and a-log): swamp refuses one name written as a file and a
- * resource in one run.
+ * resource in one run. On Windows, where names lost their ':' with Windows
+ * support, it also refuses two hosts whose statuses would share a name.
+ * Elsewhere such a list ran before, so the caller only warns about it.
  */
-export function logStatusClash(hosts: string[]): string | null {
-  const statuses = new Map(hosts.map((h) => [instanceName(h), h]));
+export function logStatusClash(
+  hosts: string[],
+  os: string = Deno.build.os,
+): string | null {
+  if (os === "windows") {
+    const shared = statusNameClash(hosts, os);
+    if (shared !== null) return `${shared}; give one of them another name`;
+  }
+  const statuses = new Map(hosts.map((h) => [instanceName(h, os), h]));
   for (const host of hosts) {
-    const other = statuses.get(logName(host));
+    const other = statuses.get(`${instanceName(host, os)}-log`);
     if (other !== undefined) {
       return `${host}'s log and ${other}'s status would both be stored as ${
-        logName(host)
-      }; give one of them another name`;
+        instanceName(host, os)
+      }-log; give one of them another name`;
     }
   }
   return null;
@@ -4232,6 +4272,10 @@ export const model = {
         }
         const nameClash = logStatusClash(hosts);
         if (nameClash !== null) throw new Error(nameClash);
+        const sharedName = statusNameClash(hosts);
+        if (sharedName !== null) {
+          logger.info(`Warning: ${sharedName}; only one status is kept`);
+        }
         const summaryLog = context.createFileWriter("log", FLEET_LOG);
         await summaryLog.writeLine(
           `[${
@@ -4497,6 +4541,14 @@ export const model = {
               sshKey: present(g.sshKey),
             }),
           }));
+          // Checked before anything starts: one target cannot clash with
+          // itself, so only a host list can.
+          const nameClash = logStatusClash(targets.map((t) => t.label));
+          if (nameClash !== null) throw new Error(nameClash);
+          const sharedName = statusNameClash(targets.map((t) => t.label));
+          if (sharedName !== null) {
+            logger.info(`Warning: ${sharedName}; only one status is kept`);
+          }
         } else if (present(g.dockerImage) && !present(g.dockerContainer)) {
           // An image model must never fall back to targetHost (localhost).
           autoContainer = await startDockerImage(g.dockerImage!, logger);
@@ -4508,31 +4560,35 @@ export const model = {
           targets = [{ label: targetLabel(g), transport: buildTransport(g) }];
         }
 
-        const nameClash = logStatusClash(targets.map((t) => t.label));
-        if (nameClash !== null) throw new Error(nameClash);
-        const settled = await Promise.allSettled(targets.map(async (t) => {
-          const log = logWriter(context, t.label);
-          try {
-            await log.writeLine(
-              `[${new Date().toISOString()}] Tailworm mitigation${
-                args.dryRun ? " (DRY RUN)" : ""
-              }: ${t.label}\n`,
-            );
-            return await mitigateTarget(
-              makeRunner(t.transport, logger),
-              t.label,
-              {
-                ...args,
-                inContainer: t.transport.kind === "docker",
-                fixedVersion: g.fixedVersion,
-              },
-              log,
-            );
-          } finally {
-            await log.finalize();
-          }
-        }));
-        if (autoContainer) await stopContainer(autoContainer, logger);
+        let settled: PromiseSettledResult<
+          Awaited<ReturnType<typeof mitigateTarget>>
+        >[];
+        try {
+          settled = await Promise.allSettled(targets.map(async (t) => {
+            const log = logWriter(context, t.label);
+            try {
+              await log.writeLine(
+                `[${new Date().toISOString()}] Tailworm mitigation${
+                  args.dryRun ? " (DRY RUN)" : ""
+                }: ${t.label}\n`,
+              );
+              return await mitigateTarget(
+                makeRunner(t.transport, logger),
+                t.label,
+                {
+                  ...args,
+                  inContainer: t.transport.kind === "docker",
+                  fixedVersion: g.fixedVersion,
+                },
+                log,
+              );
+            } finally {
+              await log.finalize();
+            }
+          }));
+        } finally {
+          if (autoContainer) await stopContainer(autoContainer, logger);
+        }
 
         const handles = [];
         for (let i = 0; i < settled.length; i++) {

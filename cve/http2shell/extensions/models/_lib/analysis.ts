@@ -71,6 +71,11 @@ export type ProbeFacts = {
   kernel: string;
   os: { id: string; versionId: string; codename: string; prettyName: string };
   inContainer: boolean;
+  /**
+   * The target has an rpm database but no rpm binary (minimal UBI images), so
+   * no package owner or version could be read.
+   */
+  rpmdbUnreadable: boolean;
   noSh: boolean;
   tools: Record<string, string>;
   packages: Pkg[];
@@ -199,6 +204,7 @@ const IDENTITY_TAGS = new Set([
   "KERNEL",
   "OS",
   "INCONTAINER",
+  "RPMDB",
   "NOSH",
   "NOW",
   "TOOL",
@@ -216,6 +222,7 @@ export function parseProbe(text: string): ProbeFacts {
     kernel: "",
     os: { id: "", versionId: "", codename: "", prettyName: "" },
     inContainer: false,
+    rpmdbUnreadable: false,
     noSh: false,
     tools: {},
     packages: [],
@@ -286,6 +293,9 @@ export function parseProbe(text: string): ProbeFacts {
       }
       case "INCONTAINER":
         f.inContainer = true;
+        break;
+      case "RPMDB":
+        if (rest.trim() === "unreadable") f.rpmdbUnreadable = true;
         break;
       case "NOSH":
         f.noSh = true;
@@ -641,15 +651,20 @@ function judgeMin(
     };
 }
 
-function releaseMatches(release: string, os: ProbeFacts["os"]): boolean {
+function releaseMatches(
+  release: string,
+  os: ProbeFacts["os"],
+  majorOnly = false,
+): boolean {
   const ids = release.split("|");
+  if (majorOnly) return ids.includes(os.versionId.split(".")[0]);
   return ids.includes(os.versionId) || (os.codename !== "" &&
     ids.includes(os.codename));
 }
 
 function libraryEntry(pkg: Pkg, os: ProbeFacts["os"]) {
   return LIBBROTLI_TRACKER.find((e) =>
-    e.distro === os.id && releaseMatches(e.release, os) &&
+    e.distro === os.id && releaseMatches(e.release, os, e.majorRelease) &&
     e.packages.test(pkg.name)
   );
 }
@@ -711,6 +726,20 @@ export function judgeDistroBrotli(
     }
     const ready = update &&
       comparePackageVersions(pkg.manager, update.version, entry.version) >= 0;
+    if (
+      entry.stream && entry.stream.any.test(pkg.version) &&
+      !entry.stream.fixed.test(pkg.version)
+    ) {
+      return {
+        verdict: "check-vendor",
+        action: ready ? "upgrade" : "check-vendor",
+        fixedVersion: entry.version,
+        note:
+          `${pkg.name} ${pkg.version} is from another release stream than the fixed ${entry.version} (${entry.reference}), which may have its own fix; check the vendor advisory for that stream.${
+            ready ? ` ${update!.version} is available to install.` : ""
+          }`,
+      };
+    }
     if (!ready && entry.prerequisite) {
       return {
         verdict: "vulnerable",
@@ -860,9 +889,45 @@ function followLibrary(
   };
 }
 
-function ownerSource(owner: string): Finding["source"] {
+/** Where the package manager installs its own binaries and libraries. */
+const SYSTEM_PATH =
+  /^\/(?:usr\/(?:bin|sbin|lib|lib64|libexec)|bin|sbin|lib|lib64)\//;
+
+/**
+ * Whether a binary with no known owner is one the distro installed, though its
+ * package could not be read: the target has an rpm database but no rpm binary,
+ * and the binary sits in a system path (not /usr/local, /opt or a home).
+ */
+function unownedDistroBinary(
+  owner: string,
+  path: string,
+  facts: ProbeFacts,
+): boolean {
+  return owner === "" && facts.rpmdbUnreadable && SYSTEM_PATH.test(path);
+}
+
+const RPMDB_NOTE =
+  "The target has an rpm database but no rpm binary, so its package versions could not be read, and a binary copied into a system path cannot be told apart from the distro's own: check that it came from the vendor.";
+
+function ownerSource(
+  owner: string,
+  path: string,
+  facts: ProbeFacts,
+): Finding["source"] {
   if (owner.startsWith("brew:")) return "brew";
+  if (unownedDistroBinary(owner, path, facts)) return "distro";
   return owner ? "distro" : "upstream";
+}
+
+/** Says why a distro binary's package is unknown, when that is the reason. */
+function withRpmdbNote(
+  f: Finding,
+  owner: string,
+  facts: ProbeFacts,
+): Finding {
+  return unownedDistroBinary(owner, f.path, facts)
+    ? { ...f, note: `${f.note} ${RPMDB_NOTE}`.trim() }
+    : f;
 }
 
 function nodeFinding(
@@ -870,10 +935,10 @@ function nodeFinding(
   facts: ProbeFacts,
   libs: Finding[],
 ): Finding {
-  const source = ownerSource(n.owner);
+  const source = ownerSource(n.owner, n.path, facts);
   const pkgName = source === "brew"
     ? n.owner.slice(5)
-    : source === "distro"
+    : source === "distro" && n.owner
     ? n.owner
     : null;
   const pkg = facts.packages.find((p) => p.name === pkgName);
@@ -968,12 +1033,12 @@ function nodeFinding(
       verdict: "check-vendor",
       action: "check-vendor",
       fixedVersion: up.fixedVersion,
-      note: `${pkgName} ${
+      note: `${pkgName ?? "This node"} ${
         pkg?.version ?? n.version
       } bundles its own Brotli; distros backport, so check the vendor advisory.`,
     };
   }
-  return { ...f, ...(r ?? {}) };
+  return withRpmdbNote({ ...f, ...(r ?? {}) }, n.owner, facts);
 }
 
 /** A distro .NET package with its own Brotli: the tracker decides, or check-vendor. */
@@ -1078,12 +1143,21 @@ function autoDecoders(facts: ProbeFacts, dir: string | null): string[] {
 function curlFinding(
   c: ProbeFacts["curls"][number],
   libs: Finding[],
+  facts: ProbeFacts,
+): Finding {
+  return withRpmdbNote(curlRating(c, libs, facts), c.owner, facts);
+}
+
+function curlRating(
+  c: ProbeFacts["curls"][number],
+  libs: Finding[],
+  facts: ProbeFacts,
 ): Finding {
   const version = c.versionLine.match(/^curl (\S+)/)?.[1] ?? null;
   const brotli = c.versionLine.match(/\bbrotli\/(\S+)/)?.[1] ?? null;
   const source: Finding["source"] = c.owner === "windows"
     ? "vendor"
-    : ownerSource(c.owner);
+    : ownerSource(c.owner, c.path, facts);
   const f = base({
     kind: "curl",
     name: "curl",
@@ -1091,7 +1165,7 @@ function curlFinding(
     source,
     version,
     brotliVersion: brotli,
-    packageName: source === "distro" ? c.owner : null,
+    packageName: source === "distro" && c.owner ? c.owner : null,
     linksSystemBrotli: c.links === "?" ? null : /libbrotli/.test(c.links),
     exposure: brotli
       ? ["curl --compressed and libcurl users decode Brotli responses"]
@@ -1290,7 +1364,7 @@ export function buildFindings(
       ...judgeLines("Istio", i.version, ISTIO_FIXED, ISTIO_FIRST_SUPPORTED),
     }));
   }
-  for (const c of facts.curls) findings.push(curlFinding(c, libs));
+  for (const c of facts.curls) findings.push(curlFinding(c, libs, facts));
   for (const g of facts.gems) {
     const v = g.replace(/^.*[\\/]brotli-/, "").match(/^\d[\w.]*/)?.[0] ?? "";
     findings.push(base({

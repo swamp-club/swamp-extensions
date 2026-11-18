@@ -59,6 +59,7 @@ import {
   type Status,
   summarizeSshPolicy,
 } from "./tailworm.ts";
+import * as naming from "./tailworm.ts";
 import { admits, coversTailnet, parsePrefix } from "./_lib/prefix.ts";
 
 // --- Fixtures ----------------------------------------------------------------
@@ -4546,4 +4547,184 @@ Deno.test("mitigate notes a connection dropped by the tailscaled restart", async
   assertStringIncludes(mitigation.notes.join(" "), "The connection dropped");
   // The daemon answered the rescan: its status is used.
   assertEquals(status.tailscale.sshForwardingKnob, "running");
+});
+
+// --- Windows-safe data names and probe-container cleanup (#4831, #4832, #4833)
+
+/** Characters Windows refuses in a file name, plus path separators. */
+const WINDOWS_REFUSED = /[\\/:*?"<>|]/;
+
+Deno.test("on Windows, data names carry no character Windows refuses (#4833)", () => {
+  for (
+    const label of [
+      "grafana/otel-lgtm:0.37.0",
+      "img@sha256:0123abcd",
+      "host:2222",
+      "2001:db8::1",
+      'a*b?c"d<e>f|g',
+    ]
+  ) {
+    const name = naming.instanceName(label, "windows");
+    assert(!WINDOWS_REFUSED.test(name), `${label} gave ${name}`);
+    assert(!name.includes(".."), `${label} gave ${name}`);
+  }
+  assertEquals(
+    naming.instanceName("grafana/otel-lgtm:0.37.0", "windows"),
+    "grafana_otel-lgtm_0.37.0",
+  );
+  assertEquals(
+    naming.instanceName("img@sha256:0123abcd", "windows"),
+    "img@sha256_0123abcd",
+  );
+});
+
+Deno.test("elsewhere, data names are unchanged from before Windows support (#4833)", () => {
+  for (const os of ["linux", "darwin"]) {
+    assertEquals(
+      naming.instanceName("grafana/otel-lgtm:0.37.0", os),
+      "grafana_otel-lgtm:0.37.0",
+    );
+    assertEquals(naming.instanceName("host:2222", os), "host:2222");
+    assertEquals(naming.instanceName("a/../b", os), "a___b");
+  }
+  assertEquals(
+    naming.instanceName("web-01.example.com", "windows"),
+    "web-01.example.com",
+  );
+});
+
+Deno.test("colliding names are refused on Windows and only reported elsewhere (#4833)", () => {
+  const clash = naming.logStatusClash(["host:2222", "host_2222"], "windows");
+  assert(clash !== null);
+  assertStringIncludes(clash, "host:2222 and host_2222");
+  assertStringIncludes(clash, "would both be stored as host_2222");
+  // Not a collision outside Windows: the ':' is kept.
+  assertEquals(
+    naming.logStatusClash(["host:2222", "host_2222"], "linux"),
+    null,
+  );
+  assertEquals(
+    naming.statusNameClash(["host:2222", "host_2222"], "linux"),
+    null,
+  );
+  // a/b and a_b already shared a name; a list holding both still runs.
+  assertEquals(naming.logStatusClash(["a/b", "a_b"], "linux"), null);
+  assertStringIncludes(
+    naming.statusNameClash(["a/b", "a_b"], "linux") ?? "",
+    "a/b and a_b would both be stored as a_b",
+  );
+  assertEquals(
+    naming.logStatusClash(["192.0.2.10", "192.0.2.11"], "windows"),
+    null,
+  );
+});
+
+/**
+ * Deno.Command replaced by docker that starts container "c0ffee0000001" and
+ * records every command, through a context whose file writers always fail.
+ */
+async function runWithFailingLog(
+  run: (context: never) => Promise<unknown>,
+  globals: Record<string, unknown>,
+): Promise<{ argvs: string[][]; error: unknown }> {
+  const argvs: string[][] = [];
+  const bytes = (s: string) => new TextEncoder().encode(s);
+  const stream = (s: string) =>
+    new ReadableStream<Uint8Array>({
+      start: (c) => {
+        if (s) c.enqueue(bytes(s));
+        c.close();
+      },
+    });
+  class FakeCommand {
+    argv: string[];
+    constructor(cmd: string, opts: { args?: string[] }) {
+      this.argv = [cmd, ...(opts?.args ?? [])];
+      argvs.push(this.argv);
+    }
+    out(): string {
+      if (this.argv[0] !== "docker") return "";
+      if (this.argv[1] === "run") return "c0ffee0000001\n";
+      if (this.argv[1] === "inspect") return "true 0\n";
+      return "";
+    }
+    spawn() {
+      return {
+        stdout: stream(this.out()),
+        stderr: stream(""),
+        stdin: new WritableStream<Uint8Array>(),
+        status: Promise.resolve({ code: 0, success: true }),
+        kill: () => {},
+        pid: 1,
+      };
+    }
+    output() {
+      return Promise.resolve({
+        code: 0,
+        success: true,
+        stdout: bytes(this.out()),
+        stderr: bytes(""),
+      });
+    }
+  }
+  const deno = Deno as unknown as { Command: unknown };
+  const original = deno.Command;
+  deno.Command = FakeCommand;
+  let error: unknown = null;
+  try {
+    const context = {
+      globalArgs: model.globalArguments.parse(globals),
+      logger: {
+        info: () => {},
+        debug: () => {},
+        warn: () => {},
+        warning: () => {},
+        error: () => {},
+      },
+      modelType: "@swamp/test",
+      modelId: "m-1",
+      createFileWriter: (_spec: string, name: string) => {
+        throw new Error(`Data name '${name}' cannot be stored`);
+      },
+      writeResource: (_spec: string, name: string) => Promise.resolve({ name }),
+    };
+    await run(context as never);
+  } catch (err) {
+    error = err;
+  } finally {
+    deno.Command = original;
+  }
+  return { argvs, error };
+}
+
+Deno.test("scan removes the image's container when its log cannot be opened (#4833)", async () => {
+  const { argvs, error } = await runWithFailingLog(
+    (context) => model.methods.scan.execute({}, context),
+    { dockerImage: "grafana/otel-lgtm:0.37.0" },
+  );
+  assert(error instanceof Error);
+  assertStringIncludes(error.message, "cannot be stored");
+  const started = argvs.filter((a) => a[0] === "docker" && a[1] === "run");
+  const removed = argvs.filter((a) =>
+    a[0] === "docker" && a[1] === "rm" && a.includes("c0ffee0000001")
+  );
+  // Either the container never started, or it was removed.
+  assertEquals(removed.length, started.length);
+});
+
+Deno.test("mitigate refuses colliding hosts before it runs anything (#4833)", async () => {
+  const { argvs, error } = await runWithFailingLog(
+    (context) =>
+      model.methods.mitigate.execute(
+        model.methods.mitigate.arguments.parse({
+          dryRun: true,
+          hosts: "a,a-log",
+        }) as never,
+        context,
+      ),
+    { sshUser: "ops" },
+  );
+  assert(error instanceof Error);
+  assertStringIncludes(error.message, "would both be stored as a-log");
+  assertEquals(argvs, []);
 });

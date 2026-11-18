@@ -180,6 +180,13 @@ fi
 if [ -f /.dockerenv ] || [ -f /run/.containerenv ]; then echo "INCONTAINER|1"; fi
 echo "NOW|$(date +%s)"
 for t in sudo apt-get dnf yum apk brew systemctl ldd otool timeout; do p=$(command -v "$t") && echo "TOOL|$t|$p"; done
+# Minimal UBI images keep an rpm database but ship no rpm binary, so neither
+# package ownership nor versions can be read.
+if ! command -v rpm >/dev/null; then
+  for d in /var/lib/rpm /usr/lib/sysimage/rpm; do
+    if [ -f "$d/rpmdb.sqlite" ] || [ -f "$d/Packages" ] || [ -f "$d/Packages.db" ]; then echo "RPMDB|unreadable"; break; fi
+  done
+fi
 TO=$(command -v timeout)
 run_to() { if [ -n "$TO" ]; then "$TO" 10 "$@" </dev/null; else "$@" </dev/null; fi; }
 owner() {
