@@ -46,14 +46,15 @@ never assumed safe). A vulnerable runtime on a `not-affected` CPU is reported at
 | Java 8 and 11 | no (no Base64 decode intrinsic) | — |
 | IBM Semeru / Eclipse OpenJ9 | no (different JIT, no HotSpot intrinsic) | — |
 | Oracle Java SE | 17.0.21, 21.0.13, 25.0.5, 27.0.1 and below | **17.0.21.1, 21.0.13.1, 25.0.5.1, 27.0.1.1** (CPU of 2026-11-17) |
-| Eclipse Temurin, Amazon Corretto, Azul Zulu, Microsoft, BellSoft Liberica, Red Hat, SapMachine, GraalVM | affected builds | **no fixed build at disclosure** → `no-fix-released` |
-| Linux distro `openjdk-*` packages | affected builds | **no fixed package at disclosure** → `no-fix-released` |
+| Amazon Corretto | below the CPU fix | **17.0.21.1.2, 21.0.13.1.2, 25.0.5.1.2, 27.0.1.1.4** (tracks Oracle's CPU versioning) |
+| Eclipse Temurin, Azul Zulu, Microsoft, BellSoft Liberica, Red Hat, SapMachine, GraalVM | affected builds | **no fixed build shipped yet** → `no-fix-released` |
+| Linux distro `openjdk-*` packages | affected builds | **no fixed package shipped yet** → `no-fix-released` |
 
 OpenJDK carries the fix upstream as **JDK-8393212** ("Base64 optimization
 improvements"), tagged `jdk-27.0.1.1-ga` and on mainline; the public 17u, 21u and
 25u update repositories had not taken it at disclosure. Oracle has not mapped the
 CPU builds to this CVE by name, so the Oracle figures cover the whole quarter's
-Java SE fixes. These figures are a **2026-11-17 snapshot** — the disclosure is
+Java SE fixes. These figures are a **2026-11-18 snapshot** — the disclosure is
 new and most vendors had not shipped. Anything this scanner cannot place against
 a known fix it rates `no-fix-released` or `check-vendor`, never `patched`.
 
@@ -249,7 +250,7 @@ commands, notes, the saved script, and the command to verify afterwards.
   cannot read the AVX-512 flags, so its CPU gate is `unknown`.
 - GraalVM **native-image** executables are not JVMs and are not inventoried; they
   run Base64 ahead-of-time, not through the intrinsic.
-- The fixed-build data is a 2026-11-17 snapshot and ages quickly. Anything it
+- The fixed-build data is a 2026-11-18 snapshot and ages quickly. Anything it
   does not cover is `no-fix-released` or `check-vendor`, never `patched`.
 - There is no live probe: the trigger is the bug itself.
 

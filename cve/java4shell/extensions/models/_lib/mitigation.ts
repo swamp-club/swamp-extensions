@@ -159,7 +159,10 @@ export function buildScript(status: Status, restartServices: boolean): string {
     lines.push(
       "#    No systemd unit was identified for the affected JVMs. Add the flag to",
       "#    each service's own launch configuration (its JAVA_TOOL_OPTIONS, JVM args,",
-      "#    or container env) and restart it.",
+      "#    or container env).",
+      "",
+      "# 3. Restart each affected service so it picks up the flag (no systemd unit",
+      "#    was identified to restart automatically).",
       "",
       `# 4. Verify a service JVM with: jcmd <pid> VM.flags | grep UseBASE64Intrinsics`,
       `#    (${VERIFY_COMMAND} starts a fresh JVM and only shows the defaults.)`,

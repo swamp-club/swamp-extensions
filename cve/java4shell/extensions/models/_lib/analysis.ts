@@ -26,12 +26,13 @@ import {
   ADVISORY,
   ADVISORY_SNAPSHOT,
   BW_FLAGS,
+  CPU_FIXED,
+  CPU_TRACKING_VENDORS,
   FIRST_AFFECTED_17,
   FIRST_AFFECTED_MAJOR,
   NO_FIX_VENDORS,
   NOT_AFFECTED,
   NOT_AFFECTED_VENDORS,
-  ORACLE_FIXED,
   STOPGAPS,
   VBMI_FLAGS,
 } from "./advisory.ts";
@@ -452,28 +453,31 @@ export function judgeJava(vendor: VendorT, rawVersion: string): Rating {
         `${feature} predates the intrinsic, which arrived in ${FIRST_AFFECTED_17}.`,
     };
   }
-  // Affected feature range. Oracle has shipped a fix; others have not.
-  if (vendor === "oracle") {
-    const fixed = ORACLE_FIXED[String(major)];
+  // Affected feature range. Vendors tracking Oracle's CPU versioning (Oracle,
+  // Corretto) carry the …21.1 patch in their JAVA_VERSION when fixed, so they
+  // are compared against CPU_FIXED; others have shipped no build to compare.
+  if (CPU_TRACKING_VENDORS.has(vendor)) {
+    const fixed = CPU_FIXED[String(major)];
+    const label = VENDOR_LABEL[vendor];
     if (!fixed) {
       return {
         verdict: "check-vendor",
         fixedVersion: null,
         note:
-          `Oracle ${feature} is in the affected range but this snapshot has no fixed build for Java ${major}; confirm against Oracle's latest CPU.`,
+          `${label} ${feature} is in the affected range but this snapshot has no fixed build for Java ${major}; confirm against the vendor's latest CPU.`,
       };
     }
     if (compareDotted(feature, fixed) >= 0) {
       return {
         verdict: "patched",
         fixedVersion: fixed,
-        note: `At or above the Oracle CPU fix ${fixed}.`,
+        note: `At or above the ${label} CPU fix ${fixed}.`,
       };
     }
     return {
       verdict: "vulnerable",
       fixedVersion: fixed,
-      note: `Below the Oracle CPU fix ${fixed}.`,
+      note: `Below the ${label} CPU fix ${fixed}.`,
     };
   }
   if (NO_FIX_VENDORS.has(vendor)) {
@@ -977,9 +981,16 @@ export function analyze(
   }
 
   const notChecked: string[] = [];
-  if (!f.cpuKnown) {
+  // Only flag the CPU gate as not-checked when it is actually unknown. When the
+  // architecture settled it (ARM64 -> not-affected in a no-sh container) the
+  // flags being unread is not a gap.
+  if (cpu.status === "unknown") {
     notChecked.push(
       "CPU AVX-512 flags (could not read /proc/cpuinfo or sysctl); the CPU gate is unknown.",
+    );
+  } else if (!f.cpuKnown) {
+    notChecked.push(
+      `CPU AVX-512 flags were not read, but the architecture (${cpu.arch}) settled the CPU gate as ${cpu.status}.`,
     );
   }
   if (!f.tools["jcmd"] && f.procs.length > 0) {

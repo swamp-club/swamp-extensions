@@ -137,6 +137,27 @@ Deno.test("buildScript uses a systemd drop-in, not /etc/profile.d, and quotes th
   assertEquals(text.includes("/etc/profile.d"), false);
 });
 
+Deno.test("buildScript includes step 3 even when no systemd unit is found", () => {
+  // An affected JDK on disk but no running JVM with a unit: affectedUnits empty.
+  const noUnit = statusFrom(
+    [
+      "HOSTNAME|h",
+      "UID|0",
+      "ARCH|x86_64",
+      "CPUKNOWN|1",
+      "CPUFLAGS|avx512vbmi",
+      "OS|ID=ubuntu",
+      "PROCSCOPE|all",
+      "JDK|/opt/temurin-17/bin/java|upstream||Eclipse Adoptium|Temurin-17.0.9+9|17.0.9|OpenJDK Runtime Environment Temurin-17.0.9+9",
+      "END|1",
+    ].join("\n"),
+  );
+  const text = buildScript(noUnit, true);
+  assert(text.includes("# 2."));
+  assert(text.includes("# 3."), "step 3 must not be skipped");
+  assert(text.includes("# 4."));
+});
+
 // --- mitigateTarget never changes the host ----------------------------------
 
 function fakeRunner(probe: string) {

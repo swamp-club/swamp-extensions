@@ -93,6 +93,9 @@ Deno.test("scan report foregrounds the CPU gate and the affected runtime", async
   const json = out.json as Array<{ target: string; exploitable: boolean }>;
   assert(json.find((j) => j.target === "web01")?.exploitable);
   assertEquals(json.find((j) => j.target === "arm01")?.exploitable, false);
+  // Stopgap bullets keep literal pipes so copied commands work (not table cells).
+  assertStringIncludes(out.markdown, "VM.flags | grep");
+  assertEquals(out.markdown.includes("\\|"), false);
 });
 
 Deno.test("mitigate report prints the plan and the verify command", async () => {

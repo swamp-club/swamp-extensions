@@ -85,10 +85,19 @@ Deno.test("judgeJava: Oracle below the CPU fix is vulnerable, at it is patched",
   assertEquals(judgeJava("oracle", "21.0.14").verdict, "patched");
 });
 
-Deno.test("judgeJava: non-Oracle affected builds are no-fix-released", () => {
+Deno.test("judgeJava: vendors with no shipped fix are no-fix-released", () => {
+  // Temurin, Microsoft, Liberica, Red Hat had not shipped at the snapshot.
   assertEquals(judgeJava("temurin", "17.0.9").verdict, "no-fix-released");
-  assertEquals(judgeJava("corretto", "21.0.5").verdict, "no-fix-released");
+  assertEquals(judgeJava("microsoft", "21.0.5").verdict, "no-fix-released");
   assertEquals(judgeJava("distro", "17.0.10").verdict, "no-fix-released");
+});
+
+Deno.test("judgeJava: Corretto follows Oracle's CPU versioning and has shipped a fix", () => {
+  // Corretto's JAVA_VERSION is …21.1 when fixed; below it is vulnerable.
+  assertEquals(judgeJava("corretto", "17.0.21.1").verdict, "patched");
+  assertEquals(judgeJava("corretto", "21.0.13.1").verdict, "patched");
+  assertEquals(judgeJava("corretto", "17.0.21").verdict, "vulnerable");
+  assertEquals(judgeJava("corretto", "17.0.21").fixedVersion, "17.0.21.1");
 });
 
 Deno.test("judgeJava: not-affected below 17.0.6, Java 8/11, Java 7, and OpenJ9", () => {

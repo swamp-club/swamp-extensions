@@ -100,12 +100,6 @@ const GlobalArgsSchema = z.object({
     .describe(
       "Docker image to start and scan — container is created and removed automatically",
     ),
-  searchPaths: z
-    .string()
-    .default("")
-    .describe(
-      "Comma-separated absolute directories the probe is told about (reserved for future use; JDK discovery uses the standard locations regardless)",
-    ),
 });
 
 const InputsSchema = z.object({
@@ -116,9 +110,6 @@ const InputsSchema = z.object({
     "Docker container name or ID",
   ),
   dockerImage: z.string().optional().describe("Docker image to auto-start"),
-  searchPaths: z.string().optional().describe(
-    "Comma-separated directories the probe is told about",
-  ),
 });
 
 /** Comma-separated values, trimmed and deduplicated. */
@@ -186,24 +177,37 @@ function withUser(status: Status, sshUser: string | undefined): Status {
   return sshUser !== undefined ? { ...status, sshUser } : status;
 }
 
-/** A host label as a data instance name: no path separators or "..". */
-export function instanceName(label: string): string {
-  return label.replace(/[\/\\]/g, "_").replace(/\.\./g, "_");
+/**
+ * A host label as a data instance name: no path separators or "..". On a
+ * Windows host, the characters Windows refuses in a file name (the ':' of a
+ * name:tag image, a digest, or a host:port target, and * ? " < > |) become "_"
+ * too. Other hosts keep them, so names written before Windows support stay the
+ * same.
+ */
+export function instanceName(
+  label: string,
+  os: string = Deno.build.os,
+): string {
+  const name = label.replace(/[\/\\]/g, "_").replace(/\.\./g, "_");
+  return os === "windows" ? name.replace(/[:*?"<>|]/g, "_") : name;
 }
 
 /** Data name of a target's log; it differs from the status name. */
-export function logName(label: string): string {
-  return `${instanceName(label)}-log`;
+export function logName(label: string, os: string = Deno.build.os): string {
+  return `${instanceName(label, os)}-log`;
 }
 
 /** Refuses hosts where one host's log would share another host's status name. */
-export function logStatusClash(hosts: string[]): string | null {
-  const statuses = new Map(hosts.map((h) => [instanceName(h), h]));
+export function logStatusClash(
+  hosts: string[],
+  os: string = Deno.build.os,
+): string | null {
+  const statuses = new Map(hosts.map((h) => [instanceName(h, os), h]));
   for (const host of hosts) {
-    const other = statuses.get(logName(host));
+    const other = statuses.get(logName(host, os));
     if (other !== undefined) {
       return `${host}'s log and ${other}'s status would both be stored as ${
-        logName(host)
+        logName(host, os)
       }; give one of them another name`;
     }
   }
@@ -382,8 +386,15 @@ function containerOf(t: Transport): string | undefined {
  */
 export const model = {
   type: "@swamp/cve/java4shell",
-  version: "2026.11.17.1",
-  upgrades: [],
+  version: "2026.11.18.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.18.1",
+      description:
+        "Recognize Amazon Corretto's shipped CPU fix (patched instead of no-fix-released) and refresh the fixed-version snapshot to 2026-11-18. Also: fix report bullets escaping pipes, the mitigate script skipping step 3, the no-sh CPU-gate note contradicting the verdict, and Windows-unsafe data names; and remove the unused searchPaths argument. The dropped searchPaths argument is ignored on upgrade.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   reports: ["@swamp/cve/java4shell-report"],
@@ -436,7 +447,7 @@ export const model = {
             {
               inContainer: t.transport.kind === "docker" ||
                 t.transport.kind === "image",
-              searchPaths: splitList(g.searchPaths),
+              searchPaths: [],
               container: containerOf(t.transport),
             },
           );
@@ -483,7 +494,6 @@ export const model = {
         const logger = context.logger;
         const entries = hostList(args.hosts, g.sshUser);
         const hosts = entries.map((e) => e.host);
-        const searchPaths = splitList(g.searchPaths);
         for (const host of hosts) {
           const clash = fleetLogClash(host);
           if (clash !== null) throw new Error(clash);
@@ -516,7 +526,7 @@ export const model = {
                 makeRunner(transport, logger),
                 null,
                 host,
-                { inContainer: false, searchPaths },
+                { inContainer: false, searchPaths: [] },
               );
               await writeScanLog(hostLog, status);
               return status;
@@ -576,7 +586,6 @@ export const model = {
       execute: async (args: MitigateArgs, context: MethodContext) => {
         const g = context.globalArgs;
         const logger = context.logger;
-        const searchPaths = splitList(g.searchPaths);
         let started: string | undefined;
         let targets: {
           label: string;
@@ -617,7 +626,7 @@ export const model = {
                 restartServices: args.restartServices,
                 inContainer: t.transport.kind === "docker" ||
                   t.transport.kind === "image",
-                searchPaths,
+                searchPaths: [],
               },
               log,
             );

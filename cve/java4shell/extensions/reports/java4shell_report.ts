@@ -105,9 +105,17 @@ const VERDICT_ORDER = [
   "not-affected",
 ];
 
-/** A value from the target, safe in a markdown table cell or list item. */
+/** A value for a markdown table cell: newlines flattened and pipes escaped. */
 function cell(v: string | null | undefined): string {
   return (v ?? "").replace(/[\r\n]+/g, " ").replace(/\|/g, "\\|");
+}
+
+/**
+ * A value for a bullet or prose line: newlines flattened, but pipes left alone.
+ * Stopgap and verify commands contain literal "|" that must stay copy-pasteable.
+ */
+function text(v: string | null | undefined): string {
+  return (v ?? "").replace(/[\r\n]+/g, " ");
 }
 
 function isLocal(host: string): boolean {
@@ -240,7 +248,7 @@ function scanReport(results: Status[], name: string) {
   if (vendor.length > 0) {
     md += `\n## Check by hand\n\n`;
     for (const { r, f } of vendor) {
-      md += `- ${cell(r.target)}: ${cell(f.name)} (${cell(f.path)}) — ${
+      md += `- ${text(r.target)}: ${text(f.name)} (${text(f.path)}) — ${
         cell(f.verdict)
       }\n`;
     }
@@ -253,7 +261,7 @@ function scanReport(results: Status[], name: string) {
   );
   if (mitigated.length > 0) {
     md += `\n## Already mitigated at runtime\n\n`;
-    for (const m of mitigated) md += `- ${cell(m)}\n`;
+    for (const m of mitigated) md += `- ${text(m)}\n`;
   }
 
   const exposure = results.flatMap((r) =>
@@ -263,13 +271,13 @@ function scanReport(results: Status[], name: string) {
   );
   if (exposure.length > 0) {
     md += `\n## Exposure\n\n`;
-    for (const e of uniq(exposure)) md += `- ${cell(e)}\n`;
+    for (const e of uniq(exposure)) md += `- ${text(e)}\n`;
   }
 
   const recs = uniq(results.flatMap((r) => r.recommendations));
   if (recs.length > 0) {
     md += `\n## Recommendations\n\n`;
-    for (const rec of recs) md += `- ${cell(rec)}\n`;
+    for (const rec of recs) md += `- ${text(rec)}\n`;
   }
 
   const notChecked = uniq(
@@ -277,13 +285,13 @@ function scanReport(results: Status[], name: string) {
   );
   if (notChecked.length > 0) {
     md += `\n## Not checked\n\n`;
-    for (const n of notChecked) md += `- ${cell(n)}\n`;
+    for (const n of notChecked) md += `- ${text(n)}\n`;
   }
 
   const stopgaps = uniq(results.flatMap((r) => r.stopgaps));
   if (stopgaps.length > 0) {
     md += `\n## Stopgaps until every JVM runs a fixed build\n\n`;
-    for (const s of stopgaps) md += `- ${cell(s)}\n`;
+    for (const s of stopgaps) md += `- ${text(s)}\n`;
   }
 
   const actionable = results.filter(needsHostAction).map(hostsEntry);
@@ -345,7 +353,7 @@ function mitigateReport(results: Status[], name: string) {
       for (const s of m.steps) md += `${s.command}\n`;
       md += "```\n";
     }
-    for (const n of m.notes) md += `- ${cell(n)}\n`;
+    for (const n of m.notes) md += `- ${text(n)}\n`;
     if (m.script) {
       md +=
         `\nSaved script (${m.script.shell}):\n\n\`\`\`\n${m.script.text}\`\`\`\n`;

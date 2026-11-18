@@ -26,7 +26,9 @@
 export const ADVISORY = {
   cve: "CVE-2026-114938",
   published: "2026-11-17",
-  cvss: "9.2 (CVSS 4.0, preliminary)",
+  // 8.1 is the CVSS 3.1 base score Amazon's Corretto advisory records (component
+  // hotspot/compiler); 9.2 is the preliminary CVSS 4.0 figure from NCSC/Calif.
+  cvss: "8.1 (CVSS 3.1), 9.2 (CVSS 4.0, preliminary)",
   discoverer: "Calif.io",
   title:
     "OpenJDK Base64 decoder out-of-bounds write via the AVX-512 HotSpot intrinsic",
@@ -35,7 +37,7 @@ export const ADVISORY = {
 };
 
 /** When the fixed-build and CPU data below were gathered. */
-export const ADVISORY_SNAPSHOT = "2026-11-17T22:00Z";
+export const ADVISORY_SNAPSHOT = "2026-11-18T03:30Z";
 
 /**
  * The vulnerable AVX-512 Base64 decode intrinsic was backported to the 17u
@@ -52,31 +54,44 @@ export const FIRST_AFFECTED_MAJOR = 17;
 export const UNAFFECTED_MAJORS = new Set([8, 9, 10, 11, 12, 13, 14, 15, 16]);
 
 /**
- * Oracle Java SE fixed builds, from the 2026-11-17 Critical Patch Update, keyed
- * by feature major. Oracle ships a four-part build (17.0.21.1); the affected
- * build is the GA without the trailing patch (17.0.21). Oracle has not mapped
- * the CPU to this CVE by name, so these cover the whole CPU for the quarter.
+ * The CPU fixed builds, keyed by feature major. Oracle ships a four-part build
+ * (17.0.21.1); the affected build is the GA without the trailing patch
+ * (17.0.21). The patch component (JAVA_VERSION's fourth number) carries the fix.
+ * Distributions that follow Oracle's CPU versioning share these JAVA_VERSION
+ * strings, so CPU_TRACKING_VENDORS are compared against this table too.
  */
-export const ORACLE_FIXED: Record<string, string> = {
+export const CPU_FIXED: Record<string, string> = {
   "17": "17.0.21.1",
   "21": "21.0.13.1",
   "25": "25.0.5.1",
   "27": "27.0.1.1",
 };
+/** Backwards-compatible alias. */
+export const ORACLE_FIXED = CPU_FIXED;
+
+/**
+ * Vendors whose build's JAVA_VERSION follows Oracle's CPU scheme (…21.1 when
+ * fixed), so a build is rated by comparing it against CPU_FIXED, not left as
+ * no-fix-released. Amazon Corretto shipped 17.0.21.1.2, 21.0.13.1.2, 25.0.5.1.2
+ * and 27.0.1.1.4 on 2026-11-17, whose JAVA_VERSION is …21.1 etc. Oracle is here
+ * too. A vendor is added only once its fixed build is confirmed.
+ */
+export const CPU_TRACKING_VENDORS = new Set(["oracle", "corretto"]);
 
 /**
  * OpenJDK upstream carries the fix in JDK-8393212, tagged jdk-27.0.1.1-ga and
- * on mainline. As of the snapshot the public 17u, 21u and 25u update
- * repositories had not taken it, and no downstream distribution (Eclipse
- * Temurin, Amazon Corretto, Azul Zulu, Microsoft Build of OpenJDK, BellSoft
- * Liberica, Red Hat, SapMachine, GraalVM) had shipped a fixed build. Every
- * affected build from one of those is rated no-fix-released: a vendor build is
- * the fix, and none existed to compare against.
+ * on mainline. As of the 2026-11-18 snapshot the public 17u, 21u and 25u update
+ * repositories had not taken it, and these distributions had NOT shipped a fixed
+ * build: Eclipse Temurin, Azul Zulu, Microsoft Build of OpenJDK, BellSoft
+ * Liberica, Red Hat, SapMachine and GraalVM. (Amazon Corretto has shipped — see
+ * CPU_TRACKING_VENDORS.) An affected build from a no-fix vendor is rated
+ * no-fix-released: a vendor build is the fix, and none exists to compare
+ * against. Move a vendor out of this set, into CPU_TRACKING_VENDORS or its own
+ * table, once its fixed build is confirmed.
  */
 export const NO_FIX_VENDORS = new Set([
   "openjdk",
   "temurin",
-  "corretto",
   "zulu",
   "microsoft",
   "liberica",

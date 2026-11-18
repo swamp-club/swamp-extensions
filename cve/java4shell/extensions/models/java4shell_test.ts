@@ -83,10 +83,23 @@ Deno.test("hostList: user@host carries its user; refuses two users for one host"
 
 Deno.test("log and status names never collide silently", () => {
   assertEquals(instanceName("a/b"), "a_b");
-  assertEquals(logName("web01"), "web01-log");
+  assertEquals(logName("web01", "linux"), "web01-log");
   assertEquals(logStatusClash(["a", "a-log"]) !== null, true);
   assertEquals(logStatusClash(["web01", "web02"]), null);
   assertEquals(fleetLogClash("fleet") !== null, true);
+});
+
+Deno.test("instanceName makes image refs Windows-safe only on Windows", () => {
+  // A name:tag image ref keeps its colon off Windows, but is sanitized on it.
+  assertEquals(
+    instanceName("eclipse-temurin:21-jre", "linux"),
+    "eclipse-temurin:21-jre",
+  );
+  assertEquals(
+    instanceName("eclipse-temurin:21-jre", "windows"),
+    "eclipse-temurin_21-jre",
+  );
+  assertEquals(instanceName('a:b*c?d"e<f>g|h', "windows"), "a_b_c_d_e_f_g_h");
 });
 
 Deno.test("mapLimit keeps order and caps concurrency", async () => {
