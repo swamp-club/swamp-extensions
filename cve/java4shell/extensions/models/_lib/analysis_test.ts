@@ -470,6 +470,79 @@ Deno.test("analyze: container with an affected runtime wants a rebuild", () => {
   assertEquals(s.riskLevel, "medium");
 });
 
+Deno.test("analyze: a Windows probe's output is parsed into the right verdict", () => {
+  // What buildWindowsProbe emits for an affected Temurin on a VBMI Xeon host
+  // with a running, exposed JVM.
+  const win = [
+    "HOSTNAME|WINBOX",
+    "KERNEL|Windows",
+    "HOME|C:\\Users\\ops",
+    "OS|ID=windows",
+    "OS|VERSION_ID=10.0.20348",
+    "UID|0",
+    "NOW|123",
+    "ARCH|x86_64",
+    "CPUKNOWN|1",
+    "CPUMODEL|Intel Xeon Gold 6338",
+    "CPUFLAGS|avx512vbmi avx512bw",
+    "PROCSCOPE|all",
+    "JDK|C:\\Program Files\\Eclipse Adoptium\\jdk-17\\bin\\java.exe|vendor||Eclipse Adoptium|Temurin-17.0.9+9|17.0.9|Eclipse Adoptium Eclipse Temurin 17.0.9.0",
+    "PROC|4242|java.exe|||C:\\Program Files\\Eclipse Adoptium\\jdk-17\\bin\\java.exe|UseAVX=3 UseBASE64Intrinsics=true|0",
+    'LISTEN|LISTEN 0 0 0.0.0.0:8080 0.0.0.0:0 users:(("java.exe",pid=4242))',
+    "END|1",
+  ].join("\n");
+  const s = analyze(parseProbe(win), "WINBOX", {
+    inContainer: false,
+    probe: "powershell",
+  });
+  assertEquals(s.os.id, "windows");
+  assertEquals(s.cpu.status, "affected");
+  assertEquals(s.probe, "powershell");
+  const jdk = s.findings.find((f) => f.kind === "jdk");
+  assertEquals(jdk?.vendor, "temurin");
+  assertEquals(jdk?.verdict, "no-fix-released");
+  // The running JVM is matched to the inventoried JDK and exposed publicly.
+  assertEquals(s.exposure.exposedListeners.length, 1);
+  assertEquals(s.exploitable, true);
+  assertEquals(s.riskLevel, "critical");
+  StatusSchema.parse(s);
+});
+
+Deno.test("parseProbe: CRLF line endings (Windows) do not leave a trailing CR", () => {
+  // The PowerShell probe writes CRLF; exact-match values must still match.
+  const f = parseProbe(
+    ["HOSTNAME|WINBOX", "UID|0", "CPUKNOWN|1", "PROCSCOPE|all", "END|1"].join(
+      "\r\n",
+    ),
+  );
+  assertEquals(f.hostname, "WINBOX");
+  assertEquals(f.uid, 0);
+  assertEquals(f.processScope, "all");
+  assertEquals(f.cpuKnown, true);
+  assertEquals(f.complete, true);
+});
+
+Deno.test("analyze: a Windows host whose CPU gate is unknown (PS 5.1) is medium", () => {
+  const win = [
+    "HOSTNAME|WIN51",
+    "KERNEL|Windows",
+    "OS|ID=windows",
+    "UID|1",
+    "ARCH|x86_64",
+    "CPUKNOWN|0",
+    "PROCSCOPE|own",
+    "JDK|C:\\corretto\\bin\\java.exe|vendor||Amazon.com Inc.|Corretto-17.0.9|17.0.9|Amazon Corretto 17.0.9",
+    "END|1",
+  ].join("\n");
+  const s = analyze(parseProbe(win), "WIN51", {
+    inContainer: false,
+    probe: "powershell",
+  });
+  // x86-64 with flags unreadable (Windows PowerShell 5.1): never assumed safe.
+  assertEquals(s.cpu.status, "unknown");
+  assertEquals(s.riskLevel, "medium");
+});
+
 Deno.test("parseProbe: a forged identity line after the first is ignored", () => {
   const f = parseProbe(
     ["HOSTNAME|real", "PROCSCOPE|all", "ARCH|evil", "END|1"].join("\n"),

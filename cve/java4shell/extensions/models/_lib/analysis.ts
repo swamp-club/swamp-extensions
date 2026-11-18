@@ -188,7 +188,9 @@ export function parseProbe(text: string): ProbeFacts {
     complete: false,
   };
   let identityDone = false;
-  for (const line of text.split("\n")) {
+  // Split on \r?\n: the Windows PowerShell probe ends lines with CRLF, and an
+  // exact-match value (PROCSCOPE|all, UID|0) must not keep a trailing \r.
+  for (const line of text.split(/\r?\n/)) {
     const bar = line.indexOf("|");
     if (bar < 0) continue;
     const tag = line.slice(0, bar);

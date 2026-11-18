@@ -25,6 +25,8 @@
 
 import { analyze, parseProbe, type ProbeFacts } from "./analysis.ts";
 import { buildShProbe } from "./probe_sh.ts";
+import { buildWindowsProbe } from "./probe_windows.ts";
+import { cmdLine, runOverWindowsSsh, type SshSession } from "./windows_ssh.ts";
 import type { Status } from "./schemas.ts";
 
 export type Logger = {
@@ -40,9 +42,12 @@ export type Transport =
   | { kind: "image"; image: string };
 
 export type RunResult = { stdout: string; stderr: string; exitCode: number };
+/** "powershell" runs the command as a script read from stdin (Windows). */
+export type Shell = "sh" | "powershell" | "pwsh";
 export type Runner = (
   command: string,
   timeoutMs?: number,
+  shell?: Shell,
 ) => Promise<RunResult>;
 /** Runs one program with arguments inside a container, with no shell. */
 export type Exec = (argv: string[], timeoutMs?: number) => Promise<RunResult>;
@@ -188,9 +193,119 @@ export async function runArgv(
   return { stdout, stderr, exitCode: status.code };
 }
 
-/** The ssh command line: sh reads the script on stdin, not as an argument. */
-export function sshArgv(args: string[]): string[] {
-  return ["ssh", ...args, "sh -s"];
+/** Ends a PowerShell script sent on stdin. */
+export const POWERSHELL_END = "# swamp-probe-end";
+
+/**
+ * Windows command lines are too short for the probe, so a small launcher reads
+ * it from stdin. The launcher stops at POWERSHELL_END rather than at EOF, which
+ * Windows OpenSSH can lose, and is passed base64-encoded so cmd.exe and
+ * PowerShell login shells leave it alone.
+ */
+const POWERSHELL_LAUNCHER = [
+  "$b = New-Object Text.StringBuilder",
+  `while ($true) { $l = [Console]::In.ReadLine(); if ($null -eq $l -or $l -eq '${POWERSHELL_END}') { break }; [void]$b.AppendLine($l) }`,
+  "Invoke-Expression $b.ToString()",
+].join("\n");
+
+function encodePowerShell(script: string): string {
+  let bin = "";
+  for (let i = 0; i < script.length; i++) {
+    const c = script.charCodeAt(i);
+    bin += String.fromCharCode(c & 0xff, c >> 8);
+  }
+  return btoa(bin);
+}
+
+function psArgvFor(exe: string): string[] {
+  return [
+    exe,
+    "-NoProfile",
+    "-NonInteractive",
+    "-EncodedCommand",
+    encodePowerShell(POWERSHELL_LAUNCHER),
+  ];
+}
+
+/** PowerShell 7 (pwsh): has the .NET AVX-512 intrinsic for the CPU gate. */
+export const PWSH_ARGV = psArgvFor("pwsh");
+/** Windows PowerShell 5.1 (powershell): the CPU gate falls back to unknown. */
+export const POWERSHELL_ARGV = psArgvFor("powershell");
+
+function psArgv(shell: Shell): string[] {
+  return shell === "pwsh" ? PWSH_ARGV : POWERSHELL_ARGV;
+}
+
+/**
+ * One ssh session on a Windows controller: ssh runs under cmd.exe with its
+ * stdio in temporary files, which is the only way Windows OpenSSH exits
+ * cleanly. A session that overruns has its whole process tree killed.
+ */
+function windowsSshSession(
+  sshArgs: string[],
+  logger: Logger,
+  timeoutMs: number,
+): SshSession {
+  return async (remote, input) => {
+    const dir = await Deno.makeTempDir({ prefix: "java4shell-ssh-" });
+    try {
+      const files = {
+        input: input === undefined ? undefined : `${dir}\\in`,
+        stdout: `${dir}\\out`,
+        stderr: `${dir}\\err`,
+      };
+      if (files.input) await Deno.writeTextFile(files.input, input!);
+      logger.debug(`ssh (via cmd.exe): ${remote.slice(0, 200)}`);
+      // swamp-quality-ignore deno-command
+      const child = new Deno.Command("cmd.exe", {
+        args: ["/d", "/s", "/c", cmdLine(sshArgs, remote, files)],
+        windowsRawArguments: true,
+        stdin: "null",
+        stdout: "null",
+        stderr: "null",
+      }).spawn();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        // swamp-quality-ignore deno-command
+        new Deno.Command("taskkill", {
+          args: ["/T", "/F", "/PID", String(child.pid)],
+          stdout: "null",
+          stderr: "null",
+        }).output().catch(() => {});
+      }, timeoutMs);
+      const status = await child.status;
+      clearTimeout(timer);
+      const stderr = await Deno.readTextFile(files.stderr).catch(() => "");
+      if (timedOut) {
+        return {
+          stdout: new Uint8Array(),
+          stderr: `timed out after ${timeoutMs / 1000}s${
+            stderr.trim() ? `: ${stderr.trim()}` : ""
+          }`,
+          exitCode: TIMEOUT_EXIT,
+        };
+      }
+      return {
+        stdout: await Deno.readFile(files.stdout).catch(() => new Uint8Array()),
+        stderr: stderr.trim(),
+        exitCode: status.code,
+      };
+    } finally {
+      await Deno.remove(dir, { recursive: true }).catch(() => {});
+    }
+  };
+}
+
+/**
+ * The ssh command line. ssh runs its remote command through the user's login
+ * shell, which may not be POSIX (fish, csh), so sh gets the script on stdin
+ * (see wrapScript) instead of quoted in an argument. For a Windows target over
+ * SSH, the remote command is the PowerShell launcher instead.
+ */
+export function sshArgv(args: string[], shell: Shell = "sh"): string[] {
+  const remote = shell === "sh" ? "sh -s" : psArgv(shell).join(" ");
+  return ["ssh", ...args, remote];
 }
 
 /**
@@ -202,8 +317,17 @@ export function wrapScript(script: string): string {
 }
 
 export function makeRunner(transport: Transport, logger: Logger): Runner {
-  return async (command: string, timeoutMs = DEFAULT_TIMEOUT_MS) => {
-    logger.debug(`Running on ${transport.kind}: ${command.slice(0, 200)}`);
+  return async (
+    command: string,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    shell: Shell = "sh",
+  ) => {
+    const ps = shell === "powershell" || shell === "pwsh";
+    const stdin = ps ? `${command}\n${POWERSHELL_END}\n` : undefined;
+    const shArgv = ps ? psArgv(shell) : ["sh", "-c", command];
+    logger.debug(
+      `Running on ${transport.kind} (${shell}): ${command.slice(0, 200)}`,
+    );
     switch (transport.kind) {
       case "image":
         return {
@@ -213,22 +337,36 @@ export function makeRunner(transport: Transport, logger: Logger): Runner {
         };
       case "docker":
         return await runArgv(
-          ["docker", "exec", transport.container, "sh", "-c", command],
+          [
+            "docker",
+            "exec",
+            ...(stdin !== undefined ? ["-i"] : []),
+            transport.container,
+            ...shArgv,
+          ],
           timeoutMs,
+          stdin,
         );
       case "ssh":
         if (Deno.build.os === "windows") {
-          throw new Error(
-            "Scanning over SSH is not supported when swamp runs on Windows in this version. Scan from a Linux or macOS machine.",
+          if (ps) {
+            throw new Error(
+              "Scanning a Windows host over SSH is not supported when swamp runs on Windows. Scan it with swamp running on that host (targetHost localhost), or over SSH from a Linux or macOS machine.",
+            );
+          }
+          // Windows OpenSSH can't carry the probe over pipes; see windows_ssh.ts.
+          return await runOverWindowsSsh(
+            windowsSshSession(transport.args, logger, timeoutMs),
+            command,
           );
         }
         return await runArgv(
-          sshArgv(transport.args),
+          sshArgv(transport.args, shell),
           timeoutMs,
-          wrapScript(command),
+          ps ? stdin : wrapScript(command),
         );
       default:
-        return await runArgv(["sh", "-c", command], timeoutMs);
+        return await runArgv(shArgv, timeoutMs, stdin);
     }
   };
 }
@@ -497,9 +635,16 @@ export async function scanTarget(
     (!r.stdout.includes("HOSTNAME|") &&
       (NO_SH.test(r.stderr + r.stdout) || r.exitCode === NOT_FOUND_EXIT))
   ) {
-    throw new Error(
-      `${target} looks like a Windows host. This version of @swamp/cve/java4shell scans Linux and macOS; scan Windows JVMs by running swamp on the host itself or check them by hand.`,
-    );
+    // A Windows host: the sh probe cannot see its layout, or there is no sh at
+    // all. Prefer PowerShell 7 (pwsh), which has the .NET AVX-512 intrinsic the
+    // CPU gate needs; fall back to Windows PowerShell 5.1, where the gate is
+    // left unknown. The probe prints the same facts either way.
+    const winProbe = buildWindowsProbe(opts.searchPaths);
+    r = await run(winProbe, DEFAULT_TIMEOUT_MS, "pwsh");
+    if (!r.stdout.includes("HOSTNAME|")) {
+      r = await run(winProbe, DEFAULT_TIMEOUT_MS, "powershell");
+    }
+    probe = "powershell";
   }
   if (!r.stdout.includes("HOSTNAME|")) {
     throw new Error(

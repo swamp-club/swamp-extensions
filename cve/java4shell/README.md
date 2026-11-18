@@ -240,11 +240,40 @@ deduplicated recommendations, what was not checked, the stopgaps, and the
 `mitigate` command to run next. For `mitigate`: the outcome per host, the planned
 commands, notes, the saved script, and the command to verify afterwards.
 
+## Windows hosts
+
+SSH targets running Windows, and swamp running on Windows with
+`targetHost=localhost`, are scanned with a PowerShell probe (Windows PowerShell
+5.1 or later). It needs no administrator rights; as an administrator it also sees
+every user's installs and processes. It looks for `java.exe` on `PATH`, in
+`JAVA_HOME`, and under the vendor roots in `Program Files` (Eclipse Adoptium,
+Amazon Corretto, Microsoft, Zulu, BellSoft, Oracle, Semeru, Red Hat), Scoop and
+Chocolatey. A JDK's vendor and version come from its `release` file and the
+`java.exe` version resource, so it never runs java. Running JVMs come from
+`Win32_Process` (their `-XX` flags from the command line), and listeners from
+`netstat`.
+
+The **CPU gate** on Windows uses the .NET intrinsic
+`[System.Runtime.Intrinsics.X86.Avx512Vbmi]::IsSupported`, which exists only in
+**PowerShell 7.4 or later** (`pwsh`, on .NET 8+). The scan runs the probe under
+`pwsh` first and falls back to **Windows PowerShell 5.1** (`powershell`) when
+`pwsh` is not installed. On 5.1 the type is absent, so an x86-64 host's gate is
+left `unknown` (never assumed safe) and the risk is capped at `medium` — install
+PowerShell 7.4+ on the host for a definite x86-64 verdict. ARM64 Windows is
+`not-affected` regardless.
+
+Scanning a Windows host over SSH from swamp running on Windows is not supported
+(Windows OpenSSH cannot carry the PowerShell probe that way); run swamp on the
+host itself, or scan from Linux or macOS.
+
 ## Limits
 
-- **Windows is not scanned** in this version. The sources do not document a
-  Windows CPU-feature check for this bug; a Windows host is reported as needing a
-  by-hand check. Scan Linux and macOS hosts here.
+- The Windows probe has been unit-tested and parse-tested, but not run against a
+  live Windows host from this build; treat its first real run as a shakedown.
+- On Windows, the CPU gate reads .NET's view of AVX-512. If AVX-512 is disabled
+  in .NET's environment (`DOTNET_EnableAVX512=0`) the gate can read
+  `not-affected` on a VBMI CPU; the JVM may still use the intrinsic. Run the scan
+  without that override.
 - JDKs installed outside the standard locations are not found.
 - A no-sh container reports its arch from `java -XshowSettings:properties` but
   cannot read the AVX-512 flags, so its CPU gate is `unknown`.

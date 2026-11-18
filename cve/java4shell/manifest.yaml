@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cve/java4shell"
-version: "2026.11.18.2"
+version: "2026.11.19.1"
 license: "AGPL-3.0-or-later"
 description: |
   Finds Java runtimes exposed to **CVE-2026-114938** ("Java4Shell", CVSS 4.0
@@ -27,7 +27,7 @@ description: |
 
   - `scan` scans one host (local or SSH), Docker container or image, including
     distroless images without sh.
-  - `scanFleet` scans many hosts in parallel over SSH (Linux and macOS).
+  - `scanFleet` scans many hosts in parallel over SSH (Linux, macOS and Windows).
   - `mitigate` scans, then produces the exact remediation plan as a script. It
     never changes the host (no fixed build is installable through a package
     manager yet, and a global JVM flag is unsafe): the script sets the stopgap
@@ -66,6 +66,7 @@ platforms:
   - darwin-x86_64
   - linux-aarch64
   - linux-x86_64
+  - windows-x86_64
 
 labels:
   - security

@@ -386,7 +386,7 @@ function containerOf(t: Transport): string | undefined {
  */
 export const model = {
   type: "@swamp/cve/java4shell",
-  version: "2026.11.18.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.11.18.1",
@@ -405,6 +405,15 @@ export const model = {
         "Fix the 2026.11.18.1 upgrade, which left the removed searchPaths argument on a behavior and made its next run fail validation; strip it. Also build the report footer from the shipped-fix vendor list so it no longer tells a patched Corretto host that no distribution has shipped.",
       // A behavior already upgraded to 2026.11.18.1 by the broken upgrade still
       // carries searchPaths; strip it here too so it validates again.
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { searchPaths: _searchPaths, ...rest } = old;
+        return rest;
+      },
+    },
+    {
+      toVersion: "2026.11.19.1",
+      description:
+        "Add Windows scanning: a PowerShell probe that inventories JDKs from their release file and java.exe version resource, finds running JVMs and listeners, and decides the AVX-512 VBMI CPU gate via the .NET intrinsic (unknown on Windows PowerShell 5.1). No arguments are added; a leftover searchPaths from an older version is still stripped.",
       upgradeAttributes: (old: Record<string, unknown>) => {
         const { searchPaths: _searchPaths, ...rest } = old;
         return rest;
@@ -487,7 +496,7 @@ export const model = {
 
     scanFleet: {
       description:
-        "Scan multiple hosts in parallel over SSH (Linux and macOS). Pass a comma-separated list of hosts; each connects as the model's SSH user and key, or as user for a user@host entry.",
+        "Scan multiple hosts in parallel over SSH (Linux, macOS and Windows). Pass a comma-separated list of hosts; each connects as the model's SSH user and key, or as user for a user@host entry.",
       arguments: z.object({
         hosts: z
           .string()
