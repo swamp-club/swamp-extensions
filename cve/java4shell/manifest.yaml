@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cve/java4shell"
-version: "2026.11.18.1"
+version: "2026.11.18.2"
 license: "AGPL-3.0-or-later"
 description: |
   Finds Java runtimes exposed to **CVE-2026-114938** ("Java4Shell", CVSS 4.0

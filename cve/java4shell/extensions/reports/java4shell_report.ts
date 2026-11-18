@@ -22,6 +22,14 @@
  * @module
  */
 
+import { CPU_TRACKING_VENDORS } from "../models/_lib/advisory.ts";
+
+/** Display labels for the vendors that ship an Oracle-CPU-versioned fix. */
+const SHIPPED_LABEL: Record<string, string> = {
+  oracle: "Oracle JDK",
+  corretto: "Amazon Corretto",
+};
+
 type DataHandle = {
   specName: string;
   name: string;
@@ -302,10 +310,17 @@ function scanReport(results: Status[], name: string) {
     md += command(name, "mitigate", actionable);
   }
 
-  md +=
-    `\nOracle fixed its CPU builds (17.0.21.1, 21.0.13.1, 25.0.5.1, 27.0.1.1); other distributions had not shipped a fixed build at the snapshot ${
-      results[0].advisorySnapshot
-    }, so they rate no-fix-released. The bug is only reachable on x86-64 with AVX-512 VBMI. No indicators of compromise have been published.\n`;
+  // The vendors that have shipped a fix come from the advisory's snapshot
+  // (CPU_TRACKING_VENDORS), not from this scan's findings — so the footer is
+  // accurate regardless of what any one scan found, and never names a process.
+  const shipped = [...CPU_TRACKING_VENDORS]
+    .map((v) => SHIPPED_LABEL[v] ?? v)
+    .sort();
+  md += `\n${
+    shipped.join(" and ")
+  } have shipped fixed CPU builds; other distributions had not shipped at the snapshot ${
+    results[0].advisorySnapshot
+  }, so they rate no-fix-released. The bug is only reachable on x86-64 with AVX-512 VBMI. No indicators of compromise have been published.\n`;
 
   return {
     markdown: md,

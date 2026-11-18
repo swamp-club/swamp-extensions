@@ -45,6 +45,36 @@ Deno.test("mitigate defaults: restart steps on, no dry-run concept (never mutate
   assertEquals("dryRun" in a, false);
 });
 
+Deno.test("upgrade from 2026.11.17.1 (which saved searchPaths) validates at the new version", () => {
+  // On 2026.11.17.1 searchPaths had a default, so every behavior file saved it.
+  // Walk the whole upgrade chain, as swamp does for an instance on that version.
+  let args: Record<string, unknown> = {
+    targetHost: "web01",
+    sshUser: "ops",
+    searchPaths: "",
+  };
+  for (const u of model.upgrades) args = u.upgradeAttributes(args);
+  // The removed argument is gone (swamp rejects unknown args), and the rest are
+  // preserved and valid against the current schema.
+  assertEquals("searchPaths" in args, false);
+  assertEquals(args.targetHost, "web01");
+  assertEquals(args.sshUser, "ops");
+  assertEquals(model.globalArguments.safeParse(args).success, true);
+});
+
+Deno.test("every upgrade entry strips searchPaths and the last matches the model version", () => {
+  // Also covers a behavior already stepped to 2026.11.18.1 by the broken upgrade:
+  // the 2026.11.18.2 entry strips the leftover searchPaths so it runs again.
+  for (const u of model.upgrades) {
+    const out = u.upgradeAttributes({ targetHost: "x", searchPaths: "" });
+    assertEquals("searchPaths" in out, false);
+  }
+  assertEquals(
+    model.upgrades[model.upgrades.length - 1].toVersion,
+    model.version,
+  );
+});
+
 Deno.test("scanFleet requires hosts and bounds concurrency", () => {
   assertEquals(model.methods.scanFleet.arguments.safeParse({}).success, false);
   assertEquals(

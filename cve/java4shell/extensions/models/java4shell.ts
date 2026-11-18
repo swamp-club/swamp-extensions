@@ -386,13 +386,29 @@ function containerOf(t: Transport): string | undefined {
  */
 export const model = {
   type: "@swamp/cve/java4shell",
-  version: "2026.11.18.1",
+  version: "2026.11.18.2",
   upgrades: [
     {
       toVersion: "2026.11.18.1",
       description:
-        "Recognize Amazon Corretto's shipped CPU fix (patched instead of no-fix-released) and refresh the fixed-version snapshot to 2026-11-18. Also: fix report bullets escaping pipes, the mitigate script skipping step 3, the no-sh CPU-gate note contradicting the verdict, and Windows-unsafe data names; and remove the unused searchPaths argument. The dropped searchPaths argument is ignored on upgrade.",
-      upgradeAttributes: (old: Record<string, unknown>) => old,
+        "Recognize Amazon Corretto's shipped CPU fix (patched instead of no-fix-released) and refresh the fixed-version snapshot to 2026-11-18. Also: fix report bullets escaping pipes, the mitigate script skipping step 3, the no-sh CPU-gate note contradicting the verdict, and Windows-unsafe data names; and remove the unused searchPaths argument.",
+      // searchPaths had a default on 2026.11.17.1, so it was saved into every
+      // behavior; the new schema rejects it, so it must be stripped on upgrade.
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { searchPaths: _searchPaths, ...rest } = old;
+        return rest;
+      },
+    },
+    {
+      toVersion: "2026.11.18.2",
+      description:
+        "Fix the 2026.11.18.1 upgrade, which left the removed searchPaths argument on a behavior and made its next run fail validation; strip it. Also build the report footer from the shipped-fix vendor list so it no longer tells a patched Corretto host that no distribution has shipped.",
+      // A behavior already upgraded to 2026.11.18.1 by the broken upgrade still
+      // carries searchPaths; strip it here too so it validates again.
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { searchPaths: _searchPaths, ...rest } = old;
+        return rest;
+      },
     },
   ],
   globalArguments: GlobalArgsSchema,
