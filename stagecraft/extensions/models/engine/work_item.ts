@@ -16,6 +16,12 @@
 import { z } from "npm:zod@4.6.7";
 import { RunRecordSchema } from "../_lib/engine/run_record.ts";
 import { systemEnv } from "../_lib/engine/run_ops.ts";
+import { swampPublishRunner } from "../_lib/engine/publish_after_write.ts";
+import type { WriteEnv } from "../_lib/engine/work_item_ops.ts";
+
+// A write publishes its events to the tracker the work item is bound to
+// (DESIGN.md, "The publisher"); reads never do.
+const writeEnv: WriteEnv = { ...systemEnv, publish: swampPublishRunner() };
 import {
   ARTIFACT_SPEC,
   CHECKPOINT_SPEC,
@@ -95,7 +101,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.19.1",
+  version: "2026.11.19.2",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -147,6 +153,12 @@ export const model = {
       description: "Writes print a short status by default, and the full " +
         "one with detail=full; records stay out of swamp's Data produced " +
         "box (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.2",
+      description: "A write publishes its events to the tracker the work " +
+        "item is bound to, and says how that went (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -244,7 +256,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => startWorkItem(context, args, systemEnv),
+      ) => startWorkItem(context, args, writeEnv),
     },
     status: {
       description:
@@ -276,7 +288,7 @@ export const model = {
       execute: (
         args: z.infer<typeof productArguments>,
         context: MethodContextLike,
-      ) => recordProductMethod(context, "artifact", args, systemEnv),
+      ) => recordProductMethod(context, "artifact", args, writeEnv),
     },
     record_evidence: {
       description:
@@ -285,7 +297,7 @@ export const model = {
       execute: (
         args: z.infer<typeof productArguments>,
         context: MethodContextLike,
-      ) => recordProductMethod(context, "evidence", args, systemEnv),
+      ) => recordProductMethod(context, "evidence", args, writeEnv),
     },
     dispatch: {
       description:
@@ -294,7 +306,7 @@ export const model = {
       execute: (
         args: z.infer<typeof dispatchArguments>,
         context: MethodContextLike,
-      ) => dispatch(context, args, systemEnv),
+      ) => dispatch(context, args, writeEnv),
     },
     record_usage: {
       description:
@@ -324,7 +336,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => recordUsageMethod(context, args, systemEnv),
+      ) => recordUsageMethod(context, args, writeEnv),
     },
     record_outcome: {
       description:
@@ -347,7 +359,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => recordOutcomeMethod(context, args, systemEnv),
+      ) => recordOutcomeMethod(context, args, writeEnv),
     },
     record_checkpoint: {
       description:
@@ -367,7 +379,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => recordCheckpointMethod(context, args, systemEnv),
+      ) => recordCheckpointMethod(context, args, writeEnv),
     },
     open_dispatches: {
       description:
@@ -401,7 +413,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => decide(context, "approve", args, systemEnv),
+      ) => decide(context, "approve", args, writeEnv),
     },
     decline: {
       description: "Decline a human-approval gate, with a note on why",
@@ -423,7 +435,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => decide(context, "decline", args, systemEnv),
+      ) => decide(context, "decline", args, writeEnv),
     },
     grant_override: {
       description:
@@ -450,7 +462,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => grantOverrideMethod(context, args, systemEnv),
+      ) => grantOverrideMethod(context, args, writeEnv),
     },
     advance: {
       description:
@@ -473,7 +485,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => advanceMethod(context, args, systemEnv),
+      ) => advanceMethod(context, args, writeEnv),
     },
     reset: {
       description:
@@ -496,7 +508,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => resetMethod(context, args, systemEnv),
+      ) => resetMethod(context, args, writeEnv),
     },
     retarget: {
       description:
@@ -519,7 +531,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => retargetMethod(context, args, systemEnv),
+      ) => retargetMethod(context, args, writeEnv),
     },
     rebind: {
       description:
@@ -550,7 +562,7 @@ export const model = {
           detail?: OutputDetail;
         },
         context: MethodContextLike,
-      ) => rebindMethod(context, args, systemEnv),
+      ) => rebindMethod(context, args, writeEnv),
     },
   },
 };

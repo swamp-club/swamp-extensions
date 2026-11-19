@@ -172,8 +172,15 @@ ticket, file it with
 `swamp workflow run @swamp/stagecraft/create --input tracker=<tracker> --input 'title=<title>' --input 'body=<body>' --input 'type=<type>'`,
 then claim it. `start` also takes any unused name chosen by hand, for work with
 no ticket. See
-[references/driving.md](references/driving.md#start-from-a-ticket). To link two
-tickets (a parent and its child, a blocker) on a tracker stagecraft ships, use
+[references/driving.md](references/driving.md#start-from-a-ticket). Each write
+to a work item with a ticket publishes its own events to the tracker and says
+how that went; there is no publish step. Before stopping for a person, check the
+last write's status has no `tracker '<tracker>' behind` line, and if it does,
+run
+`swamp workflow run @swamp/stagecraft/publish --input tracker=<tracker> --input workItem=<key>`.
+See [references/driving.md](references/driving.md#keep-the-ticket-in-step). To
+link two tickets (a parent and its child, a blocker) on a tracker stagecraft
+ships, use
 `swamp behavior run <tracker> relate --input issue=<id> --input type=<parent_of|blocked_by|related_to|duplicate_of> --input to=<id>`
 with stable ids; `unrelate` takes the same inputs. Every tracker refuses a
 second parent, a parent cycle and a duplicate chain the same way. On the
@@ -192,20 +199,20 @@ the team to another tracker, work in flight stays on its old one until they say
 to move it; then, once the factory is bound to the new tracker and validates,
 run
 `swamp workflow run @swamp/stagecraft/rebind --input tracker=<new-tracker> --input workItem=<key> --input issue=<ticket> --input 'reason=<their words>' --input onBehalfOf=<person>`
-with the expectations, and publish on the new tracker from then on. See
+with the expectations; writes publish to the new tracker from then on. See
 [references/driving.md](references/driving.md#move-work-to-another-tracker).
 
 ## When something is refused
 
-| Refusal                                   | Do                                                                                                                                   |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `stale: ...`                              | Read `status`; act on what it says now.                                                                                              |
-| `... rejected and kept as retry feedback` | Fix the payload from the errors (also in `status`); record again.                                                                    |
-| `... was not stored as received`          | Record it again with `--literal-inputs`, before anything else.                                                                       |
-| `onBehalfOf names a person, but ...`      | Record it without `onBehalfOf`: only evidence a person records takes it.                                                             |
-| `transition ... is not ready`             | Do what the failures name, or ask the person about a human gate.                                                                     |
-| `transition ... is manual`                | Ask the person; `confirm=true` only on their word.                                                                                   |
-| cycle limit, `runaway loop suspected`     | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item: `publish` so the ticket shows it. |
+| Refusal                                   | Do                                                                                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `stale: ...`                              | Read `status`; act on what it says now.                                                                                   |
+| `... rejected and kept as retry feedback` | Fix the payload from the errors (also in `status`); record again.                                                         |
+| `... was not stored as received`          | Record it again with `--literal-inputs`, before anything else.                                                            |
+| `onBehalfOf names a person, but ...`      | Record it without `onBehalfOf`: only evidence a person records takes it.                                                  |
+| `transition ... is not ready`             | Do what the failures name, or ask the person about a human gate.                                                          |
+| `transition ... is manual`                | Ask the person; `confirm=true` only on their word.                                                                        |
+| cycle limit, `runaway loop suspected`     | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. |
 
 Why each limit exists, and how a person gets past it, is in DESIGN.md, "Loops
 and their controls".

@@ -8,7 +8,7 @@ import { STUDIO_FONTS } from "./studio_asset_fonts.ts";
 
 /** A digest of the build's inputs; studio_assets_test checks it is current. */
 export const STUDIO_SOURCE_DIGEST =
-  "sha256:cf9168b8c375e5a92f70dcc02045ebc35126af4fa1596842bc42d7128bc159bc";
+  "sha256:b79cc1c83612b2cc63bf8d529e35e396ecd56fa8781d4322f3ea3bd97f26204f";
 
 /** The studio page's files by served name. */
 export const STUDIO_ASSETS: Readonly<Record<string, StudioAsset>> = {

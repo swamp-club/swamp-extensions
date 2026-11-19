@@ -50,6 +50,8 @@ interface Kind {
     | "conformance";
   file: string;
   id: string;
+  /** The workflow's name, when it is not the kind's (workflowName). */
+  name?: string;
   description: string;
   rounds: number;
   /** Whether a round may need a ticket read; false leaves out read jobs. */
@@ -67,12 +69,13 @@ const TRACKER: Input = {
 export const KINDS: Kind[] = [
   {
     kind: "publish",
-    file: "publish.yaml",
-    id: "301c82d9-7df9-4fb2-bc57-3414ae9e2d15",
+    file: "publish_work_item.yaml",
+    id: "0b6f4f63-6f0e-4b8e-9b0a-6b1f9d5c2e41",
+    name: "@swamp/stagecraft/publish-work-item",
     description:
-      "Replay a work item's journal to its ticket: what publish does, for " +
-      "any tracker. Run it again after each step; it delivers only what is " +
-      "new.",
+      "Replay one work item's journal to its ticket, for any tracker: what " +
+      "@swamp/stagecraft/publish runs for each work item, and what a " +
+      "work-item write runs after it. It delivers only what is new.",
     rounds: 12,
     inputs: [TRACKER, {
       name: "workItem",
@@ -217,6 +220,11 @@ export function workflowName(kind: Kind["kind"]): string {
   return `@swamp/stagecraft/${kind.replaceAll("_", "-")}`;
 }
 
+/** A kind's workflow name: its own, or the kind's. */
+export function nameOf(k: Kind): string {
+  return k.name ?? workflowName(k.kind);
+}
+
 /** The workflow for one kind, as data. */
 export function workflow(k: Kind): Record<string, unknown> {
   const record = `data.latest(inputs.tracker, "round-${k.kind}-" + run.id)`;
@@ -311,7 +319,7 @@ export function workflow(k: Kind): Record<string, unknown> {
   });
   return {
     id: k.id,
-    name: workflowName(k.kind),
+    name: nameOf(k),
     description: k.description,
     version: 1,
     inputs: {
@@ -326,6 +334,97 @@ export function workflow(k: Kind): Record<string, unknown> {
     },
     jobs,
   };
+}
+
+/** The publish workflow (DESIGN.md, "The publisher"): list the work items
+ * with events waiting on the tracker (just the one given, if any), publish
+ * each in its own nested run, one failing not stopping the rest, then fail
+ * naming any still waiting. */
+export const PUBLISH_FILE = "publish.yaml";
+
+export function publishWorkflow(): Record<string, unknown> {
+  const pendingInputs = (check: boolean) => ({
+    kind: "pending",
+    run: "${{ run.id }}",
+    workItem: "${{ inputs.workItem }}",
+    ...(check ? { check: true } : {}),
+  });
+  return {
+    id: "301c82d9-7df9-4fb2-bc57-3414ae9e2d15",
+    name: workflowName("publish"),
+    description:
+      "Replay work items' journals to their tickets, for any tracker: " +
+      "every work item with events waiting, or the one given. A " +
+      "work-item write publishes its own; run this to catch up.",
+    version: 1,
+    inputs: {
+      properties: {
+        tracker: { type: "string", description: TRACKER.description },
+        workItem: {
+          type: "string",
+          description:
+            "The work item's key; leave it out to publish every work item " +
+            "with events waiting on the tracker",
+          default: "",
+        },
+      },
+      required: ["tracker"],
+    },
+    jobs: [{
+      name: "pending",
+      description: "List the work items with events waiting, by key",
+      steps: [{
+        name: "pending",
+        task: {
+          type: "model_method",
+          modelIdOrName: "${{ inputs.tracker }}",
+          methodName: "round",
+          inputs: pendingInputs(false),
+        },
+      }],
+    }, {
+      name: "publish",
+      description:
+        "Publish each work item in turn; one that fails does not stop the rest",
+      dependsOn: [{ job: "pending", condition: { type: "succeeded" } }],
+      steps: [{
+        name: "publish-${{ self.key }}",
+        forEach: {
+          item: "key",
+          in: '${{ data.latest(inputs.tracker, "round-pending-" + run.id)' +
+            ".attributes.keys }}",
+        },
+        concurrency: 1,
+        allowFailure: true,
+        task: {
+          type: "workflow",
+          workflowIdOrName: "@swamp/stagecraft/publish-work-item",
+          inputs: {
+            tracker: "${{ inputs.tracker }}",
+            workItem: "${{ self.key }}",
+          },
+        },
+      }],
+    }, {
+      name: "check",
+      description: "Fail the run, naming each work item still behind",
+      dependsOn: [{ job: "publish", condition: { type: "completed" } }],
+      steps: [{
+        name: "check",
+        task: {
+          type: "model_method",
+          modelIdOrName: "${{ inputs.tracker }}",
+          methodName: "round",
+          inputs: pendingInputs(true),
+        },
+      }],
+    }],
+  };
+}
+
+/** The publish workflow file's text. */
+export function publishWorkflowText(): string {
+  return HEADER + stringify(publishWorkflow(), { lineWidth: 0 });
 }
 
 /** The rebind workflow (DESIGN.md, "Rebinding"): adopt the new ticket,
@@ -487,5 +586,9 @@ if (import.meta.main) {
   await Deno.writeTextFile(
     new URL(REBIND_FILE, WORKFLOWS_DIR),
     rebindWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(PUBLISH_FILE, WORKFLOWS_DIR),
+    publishWorkflowText(),
   );
 }

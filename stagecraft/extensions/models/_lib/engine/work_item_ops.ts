@@ -102,6 +102,12 @@ import {
   writeCheckpoint,
 } from "./run_store.ts";
 import { SWAMP_NAME_MAX_LENGTH } from "./swamp_names.ts";
+import {
+  publishLines,
+  type PublishOutcome,
+  type PublishRunner,
+  type RunModel,
+} from "./publish_after_write.ts";
 
 export type { Pinned } from "./status_view.ts";
 
@@ -1201,16 +1207,15 @@ function failuresSplit(t: TransitionReadiness | undefined): {
   }
   const failing = t.gates.filter((g) => !g.pass);
   const limitLine = cycleLimitLine(t);
-  const isApproval = (g: (typeof failing)[number]) =>
+  type Gate = (typeof failing)[number];
+  const isApproval = (g: Gate): g is Gate & { gateId: string } =>
     g.type === "human-approval" && g.conditionError !== true &&
     g.gateId !== undefined;
   return {
     // Every approval a person still has to give, plain or not (a decline,
     // one of several approvals, an approval gone stale), and whether those
     // are all that keeps the exit closed: only then can a person open it.
-    approvals: failing.flatMap((g) =>
-      isApproval(g) && g.gateId !== undefined ? [g.gateId] : []
-    ),
+    approvals: failing.filter(isApproval).map((g) => g.gateId),
     onlyApprovals: failing.length > 0 && failing.every(isApproval) &&
       limitLine === undefined,
     needs: failing.flatMap((g) => g.needs !== undefined ? [g.needs] : []),
@@ -1286,6 +1291,10 @@ function statusLines(
           ? `not ready: ${e.failures.join("; ")}`
           : e.reasons.length > 0
           ? `not ready: ${e.reasons.join("; ")}`
+          // A global exit's needs stay off the needs line (they wait on
+          // every stage), so its own line names them.
+          : e.escape && e.needs.length > 0
+          ? `not ready: needs ${needsText(e.needs)}`
           : "not ready"
       }`
     ),
@@ -1524,6 +1533,111 @@ export async function status(
   return { dataHandles: [] };
 }
 
+/** The env a write runs with: the engine's, and how it publishes. */
+export interface WriteEnv extends Env {
+  /** Runs publish-work-item after a write; absent, a write publishes
+   * nothing (tests, scenarios). */
+  publish?: PublishRunner;
+}
+
+/** The values of a factory's publish argument. */
+export const PUBLISH_MODES = ["after-write", "manual"] as const;
+export type PublishMode = typeof PUBLISH_MODES[number];
+
+/** A factory's publish argument: after-write unless it says manual. A
+ * factory that cannot be read publishes, and the write says why. */
+async function publishModeOf(
+  ctx: MethodContextLike,
+  factory: string,
+): Promise<PublishMode> {
+  try {
+    const found = await findFactoryModel(ctx, factory);
+    return factoryArgument(found.definition, "publish") === "manual"
+      ? "manual"
+      : "after-write";
+  } catch (error) {
+    ctx.logger.info("{warning}", {
+      warning: `factory '${factory}' could not be read for its publish ` +
+        `setting (${
+          error instanceof Error ? error.message : String(error)
+        }); publishing after the write`,
+    });
+    return "after-write";
+  }
+}
+
+/**
+ * Publish a committed write (DESIGN.md, "The publisher"): run
+ * publish-work-item on each tracker instance with events waiting, the one
+ * the work item is bound to and any a rebind left still owing it events, in
+ * that order. Nothing waiting, no ticket, a manual factory or no runner
+ * publishes nothing. It never throws: the write is committed.
+ */
+export async function publishAfterWrite(
+  ctx: MethodContextLike,
+  run: RunRecord,
+  env: Env,
+): Promise<PublishOutcome[]> {
+  const runner = (env as WriteEnv).publish;
+  if (runner === undefined) return [];
+  try {
+    const lag = await trackerLag(ctx, run);
+    const owed = [lag, ...(lag.previous ?? [])].filter((l) =>
+      l.ticket &&
+      (l.behind === null || l.behind > 0 || l.statusFailed !== undefined)
+    );
+    if (owed.length === 0) return [];
+    if (await publishModeOf(ctx, run.factory) === "manual") return [];
+    const repoDir = (ctx as { repoDir?: unknown }).repoDir;
+    const runModel = (ctx as { runModel?: RunModel }).runModel;
+    const outcomes: PublishOutcome[] = [];
+    for (const { instance, kind } of owed) {
+      outcomes.push({
+        instance,
+        ...await runner({
+          instance,
+          kind,
+          ...(runModel === undefined
+            ? {}
+            : { runModel: runModel.bind(ctx) as RunModel }),
+          workItem: run.key,
+          repoDir: typeof repoDir === "string" && repoDir !== ""
+            ? repoDir
+            : undefined,
+        }),
+      });
+    }
+    return outcomes;
+  } catch (error) {
+    return [{
+      instance: run.tracker.instance,
+      outcome: "failed",
+      reason: error instanceof Error ? error.message : String(error),
+    }];
+  }
+}
+
+/** A refusal that still committed events (a park at the dispatch cap, a
+ * rejected payload kept as feedback): publish them, and say so after the
+ * reason. */
+async function refusedAfterPublishing(
+  ctx: MethodContextLike,
+  store: RunStore,
+  env: Env,
+  message: string,
+): Promise<Error> {
+  let run: RunRecord | null = null;
+  try {
+    run = await loadRun(store);
+  } catch {
+    // The refusal says more than a failed read would.
+  }
+  const lines = run === null
+    ? []
+    : publishLines(await publishAfterWrite(ctx, run, env));
+  return new Error([message, ...lines].join("\n"));
+}
+
 /**
  * Log a committed write: its own line, then the status that follows it, so
  * the write's output counts as reading status: the short status unless the
@@ -1538,21 +1652,28 @@ export async function logWrite(
   env: Env,
   detail: OutputDetail | undefined,
 ): Promise<void> {
+  // Publish first, so the status below reads the cursor it moved.
+  const published = await publishAfterWrite(ctx, after.run, env);
+  const head = [line, ...publishLines(published)];
+  const publish = published.length === 0 ? {} : { publish: published };
   let view: StatusView;
   try {
     view = await statusView(ctx, after.store, after.run, after.pinned, env);
   } catch (error) {
     ctx.logger.info("{summary}", {
-      summary: `${line}\nstatus could not be read after this write: ${
-        error instanceof Error ? error.message : String(error)
-      }; run status`,
+      summary: `${head.join("\n")}\nstatus could not be read after this ` +
+        `write: ${
+          error instanceof Error ? error.message : String(error)
+        }; run status`,
       ...props,
+      ...publish,
     });
     return;
   }
   ctx.logger.info("{summary}", {
-    summary: [line, ...statusLines(view, detail ?? "short")].join("\n"),
+    summary: [...head, ...statusLines(view, detail ?? "short")].join("\n"),
     ...props,
+    ...publish,
     status: loggedStatus(view),
   });
 }
@@ -1583,7 +1704,10 @@ export async function recordProductMethod(
     env,
   );
   if (!result.ok && result.rejected) {
-    throw new Error(
+    throw await refusedAfterPublishing(
+      ctx,
+      store,
+      env,
       `${kind} '${args.name}' was rejected and kept as retry feedback:\n${
         result.errors.join("\n")
       }`,
@@ -1754,6 +1878,8 @@ export async function dispatch(
         })`,
       );
     }
+    // The park is journaled: the ticket hears of the stop now.
+    throw await refusedAfterPublishing(ctx, store, env, outcome.reason);
   }
   const recorded = unwrap(outcome);
   // The whole packet goes into the text, since a CLI caller sees only the

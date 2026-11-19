@@ -54,6 +54,17 @@ export const DEFAULT_TRACKER_KIND: TrackerKind = "builtin";
  * extension; a factory for such a tracker binds to one. */
 export const PUBLISHER_TYPE = "@swamp/stagecraft/publisher";
 
+/** The shipped workflow a work-item write runs on the tracker instance it
+ * is bound to (DESIGN.md, "The publisher"). The engine names it and nothing
+ * else of a tracker: it never calls one, and imports no tracker code. */
+export const PUBLISH_WORK_ITEM_WORKFLOW = "@swamp/stagecraft/publish-work-item";
+
+/** The tracker method a work-item write runs in its own process, through
+ * swamp's runModel, on a tracker stagecraft ships (swamp-club #4916): the
+ * shared publish, with quiet so the write's output stays short. The engine
+ * names it and imports no tracker code. */
+export const PUBLISH_METHOD = "publish";
+
 /** The tracker contract this stagecraft speaks: the version a tracker's
  * describe must report (DESIGN.md, "Trackers as separate extensions"). */
 export const TRACKER_CONTRACT_VERSION = 1;

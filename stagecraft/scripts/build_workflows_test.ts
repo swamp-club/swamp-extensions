@@ -20,6 +20,10 @@ import { model as publisher } from "../extensions/models/tracker/publisher.ts";
 import { model as workItem } from "../extensions/models/engine/work_item.ts";
 import {
   KINDS,
+  nameOf,
+  PUBLISH_FILE,
+  publishWorkflow,
+  publishWorkflowText,
   REBIND_FILE,
   rebindWorkflow,
   rebindWorkflowText,
@@ -41,6 +45,46 @@ Deno.test("workflows: each shipped workflow is what build_workflows writes", asy
     rebindWorkflowText(),
     `${REBIND_FILE} is stale: run deno task build:workflows`,
   );
+  assertEquals(
+    await Deno.readTextFile(new URL(PUBLISH_FILE, WORKFLOWS_DIR)),
+    publishWorkflowText(),
+    `${PUBLISH_FILE} is stale: run deno task build:workflows`,
+  );
+});
+
+Deno.test("workflows: publish lists with the round method, publishes each work item through publish-work-item, and checks", () => {
+  const doc = publishWorkflow() as {
+    jobs: {
+      steps: {
+        allowFailure?: boolean;
+        task: {
+          type: string;
+          methodName?: string;
+          workflowIdOrName?: string;
+          inputs: Record<string, unknown>;
+        };
+      }[];
+    }[];
+  };
+  const byName = new Map(KINDS.map((k) => [nameOf(k), k.inputs]));
+  const [pending, each, check] = doc.jobs.map((j) => j.steps[0]);
+  for (const step of [pending, check]) {
+    assertEquals(step.task.methodName, "round");
+    assertEquals(step.task.inputs.kind, "pending");
+    for (const model of [builtin, publisher]) {
+      const shape = model.methods.round.arguments.shape;
+      for (const name of Object.keys(step.task.inputs)) {
+        assertEquals(name in shape, true, `round has no ${name}`);
+      }
+    }
+  }
+  assertEquals(each.allowFailure, true);
+  const inputs = byName.get(each.task.workflowIdOrName ?? "");
+  assertEquals(inputs !== undefined, true, each.task.workflowIdOrName);
+  assertEquals(
+    Object.keys(each.task.inputs).sort(),
+    (inputs ?? []).map((i) => i.name).sort(),
+  );
 });
 
 Deno.test("workflows: rebind passes the work item's rebind method only arguments it takes, and the nested workflows only their inputs", () => {
@@ -58,7 +102,10 @@ Deno.test("workflows: rebind passes the work item's rebind method only arguments
   };
   const shape = workItem.methods.rebind.arguments.shape;
   const byName = new Map(
-    KINDS.map((k) => [workflowName(k.kind), k.inputs.map((i) => i.name)]),
+    [
+      ...KINDS.map((k) => [nameOf(k), k.inputs.map((i) => i.name)] as const),
+      [workflowName("publish"), ["tracker", "workItem"]] as const,
+    ],
   );
   for (const job of doc.jobs) {
     for (const { task } of job.steps) {
@@ -87,7 +134,7 @@ Deno.test("workflows: every round input is an argument the round method takes, o
         }[];
       }[];
     };
-    assertEquals(doc.name, workflowName(k.kind));
+    assertEquals(doc.name, nameOf(k));
     for (const job of doc.jobs) {
       for (const step of job.steps) {
         if (step.task.methodName !== "round") continue;

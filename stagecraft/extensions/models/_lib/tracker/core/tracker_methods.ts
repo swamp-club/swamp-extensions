@@ -1159,7 +1159,29 @@ const publishArguments = z.object({
   workItem: z.string().min(1).describe(
     "The work item's name (its key); its externalRefs name the ticket",
   ),
+  quiet: z.boolean().optional().describe(
+    "Log warnings only, not what was delivered: a work-item write that " +
+      "publishes says that itself",
+  ),
 });
+
+/**
+ * The context with its summaries left out of the log, its warnings kept: a
+ * work-item write running publish through runModel (swamp-club #4916) says
+ * how it went in one line, and the tracker's own lines would fill its short
+ * output.
+ */
+function quietContext(ctx: TrackerContext): TrackerContext {
+  const logger = {
+    info(message: string, props?: Record<string, unknown>) {
+      if (message !== "{summary}") ctx.logger.info(message, props);
+    },
+  };
+  return new Proxy(ctx, {
+    get: (target, key, receiver) =>
+      key === "logger" ? logger : Reflect.get(target, key, receiver),
+  });
+}
 
 /**
  * One handle per record name, the last written: swamp refuses a method's
@@ -2549,8 +2571,16 @@ export function trackerMethods(options: TrackerModelOptions) {
       execute: async (
         args: z.infer<typeof publishArguments>,
         ctx: TrackerContext,
-      ): Promise<MethodOutput> =>
-        await publishWith(ctx, args, immediatePort(ctx), options, now),
+      ): Promise<MethodOutput> => {
+        const used = args.quiet === true ? quietContext(ctx) : ctx;
+        return await publishWith(
+          used,
+          { workItem: args.workItem },
+          immediatePort(used),
+          options,
+          now,
+        );
+      },
     },
   };
 }

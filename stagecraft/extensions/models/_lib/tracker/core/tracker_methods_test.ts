@@ -404,6 +404,23 @@ Deno.test("publish: comments on each event a person needs, sets the status, and 
   assertEquals(swamp.versionsWritten(INSTANCE), written);
 });
 
+Deno.test("publish: quiet delivers the same and logs none of its summaries (swamp-club #4916)", async () => {
+  const swamp = fakeSwamp();
+  const { posted, moves, methods } = ticket();
+  const item = await trackedItem(swamp, { test: "T1" });
+  await item.advance("submit");
+  const before = swamp.logs.length;
+  const method = methods.publish;
+  await method.execute(
+    method.arguments.parse({ workItem: TRACKED_ITEM, quiet: true }),
+    swamp.context(INSTANCE),
+  );
+  assertEquals(posted.length, 3, posted.join("\n"));
+  assertEquals(moves, ["In Review"]);
+  const logged = swamp.logs.slice(before).map((l) => l.message);
+  assertEquals(logged.filter((m) => m === "{summary}"), [], logged.join(", "));
+});
+
 Deno.test("publish: a park at the dispatch cap and its grant are each said once", async () => {
   const swamp = fakeSwamp();
   const { posted, methods } = ticket();

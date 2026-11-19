@@ -169,16 +169,20 @@ Deno.test("rebind: a work item moves from the built-in tracker to Linear; each t
       );
       assertEquals(fake.issues[0].stateId, "state-progress");
 
-      // The work goes on, and reaches Linear only.
-      await repo.workItem(key, "advance", {
+      // The work goes on, and reaches Linear only: the advance publishes it
+      // there itself (swamp-club #4916), so neither tracker is behind, and
+      // the publishes after it deliver nothing new.
+      const advanced = await repo.workItem(key, "advance", {
         transition: "submit",
         ...await repo.expected(key),
       });
-      const status = await repo.workItem(key, "status");
       assert(
-        status.output.includes("tracker 'linear' behind by 2 event(s)"),
-        status.output,
+        advanced.output.includes("published to tracker 'linear'"),
+        advanced.output,
       );
+      assert(!advanced.output.includes("tracker 'board'"), advanced.output);
+      const status = await repo.workItem(key, "status");
+      assert(!status.output.includes("tracker 'linear'"), status.output);
       assert(!status.output.includes("tracker 'board'"), status.output);
       await workflow(repo, "publish", { tracker: "linear", workItem: key });
       await workflow(repo, "publish", { tracker: "board", workItem: key });

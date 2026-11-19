@@ -311,7 +311,11 @@ Deno.test("tracker workflows: a long catch-up makes a round's many writes in ord
     for (const stage of definition.stages) {
       if (stage.terminal !== true) stage.maxCycles = 20;
     }
-    await repo.factory("loops", definition, { tracker: "board" });
+    // Manual, so the writes leave the whole catch-up to one publish.
+    await repo.factory("loops", definition, {
+      tracker: "board",
+      publish: "manual",
+    });
     await workflow(repo, "create", {
       tracker: "board",
       title: "Many loops",
@@ -333,7 +337,8 @@ Deno.test("tracker workflows: a long catch-up makes a round's many writes in ord
         ...await repo.expected(id),
       });
     }
-    const run = await workflow(repo, "publish", {
+    // The rounds are publish-work-item's; publish runs it for each work item.
+    const run = await workflow(repo, "publish-work-item", {
       tracker: "board",
       workItem: id,
     });

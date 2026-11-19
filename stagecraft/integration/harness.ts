@@ -124,7 +124,12 @@ export interface SwampRepo {
   factory(
     name: string,
     definition: unknown,
-    options?: { tracker?: string; scenarios?: unknown[] },
+    options?: {
+      tracker?: string;
+      scenarios?: unknown[];
+      /** The factory's publish argument; after-write when left out. */
+      publish?: "after-write" | "manual";
+    },
   ): Promise<void>;
   /**
    * Replace a factory's definition (and its scenarios, when given) in its
@@ -325,6 +330,9 @@ async function openRepo(dir: string): Promise<SwampRepo> {
       name,
       "--global-arg",
       `tracker=${tracker}`,
+      ...(options.publish === undefined
+        ? []
+        : ["--global-arg", `publish=${options.publish}`]),
       "--json",
     ]);
     await writeFactory(name, definition, options.scenarios);

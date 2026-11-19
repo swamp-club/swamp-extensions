@@ -18,6 +18,7 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - [Summary and metrics](#summary-and-metrics)
 - [Built-in tracker](#built-in-tracker)
 - [Linear](#linear)
+- [Publishing after each write](#publishing-after-each-write)
 - [Start from a ticket](#start-from-a-ticket)
 - [Tracker workflows](#tracker-workflows)
 - [Moving work to another tracker](#moving-work-to-another-tracker)
@@ -32,7 +33,9 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - **factory definition**: the YAML document of a factory's stages, work,
   transitions and gates. It lives in the factory's own model definition,
   `models/@swamp/stagecraft/factory/<factory>.yaml`, under
-  `globalArguments.definition`, beside the factory's `tracker` and its saved
+  `globalArguments.definition`, beside the factory's `tracker`, its optional
+  `publish` (`after-write` or `manual`:
+  [Publishing after each write](#publishing-after-each-write)) and its saved
   `scenarios`. swamp checks it against the factory type's schema, `validate`
   checks it in full, and a work item pins a copy of it when it starts. In code
   and data it is `definition`.
@@ -386,10 +389,10 @@ that succeeds ends its output with the status that follows it, so no separate
 `status` call is needed after one. By default that is the short status: each
 exit with its tags and `ready` or `not ready`, the reasons that say more than
 "not recorded yet" or "awaiting approval", one `needs:` line naming what is
-still missing (a global exit's approval aside), the rejections and tracker
-lines, a `next:` line (dispatch, record what the open dispatch owes, advance on
-the one exit neither manual nor human-gated, or a person decides) and how to
-get every reason. Every write takes `detail` (`short`, the default, or `full`):
+still missing (a global exit's approval aside: its own line names it), the
+rejections and tracker lines, a `next:` line (dispatch, record what the open
+dispatch owes, advance on the one exit neither manual, global nor human-gated,
+or a person decides) and how to get every reason. Every write takes `detail` (`short`, the default, or `full`):
 `full` prints the block `status` prints, and a dispatch's whole packet indented
 where `short` prints it on one line. Every dispatch prompt prints in full and
 unchanged in both. A write's records are not printed (their resource specs are
@@ -1028,7 +1031,8 @@ a tracker that keeps lifecycle entries, with a factory definition that declares
 them, it writes those instead of comments): a comment for each event a person
 needs (the start, each stage entered, approvals, waits at a human stop, a park
 at the dispatch cap and the dispatch override that ends it, resets, the finish),
-and the status when the stage's status key changes. Run it after any change; it
+and the status when the stage's status key changes. Every work-item write runs
+it (see [Publishing after each write](#publishing-after-each-write)); it
 delivers only what is new, and after a failure a re-run picks up where it
 stopped. It is the only writer of a work item's ticket status, and it runs only
 on the tracker instance the work item's factory was bound to at start. The work
@@ -1039,6 +1043,74 @@ deliver. A status move the tracker refuses (a key missing from the instance's
 they are still delivered, the next publish retries only the move, and `status`
 says `tracker '<instance>' could not move the ticket to '<key>'` and why until
 it lands.
+
+## Publishing after each write
+
+A work-item write that records journal events (every write but `status`,
+`summary`, `rebuild_metrics` and `open_dispatches`) publishes them before it
+prints its status, on each tracker instance with events waiting: the one the
+work item is bound to and any a rebind left that it still owes events. For a
+tracker stagecraft ships (the built-in tracker, Linear) it runs that instance's
+`publish` in its own process, through swamp's `runModel`, with `quiet`, so the
+tracker's own log lines stay out of the write's output. For a tracker written as
+a separate extension it runs `@swamp/stagecraft/publish-work-item` with the
+swamp binary running the method, on the method's repository. A write that records events and is then refused (a dispatch
+parked at the dispatch cap, a payload rejected and kept as retry feedback)
+publishes them before the refusal. The write's output has one line for each
+publish, after the write's own line:
+
+- `published to tracker '<instance>'`;
+- `publish to tracker '<instance>' failed: <reason>`, with the status's
+  `behind by` or `could not move the ticket` line after it;
+- `publish to tracker '<instance>' did not finish in 90s; ...`: the
+  publish-work-item run ran past its bound (above swamp's 60 s lock timeout) and
+  was stopped, and the next publish carries on from what it delivered. A
+  publish through `runModel` has no such bound: a slow tracker holds the write
+  as long as its requests wait (30 s each for Linear);
+- `not published to tracker '<instance>': <reason>`: it could not run.
+
+A publish that fails, runs past its bound or cannot run never fails the write,
+which is recorded before it starts. The logged structured status carries the
+same as `publish` (`instance`, `outcome`, `reason`). A work item with no ticket
+on its tracker, or with nothing waiting, runs no publish and prints no line.
+
+The factory's `publish` argument turns it off: `manual` leaves every publish to
+you, and `after-write`, the default, is the same as leaving it out.
+
+```bash
+swamp behavior create @swamp/stagecraft/factory team \
+  --global-arg tracker=board --global-arg publish=manual --json
+```
+
+A repository on a v3 datastore (`format: 3`) takes one writing process at a
+time, so nothing else can write while the write runs. A tracker stagecraft ships
+publishes in the write's own process there, as everywhere. A tracker written as
+a separate extension publishes through the serve `SWAMP_SERVE_URL` names, which
+works when writes go through that serve (the serve takes the publish itself);
+with no `SWAMP_SERVE_URL`, the write says it did not publish, and you run
+publish after it.
+
+On an enrolled worker (a workflow step placed there) the method has no
+repository, so it publishes through the serve `SWAMP_SERVE_URL` names. A step
+sees the worker process's environment, so set it on the worker host: the serve
+passes its other variables to each dispatch but not its `SWAMP_` ones. swamp
+gives a step none of the worker's credentials, so against a serve that needs a
+token (`--auth-mode token` or `oauth`) the publish fails authentication and the
+write says so. Without `SWAMP_SERVE_URL` the write says it did not publish. In
+either case the write is recorded, and a workflow that places work-item writes
+on workers publishes with an unplaced step after them, which runs on the serve:
+
+```yaml
+  - name: publish
+    dependsOn: [{ job: writes, condition: { type: completed } }]
+    labels: {}
+    steps:
+      - name: publish
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/publish"
+          inputs: { tracker: board, workItem: "${{ inputs.key }}" }
+```
 
 ## Start from a ticket
 
@@ -1065,8 +1137,8 @@ key and command. If the reserved factory no longer loads, claiming with another
 factory moves the reservation to it under the same key. Once the work item has
 started, `claim` names it and its stage. Once it has finished, the ticket can
 claim a new one; the record keeps the earlier keys. A work item `retarget` moved
-to another ticket counts as finished here, and the `publish` after the retarget
-moves the index to the new ticket. So does a work item a rebind moved to another
+to another ticket counts as finished here, and the retarget's publish moves the
+index to the new ticket. So does a work item a rebind moved to another
 tracker ([Moving work to another tracker](#moving-work-to-another-tracker)). `factory` is needed only when a new key is
 reserved. `--input dryRun=true` reports the ticket's work item, or that it has
 none, and writes nothing. `claim` never writes to the tracker, and a refused
@@ -1083,7 +1155,8 @@ factory is bound to as `tracker` (a tracker stagecraft ships, or a publisher):
 
 | Workflow                         | Inputs                                                    | Does what                    |
 | -------------------------------- | --------------------------------------------------------- | ---------------------------- |
-| `@swamp/stagecraft/publish`      | `workItem`                                                | the tracker's `publish`      |
+| `@swamp/stagecraft/publish`      | `workItem` (optional)                                     | `publish-work-item` for that work item, or for each with events waiting |
+| `@swamp/stagecraft/publish-work-item` | `workItem`                                           | the tracker's `publish`      |
 | `@swamp/stagecraft/claim`        | `issue`, `factory` (optional), `dryRun` (optional)        | `claim`                      |
 | `@swamp/stagecraft/create`       | `title`, `body` (optional), `type`                        | `create`                     |
 | `@swamp/stagecraft/fetch-issue`  | `issue`                                                   | `fetch_issue`                |
@@ -1097,8 +1170,16 @@ swamp workflow run @swamp/stagecraft/publish --input tracker=board \
   --input workItem=cue-1
 ```
 
-A run is rounds. In each, the instance's `round` method records the answers to
-the last round's tracker calls and plans the next; the tracker's `operate` then
+`publish` with no `workItem` lists, by key, every work item with events waiting
+on the instance: those bound to it, and those a rebind moved off it that still
+owe it events. It runs `publish-work-item` for each in turn; one that fails does
+not stop the rest, and a last step fails the run naming each work item still
+behind. With a `workItem`, it refuses one bound to another tracker or with no
+ticket on this one, as the tracker's `publish` does. Each work item's run prints
+its own rounds, so a sweep over many work items prints a long log.
+
+Every other run is rounds. In each, the instance's `round` method records the
+answers to the last round's tracker calls and plans the next; the tracker's `operate` then
 makes each write, in order and each only after the one before succeeded, and
 the read the round needs. A workflow cannot loop, so its rounds are written out
 to a bound (12 for publish, 100 for conformance), and a last step fails the run

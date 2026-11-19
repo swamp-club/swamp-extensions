@@ -15,11 +15,20 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  cursorName,
+  CursorSchema,
   isShippedKind,
   type MethodOutput,
   type ModelDataRecord,
+  parseRun,
   recordObject,
+  RUN_NAME,
+  RUN_SPEC,
+  type RunRecord,
+  safePart,
+  WORK_ITEM_TYPE,
 } from "../../engine/tracker.ts";
+import { waitingOn } from "./ticket_view.ts";
 import type { TrackerIssue } from "./adapter.ts";
 import {
   ConformanceInputsSchema,
@@ -131,6 +140,7 @@ export type RoundRecord = z.infer<typeof RoundRecordSchema>;
 
 export const ROUND_KINDS = [
   "publish",
+  "pending",
   "mark_duplicate",
   "claim",
   "create",
@@ -148,13 +158,17 @@ const optionalText = (description: string) =>
 
 export const roundArguments = z.object({
   kind: z.enum(ROUND_KINDS).describe(
-    "What the run does: publish a work item, mark a duplicate, claim a " +
-      "ticket, create one, fetch one, or adopt one for a rebind",
+    "What the run does: publish a work item, list the work items publish " +
+      "has events waiting for, mark a duplicate, claim a ticket, create " +
+      "one, fetch one, or adopt one for a rebind",
   ),
   run: z.string().min(1).describe(
     "The run's id (a workflow's run.id): a new run starts afresh",
   ),
-  workItem: optionalText("publish, adopt: the work item's key"),
+  workItem: optionalText(
+    "publish, adopt: the work item's key; pending: just that work item, " +
+      "else every one with events waiting",
+  ),
   issue: optionalText(
     "mark_duplicate: the duplicate ticket; claim, fetch_issue, adopt: the " +
       "ticket",
@@ -194,6 +208,7 @@ export type RoundArguments = z.infer<typeof roundArguments>;
 function checkArguments(args: RoundArguments): void {
   const required: Record<RoundArguments["kind"], (keyof RoundArguments)[]> = {
     publish: ["workItem"],
+    pending: [],
     mark_duplicate: ["issue", "primary"],
     claim: ["issue"],
     fetch_issue: ["issue"],
@@ -404,12 +419,16 @@ export async function runRound(
     const target = await targetOf();
     return args.kind === "conformance"
       ? await runConformance(args, ctx, target)
+      : args.kind === "pending"
+      ? await runPending(args, ctx, target)
       : await runDeliveryRound(args, ctx, target);
   } catch (error) {
     // A round that fails stops its run: the record keeps no calls, so the
     // workflow's later jobs make none (nothing is retried within a run),
     // and the check reports why.
-    if (args.check !== true) await writeStopped(ctx, args, error);
+    if (args.check !== true && args.kind !== "pending") {
+      await writeStopped(ctx, args, error);
+    }
     throw error;
   }
 }
@@ -541,6 +560,8 @@ async function runDeliveryRound(
         );
       case "conformance":
         throw new Error("conformance runs apart from the delivery rounds");
+      case "pending":
+        throw new Error("pending runs apart from the delivery rounds");
     }
   };
   const result = await round(
@@ -573,6 +594,173 @@ async function runDeliveryRound(
         `for ${target.tracker.instance}`,
   });
   return { dataHandles: lastPerName([...result.handles, handle]) };
+}
+
+// ---------------------------------------------------------------------------
+// pending (swamp-club #4916): the work items publish has events waiting for
+// on this instance, for the publish workflow to deliver one by one. With a
+// workItem it is just that one, refused as publish refuses it (another
+// tracker's work item, or one with no ticket here), so the run says why
+// rather than delivering nothing. With check, it fails naming each listed
+// work item that still has events waiting: its publish failed or did not
+// finish. It makes no tracker call.
+// ---------------------------------------------------------------------------
+
+/** The pending record: the work items to publish, in key order. */
+export const PendingRecordSchema = z.object({
+  pending: z.literal(true),
+  keys: z.array(z.string()),
+  done: z.literal(true),
+});
+
+/** A work item's latest run record, or null when it has none. */
+async function readRunOf(
+  ctx: TrackerContext,
+  key: string,
+): Promise<RunRecord | null> {
+  if (ctx.readModelData === undefined) {
+    throw new Error("this method context cannot read another model's data");
+  }
+  // Only a run whose own key is this work item counts (see claim.ts).
+  const records = (await ctx.readModelData(key, RUN_SPEC)).filter((r) =>
+    r.name === RUN_NAME && recordObject(r)?.key === key
+  ).sort((a, b) => b.version - a.version);
+  if (records.length === 0) return null;
+  const parsed = parseRun(recordObject(records[0]));
+  if (!parsed.ok) {
+    throw new Error(
+      `work item '${key}' has an unreadable run record:\n${
+        parsed.errors.join("\n")
+      }`,
+    );
+  }
+  return parsed.value;
+}
+
+/** Whether the work item reports to this instance, or once did. */
+function boundHere(run: RunRecord, self: string): boolean {
+  return run.tracker.instance === self ||
+    run.journal.some((e) =>
+      e.type === "rebound" && e.from.tracker.instance === self
+    );
+}
+
+/** This instance's cursor for a work item, or null. */
+async function cursorOf(ctx: TrackerContext, key: string) {
+  const raw = await ctx.readResource?.(cursorName(key)) ?? null;
+  return raw === null ? null : CursorSchema.parse(raw);
+}
+
+/** Every work item bound to this instance (or once), latest runs only. */
+async function runsHere(
+  ctx: TrackerContext,
+  self: string,
+): Promise<RunRecord[]> {
+  const querying = ctx as {
+    queryData?(predicate: string): Promise<ModelDataRecord[]>;
+  };
+  if (querying.queryData === undefined) {
+    throw new Error(
+      "this method context cannot query data, so publish needs a workItem",
+    );
+  }
+  const byKey = new Map<string, RunRecord>();
+  for (
+    const record of await querying.queryData(
+      `modelType == "${WORK_ITEM_TYPE}" && name == "${RUN_NAME}"`,
+    )
+  ) {
+    const parsed = parseRun(recordObject(record));
+    // A run that does not parse is publish's to report, given its key.
+    if (!parsed.ok) continue;
+    const run = parsed.value;
+    if (!boundHere(run, self)) continue;
+    // The journal only grows, so the longest is the latest.
+    const held = byKey.get(run.key);
+    if (held === undefined || run.journal.length > held.journal.length) {
+      byKey.set(run.key, run);
+    }
+  }
+  return [...byKey.values()].sort((a, b) =>
+    a.key < b.key ? -1 : a.key > b.key ? 1 : 0
+  );
+}
+
+async function runPending(
+  args: RoundArguments,
+  ctx: TrackerContext,
+  target: RoundTarget,
+): Promise<MethodOutput> {
+  if (ctx.writeResource === undefined || ctx.readResource === undefined) {
+    throw new Error("this method context has no writeResource/readResource");
+  }
+  const self = ctx.definition?.name;
+  if (self === undefined) {
+    throw new Error("this method context does not name its instance");
+  }
+  const tracker = target.options.tracker;
+  const name = roundName(args);
+  if (args.check === true) {
+    const raw = await ctx.readResource(name);
+    const stored = raw === null ? null : PendingRecordSchema.parse(raw);
+    if (stored === null) throw new Error("pending did not run in this run");
+    const behind: string[] = [];
+    for (const key of stored.keys) {
+      const run = await readRunOf(ctx, key);
+      if (run === null) continue;
+      if (waitingOn(run, tracker, self, await cursorOf(ctx, key))) {
+        behind.push(key);
+      }
+    }
+    if (behind.length > 0) {
+      throw new Error(
+        `not delivered to tracker '${self}': ${behind.join(", ")}. Each ` +
+          "work item's publish-work-item run above says why; fix it and " +
+          "run publish again, which carries on from what was delivered",
+      );
+    }
+    return { dataHandles: [] };
+  }
+  let keys: string[];
+  if (args.workItem !== undefined) {
+    const key = safePart("workItem", args.workItem);
+    const run = await readRunOf(ctx, key);
+    if (run === null) {
+      throw new Error(`no work item '${key}': it has no run record`);
+    }
+    if (!boundHere(run, self)) {
+      throw new Error(
+        `work item '${key}' reports to tracker '${run.tracker.instance}', ` +
+          `not '${self}': publish it there`,
+      );
+    }
+    if (!waitingOn(run, tracker, self, null)) {
+      throw new Error(
+        `work item '${key}' has no externalRefs.${tracker}; start it with ` +
+          "the ticket's stable id to publish it",
+      );
+    }
+    keys = [key];
+  } else {
+    keys = [];
+    for (const run of await runsHere(ctx, self)) {
+      if (waitingOn(run, tracker, self, await cursorOf(ctx, run.key))) {
+        keys.push(run.key);
+      }
+    }
+  }
+  const handle = await ctx.writeResource(ROUND_SPEC, name, {
+    pending: true,
+    keys,
+    done: true,
+  });
+  ctx.logger.info("{summary}", {
+    summary: keys.length === 0
+      ? `no work item has events waiting for tracker '${self}'`
+      : `${keys.length} work item(s) to publish to tracker '${self}': ` +
+        keys.join(", "),
+  });
+  return { dataHandles: [handle] };
 }
 
 /**
@@ -757,8 +945,12 @@ async function runConformance(
 export const roundResource = {
   [ROUND_SPEC]: {
     description:
-      "Each run's rounds (publish, mark_duplicate, claim, create, fetch_issue, conformance): the state, and the operate calls for the workflow to make",
-    schema: z.union([RoundRecordSchema, ConformanceRecordSchema]),
+      "Each run's rounds (publish, pending, mark_duplicate, claim, create, fetch_issue, conformance): the state, and the operate calls for the workflow to make",
+    schema: z.union([
+      PendingRecordSchema,
+      RoundRecordSchema,
+      ConformanceRecordSchema,
+    ]),
     lifetime: "infinite" as const,
     // One record per run, read only while the run goes on.
     garbageCollection: "7d",

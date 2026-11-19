@@ -29,6 +29,7 @@ import {
 } from "../_lib/engine/waiting.ts";
 import {
   type MethodContextLike,
+  PUBLISH_MODES,
   validateFactory,
 } from "../_lib/engine/work_item_ops.ts";
 
@@ -82,6 +83,10 @@ export const FactoryArgumentsSchema = z.object({
       "type the definition's tracker kind needs (the built-in tracker, " +
       "@swamp/stagecraft/tracker, unless it names another)",
   ),
+  publish: z.enum(PUBLISH_MODES).optional().describe(
+    "after-write (the default): each work-item write publishes its events " +
+      "to the tracker; manual: run @swamp/stagecraft/publish yourself",
+  ),
   scenarios: SavedScenariosSchema.optional().meta({
     foreignTemplate: true,
     description: "Saved scenarios: work items walked through the " +
@@ -97,7 +102,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.11.12.1",
+  version: "2026.11.19.2",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -141,6 +146,14 @@ export const model = {
     {
       toVersion: "2026.11.12.1",
       description: "The waiting method and its record (#3297); the " +
+        "definition is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
+    {
+      toVersion: "2026.11.19.2",
+      description: "The optional publish argument: work-item writes " +
+        "publish to the tracker unless it is manual (#4916); the " +
         "definition is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),

@@ -379,16 +379,17 @@ Deno.test("tracker: validate refuses a Lab factory definition bound to a Linear 
   });
 });
 
-Deno.test("tracker: status shows the Lab issue behind until publish runs, then nothing", async () => {
+Deno.test("tracker: with publish manual, status shows the Lab issue behind until publish runs, then nothing", async () => {
   const fake = swampClubFake();
   try {
     await withRepo(async (repo) => {
       await labAdapter(repo, fake.url);
       const minimal = (await readExample(MINIMAL)).definition;
+      // A manual factory: its writes leave the ticket to publish.
       await repo.factory(
         "small",
         { ...minimal, tracker: { kind: "swamp-club" } },
-        { tracker: "lab" },
+        { tracker: "lab", publish: "manual" },
       );
       const key = await repo.newKey("small");
       await repo.workItem(key, "start", {
@@ -427,13 +428,15 @@ Deno.test("tracker: claim starts a work item from a Lab issue once, and hands ba
   try {
     await withRepo(async (repo) => {
       await labAdapter(repo, fake.url);
+      // A manual factory: the start the claim prints would otherwise publish,
+      // and this checks that claim itself never writes the ticket.
       await repo.factory(
         "team",
         {
           ...(await readExample(MINIMAL)).definition,
           tracker: { kind: "swamp-club" },
         },
-        { tracker: "lab" },
+        { tracker: "lab", publish: "manual" },
       );
       const claim = (inputs: Record<string, string>) =>
         repo.swamp([

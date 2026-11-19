@@ -14,11 +14,18 @@ delivery ledger that makes every write happen once, the publish cursor, the
 ticket index that claims each ticket for one work item, and snapshots of the
 tickets. Those live on a **publisher** (`@swamp/stagecraft/publisher`), a
 stagecraft model that sits in front of your tracker. The shipped workflows
-(`@swamp/stagecraft/publish`, `claim`, `create`, `fetch-issue`,
-`mark-duplicate`, and `rebind` with its first step `adopt`) plan each step on
-the publisher and call your `operate` for it. Moving work in flight to or from
-your tracker (`rebind`) needs nothing more from it: the notes on the two tickets
-are comments.
+(`@swamp/stagecraft/publish` and `publish-work-item`, `claim`, `create`,
+`fetch-issue`, `mark-duplicate`, and `rebind` with its first step `adopt`) plan
+each step on the publisher and call your `operate` for it. Moving work in flight
+to or from your tracker (`rebind`) needs nothing more from it: the notes on the
+two tickets are comments. Nor does publishing after each write: a work-item
+write runs `publish-work-item` on the publisher, in a child swamp process, and
+`publish` with no work item lists the work items with events waiting from the
+publisher's own records, so your tracker answers the same `operate` calls
+either way. One difference from the trackers stagecraft ships, which publish
+inside the write: on a repository whose datastore is v3 (one writing process at
+a time) and with no serve, a write cannot publish to yours, says so, and the
+driver runs publish after it.
 
 A complete, working example is `examples/notes-tracker` in stagecraft's
 repository: a tracker that keeps its tickets in its own swamp data, so it runs

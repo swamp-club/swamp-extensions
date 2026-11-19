@@ -50,6 +50,10 @@ import * as posix from "@std/path/posix";
 // 8. The factory model type, and everything it imports however indirectly,
 //    imports none of the studio's server: its waiting method shares the
 //    Board's reads (work_item_reads.ts), not the server that serves them.
+// 9. The one tracker workflow the engine runs after a write, publish-work-item,
+//    is named only in _lib/engine/tracker_binding.ts: engine production code
+//    elsewhere uses its constant, so the engine's whole reach into trackers
+//    is that one name and the publish cursor's shape (DESIGN.md, "The seam").
 //
 // A dynamic import() must name a package: a relative or computed one is
 // refused, since this scan could not follow it.
@@ -73,6 +77,8 @@ const TRACKER_OUTSIDE_CORE = [
 ];
 
 const FACTORY_MODEL = "extensions/models/engine/factory.ts";
+const TRACKER_BINDING = "extensions/models/_lib/engine/tracker_binding.ts";
+const PUBLISH_WORK_ITEM = "@swamp/stagecraft/publish-work-item";
 /** The studio's server: its routes, serve method, remote reads, file watch,
  * repo files and embedded page. */
 const STUDIO_SERVER =
@@ -221,6 +227,17 @@ function violations(files: Map<string, string>): string[] {
     }
   }
   found.push(...factoryReachesServer(files));
+  for (const [path, source] of files) {
+    if (
+      layerOf(path) === "engine" && !isTest(path) && path !== TRACKER_BINDING &&
+      !STUDIO_SERVER.test(path) && source.includes(PUBLISH_WORK_ITEM)
+    ) {
+      found.push(
+        `${path}: names ${PUBLISH_WORK_ITEM}; use its constant in ` +
+          TRACKER_BINDING,
+      );
+    }
+  }
   const surface = files.get(ENGINE_SURFACE);
   if (surface !== undefined) {
     for (const name of parse(ENGINE_SURFACE, surface).reexports) {
@@ -345,6 +362,17 @@ function withFile(path: string, source: string): Map<string, string> {
 
 Deno.test("boundary: the clean fixture has no violations", () => {
   assertEquals(violations(clean()), []);
+});
+
+Deno.test("boundary: engine code naming publish-work-item outside the binding fails", () => {
+  const files = withFile(
+    `${LIB}/engine/run_store.ts`,
+    `export const W = "@swamp/stagecraft/publish-work-item";\n`,
+  );
+  assertEquals(violations(files), [
+    `${LIB}/engine/run_store.ts: names @swamp/stagecraft/publish-work-item; ` +
+    `use its constant in ${TRACKER_BINDING}`,
+  ]);
 });
 
 Deno.test("boundary: an engine file importing tracker code fails", () => {

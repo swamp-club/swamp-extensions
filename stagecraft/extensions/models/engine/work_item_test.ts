@@ -1594,10 +1594,13 @@ Deno.test("writes: short by default: plain reasons become one needs line, then t
     ),
     lines.join("\n"),
   );
-  // abandon is a global escape: its exit shows, its approval is no need.
+  // abandon is a global escape: its approval is no need of the stage, so it
+  // stays off the needs line, and its own line names it (swamp-club #4916,
+  // carried over from #4907's review).
   assert(
     lines.includes(
-      "  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready",
+      "  exit abandon -> abandoned (global) [human: abandon-confirmation]: " +
+        "not ready: needs approval abandon-confirmation",
     ),
     lines.join("\n"),
   );

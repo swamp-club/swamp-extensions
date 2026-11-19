@@ -205,7 +205,7 @@ function displayIn(refs: Record<string, string>, tracker: string): string {
  */
 export function ticketSegments(
   run: RunRecord,
-  definition: FactoryDefinition,
+  definition: Pick<FactoryDefinition, "stages">,
   tracker: string,
   instance: string = run.tracker.instance,
 ): TicketSegment[] {
@@ -317,6 +317,27 @@ export function ticketSegments(
     statusVersion: run.journal.length,
   });
   return segments;
+}
+
+/**
+ * Whether a work item has something waiting for one tracker instance: a
+ * journal event past the cursor on a segment with a ticket here, or a status
+ * move the last publish could not make. `delivered` is the cursor's journal
+ * version (0 with no cursor). A work item with no ticket here is never
+ * waiting, so publish without a workItem passes it by (DESIGN.md, "The
+ * publisher"). Status keys play no part, so no factory definition is read.
+ */
+export function waitingOn(
+  run: RunRecord,
+  tracker: string,
+  instance: string,
+  cursor: { journalVersion: number; statusFailed?: unknown } | null,
+): boolean {
+  const segments = ticketSegments(run, { stages: [] }, tracker, instance);
+  const last = segments.findLast((s) => s.issue !== null);
+  if (last === undefined) return false;
+  if (cursor?.statusFailed !== undefined) return true;
+  return (cursor?.journalVersion ?? 0) < last.through;
 }
 
 // ---------------------------------------------------------------------------

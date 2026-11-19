@@ -35,6 +35,7 @@ import {
   renderEntry,
   ticketSegments,
   ticketView,
+  waitingOn,
   withoutDollarKeys,
 } from "./ticket_view.ts";
 
@@ -985,4 +986,61 @@ Deno.test("ticket view: an interrupted or failed dispatch is news; success and c
     `**${KEY}** is waiting on a person in **write**: interruption limit ` +
       "reached (4 of 3); a person must grant a dispatch override.",
   );
+});
+
+Deno.test("waiting: past the cursor on a ticket here, or a failed move; never without a ticket here", () => {
+  const run: RunRecord = {
+    ...runWith("review", [STARTED, SUBMITTED]),
+    externalRefs: { builtin: "cue-1" },
+  };
+  assertEquals(waitingOn(run, "builtin", "board", null), true);
+  assertEquals(waitingOn(run, "builtin", "board", { journalVersion: 1 }), true);
+  assertEquals(
+    waitingOn(run, "builtin", "board", { journalVersion: 2 }),
+    false,
+  );
+  assertEquals(
+    waitingOn(run, "builtin", "board", {
+      journalVersion: 2,
+      statusFailed: { status: "in_review", detail: "unmapped" },
+    }),
+    true,
+  );
+  // No ticket under this tracker, or another instance: nothing to publish.
+  assertEquals(
+    waitingOn({ ...run, externalRefs: {} }, "builtin", "board", null),
+    false,
+  );
+  assertEquals(waitingOn(run, "builtin", "elsewhere", null), false);
+});
+
+Deno.test("waiting: an instance a rebind left is waiting only until its ticket has the events up to the rebind", () => {
+  const rebound: JournalEvent = {
+    ...BASE,
+    stage: "write",
+    type: "rebound",
+    from: {
+      tracker: { instance: "board", kind: "builtin" },
+      refs: { builtin: "ops-1" },
+    },
+    to: {
+      tracker: { instance: "lin", kind: "linear" },
+      refs: { linear: "u-9" },
+    },
+    reason: "moved",
+    actor: NOBODY,
+  };
+  const run: RunRecord = {
+    ...runWith("review", [STARTED, rebound, SUBMITTED]),
+    tracker: { instance: "lin", kind: "linear" },
+    externalRefs: { linear: "u-9" },
+  };
+  assertEquals(waitingOn(run, "builtin", "board", { journalVersion: 1 }), true);
+  assertEquals(
+    waitingOn(run, "builtin", "board", { journalVersion: 2 }),
+    false,
+  );
+  // The new instance owes everything from the rebind.
+  assertEquals(waitingOn(run, "linear", "lin", null), true);
+  assertEquals(waitingOn(run, "linear", "lin", { journalVersion: 3 }), false);
 });

@@ -284,10 +284,12 @@ Deno.test("studio ticket: a Lab ticket shows its ripples and lifecycle entries, 
         apiKey: "${{ vault.get(secrets, lab-key) }}",
         url: fake.url,
       });
+      // Manual, so the start publishes nothing and the comments below are
+      // the ticket's only activity.
       await repo.factory(
         "tracked",
         { ...trackedDefinition(), tracker: { kind: "swamp-club" } },
-        { tracker: "swamp-club" },
+        { tracker: "swamp-club", publish: "manual" },
       );
       const key = await repo.newKey("tracked");
       await repo.workItem(key, "start", {

@@ -794,19 +794,21 @@ rather than reusing the record. Against a deployed serve, add `--server <url>`.
 
 ## Keep the ticket in step
 
-When the work item was started with `externalRefs` for its tracker, publish it
-after each write, through the shipped publish workflow on the tracker instance
-its factory was bound to when it started (`<tracker>`; publish refuses any other
-instance):
+When the work item was started with `externalRefs` for its tracker, every write
+publishes its own events: after it is recorded, it runs the shipped
+`publish-work-item` workflow on the tracker instance the work item is bound to,
+and prints how that went beside the status, so there is no publish step to run.
+The write's output says one of:
 
-```sh
-swamp workflow run @swamp/stagecraft/publish --input tracker=<tracker> \
-  --input workItem=<key>
+```text
+published to tracker 'board'
+publish to tracker 'board' failed: <reason>
+publish to tracker 'board' did not finish in 90s; the next publish carries on from what it delivered
+not published to tracker 'board': <reason>
 ```
 
-A run that stopped, or did not finish in its rounds, fails its last step with
-the reason; run it again once the reason is fixed, and it carries on from what
-was delivered.
+or nothing, when there was nothing to deliver. A publish that fails never fails
+the write: the write is recorded either way, and the next write tries again.
 
 `status` says when the ticket is behind. It reads the tracker's publish cursor,
 with no network call, and while events are waiting it prints a line such as:
@@ -815,17 +817,44 @@ with no network call, and while events are waiting it prints a line such as:
 tracker 'board' behind by 2 event(s): run publish on it
 ```
 
-Once all are delivered it prints no tracker line. So the loop is: after each
-write, read the status it printed, and run `publish` whenever it says the
-tracker is behind. `publish` prints no status of its own, so before stopping for
-a person run `status` and make sure it no longer says so. If it says
-`lag unknown`, run `publish` anyway.
+Once all are delivered it prints no tracker line. So before stopping for a
+person, read the status the last write printed: if it still says the tracker is
+behind (or `lag unknown`), run publish yourself and check again:
+
+```sh
+swamp workflow run @swamp/stagecraft/publish --input tracker=<tracker> \
+  --input workItem=<key>
+```
+
+`<tracker>` is the instance the work item is bound to; publish refuses any
+other. Run it yourself also when the factory's `publish` argument is `manual`
+(its writes then publish nothing, and the ticket is current only after each
+publish), and after a failed publish once its reason is fixed. Left without
+`--input workItem`, it publishes every work item with events waiting on that
+tracker, one after another; one that fails does not stop the rest, and the run
+fails naming each work item still behind. A run that stopped, or did not finish
+in its rounds, fails with the reason; run it again once the reason is fixed, and
+it carries on from what was delivered.
+
+On a repository whose datastore is v3, which one process writes at a time, a
+write to a work item on a tracker written as a separate extension can publish
+only through a serve (`SWAMP_SERVE_URL` set where the write runs). Otherwise it
+says `not published` and why: run publish after it. The trackers stagecraft
+ships publish inside the write, on any datastore.
+
+A write that runs on an enrolled worker (a workflow step placed there) has no
+repository to publish in, so it publishes through the serve `SWAMP_SERVE_URL`
+names in the worker host's environment. Without it, or when the serve needs a
+token (a step on a worker is given no credential), the write is still recorded
+and says it did not publish, or that the publish failed, and why. A workflow
+that places work-item writes on workers then runs `@swamp/stagecraft/publish` in
+a step after them with no placement, which runs on the serve itself.
 
 If `status` says `tracker 'board' could not move the ticket to '<key>'`, the
 events were delivered but the ticket's status was not. Its reason says what to
 fix (often a key missing from the tracker's `statuses` argument, which a person
-sets); tell the person, and run `publish` once it is fixed. Later publishes
-still deliver new events meanwhile.
+sets); tell the person, and run `publish` once it is fixed. Later writes still
+deliver new events meanwhile.
 
 `publish` posts a comment for each new event a person on the ticket needs, and
 moves the ticket when the stage's status key changes. When the factory
@@ -837,10 +866,11 @@ tracker; on Linear, the owner of the API key), so there is no separate assign
 step; if it cannot, it warns once, and you tell the person. It is the only thing
 that writes the ticket's status and type: never call `set_status` or `set_type`
 for a work item yourself. Running it again delivers only what is new. A failed
-publish never blocks the work item, but the ticket falls behind until it
-succeeds, and the ticket may be the team's audit trail: after a failure, run it
-again before moving on. An entry the tracker refuses outright is skipped and
-logged as a warning; tell the person which one.
+publish never blocks the work item, but the ticket falls behind until one
+succeeds, and the ticket may be the team's audit trail: after a write says its
+publish failed, fix the reason if you can and run publish before moving on. An
+entry the tracker refuses outright is skipped and logged as a warning; tell the
+person which one.
 
 When the work belongs to another ticket (for example the ticket turned out to
 duplicate another), a person may move the work item there, on their word:
@@ -854,15 +884,16 @@ swamp behavior run @swamp/stagecraft/work-item retarget <key> --literal-inputs \
 
 `retarget` replaces the whole `externalRefs` map and records who moved it and
 why. Nothing else changes: the stage, cycle, products and approvals stay as they
-were. The next `publish` finishes the old ticket (what it had not been sent yet,
-then a note saying where the work went) and carries on at the new one (a note
-saying where it came from, the status, then every later event). The earlier
-history stays on the old ticket. The reason is kept in the work item, not posted
-on either ticket. That `publish` also moves the ticket index to the new ticket,
-so `claim` there finds this work item, and `claim` on the old ticket reserves a
-new one. Publish right after a retarget: a `claim` on the new ticket before then
-reserves a second work item, and `publish` refuses to move the index onto a
-ticket that already has one.
+were. The retarget's own publish finishes the old ticket (what it had not been
+sent yet, then a note saying where the work went) and carries on at the new one
+(a note saying where it came from, the status, then every later event). The
+earlier history stays on the old ticket. The reason is kept in the work item,
+not posted on either ticket. That publish also moves the ticket index to the new
+ticket, so `claim` there finds this work item, and `claim` on the old ticket
+reserves a new one. If the retarget's publish failed or did not run, run
+`publish` right away: a `claim` on the new ticket before then reserves a second
+work item, and `publish` refuses to move the index onto a ticket that already
+has one.
 
 ## Move work to another tracker
 
@@ -886,7 +917,7 @@ It adopts the ticket (so no `claim` starts a second work item there), moves the
 work item, then publishes the old ticket (a note saying where the work went) and
 the new one (a note saying where it came from, the status, then every later
 event). The stage, cycle, products and approvals stay as they were. From then
-on, run `publish` on the new tracker. When the run fails:
+on, writes publish to the new tracker. When the run fails:
 
 - at `adopt`: the ticket has another work item, is a duplicate, or the work item
   has finished or is already there. Tell the person; nothing moved.
@@ -960,10 +991,11 @@ the duplicate.
 2. Record `duplicate-of` with the primary's stable id, its display id and why,
    and stop for a person to approve `duplicate-confirmation`.
 3. Once approved, move the work. The primary has no work item: run `retarget`
-   onto the primary's `externalRefs`, then `publish` at once, and carry on with
-   the primary's work in the same work item. The primary has one: take the
-   `duplicate` exit. After a retarget the exit is closed, so the approved gate
-   cannot end what is now the primary's work.
+   onto the primary's `externalRefs` (it publishes at once; if it says it did
+   not, run `publish`), and carry on with the primary's work in the same work
+   item. The primary has one: take the `duplicate` exit. After a retarget the
+   exit is closed, so the approved gate cannot end what is now the primary's
+   work.
 
 `publish` marks the ticket a duplicate when it delivers the approval: it relates
 it `duplicate_of` the primary and closes it, and no later status write reopens
@@ -973,18 +1005,18 @@ it. A declined approval marks nothing.
 
 A failed write exits non-zero with its reason. Nothing is ever half-written.
 
-| What you see                                                           | What happened                                                                                                                       | What to do                                                                                                                                                                      |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stale: the work item is at stage ...`                                 | Your expectation is out of date. The item moved, or you copied it wrong.                                                            | Read `status` and use its `expect` line. Then decide again: the move may have changed what to do.                                                                               |
-| `<kind> '<name>' was rejected and kept as retry feedback:`             | The payload broke its schema. It is kept on the item and shown in `status`.                                                         | Fix the payload using the errors, then record it again. The rejection clears when a valid version is recorded.                                                                  |
-| `transition '<name>' is not ready: ...`                                | A gate failed. Nothing moved.                                                                                                       | Read `status`. Do the work the failures name, or ask the person if a human gate is in the way.                                                                                  |
-| `transition '<name>' is manual: a person must confirm it`              | You tried a manual exit without `confirm=true`.                                                                                     | Ask the person. Only on their word, run it again with `confirm=true`.                                                                                                           |
-| `stage '<to>' has been entered N time(s) in this era, its limit is M`  | The cycle limit of the stage the exit enters.                                                                                       | Stop. Tell them why the stage keeps coming back, and lay out every exit, an override among them.                                                                                |
-| `runaway loop suspected: stage ... has had N dispatch(es)`             | The dispatch cap for this stage and cycle. The item is now parked, waiting on a dispatch override, and the journal says so.         | Run `publish` so the ticket shows the park. Stop. The work keeps failing: tell the person what went wrong. Only on their word, grant a dispatch override, then `publish` again. |
-| `restart loop suspected: stage ... has had N interrupted dispatch(es)` | The interruption cap for this stage and cycle. The dispatch you superseded is closed, and the item is parked like the dispatch cap. | Run `publish`. Stop. Something keeps killing the work: tell the person what. Only on their word, grant a dispatch override (it lifts this cap too), then `publish` again.       |
-| `stale: dispatch N was recorded after this packet was built`           | Another dispatch of this item was recorded while yours was being built. Nothing was written, and nothing parked.                    | Read `status`, check whether that dispatch is yours to wait on, then dispatch again if the work still needs doing.                                                              |
-| `stage '<stage>' is not ready to dispatch:`                            | A let value failed, a placeholder has no value, or a call's target is not a name swamp accepts.                                     | Record the product the let value reads, then dispatch again.                                                                                                                    |
-| `the work item finished at stage '<stage>'`                            | It has finished.                                                                                                                    | Nothing to do.                                                                                                                                                                  |
+| What you see                                                           | What happened                                                                                                                       | What to do                                                                                                                                                                           |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `stale: the work item is at stage ...`                                 | Your expectation is out of date. The item moved, or you copied it wrong.                                                            | Read `status` and use its `expect` line. Then decide again: the move may have changed what to do.                                                                                    |
+| `<kind> '<name>' was rejected and kept as retry feedback:`             | The payload broke its schema. It is kept on the item and shown in `status`.                                                         | Fix the payload using the errors, then record it again. The rejection clears when a valid version is recorded.                                                                       |
+| `transition '<name>' is not ready: ...`                                | A gate failed. Nothing moved.                                                                                                       | Read `status`. Do the work the failures name, or ask the person if a human gate is in the way.                                                                                       |
+| `transition '<name>' is manual: a person must confirm it`              | You tried a manual exit without `confirm=true`.                                                                                     | Ask the person. Only on their word, run it again with `confirm=true`.                                                                                                                |
+| `stage '<to>' has been entered N time(s) in this era, its limit is M`  | The cycle limit of the stage the exit enters.                                                                                       | Stop. Tell them why the stage keeps coming back, and lay out every exit, an override among them.                                                                                     |
+| `runaway loop suspected: stage ... has had N dispatch(es)`             | The dispatch cap for this stage and cycle. The item is now parked, waiting on a dispatch override, and the journal says so.         | The refusal published the park (if it says it did not, run `publish`). Stop. The work keeps failing: tell the person what went wrong. Only on their word, grant a dispatch override. |
+| `restart loop suspected: stage ... has had N interrupted dispatch(es)` | The interruption cap for this stage and cycle. The dispatch you superseded is closed, and the item is parked like the dispatch cap. | As for the dispatch cap: the park is published. Stop. Something keeps killing the work: tell the person what. Only on their word, grant a dispatch override (it lifts this cap too). |
+| `stale: dispatch N was recorded after this packet was built`           | Another dispatch of this item was recorded while yours was being built. Nothing was written, and nothing parked.                    | Read `status`, check whether that dispatch is yours to wait on, then dispatch again if the work still needs doing.                                                                   |
+| `stage '<stage>' is not ready to dispatch:`                            | A let value failed, a placeholder has no value, or a call's target is not a name swamp accepts.                                     | Record the product the let value reads, then dispatch again.                                                                                                                         |
+| `the work item finished at stage '<stage>'`                            | It has finished.                                                                                                                    | Nothing to do.                                                                                                                                                                       |
 
 Overrides, on the person's word:
 

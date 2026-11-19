@@ -2155,8 +2155,16 @@ The contract:
   which it is (`origin`), and the shared methods write a snapshot only for
   `snapshot`.
 - **The state piece makes no network calls.** Only adapters talk to a tracker.
-  The work-item type and its runtime make no network call, so a tracker being
-  down or slow never holds a work item's lock or fails one of its writes.
+  The work-item type and its runtime make no network call. Since #4916 a
+  work-item write, after it commits, runs its tracker's `publish` in its own
+  process through swamp's `runModel` (a tracker stagecraft ships), or the
+  shipped publish-work-item workflow in a separate swamp process (a tracker
+  written as a separate extension, or on a worker), and either may reach the
+  tracker. A slow tracker holds the work item's lock while it runs: for as
+  long as its adapter waits through `runModel` (Linear and the Lab bound each
+  request at 30 s), or up to the child's 90 s bound. It never fails one of the work item's writes: the write is committed
+  before the publish starts, and a failed publish is reported, not thrown (see
+  the 2026-11-19 entry for #4916).
 - **One writer per tracker field.** An adapter's `set_status` is the only code
   that writes a ticket's status, and the publisher (`publish`, below) is its
   only caller for a work item. The same holds for a ticket's type, where the
@@ -2363,8 +2371,12 @@ the rules:
   kind needs (for a tracker written as a separate extension, the publisher, and
   the name and contract version its tracker's description record holds), and the
   shape of that instance's publish cursor, which `status` reads as data ("The
-  factory's tracker", below). All of it is in `_lib/engine/tracker_binding.ts`,
-  and the engine never calls a tracker.
+  factory's tracker", below), and the names of what a write runs on that
+  instance after it commits: its `publish` method (`PUBLISH_METHOD`, through
+  swamp's `runModel`) and the shipped publish-work-item workflow
+  (`PUBLISH_WORK_ITEM_WORKFLOW`, in a separate swamp process). All of it is in
+  `_lib/engine/tracker_binding.ts`, and the engine imports no tracker code: it
+  calls each by name through swamp.
 - Tracker code imports the engine only through `_lib/engine/tracker.ts`, which
   re-exports exactly what tracker code uses: the run record, the journal types,
   the pinned factory definition, the template renderer, the publish cursor's
@@ -2439,8 +2451,11 @@ cannot import, so this is a tracker-side check method (swamp-club #2847).
 **Decision.** `publish` replays one work item's journal to its ticket. It is one
 of the shared methods in `_lib/tracker/core/tracker_methods.ts`, so every
 adapter has it unchanged, and what it says is a pure function of the run and its
-pinned factory definition (`_lib/tracker/core/ticket_view.ts`). An explicit
-method now: a scheduled sweep or a driver tick can call the same thing later.
+pinned factory definition (`_lib/tracker/core/ticket_view.ts`). Every
+work-item write runs it, through the `publish-work-item` workflow, on each
+instance with events waiting ("Publishing after each write", below), and the
+`publish` workflow with no work item runs it for every work item with events
+waiting, which a sweep or a cron can call.
 
 What it does, in order (step 3 is comments; a factory definition with entries is
 published as entries instead, below):
@@ -2636,9 +2651,10 @@ cursor, doing steps 3 to 5 for each ticket in turn:
   ticket's record keeps the key, and `claim` there sees from the run's
   `retargeted` event that the work item has moved and reserves a new one. A new
   ticket whose record names another work item, reserved or active, is refused
-  before anything is written to it: one ticket has one work item at a time. A
-  driver publishes right after a retarget, so no claim of the new ticket comes
-  between.
+  before anything is written to it: one ticket has one work item at a time. The
+  retarget write publishes at once, so no claim of the new ticket comes
+  between unless that publish fails or the factory is manual, when the driving
+  reference asks for a publish right away.
 
 **Rebinding** (swamp-club #3292). A work item moves to another tracker
 instance, of any kind, by `rebind`: an engine method that replaces the run's
@@ -2733,8 +2749,70 @@ difference. `comment`, `set_status` and `set_type` keep the strict refusal.
 recording it repeats that comment (the adapter contract's gap, above). Catching
 up after a long outage posts one comment (or entry) per event. A failed publish
 does not block the work item, unlike issue-lifecycle, whose methods fail when
-their entry is refused; the ticket falls behind until `publish` is re-run, which
-the driving reference asks for after each step.
+their entry is refused; the ticket falls behind until a later write's publish,
+or a `publish` run, succeeds.
+
+**Publishing after each write** (#4916). A work-item write that commits journal
+events publishes them before it prints its status (`publishAfterWrite`,
+`work_item_ops.ts`, and `publish_after_write.ts`). It reads the lag as status
+does (`trackerLag`, no network call), and for each instance with events waiting,
+the pinned one first and then any a rebind left that is still owed events,
+publishes one of two ways:
+
+- **A tracker stagecraft ships** (built-in, Lab, Linear), where the method has
+  its repository: in the write's own process, through swamp's `runModel`,
+  running the instance's `publish` method (`PUBLISH_METHOD`) with `quiet`, so
+  the tracker logs its warnings but not what it delivered. It is the body the
+  rounds plan over, so the writes, ledger keys and re-runs are the same. On a
+  v3 datastore it runs under the write's own writer lease, the only way a
+  write can publish there without a serve.
+- **A tracker written as a separate extension, or a write on an enrolled
+  worker:** a child swamp process, `swamp workflow run
+  @swamp/stagecraft/publish-work-item --input tracker=<i> --input
+  workItem=<key> --json`, with the swamp binary running the method
+  (`Deno.execPath()`). `runModel` refuses another extension's model (the
+  publisher's rounds call the tracker's `operate`) and answers `ok: false` on
+  a worker. The child runs on the method's repository (`--repo-dir`, with
+  `SWAMP_REPO_DIR`, `SWAMP_WORKFLOWS_DIR`, `SWAMP_SERVE_URL` and
+  `SWAMP_SERVER_URL` dropped from its environment, so a stray setting cannot
+  send it elsewhere), or, on a worker, whose repository directory is an empty
+  dispatch directory, through the serve `SWAMP_SERVE_URL` names in the worker
+  host's environment. A v3 datastore (`format: 3` in `.swamp.yaml`) takes one
+  writing process at a time and the method's process holds it, so a child
+  `--repo-dir` run would wait out the lock (measured: it blocked until
+  stopped); there the child goes through `SWAMP_SERVE_URL` too, which the serve
+  running the method takes in its own process (measured: 0.4 s). With neither,
+  the write says it did not publish. The child is bounded at 90 s, above
+  swamp's 60 s lock timeout, and stopped with SIGTERM past it; the ledger makes
+  the next run safe.
+
+The write prints one line per publish (published, failed with the reason, did
+not finish, or not run) and logs the same as `publish` in its structured status;
+status's lag line follows as before. A write refused after it committed events
+(a park at the dispatch cap, a rejected payload) publishes them before the
+refusal. A factory whose `publish` argument is `manual` publishes nothing after a
+write. `status`, `summary`, `rebuild_metrics` and `open_dispatches` never
+publish.
+
+- **The lock.** swamp locks per model instance (on a v2 datastore, the
+  filesystem and S3 and GCS alike: swamp core's `acquireModelLocks` takes one
+  lock per model key, and S3's datastore-wide lock is only waited on, held by
+  structural commands). The work item's lock is held
+  while the child runs, but publish only reads the work item (it locks the
+  tracker instance for its own methods), so nothing waits on the write. Two
+  writes on one work item cannot publish at once; two work items bound to one
+  tracker instance serialise on its lock.
+- **The sweep.** `publish` with no `workItem` runs the `pending` round kind,
+  which lists, by key, every work item whose run is bound to the instance (or
+  was, before a rebind) and has a journal event past its cursor on a segment
+  with a ticket here, or a status move it could not make (`waitingOn`,
+  `ticket_view.ts`); then a `forEach` of nested `publish-work-item` runs with
+  `allowFailure`, so one failing does not stop the rest; then the `pending`
+  check, which fails naming each listed work item still waiting. Given a
+  `workItem`, `pending` refuses it as publish does (another tracker's, or no
+  ticket here), so the run still says why. The listing is the publisher's, from
+  its own records, so a tracker written as a separate extension needs nothing
+  new and the contract version stays 1.
 
 ### Planned rounds
 
@@ -2788,8 +2866,9 @@ is a working example.
   read the publisher's tracker's description as data and refuse a tracker that
   has not described itself, that calls itself another name or a reserved one, or
   that speaks another contract version. The engine still calls no tracker.
-- **One driving path.** The shipped workflows (`publish`, `claim`, `create`,
-  `fetch-issue`, `mark-duplicate`, `conformance`) drive every tracker, the
+- **One driving path.** The shipped workflows (`publish` and
+  `publish-work-item`, `claim`, `create`, `fetch-issue`, `mark-duplicate`,
+  `conformance`) drive every tracker, the
   shipped ones included: each tracker model has `describe`, `operate` and
   `round`, and plays both parts itself. A run is rounds ("Planned rounds"):
   `round` records the answers to the last round's calls and plans the next, then
@@ -3361,6 +3440,106 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-19: a write publishes to its tracker; publish with no work item (swamp-club #4916)
+
+**Decided.** A work-item write that commits journal events publishes them to
+the tracker instance it is bound to before it prints its status, and says how
+that went: a tracker stagecraft ships through swamp's `runModel`, in the write's
+own process; a tracker written as a separate extension, or a write on an
+enrolled worker, through the shipped `publish-work-item` workflow in a child
+swamp process. A failed, slow or impossible publish never fails the write. `publish` takes an
+optional `workItem`, and without one delivers every work item with events
+waiting on the instance. A factory opts out with `publish: manual`. This amends
+the Trackers contract's "the state piece makes no network calls" and "The
+seam" (above), and supersedes the driving reference's publish after every
+write.
+
+In factory sessions of Nov 4 to 18 there were 67 manual publish runs across 3
+sessions, each printing about 8K characters of workflow output, and the first
+publish in each session failed for want of `--input workItem`. A missed publish
+before a human gate leaves the ticket wrong while the person decides.
+
+Four ways were compared:
+
+- **The write runs the bound tracker's publish (chosen).** The engine still
+  imports no tracker code and calls no adapter class; it names the tracker's
+  `publish` method and the shipped workflow, and swamp runs them. Measured on
+  swamp 20261116: swamp locks per instance, a method can run a workflow on
+  another instance of the same repository from inside a method or a workflow
+  step (0.3 to 0.4 s overhead), and the child sees the write it just
+  committed. On the built-in tracker the child publish took 0.65 to 1.0 s
+  against a write's 0.4 to 0.7 s. Lab and Linear cost their network round
+  trips on top.
+- **A wrapper workflow per write.** Keeps the seam untouched, but every write
+  becomes a workflow run with swamp's workflow output, which undoes #4907, and
+  needs a wrapper per write method, payload inputs included.
+- **A sweep or driver tick.** Does not remove the step: the ticket is stale at a
+  gate unless the driver runs it. The sweep is still added, for catching up.
+- **A detached background child.** Adds no time to the write, but the write
+  cannot say how it went, the ticket is not sure to be current at a gate, and
+  the child outliving swamp is unproven.
+
+Enrolled workers (Seth): writes must keep working there. A method on a worker
+has no repository (its `repoDir` is an empty dispatch directory), no
+orchestrator URL, and `runModel` answers `ok: false`. Measured on a local serve
+with an enrolled worker (swamp 20261119): a step sees the worker process's
+environment and the serve's non-`SWAMP_` variables; the serve does not pass its
+`SWAMP_` ones, and swamp keeps the worker's credentials (`SWAMP_SERVER_TOKEN`,
+`SWAMP_WORKER_TOKEN`, `SWAMP_ORCHESTRATOR_URL`) from every step. So a worker
+write publishes through the serve `SWAMP_SERVE_URL` names on the worker host,
+which works against a serve with no auth; against one that needs a token it
+fails authentication and says so (Seth ruled out carrying a server credential
+to every step around swamp's rule). Either way the write is recorded, and a
+workflow that places writes on workers publishes with an unplaced
+`@swamp/stagecraft/publish` step after them, which runs on the serve in every
+auth mode. A core change exposing the orchestrator's address to dispatches was
+not pursued.
+
+In-process publishing through `runModel` (Seth, after the v3 finding: v3
+becomes swamp's default datastore format, so a write that cannot publish on a
+local v3 repository would bring back the manual step). Measured on swamp
+20261119 with local filesystem datastores in v2 and v3 format, driving the
+starter on a built-in tracker: on v3 `runModel` runs under the write's own
+writer lease and publishes with no blocking, where the child `--repo-dir` run
+blocked until stopped; publish took 53 to 80 ms inside the write, and whole
+writes about 450 to 600 ms on both formats, against 1.1 to 1.5 s with the
+child on v2. A failure (a status key the tracker cannot map) came back as a
+value: the write exited 0, was recorded, and printed the reason, and what
+publish had delivered before it (a comment, the assignment, the failed move on
+the cursor) was kept as the method keeps it. So the trackers stagecraft ships
+publish through `runModel` on both formats, locally and in serve. Its limits:
+
+- **Trackers written as separate extensions** keep the child process:
+  `runModel` refuses another extension's model unless the caller's manifest
+  lists it or both share a collective, and the publisher's rounds call the
+  tracker's own `operate`. On a local v3 repository with no serve they do not
+  publish after a write; the write says so and the driver runs publish after
+  it. That gap is accepted (Seth).
+- **Workers:** `runModel` answers `ok: false` there, so a worker write keeps the
+  child route above.
+- **The v2 race.** `runModel` takes no lock on the tracker instance (swamp core
+  takes model locks above the execution service it calls; read from the code,
+  not measured). On v3 the writer lease serialises processes anyway. On v2, a
+  write's publish can race a publish of the same work item from another
+  process (a manual `publish` sweep, say), and the two may both post one event's
+  comment before either records it in the ledger: the class of the ledger's
+  existing crash gap. Writes on one work item stay serialised by the work
+  item's own lock, so a driver alone never races itself.
+- **No timeout.** A `runModel` call cannot be stopped part-way, so a slow
+  tracker holds the write, and its work item's lock, for as long as its adapter
+  waits: Linear and the Lab bound each HTTP request at 30 s, and the built-in
+  tracker is local. The child route's 90 s bound does not apply to it.
+- **Quiet.** The tracker's `publish` takes `quiet`, which drops its summaries
+  and keeps its warnings, so the write's short status stays short.
+
+What each write prints, with #4907's short status: one line per publish after
+the write's own (`published to tracker '<i>'`, `publish to tracker '<i>'
+failed: <reason>`, `... did not finish in 90s; ...`, `not published to tracker
+'<i>': <reason>`), then the status, whose lag line shows what remains.
+`record_usage` publishes too, though a usage event posts nothing: its cursor
+would otherwise lag, and status cannot tell which events post without the
+tracker's knowledge.
 
 ### 2026-11-19: writes print a short status; full output on request (swamp-club #4907)
 

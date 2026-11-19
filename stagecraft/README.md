@@ -143,7 +143,10 @@ a factory on a remote serve".
 ## Trackers
 
 Every factory publishes its work items to a tracker, so each one has a ticket
-whose status follows it through the stages.
+whose status follows it through the stages. Each step a work item takes reaches
+its ticket as part of that step, with no separate publish, so the ticket is
+current whenever the work waits on you. A factory with `publish: manual` leaves
+publishing to you.
 
 **Built-in** is the default and needs no account: tickets live in your swamp
 repo. The getting-started walkthrough sets it up; `prefix` (up to 12
