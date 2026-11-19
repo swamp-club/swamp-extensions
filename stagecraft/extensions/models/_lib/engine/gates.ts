@@ -61,6 +61,17 @@ export interface GateCheck {
    * required, but the fix is to the run data or the factory definition, not a
    * person's decision. */
   conditionError?: true;
+  /** A failure that only waits on something plain: a product not recorded
+   * yet, or a person's approval with nothing earlier to explain. A write's
+   * short status names these once each instead of printing the reason;
+   * every other failure's reason is printed as written. */
+  needs?: GateNeed;
+}
+
+/** What a plain failure waits on: a product to record, or an approval. */
+export interface GateNeed {
+  kind: "artifact" | "evidence" | "approval";
+  name: string;
 }
 
 interface GateInputs {
@@ -112,10 +123,22 @@ export function makeGateEvaluator(
  */
 function failuresOf(checks: GateCheck[]): string[] {
   return [
-    ...new Set(
-      checks.flatMap((c) => c.pass ? [] : [`${c.type}: ${c.reason}`]),
-    ),
+    ...new Set(checks.flatMap((c) => c.pass ? [] : [failureLine(c)])),
   ];
+}
+
+/** A failing gate as the line status prints: its type, then its reason. */
+export function failureLine(check: GateCheck): string {
+  return `${check.type}: ${check.reason}`;
+}
+
+/** The line a transition's closed cycle limit prints. */
+export function cycleLimitLine(
+  t: Pick<TransitionReadiness, "to" | "cycleLimit">,
+): string | undefined {
+  return t.cycleLimit !== null && !t.cycleLimit.allowed
+    ? `cycle limit: ${cycleLimitMessage(t.to, t.cycleLimit)}`
+    : undefined;
 }
 
 export interface TransitionReadiness {
@@ -123,6 +146,9 @@ export interface TransitionReadiness {
   to: string;
   /** A manual transition moves only on a person's explicit go. */
   manual: boolean;
+  /** A global transition (an escape such as abandon), open from every
+   * stage. */
+  global: boolean;
   gates: GateCheck[];
   /** The target stage's cycle limit; null for a global escape transition,
    * which the limit never closes. */
@@ -152,13 +178,16 @@ export async function evaluateTransitions(
     const gates = await evaluateGates(run, definition, transition, store, env);
     const limit = cycleLimitFor(run, definition, transition);
     const failures = failuresOf(gates);
-    if (limit !== null && !limit.allowed) {
-      failures.push(`cycle limit: ${cycleLimitMessage(transition.to, limit)}`);
-    }
+    const limitLine = cycleLimitLine({ to: transition.to, cycleLimit: limit });
+    if (limitLine !== undefined) failures.push(limitLine);
     out.push({
       name: transition.name,
       to: transition.to,
       manual: transition.manual === true,
+      // By name, so a copied transition spec is still told apart.
+      global: (definition.globalTransitions ?? []).some((g) =>
+        g.name === transition.name
+      ),
       gates,
       cycleLimit: limit,
       ready: failures.length === 0,
@@ -176,6 +205,11 @@ function evaluateGate(gate: GateSpec, inputs: GateInputs): GateCheck {
     pass: false,
     reason,
   });
+  const notRecorded = (
+    kind: "artifact" | "evidence",
+    name: string,
+    reason: string,
+  ): GateCheck => ({ ...fail(reason), needs: { kind, name } });
   const pass: GateCheck = { type: gate.type, pass: true };
   const { run, definition, context, now } = inputs;
   const cycle = currentCycle(run);
@@ -187,16 +221,22 @@ function evaluateGate(gate: GateSpec, inputs: GateInputs): GateCheck {
   switch (gate.type) {
     case "artifact-exists": {
       const name = gate.config.artifact;
-      return run.products.artifacts[name] !== undefined
-        ? pass
-        : fail(`artifact '${name}' has not been recorded`);
+      return run.products.artifacts[name] !== undefined ? pass : notRecorded(
+        "artifact",
+        name,
+        `artifact '${name}' has not been recorded`,
+      );
     }
 
     case "artifact-fresh": {
       const name = gate.config.artifact;
       const ref = run.products.artifacts[name];
       if (ref === undefined) {
-        return fail(`artifact '${name}' has not been recorded`);
+        return notRecorded(
+          "artifact",
+          name,
+          `artifact '${name}' has not been recorded`,
+        );
       }
       const reviews = definition.stages.flatMap((s) => s.artifacts ?? [])
         .find((a) => a.name === name)?.reviews;
@@ -239,7 +279,11 @@ function evaluateGate(gate: GateSpec, inputs: GateInputs): GateCheck {
       const name = gate.config.artifact;
       const view = ctx.artifacts[name];
       if (view === undefined) {
-        return fail(`findings artifact '${name}' has not been recorded`);
+        return notRecorded(
+          "artifact",
+          name,
+          `findings artifact '${name}' has not been recorded`,
+        );
       }
       const findings = findingsOf(view.payload);
       const blocking = new Set<string>(gate.config.blocking);
@@ -259,7 +303,11 @@ function evaluateGate(gate: GateSpec, inputs: GateInputs): GateCheck {
       const name = gate.config.artifact;
       const view = ctx.artifacts[name];
       if (view === undefined) {
-        return fail(`findings artifact '${name}' has not been recorded`);
+        return notRecorded(
+          "artifact",
+          name,
+          `findings artifact '${name}' has not been recorded`,
+        );
       }
       const blocking = new Set<string>(gate.config.blocking);
       const open = findingsOf(view.payload).some((f) =>
@@ -301,7 +349,11 @@ function evaluateGate(gate: GateSpec, inputs: GateInputs): GateCheck {
       const name = gate.config.name;
       const ref = run.products.evidence[name];
       if (ref === undefined) {
-        return fail(`evidence '${name}' has not been recorded`);
+        return notRecorded(
+          "evidence",
+          name,
+          `evidence '${name}' has not been recorded`,
+        );
       }
       if (ref.stage !== run.stage || ref.cycle !== cycle) {
         return fail(
@@ -474,7 +526,7 @@ function humanApproval(
   );
   if (standing.length >= minApprovals) return pass;
   const stale = approvals.filter((a) => changedProducts(a, run).length > 0);
-  return fail(
+  const waiting = fail(
     `awaiting approval '${gateId}' (${standing.length}/${minApprovals}) for stage ` +
       `'${run.stage}' cycle ${cycle}` +
       (stale.length > 0
@@ -486,6 +538,12 @@ function humanApproval(
         ? "; each approver must be a distinct platform principal"
         : ""),
   );
+  // Plain only when the reason says nothing but "waiting": one approval, no
+  // earlier approval gone stale. The distinct-principal note above is added
+  // only when more than one approval is needed, so it is never hidden.
+  return stale.length === 0 && minApprovals === 1
+    ? { ...waiting, needs: { kind: "approval", name: gateId } }
+    : waiting;
 }
 
 function approverOf(decision: Approval): string {

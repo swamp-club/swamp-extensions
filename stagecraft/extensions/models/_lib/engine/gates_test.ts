@@ -347,6 +347,7 @@ Deno.test("artifact-exists", async () => {
     type: "artifact-exists",
     pass: false,
     reason: "artifact 'plan' has not been recorded",
+    needs: { kind: "artifact", name: "plan" },
   });
   await record(store, env, "artifact", "plan", { text: "x" });
   assert((await gate(store, env, "exists")).pass);
@@ -800,6 +801,14 @@ Deno.test("evaluateTransitions: reports each exit's gates and the cycle limit of
   const exits = await evaluateTransitions(run, DEFINITION, store, env);
   const again = exits.find((t) => t.name === "again");
   assert(again !== undefined && !again.ready);
+  // A stage's own exit is not global; a global one (if any) says so.
+  assertEquals(again.global, false);
+  for (const t of exits) {
+    assertEquals(
+      t.global,
+      (DEFINITION.globalTransitions ?? []).some((g) => g.name === t.name),
+    );
+  }
   assert(
     again.failures[0].startsWith(
       "cycle limit: stage 'draft' has been entered 3 time(s) in this era, its limit is 3",

@@ -83,7 +83,7 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
 team-1 (Add a list method): active at stage 'plan' cycle 1
   expect: --input expectedStage=plan --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
   exit submit -> plan-review: not ready: artifact-exists: artifact 'plan' has not been recorded
-  exit abandon -> abandoned [human: abandon-confirmation]: not ready: human-approval: awaiting approval 'abandon-confirmation' (0/1) for stage 'plan' cycle 1
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready: human-approval: awaiting approval 'abandon-confirmation' (0/1) for stage 'plan' cycle 1
   work: interactive; dispatches this cycle 0 of 2
 ```
 
@@ -100,18 +100,22 @@ dispatch 1 for stage 'plan' cycle 1
 Plan the change. Name the files each step touches, how it will be
 tested, and whether the manifest version needs a bump (any behaviour
 change to a published extension does).
-packet: {
-  "stage": "plan",
-  "cycle": 1,
-  "mode": "interactive",
-  "skills": [],
-  "subagents": 0,
-  "values": {},
-  "inject": [],
-  "problems": [],
-  "ready": true
-}
+...
+packet: {"stage":"plan","cycle":1,"dispatchId":1,"mode":"interactive","skills":[],"subagents":0,"inject":["plan","plan-review","plan-feedback"],"products":[{"kind":"artifact","name":"plan","schema":{...}},...]}
+team-1 (Add a list method): active at stage 'plan' cycle 1
+  expect: --input expectedStage=plan --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
+  exit submit -> plan-review: not ready
+  ...
+  needs: artifact plan; ...
+  work: interactive; dispatches this cycle 1 of 2
+  open dispatch 1 since 2026-11-19T18:13:30.667Z
+  next: finish the open dispatch and record artifact plan
+  every reason: run status, or pass --input detail=full to a write
 ```
+
+A write prints the short status: each exit's plain reasons (here, that `plan` is
+not recorded yet) are on the `needs:` line, and `next:` names the step. `status`
+prints every reason.
 
 A first plan that leaves out fields its schema requires is refused, and kept as
 feedback:
@@ -154,8 +158,12 @@ recorded artifact 'plan' version 1
 team-1 (Add a list method): active at stage 'plan' cycle 1
   expect: --input expectedStage=plan --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
   exit submit -> plan-review: ready
-  exit abandon -> abandoned [human: abandon-confirmation]: not ready: ...
+  ...
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
   work: interactive; dispatches this cycle 1 of 2
+  open dispatch 1 since 2026-11-19T18:13:30.667Z
+  next: advance --input transition=submit
+  every reason: run status, or pass --input detail=full to a write
 
 took 'submit' to stage 'plan-review' cycle 1
 team-1 (Add a list method): active at stage 'plan-review' cycle 1
@@ -177,28 +185,7 @@ swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
 
 ```text
 dispatch 2 for stage 'plan-review' cycle 1
-packet: {
-  "stage": "plan-review",
-  "cycle": 1,
-  "mode": "dispatch",
-  "skills": [],
-  "subagents": 1,
-  "values": {
-    "planSummary": "Add a list method"
-  },
-  "inject": [
-    "plan"
-  ],
-  "products": [
-    {
-      "kind": "artifact",
-      "name": "plan-review",
-      "reviews": "plan"
-    }
-  ],
-  "problems": [],
-  "ready": true
-}
+packet: {"stage":"plan-review","cycle":1,"dispatchId":2,"mode":"dispatch","skills":[],"subagents":1,"values":{"planSummary":"Add a list method"},"inject":["plan"],"products":[{"kind":"artifact","name":"plan-review","reviews":"plan"}]}
 --- subagent 1 of 1 prompt; send it as it is ---
 You are an adversarial reviewer. Try to refute this plan:
 Add a list method
@@ -270,12 +257,16 @@ swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
 recorded usage for dispatch 2
 team-1 (Add a list method): active at stage 'plan-review' cycle 1
   expect: --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
-  exit approve -> implement [human: plan-approval]: not ready: human-approval: awaiting approval 'plan-approval' (0/1) for stage 'plan-review' cycle 1
+  exit approve -> implement [human: plan-approval]: not ready
   exit rework -> plan: not ready: cel: rework needs an open critical or high finding
-  exit revise -> plan (manual): not ready: evidence-recorded: evidence 'plan-feedback' has not been recorded
-  exit abandon -> abandoned [human: abandon-confirmation]: not ready: ...
+  exit revise -> plan (manual): not ready
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
+  needs: evidence plan-feedback; approval plan-approval
   a person records: plan-feedback
   work: dispatch; dispatches this cycle 1 of 2
+  open dispatch 2 since 2026-11-19T18:13:30.693Z
+  next: a person decides: approval plan-approval, evidence plan-feedback
+  every reason: run status, or pass --input detail=full to a write
 ```
 
 No finding blocks, so `rework` is not ready. `approve` needs the person
@@ -421,8 +412,11 @@ team-1 (Add a list method): active at stage 'implement' cycle 1
   expect: --input expectedStage=implement --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
   exit submit -> check: ready
   exit recheck -> check (manual): ready
-  exit abandon -> abandoned [human: abandon-confirmation]: not ready: ...
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
   work: interactive; dispatches this cycle 1 of 2
+  open dispatch 3 since 2026-11-19T18:13:30.733Z
+  next: advance --input transition=submit; or a person decides: exit recheck (manual)
+  every reason: run status, or pass --input detail=full to a write
 ```
 
 Two exits are ready, but `recheck` is manual: a way back for the person, which
@@ -453,11 +447,21 @@ swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-i
 recorded evidence 'checks' version 1
 team-1 (Add a list method): active at stage 'check' cycle 1
   expect: --input expectedStage=check --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
-  exit passed -> code-review: not ready: evidence-recorded: evidence 'quality' has not been recorded; cel: checks and quality must be for the change-summary commit
-  exit passed-with-quality-waiver -> code-review [human: quality-waiver]: not ready: evidence-recorded: evidence 'quality-waiver' has not been recorded; human-approval: awaiting approval 'quality-waiver' (0/1) for stage 'check' cycle 1
+  exit passed -> code-review: not ready: cel: checks and quality must be for the change-summary commit
+  exit passed-with-quality-waiver -> code-review [human: quality-waiver]: not ready
   exit failed -> implement: not ready: evidence-recorded: evidence 'checks': field 'status' is "passed", expected "failed"
-  exit quality-failed -> implement: not ready: evidence-recorded: evidence 'quality' has not been recorded
+  exit quality-failed -> implement: not ready
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
+  needs: evidence quality, quality-waiver; approval quality-waiver
+  a person records: quality-waiver
+  work: interactive; dispatches this cycle 1 of 2
+  open dispatch 4 since 2026-11-19T18:13:30.753Z
+  next: finish the open dispatch and record evidence quality; or a person decides: evidence quality-waiver
+  every reason: run status, or pass --input detail=full to a write
 ```
+
+`next:` names `quality` as your step and the waiver as the person's. This
+extension cannot be scored, so the waiver is the way on.
 
 > Checks passed. The extension has no manifest, so it cannot be scored. Waive
 > the quality score and move to code review? (Or abandon the work item.)

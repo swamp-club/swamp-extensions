@@ -382,9 +382,19 @@ version is left unreferenced. Only evidence declared `recordedBy: person` takes
 refused write fails with its reason and writes nothing. A payload that breaks
 its schema also fails, but is kept on the work item as retry feedback, before
 the stored check, so only swamp's own redaction protects a secret in it. A write
-that succeeds ends its output with the status that follows it, the same block
-`status` prints, so no separate `status` call is needed after one. Run methods
-without `--log`: swamp prints a method's output without it, and twice with it.
+that succeeds ends its output with the status that follows it, so no separate
+`status` call is needed after one. By default that is the short status: each
+exit with its tags and `ready` or `not ready`, the reasons that say more than
+"not recorded yet" or "awaiting approval", one `needs:` line naming what is
+still missing (a global exit's approval aside), the rejections and tracker
+lines, a `next:` line (dispatch, record what the open dispatch owes, advance on
+the one exit neither manual nor human-gated, or a person decides) and how to
+get every reason. Every write takes `detail` (`short`, the default, or `full`):
+`full` prints the block `status` prints, and a dispatch's whole packet indented
+where `short` prints it on one line. Every dispatch prompt prints in full and
+unchanged in both. A write's records are not printed (their resource specs are
+`display: false`); read them with `swamp data query`. Run methods without
+`--log`: swamp prints a method's output without it, and twice with it.
 
 ### Dispatches, outcomes and checkpoints
 

@@ -19,9 +19,16 @@ import { buildCelContext } from "./cel_context.ts";
 import {
   buildDispatch,
   buildSubagentPrompts,
+  type DispatchPacket,
   type SubagentPrompt,
 } from "./dispatch.ts";
-import { makeGateEvaluator } from "./gates.ts";
+import {
+  cycleLimitLine,
+  failureLine,
+  type GateNeed,
+  makeGateEvaluator,
+  type TransitionReadiness,
+} from "./gates.ts";
 import { runScenario, SavedScenariosSchema } from "./scenario.ts";
 import {
   CURSOR_SPEC,
@@ -207,6 +214,18 @@ export const ExpectedInputs = {
 export const ActorInputs = {
   onBehalfOf: z.string().min(1).optional().describe(
     "Who the caller acts for; recorded beside the platform principal, unverified",
+  ),
+};
+
+/** How much a write prints: its short status (the default), or the full
+ * status block that status prints, and a dispatch's whole packet. */
+export const OUTPUT_DETAILS = ["short", "full"] as const;
+export type OutputDetail = typeof OUTPUT_DETAILS[number];
+
+export const OutputInputs = {
+  detail: z.enum(OUTPUT_DETAILS).optional().describe(
+    "short (default): the status a driver acts on; full: every exit's " +
+      "reasons, as status prints them, and a dispatch's whole packet",
   ),
 };
 
@@ -955,6 +974,7 @@ export async function startWorkItem(
     title?: string;
     externalRefs?: Record<string, string> | string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1003,6 +1023,7 @@ export async function startWorkItem(
       pinned: { factory: args.factory, digest: pinned.digest, definition },
     },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1142,14 +1163,105 @@ async function statusView(
   pinned: Pinned,
   env: Env,
 ) {
-  const { view } = await runStatus(run, pinned, store, env);
-  return { ...view, tracker: await trackerLag(ctx, run) };
+  const { view, readiness } = await runStatus(run, pinned, store, env);
+  const byName = new Map(readiness.map((t) => [t.name, t]));
+  return {
+    ...view,
+    exits: view.exits.map((e) => ({
+      ...e,
+      ...failuresSplit(byName.get(e.name)),
+    })),
+    tracker: await trackerLag(ctx, run),
+  };
+}
+
+/**
+ * An exit's failures split for a write's short status: the plain ones (a
+ * product not recorded, an approval waited on) as what they wait on, and
+ * every other failure as its line, built from the failing gates and the
+ * cycle limit themselves, as status prints them.
+ */
+function failuresSplit(t: TransitionReadiness | undefined): {
+  needs: GateNeed[];
+  reasons: string[];
+  escape: boolean;
+  cycleLimited: boolean;
+  approvals: string[];
+  onlyApprovals: boolean;
+} {
+  if (t === undefined) {
+    return {
+      needs: [],
+      reasons: [],
+      escape: false,
+      cycleLimited: false,
+      approvals: [],
+      onlyApprovals: false,
+    };
+  }
+  const failing = t.gates.filter((g) => !g.pass);
+  const limitLine = cycleLimitLine(t);
+  const isApproval = (g: (typeof failing)[number]) =>
+    g.type === "human-approval" && g.conditionError !== true &&
+    g.gateId !== undefined;
+  return {
+    // Every approval a person still has to give, plain or not (a decline,
+    // one of several approvals, an approval gone stale), and whether those
+    // are all that keeps the exit closed: only then can a person open it.
+    approvals: failing.flatMap((g) =>
+      isApproval(g) && g.gateId !== undefined ? [g.gateId] : []
+    ),
+    onlyApprovals: failing.length > 0 && failing.every(isApproval) &&
+      limitLine === undefined,
+    needs: failing.flatMap((g) => g.needs !== undefined ? [g.needs] : []),
+    reasons: [
+      ...new Set(
+        failing.flatMap((g) => g.needs === undefined ? [failureLine(g)] : []),
+      ),
+      ...(limitLine !== undefined ? [limitLine] : []),
+    ],
+    // A global escape (abandon) is open from every stage; its approval
+    // waits on every stage, so it is not what the stage needs.
+    escape: t.global,
+    cycleLimited: limitLine !== undefined,
+  };
 }
 
 type StatusView = Awaited<ReturnType<typeof statusView>>;
 
-/** The text status prints: everything a driver acts on next. */
-function statusLines(view: StatusView): string[] {
+/** The status as the logs carry it: each exit as status_view reports it,
+ * without the fields the short form is rendered from. */
+function loggedStatus(view: StatusView) {
+  return {
+    ...view,
+    // Global is kept: both text forms tag it, so the record says it too.
+    exits: view.exits.map((
+      {
+        needs: _n,
+        reasons: _r,
+        escape,
+        cycleLimited: _c,
+        approvals: _a,
+        onlyApprovals: _o,
+        ...exit
+      },
+    ) => ({ ...exit, global: escape })),
+  };
+}
+
+/**
+ * The text status prints: everything a driver acts on next. Full is what
+ * status prints. Short is what a write prints by default: the same lines,
+ * but an exit's plain failures (a product not recorded, an approval waited
+ * on) are named once each on a needs line instead of in every exit's
+ * reasons, and a next line and a pointer to the full form close it. Every
+ * other reason, the rejections and the tracker lines are kept as written.
+ */
+function statusLines(
+  view: StatusView,
+  detail: OutputDetail = "full",
+): string[] {
+  const short = detail === "short";
   const lines = [
     `${view.key}${view.title === null ? "" : ` (${view.title})`}: ` +
     `${view.status} at stage '${view.stage}' cycle ${view.cycle}`,
@@ -1158,6 +1270,8 @@ function statusLines(view: StatusView): string[] {
     `--input expectedEra=${view.expected.expectedEra}`,
     ...view.exits.map((e) =>
       `  exit ${e.name} -> ${e.to}${e.manual ? " (manual)" : ""}${
+        e.escape ? " (global)" : ""
+      }${
         e.humanGates.length > 0 ? ` [human: ${e.humanGates.join(", ")}]` : ""
       }${
         e.humanGatesNotRequired.length > 0
@@ -1165,9 +1279,19 @@ function statusLines(view: StatusView): string[] {
             e.humanGatesNotRequired.join(", ")
           }]`
           : ""
-      }: ${e.ready ? "ready" : `not ready: ${e.failures.join("; ")}`}`
+      }: ${
+        e.ready
+          ? "ready"
+          : !short
+          ? `not ready: ${e.failures.join("; ")}`
+          : e.reasons.length > 0
+          ? `not ready: ${e.reasons.join("; ")}`
+          : "not ready"
+      }`
     ),
   ];
+  const needs = short ? needsOf(view, false) : [];
+  if (needs.length > 0) lines.push(`  needs: ${needsText(needs)}`);
   if (view.personRecords.length > 0) {
     lines.push(`  a person records: ${view.personRecords.join(", ")}`);
   }
@@ -1234,7 +1358,158 @@ function statusLines(view: StatusView): string[] {
       );
     }
   }
+  if (short) {
+    lines.push(`  next: ${nextStep(view, needsOf(view, true))}`);
+    lines.push(
+      "  every reason: run status, or pass --input detail=full to a write",
+    );
+  }
   return lines;
+}
+
+/**
+ * Every plain need of the stage's exits that are not ready, each named once.
+ * A global escape's (abandon's) are left out: its exit line still shows it
+ * and its human gate. Actionable is what the next step may act on: a cycle-
+ * limited exit opens only on a person's override, whatever is recorded, and
+ * an approval opens nothing while its exit fails on another reason too.
+ */
+function needsOf(view: StatusView, actionable: boolean): GateNeed[] {
+  const seen = new Set<string>();
+  const out: GateNeed[] = [];
+  for (const e of view.exits) {
+    if (e.ready || e.escape) continue;
+    if (actionable && e.cycleLimited) continue;
+    for (const need of e.needs) {
+      // The next step takes approvals from the exits themselves.
+      if (actionable && need.kind === "approval") continue;
+      const id = `${need.kind}:${need.name}`;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      out.push(need);
+    }
+  }
+  return out;
+}
+
+function needsText(needs: GateNeed[]): string {
+  return (["artifact", "evidence", "approval"] as const).flatMap((kind) => {
+    const names = needs.filter((n) => n.kind === kind).map((n) => n.name);
+    return names.length > 0 ? [`${kind} ${names.join(", ")}`] : [];
+  }).join("; ");
+}
+
+/**
+ * The step the status points to, by the skill's rule 5, in two parts that
+ * never hide each other: the driver's own step, if there is one, then every
+ * decision open to a person. The driver's step is to advance on the one ready
+ * exit that is neither manual, global nor human-gated, with no human-gated
+ * exit ready; failing that, the stage's owed work: dispatch it, finish the
+ * open dispatch, or fix a packet that cannot be built. A person's decisions
+ * are every other ready exit (manual and global ones tagged), an approval
+ * that is all that keeps its exit closed, the evidence a person records, a
+ * cycle override and a dispatch override. With neither, it names what the
+ * exits wait on. It never makes a person's decision the driver's.
+ */
+function nextStep(view: StatusView, needs: GateNeed[]): string {
+  if (view.status !== "active") {
+    return `the work item is ${view.status}; run summary`;
+  }
+  const ready = view.exits.filter((e) => e.ready);
+  const human = ready.filter((e) => e.humanGates.length > 0);
+  // A global exit (abandon, abort) leaves the factory's path from any stage:
+  // like a manual one it is the person's, even with no gate on it.
+  const safe = ready.filter((e) =>
+    !e.manual && !e.escape && e.humanGates.length === 0
+  );
+  const others = ready.filter((e) =>
+    (e.manual || e.escape) && e.humanGates.length === 0
+  );
+  const exitName = (e: (typeof ready)[number]) =>
+    `exit ${e.name}${e.manual ? " (manual)" : e.escape ? " (global)" : ""}`;
+
+  const workProducts = new Set(
+    (view.dispatch?.products ?? []).map((p) => `${p.kind}:${p.name}`),
+  );
+  const owed = needs.filter((n) =>
+    n.kind !== "approval" && workProducts.has(`${n.kind}:${n.name}`)
+  );
+  // The engine's own answer, which counts the interruption cap too.
+  const capped = view.awaitingDispatchOverride ||
+    (view.dispatchCap !== null && !view.dispatchCap.allowed);
+
+  // The driver's step. With exits of its own to choose between, or one
+  // beside a human-gated exit, the choice is the person's and there is none.
+  let driver: string | undefined;
+  const choice = safe.length > 1 || (safe.length > 0 && human.length > 0);
+  if (safe.length === 1 && human.length === 0) {
+    driver = `advance --input transition=${safe[0].name}`;
+  } else if (!choice && owed.length > 0 && !view.awaitingDispatchOverride) {
+    // Only work still owed makes a packet that cannot be built the step: a
+    // stage whose work is done waits on its person, not on a dispatch.
+    if (view.dispatch !== null && !view.dispatch.ready) {
+      driver = "fix what dispatch not ready names, then dispatch";
+    } else if (view.openDispatches.length > 0) {
+      driver = `finish the open dispatch and record ${
+        owed.map((n) => `${n.kind} ${n.name}`).join(", ")
+      }`;
+    } else if (!capped) {
+      driver = "dispatch";
+    }
+  }
+
+  // Every decision open to a person, each named once.
+  const approvals = [
+    ...new Set(
+      view.exits.flatMap((e) =>
+        !e.ready && !e.escape && e.onlyApprovals ? e.approvals : []
+      ),
+    ),
+  ];
+  const byPerson = needs.filter((n) =>
+    n.kind === "evidence" && view.personRecords.includes(n.name)
+  );
+  const cycleOverrides = [
+    ...new Set(
+      view.exits.flatMap((e) =>
+        !e.ready && !e.escape && e.cycleLimited ? [`'${e.to}'`] : []
+      ),
+    ),
+  ];
+  const person = [
+    ...human.map(exitName),
+    ...(choice ? safe.map(exitName) : []),
+    ...approvals.map((id) => `approval ${id}`),
+    ...byPerson.map((n) => `evidence ${n.name}`),
+    ...others.map(exitName),
+    ...(cycleOverrides.length > 0
+      ? [`a cycle override for ${cycleOverrides.join(", ")}`]
+      : []),
+    ...(capped && driver === undefined
+      ? ["a dispatch override (the dispatch cap is reached)"]
+      : []),
+  ];
+
+  const decides = person.length > 0
+    ? `a person decides: ${person.join(", ")}`
+    : undefined;
+  if (driver !== undefined) {
+    return decides !== undefined ? `${driver}; or ${decides}` : driver;
+  }
+  // With no exit of the stage's own ready, needs neither the work nor a
+  // person records here (another stage's product, evidence the packet does
+  // not list) are named: the exit lines say only "not ready".
+  const ownReady = safe.length > 0 || human.length > 0;
+  const rest = ownReady
+    ? []
+    : needs.filter((n) =>
+      n.kind !== "approval" && !owed.includes(n) && !byPerson.includes(n)
+    );
+  if (rest.length > 0) {
+    const waits = `no exit is ready: it waits on ${needsText(rest)}`;
+    return decides !== undefined ? `${waits}; or ${decides}` : waits;
+  }
+  return decides ?? "no exit is ready: act on the reasons above";
 }
 
 export async function status(
@@ -1244,15 +1519,16 @@ export async function status(
   const view = await describeStatus(ctx, env);
   ctx.logger.info("{summary}", {
     summary: statusLines(view).join("\n"),
-    status: view,
+    status: loggedStatus(view),
   });
   return { dataHandles: [] };
 }
 
 /**
  * Log a committed write: its own line, then the status that follows it, so
- * the write's output counts as reading status. The write is committed by
- * then, so a status that cannot be built is reported, not thrown.
+ * the write's output counts as reading status: the short status unless the
+ * caller asked for the full one. The write is committed by then, so a
+ * status that cannot be built is reported, not thrown.
  */
 export async function logWrite(
   ctx: MethodContextLike,
@@ -1260,6 +1536,7 @@ export async function logWrite(
   props: Record<string, unknown>,
   after: { store: RunStore; run: RunRecord; pinned: Pinned },
   env: Env,
+  detail: OutputDetail | undefined,
 ): Promise<void> {
   let view: StatusView;
   try {
@@ -1274,9 +1551,9 @@ export async function logWrite(
     return;
   }
   ctx.logger.info("{summary}", {
-    summary: [line, ...statusLines(view)].join("\n"),
+    summary: [line, ...statusLines(view, detail ?? "short")].join("\n"),
     ...props,
-    status: view,
+    status: loggedStatus(view),
   });
 }
 
@@ -1290,6 +1567,7 @@ export async function recordProductMethod(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1318,6 +1596,7 @@ export async function recordProductMethod(
     { version: result.version, digest: result.digest },
     { store, run: result.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1353,6 +1632,7 @@ export async function dispatch(
     driverId?: string;
     supersedes?: number;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
   resultDirs: ResultDirs = defaultResultDirs,
@@ -1488,7 +1768,7 @@ export async function dispatch(
   const summary = subagentPrompts.length > 0
     ? header +
       `\npacket: ${
-        JSON.stringify({ ...packet, prompt: undefined, products }, null, 2)
+        packetText({ ...packet, prompt: undefined, products }, args.detail)
       }` +
       subagentPrompts.map((s, i) =>
         `\n--- subagent ${i + 1} of ${subagentPrompts.length}` +
@@ -1499,7 +1779,7 @@ export async function dispatch(
       ).join("")
     : header +
       (packet.prompt !== undefined ? `\n${packet.prompt}` : "") +
-      `\npacket: ${JSON.stringify({ ...packet, prompt: undefined }, null, 2)}`;
+      `\npacket: ${packetText({ ...packet, prompt: undefined }, args.detail)}`;
   // The status follows the last prompt's end line, so a driver sending the
   // prompts as they are never sends it.
   await logWrite(
@@ -1512,8 +1792,30 @@ export async function dispatch(
     },
     { store, run: recorded.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
+}
+
+/**
+ * A dispatch packet as text, the prompts aside. Full is the whole packet,
+ * indented, as it always was. Short is one line of JSON without what the
+ * driver already has or that says nothing: the work item's key, ready (a
+ * dispatch that prints is ready), no problems, no checkpoint and no let
+ * values. Product schemas stay: an interactive stage's driver records
+ * against them.
+ */
+function packetText(
+  packet: Omit<DispatchPacket, "products"> & { products: unknown[] },
+  detail: OutputDetail | undefined,
+): string {
+  if (detail === "full") return JSON.stringify(packet, null, 2);
+  const { workItem: _key, ready: _ready, ...rest } = packet;
+  const short: Record<string, unknown> = { ...rest };
+  if (packet.problems.length === 0) delete short.problems;
+  if (packet.resume === null) delete short.resume;
+  if (Object.keys(packet.values).length === 0) delete short.values;
+  return JSON.stringify(short);
 }
 
 export async function recordUsageMethod(
@@ -1527,6 +1829,7 @@ export async function recordUsageMethod(
     durationMs?: number;
     model?: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1559,6 +1862,7 @@ export async function recordUsageMethod(
     {},
     { store, run: recorded.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1570,6 +1874,7 @@ export async function recordOutcomeMethod(
     outcome: DispatchOutcomeValue;
     reason?: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1591,6 +1896,7 @@ export async function recordOutcomeMethod(
     {},
     { store, run: recorded.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1601,6 +1907,7 @@ export async function recordCheckpointMethod(
     dispatchId: number;
     payload: Record<string, unknown> | string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1620,6 +1927,7 @@ export async function recordCheckpointMethod(
     { version: recorded.value },
     { store, run: recorded.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1678,6 +1986,7 @@ export async function decide(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1704,6 +2013,7 @@ export async function decide(
     {},
     { store, run: recorded.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1718,6 +2028,7 @@ export async function grantOverrideMethod(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1747,6 +2058,7 @@ export async function grantOverrideMethod(
     {},
     { store, run: granted.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1760,6 +2072,7 @@ export async function advanceMethod(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1785,6 +2098,7 @@ export async function advanceMethod(
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1798,6 +2112,7 @@ export async function resetMethod(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1862,6 +2177,7 @@ export async function resetMethod(
       },
     },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1875,6 +2191,7 @@ export async function retargetMethod(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1898,6 +2215,7 @@ export async function retargetMethod(
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }
@@ -1931,6 +2249,7 @@ export async function rebindMethod(
     expectedCycle: number;
     expectedEra: string;
     onBehalfOf?: string;
+    detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1974,6 +2293,7 @@ export async function rebindMethod(
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,
+    args.detail,
   );
   return { dataHandles: handles };
 }

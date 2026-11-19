@@ -521,11 +521,18 @@ Deno.test("dispatch: reports the packet, and the dispatch cap refuses a third", 
   const logged = swamp.logs.at(-1)?.props;
   assertEquals(logged?.dispatchId, 1);
   assert(String(logged?.summary).includes("Plan the change."));
+  // Short by default: the packet on one line.
   assert(
-    String(logged?.summary).includes('packet: {\n  "stage": "plan"'),
+    String(logged?.summary).includes('\npacket: {"stage":"plan","cycle":1,'),
     String(logged?.summary),
   );
-  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "dispatch", { ...await expected(swamp), detail: "full" });
+  assert(
+    String(swamp.logs.at(-1)?.props?.summary).includes(
+      'packet: {\n  "stage": "plan"',
+    ),
+    String(swamp.logs.at(-1)?.props?.summary),
+  );
   await assertRejects(
     async () => call(swamp, "dispatch", await expected(swamp)),
     Error,
@@ -625,14 +632,18 @@ async function assertEndsWithStatus(swamp: FakeSwamp, line: string) {
   assertEquals(written?.status, read?.status);
 }
 
-Deno.test("writes: each write ends with the status that follows it", async () => {
+Deno.test("writes: with detail=full each write ends with the status status prints", async () => {
   const swamp = fakeSwamp();
   swamp.factory("team", await buildDefinition());
-  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "start", { factory: "team", detail: "full" });
   await assertEndsWithStatus(swamp, `started '${ITEM}' at stage 'plan'`);
-  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "dispatch", { ...await expected(swamp), detail: "full" });
   await assertEndsWithStatus(swamp, "dispatch 1 for stage 'plan' cycle 1");
-  await call(swamp, "record_usage", { dispatchId: "1", totalTokens: "10" });
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    totalTokens: "10",
+    detail: "full",
+  });
   await assertEndsWithStatus(swamp, "recorded usage for dispatch 1");
   await call(swamp, "record_artifact", {
     name: "plan",
@@ -643,6 +654,7 @@ Deno.test("writes: each write ends with the status that follows it", async () =>
       versionBump: { needed: false, reason: "r" },
     }),
     ...await expected(swamp),
+    detail: "full",
   });
   await assertEndsWithStatus(swamp, "recorded artifact 'plan' version 1");
   assert(
@@ -653,17 +665,23 @@ Deno.test("writes: each write ends with the status that follows it", async () =>
   await call(swamp, "grant_override", {
     kind: "dispatch",
     ...await expected(swamp),
+    detail: "full",
   });
   await assertEndsWithStatus(swamp, "granted dispatch override 1");
   await call(swamp, "advance", {
     transition: "submit",
     ...await expected(swamp),
+    detail: "full",
   });
   await assertEndsWithStatus(
     swamp,
     "took 'submit' to stage 'plan-review' cycle 1",
   );
-  await call(swamp, "reset", { confirm: "reset", ...await expected(swamp) });
+  await call(swamp, "reset", {
+    confirm: "reset",
+    ...await expected(swamp),
+    detail: "full",
+  });
   await assertEndsWithStatus(swamp, "reset: new era ");
 });
 
@@ -680,7 +698,14 @@ Deno.test("writes: a status that cannot be read after a committed write is repor
     digest: run.definition.digest,
     definition: await buildDefinition(),
   } as Parameters<typeof logWrite>[3]["pinned"];
-  await logWrite(ctx, "took 'x'", { a: 1 }, { store, run, pinned }, systemEnv);
+  await logWrite(
+    ctx,
+    "took 'x'",
+    { a: 1 },
+    { store, run, pinned },
+    systemEnv,
+    undefined,
+  );
   const props = swamp.logs.at(-1)?.props;
   assertEquals(
     props?.summary,
@@ -937,7 +962,7 @@ Deno.test("status: names each exit's human gates, global exits included, and the
   assertEquals(view.personRecords, ["plan-feedback"]);
   assert(
     summary.includes(
-      "exit abandon -> abandoned [human: abandon-confirmation]: ",
+      "exit abandon -> abandoned (global) [human: abandon-confirmation]: ",
     ),
     summary,
   );
@@ -1508,4 +1533,821 @@ Deno.test("work item: its upgrades end at its version and change no arguments", 
   for (const upgrade of model.upgrades) {
     assertEquals(upgrade.upgradeAttributes(args), args);
   }
+});
+
+// --- the short status a write prints (swamp-club #4907) ---------------------------
+
+const STARTER = new URL(
+  "../../../.claude/skills/stagecraft/references/examples/starter.yaml",
+  import.meta.url,
+);
+
+const FULL_HINT =
+  "  every reason: run status, or pass --input detail=full to a write";
+
+/** The text the last write logged, as lines. */
+function lastLines(swamp: FakeSwamp): string[] {
+  return String(swamp.logs.at(-1)?.props?.summary).split("\n");
+}
+
+/** The next line the last write printed. */
+function nextLine(swamp: FakeSwamp): string | undefined {
+  return lastLines(swamp).find((l) => l.startsWith("  next: "));
+}
+
+const PLAN = JSON.stringify({
+  summary: "Add a list method",
+  steps: [{ description: "d", files: ["a.ts"] }],
+  testingStrategy: "t",
+  versionBump: { needed: false, reason: "r" },
+});
+
+/** Result directories that touch no disk, for a dispatch stage. */
+const noDirs = {
+  make: () => Promise.resolve("/tmp/stagecraft-x"),
+  remove: () => Promise.resolve(),
+  exists: () => Promise.resolve(true),
+};
+
+Deno.test("writes: short by default: plain reasons become one needs line, then the next step and how to get every reason", async () => {
+  const swamp = await started();
+  const written = swamp.logs.at(-1)?.props;
+  const lines = lastLines(swamp);
+  assertEquals(
+    lines[0],
+    `started '${ITEM}' at stage 'plan' (factory 'team'; tracker 'board')`,
+  );
+  assertEquals(lines[1], `${ITEM}: active at stage 'plan' cycle 1`);
+  assert(
+    lines[2].startsWith("  expect: --input expectedStage=plan "),
+    lines[2],
+  );
+  assert(
+    lines.includes("  exit submit -> plan-review: not ready"),
+    lines.join("\n"),
+  );
+  // A reason that is not a plain one is kept, as written.
+  assert(
+    lines.includes(
+      "  exit duplicate -> duplicate [human: duplicate-confirmation]: not " +
+        "ready: cel: this work item is on the primary ticket now; plan it here",
+    ),
+    lines.join("\n"),
+  );
+  // abandon is a global escape: its exit shows, its approval is no need.
+  assert(
+    lines.includes(
+      "  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready",
+    ),
+    lines.join("\n"),
+  );
+  assert(
+    lines.includes("  needs: artifact plan; approval duplicate-confirmation"),
+    lines.join("\n"),
+  );
+  assertEquals(lines.at(-2), "  next: dispatch");
+  assertEquals(lines.at(-1), FULL_HINT);
+  assert(!lines.join("\n").includes("has not been recorded"), lines.join("\n"));
+  // status still prints every reason, and the structured status is the same.
+  await call(swamp, "status");
+  const read = swamp.logs.at(-1)?.props;
+  assert(
+    String(read?.summary).includes(
+      "  exit submit -> plan-review: not ready: artifact-exists: artifact " +
+        "'plan' has not been recorded",
+    ),
+    String(read?.summary),
+  );
+  assertEquals(written?.status, read?.status);
+});
+
+Deno.test("writes: the next step takes an exit only by rule 5, and leaves every person's decision to a person", async () => {
+  const swamp = await started();
+  assertEquals(nextLine(swamp), "  next: dispatch");
+  await call(swamp, "dispatch", await expected(swamp));
+  assertEquals(
+    nextLine(swamp),
+    "  next: finish the open dispatch and record artifact plan",
+  );
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  // One ready exit, neither manual nor human-gated: the driver's own step.
+  assertEquals(nextLine(swamp), "  next: advance --input transition=submit");
+  await call(swamp, "advance", {
+    transition: "submit",
+    ...await expected(swamp),
+  });
+  // The person may give feedback at any time: offered beside the work.
+  assertEquals(
+    nextLine(swamp),
+    "  next: dispatch; or a person decides: evidence plan-feedback",
+  );
+  // A person's evidence opens the manual revise: it is not the driver's
+  // exit, so the stage's work still comes next.
+  await call(swamp, "record_evidence", {
+    name: "plan-feedback",
+    payload: JSON.stringify({ feedback: "tighter" }),
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  assert(
+    lastLines(swamp).includes("  exit revise -> plan (manual): ready"),
+    lastLines(swamp).join("\n"),
+  );
+  // The work still comes first; the open revise is named as the person's.
+  assertEquals(
+    nextLine(swamp),
+    "  next: dispatch; or a person decides: exit revise (manual)",
+  );
+  await dispatch(
+    swamp.context(ITEM),
+    await expectedArgs(swamp),
+    systemEnv,
+    noDirs,
+  );
+  assertEquals(
+    nextLine(swamp),
+    "  next: finish the open dispatch and record artifact plan-review; " +
+      "or a person decides: exit revise (manual)",
+  );
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: JSON.stringify({ findings: [] }),
+    ...await expected(swamp),
+  });
+  // The person's feedback opened the manual revise: offered, never taken.
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: approval plan-approval, exit revise (manual)",
+  );
+  await call(swamp, "approve", {
+    gateId: "plan-approval",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  // A human-gated exit ready: still the person's to take, with the manual
+  // revise the feedback opened beside it.
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: exit approve, exit revise (manual)",
+  );
+});
+
+Deno.test("writes: the next step at the dispatch cap, and on a terminal work item", async () => {
+  const swamp = await started();
+  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "dispatch", await expected(swamp));
+  await assertRejects(
+    async () => call(swamp, "dispatch", await expected(swamp)),
+    Error,
+    "runaway loop suspected",
+  );
+  await call(swamp, "record_usage", { dispatchId: "2", totalTokens: "10" });
+  assert(
+    lastLines(swamp).some((l) => l.startsWith("  parked at the dispatch cap")),
+    lastLines(swamp).join("\n"),
+  );
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: a dispatch override (the dispatch cap is reached)",
+  );
+  await call(swamp, "approve", {
+    gateId: "abandon-confirmation",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "abandon",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  const next = nextLine(swamp) ?? "";
+  assert(next.startsWith("  next: the work item is "), next);
+  assert(next.endsWith("; run summary"), next);
+});
+
+Deno.test("writes: a short status keeps rejections and tracker lines as written", async () => {
+  const { swamp } = await onTicket();
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan",
+        payload: JSON.stringify({ summary: "s" }),
+        ...await expected(swamp),
+      }),
+    Error,
+    "rejected and kept as retry feedback",
+  );
+  await call(swamp, "dispatch", await expected(swamp));
+  const text = lastLines(swamp).join("\n");
+  assert(
+    text.includes("\n  rejected artifact 'plan' (stage 'plan' cycle 1): "),
+    text,
+  );
+  assert(text.includes("\n  tracker 'board' behind by "), text);
+});
+
+Deno.test("dispatch: the short and the full form print every prompt as recorded, unchanged", async () => {
+  // An interactive stage: the stage's prompt, then the packet.
+  const swamp = await started();
+  await call(swamp, "dispatch", await expected(swamp));
+  const shortText = String(swamp.logs.at(-1)?.props?.summary);
+  await call(swamp, "dispatch", { ...await expected(swamp), detail: "full" });
+  const fullText = String(swamp.logs.at(-1)?.props?.summary);
+  const run = await runOf(swamp);
+  const prompt = run.dispatches[0].prompt;
+  assert(prompt !== undefined && prompt.length > 0);
+  assertEquals(run.dispatches[1].prompt, prompt);
+  assert(
+    shortText.includes(`\n${prompt}\npacket: {"stage":"plan",`),
+    shortText,
+  );
+  assert(
+    fullText.includes(`\n${prompt}\npacket: {\n  "stage": "plan",`),
+    fullText,
+  );
+  // The short packet keeps each product's schema for the driver to record
+  // against, on one line.
+  const packetLine = shortText.split("\n").find((l) =>
+    l.startsWith("packet: ")
+  );
+  const packet = JSON.parse(String(packetLine).slice("packet: ".length));
+  assertEquals(packet.workItem, undefined);
+  assertEquals(packet.ready, undefined);
+  assert(
+    packet.products.some((p: { schema?: unknown }) => p.schema !== undefined),
+  );
+
+  // A dispatch stage: each subagent prompt between its start and end lines.
+  const review = await atPlanReview();
+  const args = await expectedArgs(review);
+  await dispatch(review.context(ITEM), args, systemEnv, noDirs);
+  const shortReview = String(review.logs.at(-1)?.props?.summary);
+  await dispatch(
+    review.context(ITEM),
+    { ...args, detail: "full" },
+    systemEnv,
+    noDirs,
+  );
+  const fullReview = String(review.logs.at(-1)?.props?.summary);
+  const sent = (await runOf(review)).dispatches.map((d) => d.subagentPrompts);
+  for (
+    const [text, prompts] of [[shortReview, sent[0]], [
+      fullReview,
+      sent[1],
+    ]] as const
+  ) {
+    assert(prompts !== undefined && prompts.length > 0);
+    prompts.forEach((p, i) => {
+      assert(
+        text.includes(
+          `prompt; send it as it is ---\n${p.prompt}--- end subagent ${
+            i + 1
+          } prompt ---`,
+        ),
+        text,
+      );
+    });
+  }
+});
+
+Deno.test("writes: a typical short advance and dispatch status is a few hundred characters", async () => {
+  // The text after the write's own line (and after a dispatch's prompts):
+  // the status a driver reads.
+  const statusPart = (swamp: FakeSwamp) => {
+    const text = String(swamp.logs.at(-1)?.props?.summary);
+    return text.slice(text.indexOf(`\n${ITEM}: `) + 1);
+  };
+  for (const example of [BUILD, STARTER]) {
+    const swamp = fakeSwamp();
+    swamp.factory(
+      "team",
+      parseExample(await Deno.readTextFile(example)).definition,
+    );
+    await call(swamp, "start", { factory: "team" });
+    await call(swamp, "dispatch", await expected(swamp));
+    const dispatched = statusPart(swamp);
+    await call(swamp, "record_artifact", {
+      name: "plan",
+      payload: PLAN,
+      ...await expected(swamp),
+    });
+    await call(swamp, "advance", {
+      transition: "submit",
+      ...await expected(swamp),
+    });
+    const advanced = statusPart(swamp);
+    assert(
+      dispatched.length < 800,
+      `${example}: ${dispatched.length}\n${dispatched}`,
+    );
+    assert(
+      advanced.length < 800,
+      `${example}: ${advanced.length}\n${advanced}`,
+    );
+    await call(swamp, "status");
+    const full = String(swamp.logs.at(-1)?.props?.summary);
+    assert(advanced.length < full.length, `${advanced}\n---\n${full}`);
+  }
+});
+
+Deno.test("writes: a packet that cannot be built is the next step only while the stage's work is owed", async () => {
+  const definition = await buildDefinition();
+  const stages = definition.stages as {
+    id: string;
+    work?: { let?: Record<string, string> };
+  }[];
+  const review = stages.find((s) => s.id === "plan-review");
+  assert(review?.work?.let !== undefined);
+  // A let value no plan has: plan-review's packet cannot be built.
+  review.work.let.planSummary = 'artifacts["plan"].payload.missing';
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "submit",
+    ...await expected(swamp),
+  });
+  assert(
+    lastLines(swamp).some((l) => l.startsWith("  dispatch not ready: ")),
+    lastLines(swamp).join("\n"),
+  );
+  assertEquals(
+    nextLine(swamp),
+    "  next: fix what dispatch not ready names, then dispatch; or a person " +
+      "decides: evidence plan-feedback",
+  );
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: JSON.stringify({ findings: [] }),
+    ...await expected(swamp),
+  });
+  // The review is in: what is left is the person's.
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: approval plan-approval, evidence plan-feedback",
+  );
+});
+
+Deno.test("writes: after a decline, the ready manual exit is the person's choice, not 'no exit is ready'", async () => {
+  const swamp = await atPlanReview();
+  await dispatch(
+    swamp.context(ITEM),
+    await expectedArgs(swamp),
+    systemEnv,
+    noDirs,
+  );
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: JSON.stringify({ findings: [] }),
+    ...await expected(swamp),
+  });
+  await call(swamp, "decline", {
+    gateId: "plan-approval",
+    note: "The README must be in the plan.",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  await call(swamp, "record_evidence", {
+    name: "plan-feedback",
+    payload: JSON.stringify({ feedback: "The README must be in the plan." }),
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  const lines = lastLines(swamp);
+  assert(
+    lines.includes("  exit revise -> plan (manual): ready"),
+    lines.join("\n"),
+  );
+  // The decline is not a plain reason: it stays on its exit's line.
+  assert(
+    lines.some((l) =>
+      l.startsWith(
+        "  exit approve -> implement [human: plan-approval]: not ready: ",
+      ) &&
+      l.includes("was declined by")
+    ),
+    lines.join("\n"),
+  );
+  // Approving again, once the decline is addressed, is the person's too.
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: approval plan-approval, exit revise (manual)",
+  );
+});
+
+Deno.test("writes: next offers no approval whose exit another gate also closes; needs still names it", async () => {
+  const definition = await buildDefinition();
+  const stages = definition.stages as {
+    id: string;
+    transitions?: { name: string; gates?: unknown[] }[];
+  }[];
+  const approve = stages.find((s) => s.id === "plan-review")?.transitions
+    ?.find((t) => t.name === "approve");
+  assert(approve?.gates !== undefined);
+  approve.gates.push({
+    type: "cel",
+    config: { expr: "false", message: "held for this test" },
+  });
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "submit",
+    ...await expected(swamp),
+  });
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: JSON.stringify({ findings: [] }),
+    ...await expected(swamp),
+  });
+  const lines = lastLines(swamp);
+  assert(
+    lines.includes(
+      "  exit approve -> implement [human: plan-approval]: not ready: cel: " +
+        "held for this test",
+    ),
+    lines.join("\n"),
+  );
+  assert(
+    lines.includes("  needs: evidence plan-feedback; approval plan-approval"),
+    lines.join("\n"),
+  );
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: evidence plan-feedback",
+  );
+});
+
+Deno.test("writes: when the only exit that needs a product is cycle-limited, next asks for the override, not the work", async () => {
+  // s enters b once; b's limit is one entry, so a's way into b, which also
+  // needs artifact z, waits on a cycle override whatever is recorded.
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    description: "A cycle-limited way forward.",
+    stages: [
+      {
+        id: "s",
+        initial: true,
+        transitions: [{ name: "start", to: "b" }],
+      },
+      {
+        id: "b",
+        maxCycles: 1,
+        transitions: [
+          { name: "back", to: "a" },
+          { name: "finish", to: "done" },
+        ],
+      },
+      {
+        id: "a",
+        work: { mode: "interactive" },
+        artifacts: [{ name: "z", schema: { type: "object" } }],
+        transitions: [
+          {
+            name: "go",
+            to: "b",
+            gates: [{ type: "artifact-exists", config: { artifact: "z" } }],
+          },
+        ],
+      },
+      { id: "done", terminal: true },
+    ],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "advance", {
+    transition: "start",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "back",
+    ...await expected(swamp),
+  });
+  const lines = lastLines(swamp);
+  const go = lines.find((l) => l.startsWith("  exit go -> b: not ready: "));
+  assert(
+    go?.includes("cycle limit: stage 'b' has been entered"),
+    lines.join("\n"),
+  );
+  assert(!String(go).includes("has not been recorded"), String(go));
+  assert(lines.includes("  needs: artifact z"), lines.join("\n"));
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: a cycle override for 'b'",
+  );
+});
+
+Deno.test("writes: when an exit waits only on a product this stage's work does not record, next names it", async () => {
+  // a's way out needs evidence y, which only stage b records: a's work owes
+  // nothing, and the exit line says only "not ready".
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    description: "An exit that waits on another stage's evidence.",
+    stages: [
+      {
+        id: "a",
+        initial: true,
+        work: { mode: "interactive" },
+        transitions: [
+          {
+            name: "go",
+            to: "b",
+            gates: [{ type: "evidence-recorded", config: { name: "y" } }],
+          },
+        ],
+      },
+      {
+        id: "b",
+        evidence: [{ name: "y", schema: { type: "object" } }],
+        transitions: [{ name: "finish", to: "done" }],
+      },
+      { id: "done", terminal: true },
+    ],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  const lines = lastLines(swamp);
+  assert(lines.includes("  exit go -> b: not ready"), lines.join("\n"));
+  assert(lines.includes("  needs: evidence y"), lines.join("\n"));
+  assertEquals(
+    nextLine(swamp),
+    "  next: no exit is ready: it waits on evidence y",
+  );
+});
+
+Deno.test("writes: past the interruption cap, next asks for a dispatch override, not a dispatch", async () => {
+  const definition = await buildDefinition();
+  const plan = (definition.stages as { id: string }[]).find((s) =>
+    s.id === "plan"
+  ) as Record<string, unknown>;
+  plan.maxInterruptionsPerCycle = 1;
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  for (const id of ["1", "2"]) {
+    await call(swamp, "dispatch", await expected(swamp));
+    await call(swamp, "record_outcome", {
+      dispatchId: id,
+      outcome: "interrupted",
+    });
+  }
+  // Two interrupted, none counted: the plain count alone would allow one.
+  const cap = (await describeStatus(swamp.context(ITEM), systemEnv))
+    .dispatchCap;
+  assert(cap !== null && !cap.allowed && cap.count === 0, JSON.stringify(cap));
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: a dispatch override (the dispatch cap is reached)",
+  );
+});
+
+Deno.test("writes: an approval that is not plain (one of two) is still the person's next decision", async () => {
+  const definition = await buildDefinition();
+  const stages = definition.stages as {
+    id: string;
+    transitions?: {
+      name: string;
+      gates?: { type: string; config: Record<string, unknown> }[];
+    }[];
+  }[];
+  const gate = stages.find((s) => s.id === "plan-review")?.transitions
+    ?.find((t) => t.name === "approve")?.gates
+    ?.find((g) => g.type === "human-approval");
+  assert(gate !== undefined);
+  gate.config.minApprovals = 2;
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "submit",
+    ...await expected(swamp),
+  });
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: JSON.stringify({ findings: [] }),
+    ...await expected(swamp),
+  });
+  const lines = lastLines(swamp);
+  // Its reason says more than "waiting" (two approvers), so it is printed.
+  assert(
+    lines.some((l) =>
+      l.startsWith("  exit approve -> implement [human: plan-approval]: ") &&
+      l.includes("(0/2)")
+    ),
+    lines.join("\n"),
+  );
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: approval plan-approval, evidence plan-feedback",
+  );
+});
+
+Deno.test("writes: next offers no approval whose exit also waits on a product this stage does not record", async () => {
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    description: "An approval beside another stage's artifact.",
+    stages: [
+      {
+        id: "a",
+        initial: true,
+        work: { mode: "interactive" },
+        transitions: [
+          {
+            name: "go",
+            to: "b",
+            gates: [
+              { type: "artifact-exists", config: { artifact: "y" } },
+              { type: "human-approval", config: { id: "ok" } },
+            ],
+          },
+        ],
+      },
+      {
+        id: "b",
+        artifacts: [{ name: "y", schema: { type: "object" } }],
+        transitions: [{ name: "finish", to: "done" }],
+      },
+      { id: "done", terminal: true },
+    ],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  const lines = lastLines(swamp);
+  assert(lines.includes("  needs: artifact y; approval ok"), lines.join("\n"));
+  assertEquals(
+    nextLine(swamp),
+    "  next: no exit is ready: it waits on artifact y",
+  );
+});
+
+Deno.test("writes: an ungated global exit is the person's, never the driver's advance", async () => {
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    description: "A global abort with no gate.",
+    stages: [
+      {
+        id: "a",
+        initial: true,
+        work: { mode: "interactive" },
+        artifacts: [{ name: "z", schema: { type: "object" } }],
+        transitions: [
+          {
+            name: "go",
+            to: "done",
+            gates: [{ type: "artifact-exists", config: { artifact: "z" } }],
+          },
+        ],
+      },
+      { id: "done", terminal: true },
+      { id: "aborted", terminal: true },
+    ],
+    globalTransitions: [{ name: "abort", to: "aborted" }],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  assert(
+    lastLines(swamp).includes("  exit abort -> aborted (global): ready"),
+    lastLines(swamp).join("\n"),
+  );
+  assertEquals(
+    nextLine(swamp),
+    "  next: dispatch; or a person decides: exit abort (global)",
+  );
+  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "record_artifact", {
+    name: "z",
+    payload: "{}",
+    ...await expected(swamp),
+  });
+  // go is the one exit that is the driver's; the ready abort does not count.
+  assertEquals(
+    nextLine(swamp),
+    "  next: advance --input transition=go; or a person decides: exit abort " +
+      "(global)",
+  );
+});
+
+Deno.test("writes: the logged status carries each exit as status_view reports it, and whether it is global", async () => {
+  const swamp = await started();
+  const status = swamp.logs.at(-1)?.props?.status as {
+    exits: Record<string, unknown>[];
+  };
+  for (const exit of status.exits) {
+    assertEquals(Object.keys(exit).sort(), [
+      "failures",
+      "global",
+      "humanGates",
+      "humanGatesNotRequired",
+      "manual",
+      "name",
+      "ready",
+      "to",
+    ]);
+  }
+});
+
+Deno.test("writes: a ready global exit never hides the cycle override or what the exits wait on", async () => {
+  // The round-7 case: a's only way on is cycle-limited, and an ungated abort
+  // is always ready. next names both, as the person's decisions.
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    description: "A cycle-limited way forward beside a global abort.",
+    stages: [
+      { id: "s", initial: true, transitions: [{ name: "start", to: "b" }] },
+      {
+        id: "b",
+        maxCycles: 1,
+        transitions: [{ name: "back", to: "a" }, {
+          name: "finish",
+          to: "done",
+        }],
+      },
+      {
+        id: "a",
+        work: { mode: "interactive" },
+        artifacts: [{ name: "z", schema: { type: "object" } }],
+        transitions: [{
+          name: "go",
+          to: "b",
+          gates: [{ type: "artifact-exists", config: { artifact: "z" } }],
+        }],
+      },
+      { id: "done", terminal: true },
+      { id: "aborted", terminal: true },
+    ],
+    globalTransitions: [{ name: "abort", to: "aborted" }],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "advance", {
+    transition: "start",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "back",
+    ...await expected(swamp),
+  });
+  assertEquals(
+    nextLine(swamp),
+    "  next: a person decides: exit abort (global), a cycle override for 'b'",
+  );
+});
+
+Deno.test("writes: a ready global exit never hides what an exit waits on from another stage", async () => {
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    description: "Another stage's evidence beside a global abort.",
+    stages: [
+      {
+        id: "a",
+        initial: true,
+        work: { mode: "interactive" },
+        transitions: [{
+          name: "go",
+          to: "b",
+          gates: [{ type: "evidence-recorded", config: { name: "y" } }],
+        }],
+      },
+      {
+        id: "b",
+        evidence: [{ name: "y", schema: { type: "object" } }],
+        transitions: [{ name: "finish", to: "done" }],
+      },
+      { id: "done", terminal: true },
+      { id: "aborted", terminal: true },
+    ],
+    globalTransitions: [{ name: "abort", to: "aborted" }],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  assertEquals(
+    nextLine(swamp),
+    "  next: no exit is ready: it waits on evidence y; or a person decides: " +
+      "exit abort (global)",
+  );
 });

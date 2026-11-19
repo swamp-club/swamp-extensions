@@ -50,7 +50,8 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
 
 Run methods without `--log`: swamp prints a method's output without it, and
 twice with it. Read the output whole, never through `grep`, `sed`, `head` or
-`tail`.
+`tail`. A write prints a short status; for every reason, run `status` or pass
+`--input detail=full` to the write, never a filter.
 
 ## Set up a factory
 
@@ -251,9 +252,10 @@ tracker first, since a retry files a second ticket.
 
 `status` is the only view of the work item to act on. It is a read method: it
 takes no lock and writes nothing. Every write (`start`, `dispatch`, `record_*`,
-`approve`, `decline`, `grant_override`, `advance`, `reset`, `retarget`) ends its
-output with this same block, as it stands after the write, and that counts as
-reading status. A refused write prints only its error: read `status` again.
+`approve`, `decline`, `grant_override`, `advance`, `reset`, `retarget`,
+`rebind`) ends its output with the status as it stands after the write, in its
+short form (below), and that counts as reading status. A refused write prints
+only its error: read `status` again.
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item status <key>
@@ -265,7 +267,7 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
   exit approve -> implement [human: plan-approval]: not ready: human-approval: awaiting approval 'plan-approval' (0/1) for stage 'plan-review' cycle 1
   exit rework -> plan: not ready: cel: rework needs an open critical or high finding
   exit revise -> plan (manual): not ready: evidence-recorded: evidence 'plan-feedback' has not been recorded
-  exit abandon -> abandoned [human: abandon-confirmation]: not ready: ...
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready: ...
   a person records: plan-feedback
   work: dispatch; dispatches this cycle 1 of 2
 ```
@@ -276,6 +278,7 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
 | `expect: ...`                         | The expectation. Copy these three `--input` flags into every write except `record_usage`. A write whose expectation no longer matches is refused.                    |
 | `exit <name> -> <to>`                 | One way out of the stage, including global ones such as `abandon`.                                                                                                   |
 | `(manual)`                            | Only a person can send the item this way, and `advance` needs `confirm=true`.                                                                                        |
+| `(global)`                            | A global exit, open from every stage, such as `abandon`. It is the person's, like a manual exit, even with no gate on it.                                            |
 | `[human: <gate-id>, ...]`             | The exit has human-approval gates a person must decide now. A person decides them, even once they pass.                                                              |
 | `[approval not required now: <id>]`   | A conditional approval whose `when` is false right now: it passes and no one is asked. It can become `[human: ...]` when the data changes.                           |
 | `ready` / `not ready: ...`            | Whether `advance` would take it now. Each failure names the gate, what it needed and what it found; a cycle limit shows here too.                                    |
@@ -284,6 +287,55 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
 | `open dispatch <id> since ...`        | A dispatch of this stage and cycle with no outcome: work in flight, or work that died. See [Outcomes, restarts and checkpoints](#outcomes-restarts-and-checkpoints). |
 | `dispatch not ready: ...`             | The stage's packet cannot be built: a let value failed, a placeholder has no value, or a call's target is not a name swamp accepts. Fix the run data it names.       |
 | `rejected <kind> '<name>' (...): ...` | The latest rejection of that product, kept as retry feedback until the product is recorded.                                                                          |
+
+### The short status a write prints
+
+A write prints the same status, shorter. Each exit's line keeps its tags and
+`ready` or `not ready`, but a failure that only waits on something plain (a
+product not recorded yet, one approval not given yet) moves to a single `needs:`
+line, named once however many exits wait on it. Every other reason stays on its
+exit's line as written, as do the rejections, the tracker lines, open dispatches
+and the parked line. Then a `next:` line and a pointer to the full form close
+it:
+
+```text
+recorded artifact 'plan-review' version 1
+team-1 (Add a list method): active at stage 'plan-review' cycle 1
+  expect: --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
+  exit approve -> implement [human: plan-approval]: not ready
+  exit rework -> plan: not ready: cel: rework needs an open critical or high finding
+  exit revise -> plan (manual): not ready
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
+  needs: evidence plan-feedback; approval plan-approval
+  a person records: plan-feedback
+  work: dispatch; dispatches this cycle 1 of 2
+  open dispatch 1 since 2026-11-19T18:09:21.617Z
+  next: a person decides: approval plan-approval, evidence plan-feedback
+  every reason: run status, or pass --input detail=full to a write
+```
+
+| Line                          | Meaning                                                                                                                                                                                                                                                                                                          |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs: ...`                  | What the stage's exits still wait on: `artifact` and `evidence` not recorded yet, and `approval` gates no one has decided. A global exit's (`abandon`'s) approval is left out; its exit line still shows it.                                                                                                     |
+| `next: <your step>`           | Your own step, first: `advance --input transition=<exit>` when exactly one ready exit is neither manual, global nor human-gated and no human-gated exit is ready; otherwise the stage's owed work: `dispatch`, `finish the open dispatch and record ...`, or `fix what dispatch not ready names, then dispatch`. |
+| `; or a person decides: ...`  | Every decision open to a person, after your step: ready exits that are theirs (human-gated, `(manual)`, `(global)`), an approval that is all that keeps its exit closed, the evidence they record, a cycle override, a dispatch override. Do your step; take none of these unasked.                              |
+| `next: a person decides: ...` | No step is yours: stop and ask (see [Human stops](#human-stops)).                                                                                                                                                                                                                                                |
+| `next: no exit is ready: ...` | Nothing is ready and no person is needed: `it waits on ...` names a product neither the stage's work nor a person records here, such as another stage's; otherwise act on the exits' reasons.                                                                                                                    |
+| `next: the work item is`      | It is terminal: run `summary`.                                                                                                                                                                                                                                                                                   |
+
+`next:` follows the propulsion rule; it never makes a decision of the person's
+yours. It names your step, if you have one, then every decision open to the
+person, so neither hides the other:
+`dispatch; or a person decides: exit revise
+(manual)` means dispatch, and the
+person may take revise instead. It offers only what can open an exit: an
+approval only where it is all that keeps its exit closed (a decline or one of
+several approvals included), and an exit closed by its cycle limit waits on a
+cycle override before any work recorded for it. When a `not ready` line or
+`next:` does not say enough (a person asks why an exit is closed, or you are
+about to lay out the options at a human stop), run `status`, which prints every
+exit's reasons, or pass `--input detail=full` to the next write. A write's
+records do not print either: read them with `swamp data query`, below.
 
 To read a recorded product itself (to show a person, or to check a value), get
 its record. Artifacts are `artifact-<name>`, evidence is `evidence-<name>`.
@@ -325,14 +377,16 @@ swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
 It records the resolved inputs and prompt for later replay, counts toward the
 stage's dispatch cap (one refused past it parks the work item for a person; see
 "When something fails"), and prints the dispatch id and the packet: the rendered
-prompt, then the rest as JSON (`mode`, `subagents`, `values`, `inject`,
-`notRecorded` when an optional inject has no record, `products`, and for
-workflow and behavior stages `inputs` with the `workflow` or `behavior` to
-call). `products` lists every artifact and evidence the stage's work records,
-each with the `schema` its payload must meet: record each one. Evidence a person
-records (`recordedBy: person`, which `status` lists under `a person records:`)
-is not in it; see [Evidence a person records](#evidence-a-person-records).
-Dispatch once per attempt at the work, not once per tool call.
+prompt, then the rest as JSON on one line (indented, with the work item's key,
+`ready` and the empty fields, under `--input detail=full`) (`mode`, `subagents`,
+`values`, `inject`, `notRecorded` when an optional inject has no record,
+`products`, and for workflow and behavior stages `inputs` with the `workflow` or
+`behavior` to call). `products` lists every artifact and evidence the stage's
+work records, each with the `schema` its payload must meet: record each one.
+Evidence a person records (`recordedBy: person`, which `status` lists under
+`a person records:`) is not in it; see
+[Evidence a person records](#evidence-a-person-records). Dispatch once per
+attempt at the work, not once per tool call.
 
 For a dispatch stage, pass your scratch directory as `resultDir`. Leave it out
 and the engine makes a new temporary directory:
@@ -561,9 +615,10 @@ feedback from an earlier pass does not open `revise` again.
 After recording, read the status the write printed and sort the `ready` exits
 into two kinds:
 
-- **Yours**: ready, not `(manual)`, and no `[human: ...]`. An
+- **Yours**: ready, not `(manual)` or `(global)`, and no `[human: ...]`. An
   `[approval not required now: ...]` marker does not make an exit the person's.
-- **The person's**: ready and `(manual)`, or ready with `[human: ...]`.
+- **The person's**: ready and `(manual)` or `(global)`, or ready with
+  `[human: ...]`.
 
 A manual exit with no gates, such as `recheck`, shows `ready` all the time. It
 is a way back that is there for the person. Its being ready never counts as a

@@ -364,6 +364,55 @@ Deno.test("cli: status, dispatch and writes print their text once, and a write e
   });
 });
 
+Deno.test("cli: a write prints the short status and no Data produced box; detail=full prints every reason (#4907)", async () => {
+  await withRepo(async (repo) => {
+    const key = await started(repo);
+    const go = driver(repo, key);
+    const dispatched = await repo.workItem(
+      key,
+      "dispatch",
+      await repo.expected(key),
+    );
+    for (
+      const text of [
+        "  exit submit -> plan-review: not ready\n",
+        "  needs: artifact plan; approval duplicate-confirmation\n",
+        "  next: finish the open dispatch and record artifact plan\n",
+        "  every reason: run status, or pass --input detail=full to a write",
+        '\npacket: {"stage":"plan","cycle":1,',
+      ]
+    ) {
+      assert(
+        dispatched.output.includes(text),
+        `${text}\n---\n${dispatched.output}`,
+      );
+    }
+    assert(!dispatched.output.includes("Data produced"), dispatched.output);
+    assert(
+      !dispatched.output.includes("has not been recorded"),
+      dispatched.output,
+    );
+
+    await go.record("artifact", "plan", PLAN);
+    const full = await repo.workItem(key, "advance", {
+      transition: "submit",
+      detail: "full",
+      ...await repo.expected(key),
+    });
+    assert(!full.output.includes("Data produced"), full.output);
+    assert(
+      full.output.includes(
+        "  exit approve -> implement [human: plan-approval]: not ready: " +
+          "artifact-fresh: artifact 'plan-review' has not been recorded",
+      ),
+      full.output,
+    );
+    assert(!full.output.includes("  next: "), full.output);
+    // The records are written all the same, and read with swamp data query.
+    assertEquals((await repo.run(key)).stage, "plan-review");
+  });
+});
+
 Deno.test("cli: start takes externalRefs as a JSON string through --input (#2640)", async () => {
   await withRepo(async (repo) => {
     await repo.factory("team", await buildDefinition());

@@ -94,6 +94,7 @@ const readiness = (
   name: "go",
   to: "next",
   manual: false,
+  global: false,
   gates: [],
   cycleLimit: { count: 1, limit: 5, granted: 0, allowed: true },
   ready: true,

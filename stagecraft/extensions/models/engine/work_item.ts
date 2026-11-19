@@ -35,6 +35,8 @@ import {
   type MethodContextLike,
   METRICS_SPEC,
   openDispatchesMethod,
+  type OutputDetail,
+  OutputInputs,
   PayloadInput,
   rebindMethod,
   rebuildMetrics,
@@ -64,6 +66,7 @@ const productArguments = z.object({
   payload: PayloadInput,
   ...ExpectedInputs,
   ...ActorInputs,
+  ...OutputInputs,
 });
 
 const dispatchArguments = z.object({
@@ -81,6 +84,7 @@ const dispatchArguments = z.object({
   ),
   ...ExpectedInputs,
   ...ActorInputs,
+  ...OutputInputs,
 });
 
 /**
@@ -91,7 +95,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.12.1",
+  version: "2026.11.19.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -138,10 +142,21 @@ export const model = {
         "(no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.19.1",
+      description: "Writes print a short status by default, and the full " +
+        "one with detail=full; records stay out of swamp's Data produced " +
+        "box (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   // A string literal, for the same reason as the type; the report's test
   // checks it names the report.
   reports: ["@swamp/stagecraft/work-item-summary"],
+  // Every record is display: false, so swamp prints no Data produced box
+  // after a write: the write's own line names what it recorded, and the box
+  // was most of each write's output (swamp-club #4907). swamp data query
+  // still reads every record.
   resources: {
     [RUN_SPEC]: {
       description:
@@ -149,6 +164,7 @@ export const model = {
         "approvals, overrides and journal. The latest version holds all of it.",
       schema: RunRecordSchema,
       lifetime: "infinite" as const,
+      display: false,
       garbageCollection: 20,
     },
     [ARTIFACT_SPEC]: {
@@ -157,6 +173,7 @@ export const model = {
         "refer to specific versions.",
       schema: payloadSchema,
       lifetime: "infinite" as const,
+      display: false,
       garbageCollection: "1y",
     },
     [EVIDENCE_SPEC]: {
@@ -165,6 +182,7 @@ export const model = {
         "refer to specific versions.",
       schema: payloadSchema,
       lifetime: "infinite" as const,
+      display: false,
       garbageCollection: "1y",
     },
     [CHECKPOINT_SPEC]: {
@@ -174,6 +192,7 @@ export const model = {
         "refers to specific versions, and the next dispatch resumes from one.",
       schema: payloadSchema,
       lifetime: "infinite" as const,
+      display: false,
       garbageCollection: "1y",
     },
     [DEFINITION_SPEC]: {
@@ -186,6 +205,7 @@ export const model = {
         definition: payloadSchema,
       }),
       lifetime: "infinite" as const,
+      display: false,
       // By age, and long: the run reads one exact version, so retention must
       // never collect it. Copies are small and written only at start and on
       // a repinning reset.
@@ -198,6 +218,7 @@ export const model = {
         "and attested token usage. Always rebuildable from the run.",
       schema: z.record(z.string(), z.unknown()),
       lifetime: "infinite" as const,
+      display: false,
       garbageCollection: 5,
     },
   },
@@ -212,6 +233,7 @@ export const model = {
         ),
         externalRefs: ExternalRefsInput.optional(),
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -219,6 +241,7 @@ export const model = {
           title?: string;
           externalRefs?: Record<string, string> | string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => startWorkItem(context, args, systemEnv),
@@ -286,6 +309,7 @@ export const model = {
         durationMs: z.coerce.number().int().nonnegative().optional(),
         model: z.string().min(1).optional(),
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -297,6 +321,7 @@ export const model = {
           durationMs?: number;
           model?: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => recordUsageMethod(context, args, systemEnv),
@@ -311,6 +336,7 @@ export const model = {
         outcome: z.enum(DISPATCH_OUTCOMES),
         reason: z.string().min(1).optional(),
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -318,6 +344,7 @@ export const model = {
           outcome: typeof DISPATCH_OUTCOMES[number];
           reason?: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => recordOutcomeMethod(context, args, systemEnv),
@@ -330,12 +357,14 @@ export const model = {
         dispatchId: z.coerce.number().int().positive(),
         payload: PayloadInput,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
           dispatchId: number;
           payload: Record<string, unknown> | string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => recordCheckpointMethod(context, args, systemEnv),
@@ -359,6 +388,7 @@ export const model = {
         note: z.string().optional(),
         ...ExpectedInputs,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -368,6 +398,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => decide(context, "approve", args, systemEnv),
@@ -379,6 +410,7 @@ export const model = {
         note: z.string().optional(),
         ...ExpectedInputs,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -388,6 +420,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => decide(context, "decline", args, systemEnv),
@@ -403,6 +436,7 @@ export const model = {
         note: z.string().optional(),
         ...ExpectedInputs,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -413,6 +447,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => grantOverrideMethod(context, args, systemEnv),
@@ -425,6 +460,7 @@ export const model = {
         confirm: z.stringbool().optional(),
         ...ExpectedInputs,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -434,6 +470,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => advanceMethod(context, args, systemEnv),
@@ -446,6 +483,7 @@ export const model = {
         repin: z.stringbool().optional(),
         ...ExpectedInputs,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -455,6 +493,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => resetMethod(context, args, systemEnv),
@@ -467,6 +506,7 @@ export const model = {
         reason: z.string().min(1).describe("Why the work moves ticket"),
         ...ExpectedInputs,
         ...ActorInputs,
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -476,6 +516,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => retargetMethod(context, args, systemEnv),
@@ -495,6 +536,7 @@ export const model = {
           (v) => v === "" ? undefined : v,
           ActorInputs.onBehalfOf,
         ),
+        ...OutputInputs,
       }),
       execute: (
         args: {
@@ -505,6 +547,7 @@ export const model = {
           expectedCycle: number;
           expectedEra: string;
           onBehalfOf?: string;
+          detail?: OutputDetail;
         },
         context: MethodContextLike,
       ) => rebindMethod(context, args, systemEnv),

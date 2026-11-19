@@ -3362,6 +3362,69 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-11-19: writes print a short status; full output on request (swamp-club #4907)
+
+**Decided.** A write prints its own line and a short status by default; `status`
+and any write given `detail=full` print the full block, and a dispatch's whole
+packet. In factory sessions of Nov 4 to 18, `advance` printed 4 to 19K
+characters and `dispatch` 4 to 7K, and a quarter of all method runs were piped
+through filters against the skill's rule 2. Measured on the starter example,
+the output had two sources: swamp's Data produced box after every run (about
+2,400 characters a write, 50 to 78% of every write but `dispatch`) and the
+exits' failure reasons.
+
+- **swamp's box.** swamp already lets a resource spec stay out of the Data
+  produced box (`display: false`, swamp-club #4391, in swamp since 20261105), so
+  every work-item record sets it and no swamp change is needed. The data is
+  written and read with `swamp data query` as before. A swamp older than that
+  ignores the key and keeps the box.
+- **The short status** (`statusLines` with `short`, `work_item_ops.ts`) keeps
+  every line rules 1, 3 and 5 and the refusal table rely on: the header, the
+  expect line, each exit with its tags and `ready` or `not ready`, the
+  person-records, tracker, open-dispatch and parked lines and every rejection.
+  What goes is the plain failure reasons: a product not recorded yet and a
+  single approval not yet given. A gate marks those itself (`GateCheck.needs`,
+  `gates.ts`), so nothing parses reason text; they are named once each on a
+  `needs:` line, a global exit's (`abandon`'s) left out. Every other reason,
+  such as a cel message, a decline or an unresolved finding, stays on its exit's
+  line as written; it is built from the failing gates and the cycle limit
+  themselves (`failureLine`, `cycleLimitLine`), not by matching text.
+- **`next:` in two parts.** It names the driver's own step, if there is one,
+  then every decision open to a person, so neither hides the other (three
+  review rounds each found one ordering of early returns hiding another). The
+  driver's step follows rule 5: `advance` on the one ready exit neither manual,
+  global nor human-gated with no human-gated exit ready; failing that, the
+  stage's owed work (dispatch, finish the open dispatch, or fix a packet that
+  cannot be built). A person's decisions are every other ready exit (manual and
+  global ones tagged), an approval that is all that keeps its exit closed (a
+  decline or one of several approvals included), the evidence a person
+  records, a cycle override and a dispatch override (the engine's own
+  `dispatchCap().allowed`, so the interruption cap counts). A cycle-limited
+  exit's needs wait on the override. With neither, it names what the exits
+  wait on. A global exit is told by an explicit flag
+  (`TransitionReadiness.global`, set by name), and each exit is matched to its
+  readiness by name.
+- **Global exits are the person's.** A global exit (`abandon`, or an `abort`
+  with no gate) leaves the factory's path from any stage, so both forms tag its
+  line `(global)`, rule 5 leaves it out of the driver's count like a manual
+  exit, and `next:` offers it to the person. The logged structured status
+  carries each exit as `status_view` reports it, plus `global`, without the
+  other fields the short form is rendered from.
+- **Dispatch** cannot be a few hundred characters: its prompts are the work, and
+  each prints in full and unchanged in both forms. The packet prints on one line
+  without the key, `ready` and empty fields; an interactive stage's product
+  schemas stay, since its driver records against them. On the starter example a
+  dispatch went from 6,726 characters to 3,169.
+- **Every caller.** A method cannot tell an agent from a person, and an opt-in a
+  driver must remember on every call is the one it forgets, so the short form is
+  the default for people at a terminal too.
+
+This supersedes the part of the 2026-09-30 entry (#2780) that kept one rendering
+because a shorter block would be a second format: that format is now the
+default, and the full block is `status`. The work-item model version is bumped:
+its write output changed. The studio's work-item route serves the same status
+data as before.
+
 ### 2026-11-05: work mode `method` is `behavior` (swamp-club #3855)
 
 **Decision.** swamp now calls models behaviors, so a stage's `mode: method` with

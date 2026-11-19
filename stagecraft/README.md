@@ -215,6 +215,10 @@ stage produced and lays out your options, each with what it costs: approve,
 decline, send the work back with your feedback, or abandon it. It never
 approves its own work.
 
+Each step prints a short status: where the work item is, what its exits wait
+on, and the next step. `status` prints every reason in full, as does any write
+given `--input detail=full`.
+
 Every loop in a factory is bounded. A stage that has been reworked too many
 times, or dispatched to agents too often in one pass, stops the work item until
 a person grants an **override** to go round again. Overrides, like approvals,

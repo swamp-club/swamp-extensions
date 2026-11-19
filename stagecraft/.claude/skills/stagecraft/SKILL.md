@@ -60,11 +60,14 @@ This skill covers **authoring** a factory and **driving** its work items.
 
 1. **`status` first, and after every change.** It is the only state to act on.
    Never act on memory or on what you meant to do. Every write ends its output
-   with the status that follows it, and that counts as reading status. Run one
-   write per command and read its output before the next.
+   with a short status that follows it, and that counts as reading status: the
+   exits, a `needs:` line naming what is still missing, and a `next:` line. Run
+   one write per command and read its output before the next.
 2. **Read a method's output whole.** Run methods without `--log`, which prints
    everything twice. Never filter the output through `grep`, `sed`, `head` or
    `tail`: a dispatch prompt, an exit or a rejection dropped there is missed.
+   For more, not less: `status` prints every exit's reasons, and so does a write
+   given `--input detail=full`.
 3. **Pass back the expectation `status` prints** (`expectedStage`,
    `expectedCycle`, `expectedEra`) on every write except `record_usage`. A
    refused write wrote nothing: read `status` again before retrying.
@@ -77,11 +80,12 @@ This skill covers **authoring** a factory and **driving** its work items.
    decided. An advance you take on your own under rule 5 is yours: it names no
    one, even right after an approval.
 5. **Advance on your own only when it is safe.** Count the ready exits that are
-   neither `(manual)` nor `[human: ...]`. If there is exactly one and no
-   human-gated exit is ready, advance on it. Otherwise stop and ask. Ready
-   manual exits (ways back such as `revise`) are the person's; they do not
-   count, and you never take one unasked. `[approval not required now: ...]` is
-   not a human gate: its condition is false right now, so it does not stop you.
+   neither `(manual)`, `(global)` nor `[human: ...]`. If there is exactly one
+   and no human-gated exit is ready, advance on it. Otherwise stop and ask.
+   Ready manual exits (ways back such as `revise`) and global ones (ways out
+   from any stage, such as `abandon`) are the person's; they do not count, and
+   you never take one unasked. `[approval not required now: ...]` is not a human
+   gate: its condition is false right now, so it does not stop you.
 6. **Record only what happened.** Evidence is what you observed, with the real
    commit, run id and outcome. Evidence `status` lists under `a person records:`
    (such as `plan-feedback`) is the person's: record it only in their words,
@@ -120,6 +124,8 @@ Work-item methods run by type, with the key as the instance:
 means the three `--input expected...=` flags from `status`. Pass
 `--literal-inputs` on every write that carries text (a payload, note, reason or
 title), so swamp stores it as written rather than evaluating a `${{ }}` in it.
+Every write also takes `detail=full`, which prints the full status in place of
+the short one, and a dispatch's whole packet.
 
 | Method            | Inputs                                                                            | Needs the person |
 | ----------------- | --------------------------------------------------------------------------------- | ---------------- |
