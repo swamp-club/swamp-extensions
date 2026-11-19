@@ -70,6 +70,10 @@ const GlobalArgsSchema = z.object({
   ScopeConfiguration: z.string().describe(
     "The scope configuration as a JSON string.",
   ).optional(),
+  SpecializedScopeType: z.enum(["IGW_FIREWALL_SUBNET_CONNECTIVITY_OVERRIDE"])
+    .describe(
+      "Marks the scope as built for one specific use. Omit for a standard scope. A specialized scope cannot be associated with a deployment. Cannot be changed after creation.",
+    ).optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the scope.")
     .optional(),
 });
@@ -80,6 +84,7 @@ const StateSchema = z.object({
   ScopeName: z.string().optional(),
   ScopeDescription: z.string().optional(),
   ScopeConfiguration: z.string().optional(),
+  SpecializedScopeType: z.string().optional(),
   Status: z.string().optional(),
   Version: z.string().optional(),
   UpdatedAt: z.string().optional(),
@@ -100,6 +105,10 @@ const InputsSchema = z.object({
   ScopeConfiguration: z.string().describe(
     "The scope configuration as a JSON string.",
   ).optional(),
+  SpecializedScopeType: z.enum(["IGW_FIREWALL_SUBNET_CONNECTIVITY_OVERRIDE"])
+    .describe(
+      "Marks the scope as built for one specific use. Omit for a standard scope. A specialized scope cannot be associated with a deployment. Cannot be changed after creation.",
+    ).optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the scope.")
     .optional(),
 });
@@ -123,7 +132,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkSecurityManager Scope. Registered at `@swamp/aws/networksecuritymanager/scope`. */
 export const model = {
   type: "@swamp/aws/networksecuritymanager/scope",
-  version: "2026.11.08.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.10.03.1",
@@ -148,6 +157,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
+      description: "Added: SpecializedScopeType",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -263,7 +277,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["ScopeName"],
+          ["ScopeName", "SpecializedScopeType"],
           credentials,
         );
         const handle = await context.writeResource(

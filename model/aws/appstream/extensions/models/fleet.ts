@@ -92,16 +92,14 @@ const GlobalArgsSchema = z.object({
   StreamView: z.string().optional(),
   IamRoleArn: z.string().regex(
     new RegExp(
-      "^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:iam::[0-9]{12}:role/.+$",
+      "^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.-]{0,1023}$",
     ),
   ).optional(),
   MaxSessionsPerInstance: z.number().int().optional(),
   InstanceType: z.string().optional(),
   MaxConcurrentSessions: z.number().int().optional(),
   Tags: z.array(TagSchema).optional(),
-  ImageArn: z.string().max(1024).regex(
-    new RegExp("^arn:[a-z-]+:[a-z-]+:(([a-z]+-)+[0-9])?:([0-9]{12})?:.+$"),
-  ).optional(),
+  ImageArn: z.string().max(1024).optional(),
   RootVolumeConfig: z.object({
     VolumeSizeInGb: z.number().int().optional(),
   }).optional(),
@@ -200,16 +198,14 @@ const InputsSchema = z.object({
   StreamView: z.string().optional(),
   IamRoleArn: z.string().regex(
     new RegExp(
-      "^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:iam::[0-9]{12}:role/.+$",
+      "^arn:aws(?:\\-cn|\\-iso\\-b|\\-iso|\\-us\\-gov)?:[A-Za-z0-9][A-Za-z0-9_/.-]{0,62}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9_/.-]{0,63}:[A-Za-z0-9][A-Za-z0-9:_/+=,@.-]{0,1023}$",
     ),
   ).optional(),
   MaxSessionsPerInstance: z.number().int().optional(),
   InstanceType: z.string().optional(),
   MaxConcurrentSessions: z.number().int().optional(),
   Tags: z.array(TagSchema).optional(),
-  ImageArn: z.string().max(1024).regex(
-    new RegExp("^arn:[a-z-]+:[a-z-]+:(([a-z]+-)+[0-9])?:([0-9]{12})?:.+$"),
-  ).optional(),
+  ImageArn: z.string().max(1024).optional(),
   RootVolumeConfig: z.object({
     VolumeSizeInGb: z.number().int().optional(),
   }).optional(),
@@ -246,7 +242,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AppStream Fleet. Registered at `@swamp/aws/appstream/fleet`. */
 export const model = {
   type: "@swamp/aws/appstream/fleet",
-  version: "2026.11.08.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -265,6 +261,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

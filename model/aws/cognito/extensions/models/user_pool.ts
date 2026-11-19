@@ -39,12 +39,12 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const PasswordPolicySchema = z.object({
-  RequireNumbers: z.boolean().optional(),
   MinimumLength: z.number().int().optional(),
-  TemporaryPasswordValidityDays: z.number().int().optional(),
-  RequireUppercase: z.boolean().optional(),
   RequireLowercase: z.boolean().optional(),
+  RequireNumbers: z.boolean().optional(),
   RequireSymbols: z.boolean().optional(),
+  RequireUppercase: z.boolean().optional(),
+  TemporaryPasswordValidityDays: z.number().int().optional(),
   PasswordHistorySize: z.number().int().optional(),
 });
 
@@ -52,78 +52,78 @@ const SignInPolicySchema = z.object({
   AllowedFirstAuthFactors: z.array(z.string()).optional(),
 });
 
-const StringAttributeConstraintsSchema = z.object({
-  MinLength: z.string().optional(),
-  MaxLength: z.string().optional(),
-});
-
-const NumberAttributeConstraintsSchema = z.object({
-  MinValue: z.string().optional(),
-  MaxValue: z.string().optional(),
-});
-
-const SchemaAttributeSchema = z.object({
-  DeveloperOnlyAttribute: z.boolean().optional(),
-  Mutable: z.boolean().optional(),
-  AttributeDataType: z.string().optional(),
-  StringAttributeConstraints: StringAttributeConstraintsSchema.optional(),
-  Required: z.boolean().optional(),
-  NumberAttributeConstraints: NumberAttributeConstraintsSchema.optional(),
+const RecoveryOptionSchema = z.object({
   Name: z.string().optional(),
+  Priority: z.number().int().optional(),
 });
 
 const InviteMessageTemplateSchema = z.object({
   EmailMessage: z.string().optional(),
-  SMSMessage: z.string().optional(),
   EmailSubject: z.string().optional(),
+  SMSMessage: z.string().optional(),
+});
+
+const CustomEmailSenderSchema = z.object({
+  LambdaVersion: z.string().optional(),
+  LambdaArn: z.string().optional(),
+});
+
+const CustomSMSSenderSchema = z.object({
+  LambdaVersion: z.string().optional(),
+  LambdaArn: z.string().optional(),
+});
+
+const PreTokenGenerationConfigSchema = z.object({
+  LambdaVersion: z.string().optional(),
+  LambdaArn: z.string().optional(),
+});
+
+const InboundFederationSchema = z.object({
+  LambdaVersion: z.string().optional(),
+  LambdaArn: z.string().optional(),
 });
 
 const EumsSmsConfigurationSchema = z.object({
-  InTemplateId: z.string().optional(),
-  InEntityId: z.string().optional(),
-  ExternalId: z.string().optional(),
   CallerArn: z.string(),
-  ConfigurationSetName: z.string().optional(),
-  Region: z.string().optional(),
+  ExternalId: z.string().optional(),
   OriginationIdentity: z.string().optional(),
+  ConfigurationSetName: z.string().optional(),
+  InEntityId: z.string().optional(),
+  InTemplateId: z.string().optional(),
+  Region: z.string().optional(),
 });
 
-const RecoveryOptionSchema = z.object({
-  Priority: z.number().int().optional(),
+const NumberAttributeConstraintsSchema = z.object({
+  MaxValue: z.string().optional(),
+  MinValue: z.string().optional(),
+});
+
+const StringAttributeConstraintsSchema = z.object({
+  MaxLength: z.string().optional(),
+  MinLength: z.string().optional(),
+});
+
+const SchemaAttributeSchema = z.object({
+  AttributeDataType: z.string().optional(),
+  DeveloperOnlyAttribute: z.boolean().optional(),
+  Mutable: z.boolean().optional(),
   Name: z.string().optional(),
+  NumberAttributeConstraints: NumberAttributeConstraintsSchema.optional(),
+  StringAttributeConstraints: StringAttributeConstraintsSchema.optional(),
+  Required: z.boolean().optional(),
 });
 
 const AdvancedSecurityAdditionalFlowsSchema = z.object({
   CustomAuthMode: z.string().optional(),
 });
 
-const InboundFederationSchema = z.object({
-  LambdaArn: z.string().optional(),
-  LambdaVersion: z.string().optional(),
-});
-
-const CustomSMSSenderSchema = z.object({
-  LambdaArn: z.string().optional(),
-  LambdaVersion: z.string().optional(),
-});
-
-const PreTokenGenerationConfigSchema = z.object({
-  LambdaArn: z.string().optional(),
-  LambdaVersion: z.string().optional(),
-});
-
-const CustomEmailSenderSchema = z.object({
-  LambdaArn: z.string().optional(),
-  LambdaVersion: z.string().optional(),
-});
-
 const PasswordPolicyStateSchema = z.object({
-  RequireNumbers: z.boolean(),
   MinimumLength: z.number(),
-  TemporaryPasswordValidityDays: z.number(),
-  RequireUppercase: z.boolean(),
   RequireLowercase: z.boolean(),
+  RequireNumbers: z.boolean(),
   RequireSymbols: z.boolean(),
+  RequireUppercase: z.boolean(),
+  TemporaryPasswordValidityDays: z.number(),
   PasswordHistorySize: z.number(),
 }).partial();
 
@@ -131,69 +131,69 @@ const SignInPolicyStateSchema = z.object({
   AllowedFirstAuthFactors: z.array(z.string()),
 }).partial();
 
-const StringAttributeConstraintsStateSchema = z.object({
-  MinLength: z.string(),
-  MaxLength: z.string(),
-}).partial();
-
-const NumberAttributeConstraintsStateSchema = z.object({
-  MinValue: z.string(),
-  MaxValue: z.string(),
-}).partial();
-
-const SchemaAttributeStateSchema = z.object({
-  DeveloperOnlyAttribute: z.boolean(),
-  Mutable: z.boolean(),
-  AttributeDataType: z.string(),
-  StringAttributeConstraints: StringAttributeConstraintsStateSchema,
-  Required: z.boolean(),
-  NumberAttributeConstraints: NumberAttributeConstraintsStateSchema,
+const RecoveryOptionStateSchema = z.object({
   Name: z.string(),
+  Priority: z.number(),
 }).partial();
 
 const InviteMessageTemplateStateSchema = z.object({
   EmailMessage: z.string(),
-  SMSMessage: z.string(),
   EmailSubject: z.string(),
+  SMSMessage: z.string(),
+}).partial();
+
+const CustomEmailSenderStateSchema = z.object({
+  LambdaVersion: z.string(),
+  LambdaArn: z.string(),
+}).partial();
+
+const CustomSMSSenderStateSchema = z.object({
+  LambdaVersion: z.string(),
+  LambdaArn: z.string(),
+}).partial();
+
+const PreTokenGenerationConfigStateSchema = z.object({
+  LambdaVersion: z.string(),
+  LambdaArn: z.string(),
+}).partial();
+
+const InboundFederationStateSchema = z.object({
+  LambdaVersion: z.string(),
+  LambdaArn: z.string(),
 }).partial();
 
 const EumsSmsConfigurationStateSchema = z.object({
-  InTemplateId: z.string(),
-  InEntityId: z.string(),
-  ExternalId: z.string(),
   CallerArn: z.string(),
-  ConfigurationSetName: z.string(),
-  Region: z.string(),
+  ExternalId: z.string(),
   OriginationIdentity: z.string(),
+  ConfigurationSetName: z.string(),
+  InEntityId: z.string(),
+  InTemplateId: z.string(),
+  Region: z.string(),
 }).partial();
 
-const RecoveryOptionStateSchema = z.object({
-  Priority: z.number(),
+const NumberAttributeConstraintsStateSchema = z.object({
+  MaxValue: z.string(),
+  MinValue: z.string(),
+}).partial();
+
+const StringAttributeConstraintsStateSchema = z.object({
+  MaxLength: z.string(),
+  MinLength: z.string(),
+}).partial();
+
+const SchemaAttributeStateSchema = z.object({
+  AttributeDataType: z.string(),
+  DeveloperOnlyAttribute: z.boolean(),
+  Mutable: z.boolean(),
   Name: z.string(),
+  NumberAttributeConstraints: NumberAttributeConstraintsStateSchema,
+  StringAttributeConstraints: StringAttributeConstraintsStateSchema,
+  Required: z.boolean(),
 }).partial();
 
 const AdvancedSecurityAdditionalFlowsStateSchema = z.object({
   CustomAuthMode: z.string(),
-}).partial();
-
-const InboundFederationStateSchema = z.object({
-  LambdaArn: z.string(),
-  LambdaVersion: z.string(),
-}).partial();
-
-const CustomSMSSenderStateSchema = z.object({
-  LambdaArn: z.string(),
-  LambdaVersion: z.string(),
-}).partial();
-
-const PreTokenGenerationConfigStateSchema = z.object({
-  LambdaArn: z.string(),
-  LambdaVersion: z.string(),
-}).partial();
-
-const CustomEmailSenderStateSchema = z.object({
-  LambdaArn: z.string(),
-  LambdaVersion: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -212,11 +212,65 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  UserPoolTags: z.record(z.string(), z.string()).optional(),
+  UserPoolName: z.string().min(1).max(128).optional(),
   Policies: z.object({
     PasswordPolicy: PasswordPolicySchema.optional(),
     SignInPolicy: SignInPolicySchema.optional(),
   }).optional(),
+  AccountRecoverySetting: z.object({
+    RecoveryMechanisms: z.array(RecoveryOptionSchema).optional(),
+  }).optional(),
+  AdminCreateUserConfig: z.object({
+    AllowAdminCreateUserOnly: z.boolean().optional(),
+    InviteMessageTemplate: InviteMessageTemplateSchema.optional(),
+    UnusedAccountValidityDays: z.number().int().optional(),
+  }).optional(),
+  AliasAttributes: z.array(z.string()).optional(),
+  UsernameAttributes: z.array(z.string()).optional(),
+  AutoVerifiedAttributes: z.array(z.string()).optional(),
+  DeviceConfiguration: z.object({
+    ChallengeRequiredOnNewDevice: z.boolean().optional(),
+    DeviceOnlyRememberedOnUserPrompt: z.boolean().optional(),
+  }).optional(),
+  EmailConfiguration: z.object({
+    ReplyToEmailAddress: z.string().optional(),
+    SourceArn: z.string().optional(),
+    From: z.string().optional(),
+    ConfigurationSet: z.string().optional(),
+    EmailSendingAccount: z.string().optional(),
+  }).optional(),
+  EmailVerificationMessage: z.string().min(6).max(20000).optional(),
+  EmailVerificationSubject: z.string().min(1).max(140).optional(),
+  DeletionProtection: z.string().optional(),
+  LambdaConfig: z.object({
+    CreateAuthChallenge: z.string().optional(),
+    CustomMessage: z.string().optional(),
+    DefineAuthChallenge: z.string().optional(),
+    PostAuthentication: z.string().optional(),
+    PostConfirmation: z.string().optional(),
+    PreAuthentication: z.string().optional(),
+    PreSignUp: z.string().optional(),
+    VerifyAuthChallengeResponse: z.string().optional(),
+    UserMigration: z.string().optional(),
+    PreTokenGeneration: z.string().optional(),
+    CustomEmailSender: CustomEmailSenderSchema.optional(),
+    CustomSMSSender: CustomSMSSenderSchema.optional(),
+    KMSKeyID: z.string().optional(),
+    PreTokenGenerationConfig: PreTokenGenerationConfigSchema.optional(),
+    InboundFederation: InboundFederationSchema.optional(),
+  }).optional(),
+  MfaConfiguration: z.string().optional(),
+  EnabledMfas: z.array(z.string()).optional(),
+  SmsAuthenticationMessage: z.string().min(6).max(140).optional(),
+  EmailAuthenticationMessage: z.string().min(6).max(20000).optional(),
+  EmailAuthenticationSubject: z.string().min(1).max(140).optional(),
+  SmsConfiguration: z.object({
+    ExternalId: z.string().optional(),
+    SnsCallerArn: z.string().optional(),
+    SnsRegion: z.string().optional(),
+    EumsSms: EumsSmsConfigurationSchema.optional(),
+  }).optional(),
+  SmsVerificationMessage: z.string().min(6).max(140).optional(),
   KeyConfiguration: z.object({
     KeyType: z.enum(["AWS_OWNED_KEY", "CUSTOMER_MANAGED_KEY"]).optional(),
     KmsKeyArn: z.string().regex(
@@ -225,188 +279,148 @@ const GlobalArgsSchema = z.object({
       ),
     ).optional(),
   }).optional(),
-  Schema: z.array(SchemaAttributeSchema).optional(),
-  AdminCreateUserConfig: z.object({
-    InviteMessageTemplate: InviteMessageTemplateSchema.optional(),
-    UnusedAccountValidityDays: z.number().int().optional(),
-    AllowAdminCreateUserOnly: z.boolean().optional(),
-  }).optional(),
-  UserPoolTier: z.enum(["LITE", "ESSENTIALS", "PLUS"]).optional(),
-  UsernameConfiguration: z.object({
-    CaseSensitive: z.boolean().optional(),
-  }).optional(),
-  UserPoolName: z.string().min(1).max(128).optional(),
-  SmsVerificationMessage: z.string().min(6).max(140).optional(),
-  UserAttributeUpdateSettings: z.object({
-    AttributesRequireVerificationBeforeUpdate: z.array(z.string()),
-  }).optional(),
-  EmailConfiguration: z.object({
-    ReplyToEmailAddress: z.string().optional(),
-    ConfigurationSet: z.string().optional(),
-    EmailSendingAccount: z.string().optional(),
-    SourceArn: z.string().optional(),
-    From: z.string().optional(),
-  }).optional(),
-  SmsConfiguration: z.object({
-    SnsRegion: z.string().optional(),
-    ExternalId: z.string().optional(),
-    EumsSms: EumsSmsConfigurationSchema.optional(),
-    SnsCallerArn: z.string().optional(),
-  }).optional(),
-  EmailVerificationSubject: z.string().min(1).max(140).optional(),
   WebAuthnRelyingPartyID: z.string().min(1).max(63).optional(),
-  EmailAuthenticationSubject: z.string().min(1).max(140).optional(),
-  AccountRecoverySetting: z.object({
-    RecoveryMechanisms: z.array(RecoveryOptionSchema).optional(),
-  }).optional(),
-  VerificationMessageTemplate: z.object({
-    EmailMessageByLink: z.string().optional(),
-    EmailMessage: z.string().optional(),
-    SmsMessage: z.string().optional(),
-    EmailSubject: z.string().optional(),
-    DefaultEmailOption: z.string().optional(),
-    EmailSubjectByLink: z.string().optional(),
-  }).optional(),
-  IssuerConfiguration: z.object({
-    Type: z.enum(["ORIGINAL", "UPDATED"]).optional(),
-  }).optional(),
-  MfaConfiguration: z.string().optional(),
-  DeletionProtection: z.string().optional(),
+  WebAuthnUserVerification: z.string().min(1).max(9).optional(),
   WebAuthnFactorConfiguration: z.enum([
     "SINGLE_FACTOR",
     "MULTI_FACTOR_WITH_USER_VERIFICATION",
   ]).optional(),
-  SmsAuthenticationMessage: z.string().min(6).max(140).optional(),
-  WebAuthnUserVerification: z.string().min(1).max(9).optional(),
+  Schema: z.array(SchemaAttributeSchema).optional(),
+  UsernameConfiguration: z.object({
+    CaseSensitive: z.boolean().optional(),
+  }).optional(),
+  UserAttributeUpdateSettings: z.object({
+    AttributesRequireVerificationBeforeUpdate: z.array(z.string()),
+  }).optional(),
+  UserPoolTags: z.record(z.string(), z.string()).optional(),
+  VerificationMessageTemplate: z.object({
+    DefaultEmailOption: z.string().optional(),
+    EmailMessage: z.string().optional(),
+    EmailMessageByLink: z.string().optional(),
+    EmailSubject: z.string().optional(),
+    EmailSubjectByLink: z.string().optional(),
+    SmsMessage: z.string().optional(),
+  }).optional(),
   UserPoolAddOns: z.object({
+    AdvancedSecurityMode: z.string().optional(),
     AdvancedSecurityAdditionalFlows: AdvancedSecurityAdditionalFlowsSchema
       .optional(),
-    AdvancedSecurityMode: z.string().optional(),
   }).optional(),
-  EmailAuthenticationMessage: z.string().min(6).max(20000).optional(),
-  AliasAttributes: z.array(z.string()).optional(),
-  EnabledMfas: z.array(z.string()).optional(),
-  LambdaConfig: z.object({
-    CreateAuthChallenge: z.string().optional(),
-    PreSignUp: z.string().optional(),
-    KMSKeyID: z.string().optional(),
-    UserMigration: z.string().optional(),
-    PostAuthentication: z.string().optional(),
-    VerifyAuthChallengeResponse: z.string().optional(),
-    PreAuthentication: z.string().optional(),
-    DefineAuthChallenge: z.string().optional(),
-    PreTokenGeneration: z.string().optional(),
-    InboundFederation: InboundFederationSchema.optional(),
-    CustomSMSSender: CustomSMSSenderSchema.optional(),
-    PostConfirmation: z.string().optional(),
-    CustomMessage: z.string().optional(),
-    PreTokenGenerationConfig: PreTokenGenerationConfigSchema.optional(),
-    CustomEmailSender: CustomEmailSenderSchema.optional(),
+  DcrConfiguration: z.object({
+    EnableStatus: z.enum(["Enabled", "Disabled"]).optional(),
+    OpenDcrEnabled: z.boolean().optional(),
+    AuthenticatedGrantTypes: z.array(z.string()).optional(),
+    OpenDcrGrantTypes: z.array(z.string()).optional(),
+    AllowedScopes: z.array(z.string()).optional(),
   }).optional(),
-  UsernameAttributes: z.array(z.string()).optional(),
-  AutoVerifiedAttributes: z.array(z.string()).optional(),
-  DeviceConfiguration: z.object({
-    DeviceOnlyRememberedOnUserPrompt: z.boolean().optional(),
-    ChallengeRequiredOnNewDevice: z.boolean().optional(),
+  UserPoolTier: z.enum(["LITE", "ESSENTIALS", "PLUS"]).optional(),
+  IssuerConfiguration: z.object({
+    Type: z.enum(["ORIGINAL", "UPDATED"]).optional(),
   }).optional(),
-  EmailVerificationMessage: z.string().min(6).max(20000).optional(),
 });
 
 const StateSchema = z.object({
-  UserPoolTags: z.record(z.string(), z.unknown()).optional(),
+  UserPoolName: z.string().optional(),
   Policies: z.object({
     PasswordPolicy: PasswordPolicyStateSchema,
     SignInPolicy: SignInPolicyStateSchema,
   }).partial().optional(),
+  AccountRecoverySetting: z.object({
+    RecoveryMechanisms: z.array(RecoveryOptionStateSchema),
+  }).partial().optional(),
+  AdminCreateUserConfig: z.object({
+    AllowAdminCreateUserOnly: z.boolean(),
+    InviteMessageTemplate: InviteMessageTemplateStateSchema,
+    UnusedAccountValidityDays: z.number(),
+  }).partial().optional(),
+  AliasAttributes: z.array(z.string()).optional(),
+  UsernameAttributes: z.array(z.string()).optional(),
+  AutoVerifiedAttributes: z.array(z.string()).optional(),
+  DeviceConfiguration: z.object({
+    ChallengeRequiredOnNewDevice: z.boolean(),
+    DeviceOnlyRememberedOnUserPrompt: z.boolean(),
+  }).partial().optional(),
+  EmailConfiguration: z.object({
+    ReplyToEmailAddress: z.string(),
+    SourceArn: z.string(),
+    From: z.string(),
+    ConfigurationSet: z.string(),
+    EmailSendingAccount: z.string(),
+  }).partial().optional(),
+  EmailVerificationMessage: z.string().optional(),
+  EmailVerificationSubject: z.string().optional(),
+  DeletionProtection: z.string().optional(),
+  LambdaConfig: z.object({
+    CreateAuthChallenge: z.string(),
+    CustomMessage: z.string(),
+    DefineAuthChallenge: z.string(),
+    PostAuthentication: z.string(),
+    PostConfirmation: z.string(),
+    PreAuthentication: z.string(),
+    PreSignUp: z.string(),
+    VerifyAuthChallengeResponse: z.string(),
+    UserMigration: z.string(),
+    PreTokenGeneration: z.string(),
+    CustomEmailSender: CustomEmailSenderStateSchema,
+    CustomSMSSender: CustomSMSSenderStateSchema,
+    KMSKeyID: z.string(),
+    PreTokenGenerationConfig: PreTokenGenerationConfigStateSchema,
+    InboundFederation: InboundFederationStateSchema,
+  }).partial().optional(),
+  MfaConfiguration: z.string().optional(),
+  EnabledMfas: z.array(z.string()).optional(),
+  SmsAuthenticationMessage: z.string().optional(),
+  EmailAuthenticationMessage: z.string().optional(),
+  EmailAuthenticationSubject: z.string().optional(),
+  SmsConfiguration: z.object({
+    ExternalId: z.string(),
+    SnsCallerArn: z.string(),
+    SnsRegion: z.string(),
+    EumsSms: EumsSmsConfigurationStateSchema,
+  }).partial().optional(),
+  SmsVerificationMessage: z.string().optional(),
   KeyConfiguration: z.object({
     KeyType: z.string(),
     KmsKeyArn: z.string(),
   }).partial().optional(),
+  WebAuthnRelyingPartyID: z.string().optional(),
+  WebAuthnUserVerification: z.string().optional(),
+  WebAuthnFactorConfiguration: z.string().optional(),
   Schema: z.array(SchemaAttributeStateSchema).optional(),
-  AdminCreateUserConfig: z.object({
-    InviteMessageTemplate: InviteMessageTemplateStateSchema,
-    UnusedAccountValidityDays: z.number(),
-    AllowAdminCreateUserOnly: z.boolean(),
-  }).partial().optional(),
-  UserPoolTier: z.string().optional(),
   UsernameConfiguration: z.object({
     CaseSensitive: z.boolean(),
   }).partial().optional(),
-  UserPoolName: z.string().optional(),
-  SmsVerificationMessage: z.string().optional(),
   UserAttributeUpdateSettings: z.object({
     AttributesRequireVerificationBeforeUpdate: z.array(z.string()),
   }).partial().optional(),
-  EmailConfiguration: z.object({
-    ReplyToEmailAddress: z.string(),
-    ConfigurationSet: z.string(),
-    EmailSendingAccount: z.string(),
-    SourceArn: z.string(),
-    From: z.string(),
-  }).partial().optional(),
-  SmsConfiguration: z.object({
-    SnsRegion: z.string(),
-    ExternalId: z.string(),
-    EumsSms: EumsSmsConfigurationStateSchema,
-    SnsCallerArn: z.string(),
-  }).partial().optional(),
-  EmailVerificationSubject: z.string().optional(),
-  WebAuthnRelyingPartyID: z.string().optional(),
-  EmailAuthenticationSubject: z.string().optional(),
-  AccountRecoverySetting: z.object({
-    RecoveryMechanisms: z.array(RecoveryOptionStateSchema),
-  }).partial().optional(),
+  UserPoolTags: z.record(z.string(), z.unknown()).optional(),
   VerificationMessageTemplate: z.object({
-    EmailMessageByLink: z.string(),
-    EmailMessage: z.string(),
-    SmsMessage: z.string(),
-    EmailSubject: z.string(),
     DefaultEmailOption: z.string(),
+    EmailMessage: z.string(),
+    EmailMessageByLink: z.string(),
+    EmailSubject: z.string(),
     EmailSubjectByLink: z.string(),
+    SmsMessage: z.string(),
   }).partial().optional(),
+  UserPoolAddOns: z.object({
+    AdvancedSecurityMode: z.string(),
+    AdvancedSecurityAdditionalFlows: AdvancedSecurityAdditionalFlowsStateSchema,
+  }).partial().optional(),
+  DcrConfiguration: z.object({
+    EnableStatus: z.string(),
+    OpenDcrEnabled: z.boolean(),
+    AuthenticatedGrantTypes: z.array(z.string()),
+    OpenDcrGrantTypes: z.array(z.string()),
+    AllowedScopes: z.array(z.string()),
+  }).partial().optional(),
+  ProviderName: z.string().optional(),
+  ProviderURL: z.string().optional(),
+  Arn: z.string().optional(),
+  UserPoolId: z.string(),
+  UserPoolTier: z.string().optional(),
   IssuerConfiguration: z.object({
     Type: z.string(),
   }).partial().optional(),
-  ProviderURL: z.string().optional(),
-  MfaConfiguration: z.string().optional(),
-  DeletionProtection: z.string().optional(),
-  WebAuthnFactorConfiguration: z.string().optional(),
-  SmsAuthenticationMessage: z.string().optional(),
-  WebAuthnUserVerification: z.string().optional(),
-  UserPoolAddOns: z.object({
-    AdvancedSecurityAdditionalFlows: AdvancedSecurityAdditionalFlowsStateSchema,
-    AdvancedSecurityMode: z.string(),
-  }).partial().optional(),
-  ProviderName: z.string().optional(),
-  UserPoolId: z.string(),
-  EmailAuthenticationMessage: z.string().optional(),
-  AliasAttributes: z.array(z.string()).optional(),
-  EnabledMfas: z.array(z.string()).optional(),
-  LambdaConfig: z.object({
-    CreateAuthChallenge: z.string(),
-    PreSignUp: z.string(),
-    KMSKeyID: z.string(),
-    UserMigration: z.string(),
-    PostAuthentication: z.string(),
-    VerifyAuthChallengeResponse: z.string(),
-    PreAuthentication: z.string(),
-    DefineAuthChallenge: z.string(),
-    PreTokenGeneration: z.string(),
-    InboundFederation: InboundFederationStateSchema,
-    CustomSMSSender: CustomSMSSenderStateSchema,
-    PostConfirmation: z.string(),
-    CustomMessage: z.string(),
-    PreTokenGenerationConfig: PreTokenGenerationConfigStateSchema,
-    CustomEmailSender: CustomEmailSenderStateSchema,
-  }).partial().optional(),
-  Arn: z.string().optional(),
-  UsernameAttributes: z.array(z.string()).optional(),
-  AutoVerifiedAttributes: z.array(z.string()).optional(),
-  DeviceConfiguration: z.object({
-    DeviceOnlyRememberedOnUserPrompt: z.boolean(),
-    ChallengeRequiredOnNewDevice: z.boolean(),
-  }).partial().optional(),
-  EmailVerificationMessage: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -417,11 +431,65 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  UserPoolTags: z.record(z.string(), z.string()).optional(),
+  UserPoolName: z.string().min(1).max(128).optional(),
   Policies: z.object({
     PasswordPolicy: PasswordPolicySchema.optional(),
     SignInPolicy: SignInPolicySchema.optional(),
   }).optional(),
+  AccountRecoverySetting: z.object({
+    RecoveryMechanisms: z.array(RecoveryOptionSchema).optional(),
+  }).optional(),
+  AdminCreateUserConfig: z.object({
+    AllowAdminCreateUserOnly: z.boolean().optional(),
+    InviteMessageTemplate: InviteMessageTemplateSchema.optional(),
+    UnusedAccountValidityDays: z.number().int().optional(),
+  }).optional(),
+  AliasAttributes: z.array(z.string()).optional(),
+  UsernameAttributes: z.array(z.string()).optional(),
+  AutoVerifiedAttributes: z.array(z.string()).optional(),
+  DeviceConfiguration: z.object({
+    ChallengeRequiredOnNewDevice: z.boolean().optional(),
+    DeviceOnlyRememberedOnUserPrompt: z.boolean().optional(),
+  }).optional(),
+  EmailConfiguration: z.object({
+    ReplyToEmailAddress: z.string().optional(),
+    SourceArn: z.string().optional(),
+    From: z.string().optional(),
+    ConfigurationSet: z.string().optional(),
+    EmailSendingAccount: z.string().optional(),
+  }).optional(),
+  EmailVerificationMessage: z.string().min(6).max(20000).optional(),
+  EmailVerificationSubject: z.string().min(1).max(140).optional(),
+  DeletionProtection: z.string().optional(),
+  LambdaConfig: z.object({
+    CreateAuthChallenge: z.string().optional(),
+    CustomMessage: z.string().optional(),
+    DefineAuthChallenge: z.string().optional(),
+    PostAuthentication: z.string().optional(),
+    PostConfirmation: z.string().optional(),
+    PreAuthentication: z.string().optional(),
+    PreSignUp: z.string().optional(),
+    VerifyAuthChallengeResponse: z.string().optional(),
+    UserMigration: z.string().optional(),
+    PreTokenGeneration: z.string().optional(),
+    CustomEmailSender: CustomEmailSenderSchema.optional(),
+    CustomSMSSender: CustomSMSSenderSchema.optional(),
+    KMSKeyID: z.string().optional(),
+    PreTokenGenerationConfig: PreTokenGenerationConfigSchema.optional(),
+    InboundFederation: InboundFederationSchema.optional(),
+  }).optional(),
+  MfaConfiguration: z.string().optional(),
+  EnabledMfas: z.array(z.string()).optional(),
+  SmsAuthenticationMessage: z.string().min(6).max(140).optional(),
+  EmailAuthenticationMessage: z.string().min(6).max(20000).optional(),
+  EmailAuthenticationSubject: z.string().min(1).max(140).optional(),
+  SmsConfiguration: z.object({
+    ExternalId: z.string().optional(),
+    SnsCallerArn: z.string().optional(),
+    SnsRegion: z.string().optional(),
+    EumsSms: EumsSmsConfigurationSchema.optional(),
+  }).optional(),
+  SmsVerificationMessage: z.string().min(6).max(140).optional(),
   KeyConfiguration: z.object({
     KeyType: z.enum(["AWS_OWNED_KEY", "CUSTOMER_MANAGED_KEY"]).optional(),
     KmsKeyArn: z.string().regex(
@@ -430,91 +498,44 @@ const InputsSchema = z.object({
       ),
     ).optional(),
   }).optional(),
-  Schema: z.array(SchemaAttributeSchema).optional(),
-  AdminCreateUserConfig: z.object({
-    InviteMessageTemplate: InviteMessageTemplateSchema.optional(),
-    UnusedAccountValidityDays: z.number().int().optional(),
-    AllowAdminCreateUserOnly: z.boolean().optional(),
-  }).optional(),
-  UserPoolTier: z.enum(["LITE", "ESSENTIALS", "PLUS"]).optional(),
-  UsernameConfiguration: z.object({
-    CaseSensitive: z.boolean().optional(),
-  }).optional(),
-  UserPoolName: z.string().min(1).max(128).optional(),
-  SmsVerificationMessage: z.string().min(6).max(140).optional(),
-  UserAttributeUpdateSettings: z.object({
-    AttributesRequireVerificationBeforeUpdate: z.array(z.string()).optional(),
-  }).optional(),
-  EmailConfiguration: z.object({
-    ReplyToEmailAddress: z.string().optional(),
-    ConfigurationSet: z.string().optional(),
-    EmailSendingAccount: z.string().optional(),
-    SourceArn: z.string().optional(),
-    From: z.string().optional(),
-  }).optional(),
-  SmsConfiguration: z.object({
-    SnsRegion: z.string().optional(),
-    ExternalId: z.string().optional(),
-    EumsSms: EumsSmsConfigurationSchema.optional(),
-    SnsCallerArn: z.string().optional(),
-  }).optional(),
-  EmailVerificationSubject: z.string().min(1).max(140).optional(),
   WebAuthnRelyingPartyID: z.string().min(1).max(63).optional(),
-  EmailAuthenticationSubject: z.string().min(1).max(140).optional(),
-  AccountRecoverySetting: z.object({
-    RecoveryMechanisms: z.array(RecoveryOptionSchema).optional(),
-  }).optional(),
-  VerificationMessageTemplate: z.object({
-    EmailMessageByLink: z.string().optional(),
-    EmailMessage: z.string().optional(),
-    SmsMessage: z.string().optional(),
-    EmailSubject: z.string().optional(),
-    DefaultEmailOption: z.string().optional(),
-    EmailSubjectByLink: z.string().optional(),
-  }).optional(),
-  IssuerConfiguration: z.object({
-    Type: z.enum(["ORIGINAL", "UPDATED"]).optional(),
-  }).optional(),
-  MfaConfiguration: z.string().optional(),
-  DeletionProtection: z.string().optional(),
+  WebAuthnUserVerification: z.string().min(1).max(9).optional(),
   WebAuthnFactorConfiguration: z.enum([
     "SINGLE_FACTOR",
     "MULTI_FACTOR_WITH_USER_VERIFICATION",
   ]).optional(),
-  SmsAuthenticationMessage: z.string().min(6).max(140).optional(),
-  WebAuthnUserVerification: z.string().min(1).max(9).optional(),
+  Schema: z.array(SchemaAttributeSchema).optional(),
+  UsernameConfiguration: z.object({
+    CaseSensitive: z.boolean().optional(),
+  }).optional(),
+  UserAttributeUpdateSettings: z.object({
+    AttributesRequireVerificationBeforeUpdate: z.array(z.string()).optional(),
+  }).optional(),
+  UserPoolTags: z.record(z.string(), z.string()).optional(),
+  VerificationMessageTemplate: z.object({
+    DefaultEmailOption: z.string().optional(),
+    EmailMessage: z.string().optional(),
+    EmailMessageByLink: z.string().optional(),
+    EmailSubject: z.string().optional(),
+    EmailSubjectByLink: z.string().optional(),
+    SmsMessage: z.string().optional(),
+  }).optional(),
   UserPoolAddOns: z.object({
+    AdvancedSecurityMode: z.string().optional(),
     AdvancedSecurityAdditionalFlows: AdvancedSecurityAdditionalFlowsSchema
       .optional(),
-    AdvancedSecurityMode: z.string().optional(),
   }).optional(),
-  EmailAuthenticationMessage: z.string().min(6).max(20000).optional(),
-  AliasAttributes: z.array(z.string()).optional(),
-  EnabledMfas: z.array(z.string()).optional(),
-  LambdaConfig: z.object({
-    CreateAuthChallenge: z.string().optional(),
-    PreSignUp: z.string().optional(),
-    KMSKeyID: z.string().optional(),
-    UserMigration: z.string().optional(),
-    PostAuthentication: z.string().optional(),
-    VerifyAuthChallengeResponse: z.string().optional(),
-    PreAuthentication: z.string().optional(),
-    DefineAuthChallenge: z.string().optional(),
-    PreTokenGeneration: z.string().optional(),
-    InboundFederation: InboundFederationSchema.optional(),
-    CustomSMSSender: CustomSMSSenderSchema.optional(),
-    PostConfirmation: z.string().optional(),
-    CustomMessage: z.string().optional(),
-    PreTokenGenerationConfig: PreTokenGenerationConfigSchema.optional(),
-    CustomEmailSender: CustomEmailSenderSchema.optional(),
+  DcrConfiguration: z.object({
+    EnableStatus: z.enum(["Enabled", "Disabled"]).optional(),
+    OpenDcrEnabled: z.boolean().optional(),
+    AuthenticatedGrantTypes: z.array(z.string()).optional(),
+    OpenDcrGrantTypes: z.array(z.string()).optional(),
+    AllowedScopes: z.array(z.string()).optional(),
   }).optional(),
-  UsernameAttributes: z.array(z.string()).optional(),
-  AutoVerifiedAttributes: z.array(z.string()).optional(),
-  DeviceConfiguration: z.object({
-    DeviceOnlyRememberedOnUserPrompt: z.boolean().optional(),
-    ChallengeRequiredOnNewDevice: z.boolean().optional(),
+  UserPoolTier: z.enum(["LITE", "ESSENTIALS", "PLUS"]).optional(),
+  IssuerConfiguration: z.object({
+    Type: z.enum(["ORIGINAL", "UPDATED"]).optional(),
   }).optional(),
-  EmailVerificationMessage: z.string().min(6).max(20000).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -536,7 +557,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Cognito UserPool. Registered at `@swamp/aws/cognito/user-pool`. */
 export const model = {
   type: "@swamp/aws/cognito/user-pool",
-  version: "2026.11.08.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -621,6 +642,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
+      description: "Added: DcrConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

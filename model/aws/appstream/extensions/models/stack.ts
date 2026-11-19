@@ -199,10 +199,16 @@ const GlobalArgsSchema = z.object({
       "The image format for agent screen captures.",
     ),
     S3BucketArn: z.string().describe(
-      "The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored. Required when ScreenshotsUploadEnabled is true.",
+      "The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots and Replay Session artifacts are stored. Required when ScreenshotsUploadEnabled or ReplaySessionEnabled is true.",
     ).optional(),
     ScreenshotsUploadEnabled: z.boolean().describe(
       "Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.",
+    ).optional(),
+    ReplaySessionEnabled: z.boolean().describe(
+      "Indicates whether Replay Session is enabled for agent sessions. WorkSpaces Applications delivers a video combining session screenshots, a transcript, and a report for each session. Requires the COMPUTER_VISION agent action. Setting this attribute to false also removes the KmsKeyArn value from the stack.",
+    ).optional(),
+    KmsKeyArn: z.string().describe(
+      "The Amazon Resource Name (ARN) of the customer managed symmetric encryption KMS key that encrypts Replay Session artifacts while WorkSpaces Applications processes them. The key must be in the same Region as the stack, and ReplaySessionEnabled must be true. To remove the key, use AttributesToDelete with the AGENT_ACCESS_CONFIG_KMS_KEY_ARN value.",
     ).optional(),
     UserControlMode: z.string().describe(
       "The user control mode for agent sessions. This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.",
@@ -244,6 +250,8 @@ const StateSchema = z.object({
     ScreenImageFormat: z.string(),
     S3BucketArn: z.string(),
     ScreenshotsUploadEnabled: z.boolean(),
+    ReplaySessionEnabled: z.boolean(),
+    KmsKeyArn: z.string(),
     UserControlMode: z.string(),
   }).partial().optional(),
   StorageConnectorAuthentication: z.string().optional(),
@@ -319,10 +327,16 @@ const InputsSchema = z.object({
       "The image format for agent screen captures.",
     ).optional(),
     S3BucketArn: z.string().describe(
-      "The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored. Required when ScreenshotsUploadEnabled is true.",
+      "The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots and Replay Session artifacts are stored. Required when ScreenshotsUploadEnabled or ReplaySessionEnabled is true.",
     ).optional(),
     ScreenshotsUploadEnabled: z.boolean().describe(
       "Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.",
+    ).optional(),
+    ReplaySessionEnabled: z.boolean().describe(
+      "Indicates whether Replay Session is enabled for agent sessions. WorkSpaces Applications delivers a video combining session screenshots, a transcript, and a report for each session. Requires the COMPUTER_VISION agent action. Setting this attribute to false also removes the KmsKeyArn value from the stack.",
+    ).optional(),
+    KmsKeyArn: z.string().describe(
+      "The Amazon Resource Name (ARN) of the customer managed symmetric encryption KMS key that encrypts Replay Session artifacts while WorkSpaces Applications processes them. The key must be in the same Region as the stack, and ReplaySessionEnabled must be true. To remove the key, use AttributesToDelete with the AGENT_ACCESS_CONFIG_KMS_KEY_ARN value.",
     ).optional(),
     UserControlMode: z.string().describe(
       "The user control mode for agent sessions. This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.",
@@ -354,7 +368,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AppStream Stack. Registered at `@swamp/aws/appstream/stack`. */
 export const model = {
   type: "@swamp/aws/appstream/stack",
-  version: "2026.11.08.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -433,6 +447,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

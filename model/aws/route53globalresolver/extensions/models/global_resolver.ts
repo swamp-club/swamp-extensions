@@ -73,6 +73,13 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   ObservabilityRegion: z.string().min(1).max(32).optional(),
   IpAddressType: z.enum(["IPV4", "DUAL_STACK"]).optional(),
+  PublicIpStatus: z.enum([
+    "ENABLED_RESERVED",
+    "DISABLED_RESERVED",
+    "DISABLED_RELEASED",
+  ]).describe(
+    "Whether the Global Resolver's public IP addresses are enabled and reserved. Change it one step at a time: ENABLED_RESERVED  DISABLED_RESERVED, DISABLED_RESERVED -> DISABLED_RELEASED, DISABLED_RELEASED -> ENABLED_RESERVED (new public IP addresses). DISABLED_RELEASED gives the public IP addresses back and cannot be undone. DISABLED_RESERVED is not allowed at create.",
+  ).optional(),
   ClientToken: z.string().min(1).max(256).optional(),
   Tags: z.array(TagSchema).optional(),
 });
@@ -88,6 +95,7 @@ const StateSchema = z.object({
   IPv4Addresses: z.array(z.string()).optional(),
   IPv6Addresses: z.array(z.string()).optional(),
   IpAddressType: z.string().optional(),
+  PublicIpStatus: z.string().optional(),
   Status: z.string().optional(),
   CreatedAt: z.string().optional(),
   UpdatedAt: z.string().optional(),
@@ -112,6 +120,13 @@ const InputsSchema = z.object({
   ).optional(),
   ObservabilityRegion: z.string().min(1).max(32).optional(),
   IpAddressType: z.enum(["IPV4", "DUAL_STACK"]).optional(),
+  PublicIpStatus: z.enum([
+    "ENABLED_RESERVED",
+    "DISABLED_RESERVED",
+    "DISABLED_RELEASED",
+  ]).describe(
+    "Whether the Global Resolver's public IP addresses are enabled and reserved. Change it one step at a time: ENABLED_RESERVED  DISABLED_RESERVED, DISABLED_RESERVED -> DISABLED_RELEASED, DISABLED_RELEASED -> ENABLED_RESERVED (new public IP addresses). DISABLED_RELEASED gives the public IP addresses back and cannot be undone. DISABLED_RESERVED is not allowed at create.",
+  ).optional(),
   ClientToken: z.string().min(1).max(256).optional(),
   Tags: z.array(TagSchema).optional(),
 });
@@ -135,7 +150,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53GlobalResolver GlobalResolver. Registered at `@swamp/aws/route53globalresolver/global-resolver`. */
 export const model = {
   type: "@swamp/aws/route53globalresolver/global-resolver",
-  version: "2026.11.08.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -215,6 +230,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
+      description: "Added: PublicIpStatus",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

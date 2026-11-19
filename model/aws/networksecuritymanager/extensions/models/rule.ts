@@ -65,8 +65,9 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   RuleName: z.string().describe("The name of the rule.").optional(),
-  FirewallType: z.enum(["WAF"]).describe("The type of firewall for this rule.")
-    .optional(),
+  FirewallType: z.enum(["WAF", "IGW_FIREWALL"]).describe(
+    "The type of firewall for this rule.",
+  ).optional(),
   RuleType: z.enum(["CONFIGURATION", "INSPECTION"]).describe(
     "The type of rule.",
   ).optional(),
@@ -100,8 +101,9 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   RuleName: z.string().describe("The name of the rule.").optional(),
-  FirewallType: z.enum(["WAF"]).describe("The type of firewall for this rule.")
-    .optional(),
+  FirewallType: z.enum(["WAF", "IGW_FIREWALL"]).describe(
+    "The type of firewall for this rule.",
+  ).optional(),
   RuleType: z.enum(["CONFIGURATION", "INSPECTION"]).describe(
     "The type of rule.",
   ).optional(),
@@ -131,7 +133,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkSecurityManager Rule. Registered at `@swamp/aws/networksecuritymanager/rule`. */
 export const model = {
   type: "@swamp/aws/networksecuritymanager/rule",
-  version: "2026.11.08.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.10.03.1",
@@ -155,6 +157,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

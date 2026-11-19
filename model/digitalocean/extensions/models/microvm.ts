@@ -89,8 +89,14 @@ const GlobalArgsSchema = z.object({
       domain: z.string().optional(),
       ip: z.string().optional(),
     })).optional(),
+    credentials: z.array(z.object({
+      host: z.string(),
+      path_prefix: z.string().optional(),
+      scheme: z.enum(["bearer", "raw"]).optional(),
+      secret: z.string().max(8192).meta({ sensitive: true }),
+    })).optional(),
   }).describe(
-    "An outbound allow list. A destination that matches any rule is allowed; `default_action` decides every other destination. Only valid with `public` networking, and fixed at create: there is no way to change it later. With a policy set, direct connections out of the MicroVM are dropped; only HTTP and HTTPS through the platform proxy to the allowed destinations works, so clients must honor the injected `HTTP_PROXY` / `HTTPS_PROXY` environment. The registries needed to pull the workload image are allowed automatically. On a MicroVM this is the policy set at create, exactly as supplied. On a checkpoint it is the policy a restored MicroVM inherits; a restore cannot change it. Omitted when egress is unrestricted.",
+    "An outbound allow list. A destination that matches any rule is allowed; `default_action` decides every other destination. Only valid with `public` networking, and fixed at create: there is no way to change it later. With a policy set, direct connections out of the MicroVM are dropped; only HTTP and HTTPS through the platform proxy to the allowed destinations works, so clients must honor the injected `HTTP_PROXY` / `HTTPS_PROXY` environment. The registries needed to pull the workload image are allowed automatically. On a MicroVM this is the policy set at create, as supplied, except that credential secrets are never returned. On a checkpoint it is the policy a restored MicroVM inherits; a restore cannot change it. Omitted when egress is unrestricted.",
   ).optional(),
   project_id: z.string().describe(
     "The project to place the MicroVM in. Omit to use the team's default project. A project that does not belong to the team is rejected.",
@@ -145,6 +151,12 @@ const ResourceSchema = z.object({
     rules: z.array(z.object({
       domain: z.string().optional(),
       ip: z.string().optional(),
+    })).optional(),
+    credentials: z.array(z.object({
+      host: z.string().optional(),
+      path_prefix: z.string().optional(),
+      scheme: z.string().optional(),
+      secret: z.string().meta({ sensitive: true }).optional(),
     })).optional(),
   }).optional(),
   auto_pause: z.object({
@@ -205,6 +217,12 @@ const InputsSchema = z.object({
       domain: z.string().optional(),
       ip: z.string().optional(),
     })).optional(),
+    credentials: z.array(z.object({
+      host: z.string(),
+      path_prefix: z.string().optional(),
+      scheme: z.enum(["bearer", "raw"]).optional(),
+      secret: z.string().max(8192).meta({ sensitive: true }),
+    })).optional(),
   }).optional(),
   project_id: z.string().optional(),
   ingress: z.boolean().optional(),
@@ -223,7 +241,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.11.12.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -243,6 +261,11 @@ export const model = {
     {
       toVersion: "2026.11.12.1",
       description: "Added: egress_policy, project_id, ingress",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -135,6 +135,9 @@ const LIST_CONFIG = {
     "filter": {
       "location": "query",
     },
+    "filterExpression": {
+      "location": "query",
+    },
     "location": {
       "location": "query",
     },
@@ -597,7 +600,7 @@ const GlobalArgsSchema = z.object({
       "List of display properties to help UI filter jobs.",
     ).optional(),
   }).describe(
-    "This field is populated by the Dataflow service to support filtering jobs by the metadata values provided here. Populated for ListJobs and all GetJob views SUMMARY and higher.",
+    "This field is populated by the Dataflow service to support filtering jobs by the metadata values provided here. Populated for `ListJobs` and all `GetJob` views `SUMMARY` and higher.",
   ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "User-defined labels for this job. The labels map can contain no more than 64 entries. Entries of the labels map are UTF8 strings that comply with the following restrictions: * Keys must conform to regexp: \\p{Ll}\\p{Lo}{0,62} * Values must conform to regexp: [\\p{Ll}\\p{Lo}\\p{N}_-]{0,63} * Both keys and values are additionally constrained to be <= 128 bytes in size.",
@@ -783,7 +786,7 @@ const GlobalArgsSchema = z.object({
       "A hash value of the submitted pipeline portable graph step names if exists.",
     ).optional(),
   }).describe(
-    "Preliminary field: The format of this data may change at any time. A description of the user pipeline and stages through which it is executed. Created by Cloud Dataflow service. Only retrieved with JOB_VIEW_DESCRIPTION or JOB_VIEW_ALL.",
+    "Preliminary field: The format of this data may change at any time. A description of the user pipeline and stages through which it is executed. Created by Cloud Dataflow service. Only retrieved with `JOB_VIEW_DESCRIPTION` or `JOB_VIEW_ALL`.",
   ).optional(),
   projectId: z.string().describe(
     "The ID of the Google Cloud project that the job belongs to.",
@@ -911,10 +914,10 @@ const GlobalArgsSchema = z.object({
       "The name that identifies the step. This must be unique for each step with respect to all other steps in the Cloud Dataflow job.",
     ).optional(),
     properties: z.record(z.string(), z.string()).describe(
-      "Named properties associated with the step. Each kind of predefined step has its own required set of properties. Must be provided on Create. Only retrieved with JOB_VIEW_ALL.",
+      "Named properties associated with the step. Each kind of predefined step has its own required set of properties. Must be provided on Create. Only retrieved with `JOB_VIEW_ALL`.",
     ).optional(),
   })).describe(
-    "Exactly one of step or steps_location should be specified. The top-level steps that constitute the entire job. Only retrieved with JOB_VIEW_ALL.",
+    "Exactly one of step or steps_location should be specified. The top-level steps that constitute the entire job. Only retrieved with `JOB_VIEW_ALL`.",
   ).optional(),
   stepsLocation: z.string().describe(
     "The Cloud Storage location where the steps are stored.",
@@ -932,6 +935,7 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  autoVmSelectionEnabled: z.boolean().optional(),
   clientRequestId: z.string().optional(),
   createTime: z.string().optional(),
   createdFromSnapshotId: z.string().optional(),
@@ -1659,7 +1663,7 @@ const InputsSchema = z.object({
       "List of display properties to help UI filter jobs.",
     ).optional(),
   }).describe(
-    "This field is populated by the Dataflow service to support filtering jobs by the metadata values provided here. Populated for ListJobs and all GetJob views SUMMARY and higher.",
+    "This field is populated by the Dataflow service to support filtering jobs by the metadata values provided here. Populated for `ListJobs` and all `GetJob` views `SUMMARY` and higher.",
   ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "User-defined labels for this job. The labels map can contain no more than 64 entries. Entries of the labels map are UTF8 strings that comply with the following restrictions: * Keys must conform to regexp: \\p{Ll}\\p{Lo}{0,62} * Values must conform to regexp: [\\p{Ll}\\p{Lo}\\p{N}_-]{0,63} * Both keys and values are additionally constrained to be <= 128 bytes in size.",
@@ -1845,7 +1849,7 @@ const InputsSchema = z.object({
       "A hash value of the submitted pipeline portable graph step names if exists.",
     ).optional(),
   }).describe(
-    "Preliminary field: The format of this data may change at any time. A description of the user pipeline and stages through which it is executed. Created by Cloud Dataflow service. Only retrieved with JOB_VIEW_DESCRIPTION or JOB_VIEW_ALL.",
+    "Preliminary field: The format of this data may change at any time. A description of the user pipeline and stages through which it is executed. Created by Cloud Dataflow service. Only retrieved with `JOB_VIEW_DESCRIPTION` or `JOB_VIEW_ALL`.",
   ).optional(),
   projectId: z.string().describe(
     "The ID of the Google Cloud project that the job belongs to.",
@@ -1973,10 +1977,10 @@ const InputsSchema = z.object({
       "The name that identifies the step. This must be unique for each step with respect to all other steps in the Cloud Dataflow job.",
     ).optional(),
     properties: z.record(z.string(), z.string()).describe(
-      "Named properties associated with the step. Each kind of predefined step has its own required set of properties. Must be provided on Create. Only retrieved with JOB_VIEW_ALL.",
+      "Named properties associated with the step. Each kind of predefined step has its own required set of properties. Must be provided on Create. Only retrieved with `JOB_VIEW_ALL`.",
     ).optional(),
   })).describe(
-    "Exactly one of step or steps_location should be specified. The top-level steps that constitute the entire job. Only retrieved with JOB_VIEW_ALL.",
+    "Exactly one of step or steps_location should be specified. The top-level steps that constitute the entire job. Only retrieved with `JOB_VIEW_ALL`.",
   ).optional(),
   stepsLocation: z.string().describe(
     "The Cloud Storage location where the steps are stored.",
@@ -2019,7 +2023,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataflow Jobs. Registered at `@swamp/gcp/dataflow/jobs`. */
 export const model = {
   type: "@swamp/gcp/dataflow/jobs",
-  version: "2026.11.13.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2261,6 +2265,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2601,6 +2610,9 @@ export const model = {
           "Optional. Inclusive start of the interval. If specified, a Timestamp matching this interval will have to be the same or after the start.",
         ).optional(),
         filter: z.string().describe("The kind of filter to use.").optional(),
+        filterExpression: z.string().describe(
+          'Optional. Restricts the results to jobs that match this [AIP-160](https://google.aip.dev/160) filter expression. The expression is ANDed with `filter` and the time ranges, and is limited to 4 KiB and 32 levels of nesting. Not yet implemented: the service currently ignores this field and returns unfiltered results. Support will be added in a future release. Supported fields are `name`, `id`, `location`, `job_metadata.sdk_version.version`, `type`, `current_state`, `create_time` and `current_state_time`: * String fields support `=` and `!=`, where `*` in the value matches any sequence of characters, and `:`, which matches the same way but ignores ASCII case. `field:*` matches any non-empty value. * `type` and `current_state` support `=`, `!=` and `:` with enum value names, e.g. `current_state = JOB_STATE_RUNNING`. * Timestamp fields support `=`, `!=`, `<`, `<=`, `>` and `>=` with RFC 3339 values, e.g. `create_time >= "2026-10-01T00:00:00Z"`. A job without the timestamp doesn\'t match any comparison on it. Restrictions can be combined with `AND`, `OR`, `NOT` (or its equivalent, `-`) and parentheses; `AND` and `OR` can\'t be mixed without parentheses. For example: `name:"wordcount-*" AND -type = JOB_TYPE_STREAMING AND (current_state = JOB_STATE_FAILED OR current_state = JOB_STATE_CANCELLED)`.',
+        ).optional(),
         location: z.string().describe(
           "The [regional endpoint] (https://cloud.google.com/dataflow/docs/concepts/regional-endpoints) that contains this job.",
         ).optional(),
@@ -2638,6 +2650,9 @@ export const model = {
         }
         if (args["filter"] !== undefined) {
           params["filter"] = String(args["filter"]);
+        }
+        if (args["filterExpression"] !== undefined) {
+          params["filterExpression"] = String(args["filterExpression"]);
         }
         if (args["location"] !== undefined) {
           params["location"] = String(args["location"]);
@@ -2692,6 +2707,7 @@ export const model = {
         createTimeRange_endTime: z.any().optional(),
         createTimeRange_startTime: z.any().optional(),
         filter: z.any().optional(),
+        filterExpression: z.any().optional(),
         location: z.any().optional(),
         name: z.any().optional(),
         pageSize: z.any().optional(),
@@ -2720,6 +2736,9 @@ export const model = {
         }
         if (args["filter"] !== undefined) {
           params["filter"] = String(args["filter"]);
+        }
+        if (args["filterExpression"] !== undefined) {
+          params["filterExpression"] = String(args["filterExpression"]);
         }
         if (args["location"] !== undefined) {
           params["location"] = String(args["location"]);
@@ -2758,6 +2777,7 @@ export const model = {
               "createTimeRange.endTime": { "location": "query" },
               "createTimeRange.startTime": { "location": "query" },
               "filter": { "location": "query" },
+              "filterExpression": { "location": "query" },
               "location": { "location": "query" },
               "name": { "location": "query" },
               "pageSize": { "location": "query" },

@@ -64,7 +64,17 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  Cidr: z.string().min(1).max(42).optional(),
+  Cidr: z.string().min(1).max(42).describe(
+    "The IP address range (CIDR) whose traffic this access source admits. Required unless the access source uses a core network endpoint.",
+  ).optional(),
+  CoreNetworkEndpointId: z.string().min(1).max(64).regex(
+    new RegExp("^[-.a-zA-Z0-9]+$"),
+  ).describe(
+    "The ID of the core network endpoint whose Cloud WAN segment traffic this access source admits. Use together with Segment instead of Cidr. The core network endpoint must be OPERATIONAL.",
+  ).optional(),
+  Segment: z.string().min(1).max(256).describe(
+    "The name of the Cloud WAN segment of the core network endpoint, or * for all of its segments. Requires CoreNetworkEndpointId.",
+  ).optional(),
   IpAddressType: z.enum(["IPV4", "IPV6"]).optional(),
   Name: z.string().min(1).max(64).regex(
     new RegExp("(?!^[0-9]+$)([a-zA-Z0-9-_' ']+)"),
@@ -79,6 +89,8 @@ const StateSchema = z.object({
   AccessSourceId: z.string(),
   Arn: z.string().optional(),
   Cidr: z.string().optional(),
+  CoreNetworkEndpointId: z.string().optional(),
+  Segment: z.string().optional(),
   IpAddressType: z.string().optional(),
   Name: z.string().optional(),
   DnsViewId: z.string().optional(),
@@ -98,7 +110,17 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  Cidr: z.string().min(1).max(42).optional(),
+  Cidr: z.string().min(1).max(42).describe(
+    "The IP address range (CIDR) whose traffic this access source admits. Required unless the access source uses a core network endpoint.",
+  ).optional(),
+  CoreNetworkEndpointId: z.string().min(1).max(64).regex(
+    new RegExp("^[-.a-zA-Z0-9]+$"),
+  ).describe(
+    "The ID of the core network endpoint whose Cloud WAN segment traffic this access source admits. Use together with Segment instead of Cidr. The core network endpoint must be OPERATIONAL.",
+  ).optional(),
+  Segment: z.string().min(1).max(256).describe(
+    "The name of the Cloud WAN segment of the core network endpoint, or * for all of its segments. Requires CoreNetworkEndpointId.",
+  ).optional(),
   IpAddressType: z.enum(["IPV4", "IPV6"]).optional(),
   Name: z.string().min(1).max(64).regex(
     new RegExp("(?!^[0-9]+$)([a-zA-Z0-9-_' ']+)"),
@@ -128,7 +150,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53GlobalResolver AccessSource. Registered at `@swamp/aws/route53globalresolver/access-source`. */
 export const model = {
   type: "@swamp/aws/route53globalresolver/access-source",
-  version: "2026.11.08.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -200,6 +222,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.19.1",
+      description: "Added: CoreNetworkEndpointId, Segment",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -217,7 +244,7 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
-        const missing = ["Cidr", "DnsViewId", "Protocol"].filter((k) =>
+        const missing = ["DnsViewId", "Protocol"].filter((k) =>
           g[k] === undefined
         );
         if (missing.length > 0) {
@@ -315,7 +342,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["DnsViewId", "ClientToken"],
+          ["DnsViewId", "ClientToken", "CoreNetworkEndpointId", "Segment"],
           credentials,
         );
         const handle = await context.writeResource(

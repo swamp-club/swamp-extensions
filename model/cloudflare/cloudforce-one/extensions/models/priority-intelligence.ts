@@ -298,6 +298,7 @@ const GlobalArgsSchema = z.object({
         "notContains",
         "in",
         "notIn",
+        "containsAny",
       ]),
       value: z.union([
         z.string().min(1).max(512),
@@ -599,6 +600,7 @@ const InputsSchema = z.object({
         "notContains",
         "in",
         "notIn",
+        "containsAny",
       ]),
       value: z.union([
         z.string().min(1).max(512),
@@ -634,7 +636,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Priority-intelligence. Registered at `@swamp/cloudflare/cloudforce-one/priority-intelligence`. */
 export const model = {
   type: "@swamp/cloudflare/cloudforce-one/priority-intelligence",
-  version: "2026.11.18.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -689,6 +691,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -97,6 +97,7 @@ const GlobalArgsSchema = z.object({
       "notContains",
       "in",
       "notIn",
+      "containsAny",
     ]),
     value: z.union([
       z.string().min(1).max(512),
@@ -116,7 +117,7 @@ const GlobalArgsSchema = z.object({
       ])),
     ]),
   })).describe(
-    'Structured search as a JSON array of {field, op, value} objects, AND\'d together. Max 10 conditions per request. `in` and `notIn` take an array of up to 100 values. Exclusions: `not` drops events without a value for the field; `notIn` and `notContains` keep them. On intelligence datasets, a `notIn` list containing `"unknown"` also drops them; analytics datasets treat `"unknown"` as a literal value.',
+    'Structured search as a JSON array of {field, op, value} objects, AND\'d together. Max 10 conditions per request. `in` and `notIn` take an array of up to 100 values. `containsAny` takes an array of up to 50 strings and matches when the field contains any of them; it is not supported for `indicator`, `date`, `killChain`, or `hasChildren`. Exclusions: `not` drops events without a value for the field; `notIn` and `notContains` keep them. On intelligence datasets, a `notIn` list containing `"unknown"` also drops them; analytics datasets treat `"unknown"` as a literal value.',
   ).optional(),
   searchBranches: z.array(z.array(z.object({
     field: z.enum([
@@ -153,6 +154,7 @@ const GlobalArgsSchema = z.object({
       "notContains",
       "in",
       "notIn",
+      "containsAny",
     ]),
     value: z.union([
       z.string().min(1).max(512),
@@ -281,6 +283,7 @@ const InputsSchema = z.object({
       "notContains",
       "in",
       "notIn",
+      "containsAny",
     ]),
     value: z.union([
       z.string().min(1).max(512),
@@ -335,6 +338,7 @@ const InputsSchema = z.object({
       "notContains",
       "in",
       "notIn",
+      "containsAny",
     ]),
     value: z.union([
       z.string().min(1).max(512),
@@ -362,7 +366,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Events. Registered at `@swamp/cloudflare/cloudforce-one/events`. */
 export const model = {
   type: "@swamp/cloudflare/cloudforce-one/events",
-  version: "2026.11.05.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.10.02.1",
@@ -396,6 +400,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.05.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

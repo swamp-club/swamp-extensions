@@ -163,6 +163,9 @@ const GlobalArgsSchema = z.object({
   displayName: z.string().describe(
     "The user-assigned display name for the `WebApp`.",
   ).optional(),
+  labels: z.record(z.string(), z.string()).describe(
+    "Optional. Set of labels assigned to the `WebApp`. Valid label keys have two segments: an optional prefix and a name, separated by a slash (`/`). `firebase.*/` prefixes are reserved for Firebase-service use, and `express.cloud/` is reserved for Google Cloud Express. In update requests, `labels` is only replaced when explicitly named in `update_mask` or populated in the request. To change one label, name it in `update_mask` as `labels.`, for example `labels.env`. If the request's `labels` doesn't have that key, the label is removed. Write keys in lowercase. In REST requests, `update_mask` uses the [JSON encoding](https://protobuf.dev/programming-guides/json/), which converts each path from lowerCamelCase to snake_case, keys included. So `labels.myKey` becomes `labels.my_key`, and `labels.Env` becomes `labels.env`.",
+  ).optional(),
   name: z.string().describe(
     "The resource name of the WebApp, in the format: projects/PROJECT_IDENTIFIER /webApps/APP_ID * PROJECT_IDENTIFIER: the parent Project's [`ProjectNumber`](../projects#FirebaseProject.FIELDS.project_number) ***(recommended)*** or its [`ProjectId`](../projects#FirebaseProject.FIELDS.project_id). Learn more about using project identifiers in Google's [AIP 2510 standard](https://google.aip.dev/cloud/2510). Note that the value for PROJECT_IDENTIFIER in any response body will be the `ProjectId`. * APP_ID: the globally unique, Firebase-assigned identifier for the App (see [`appId`](../projects.webApps#WebApp.FIELDS.app_id)).",
   ).optional(),
@@ -178,6 +181,7 @@ const StateSchema = z.object({
   displayName: z.string().optional(),
   etag: z.string().optional(),
   expireTime: z.string().optional(),
+  labels: z.record(z.string(), z.unknown()).optional(),
   name: z.string(),
   projectId: z.string().optional(),
   state: z.string().optional(),
@@ -201,6 +205,9 @@ const InputsSchema = z.object({
   ).optional(),
   displayName: z.string().describe(
     "The user-assigned display name for the `WebApp`.",
+  ).optional(),
+  labels: z.record(z.string(), z.string()).describe(
+    "Optional. Set of labels assigned to the `WebApp`. Valid label keys have two segments: an optional prefix and a name, separated by a slash (`/`). `firebase.*/` prefixes are reserved for Firebase-service use, and `express.cloud/` is reserved for Google Cloud Express. In update requests, `labels` is only replaced when explicitly named in `update_mask` or populated in the request. To change one label, name it in `update_mask` as `labels.`, for example `labels.env`. If the request's `labels` doesn't have that key, the label is removed. Write keys in lowercase. In REST requests, `update_mask` uses the [JSON encoding](https://protobuf.dev/programming-guides/json/), which converts each path from lowerCamelCase to snake_case, keys included. So `labels.myKey` becomes `labels.my_key`, and `labels.Env` becomes `labels.env`.",
   ).optional(),
   name: z.string().describe(
     "The resource name of the WebApp, in the format: projects/PROJECT_IDENTIFIER /webApps/APP_ID * PROJECT_IDENTIFIER: the parent Project's [`ProjectNumber`](../projects#FirebaseProject.FIELDS.project_number) ***(recommended)*** or its [`ProjectId`](../projects#FirebaseProject.FIELDS.project_id). Learn more about using project identifiers in Google's [AIP 2510 standard](https://google.aip.dev/cloud/2510). Note that the value for PROJECT_IDENTIFIER in any response body will be the `ProjectId`. * APP_ID: the globally unique, Firebase-assigned identifier for the App (see [`appId`](../projects.webApps#WebApp.FIELDS.app_id)).",
@@ -236,7 +243,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase Management WebApps. Registered at `@swamp/gcp/firebase/webapps`. */
 export const model = {
   type: "@swamp/gcp/firebase/webapps",
-  version: "2026.11.13.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -378,6 +385,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.19.1",
+      description: "Added: labels",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -413,6 +425,7 @@ export const model = {
         if (g["displayName"] !== undefined) {
           body["displayName"] = g["displayName"];
         }
+        if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["name"] !== undefined) {
           params["name"] = buildResourceName(
@@ -541,6 +554,7 @@ export const model = {
         if (g["displayName"] !== undefined) {
           body["displayName"] = g["displayName"];
         }
+        if (g["labels"] !== undefined) body["labels"] = g["labels"];
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {
           params["updateMask"] = updateMaskKeys.join(",");

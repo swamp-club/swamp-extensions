@@ -68,12 +68,38 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  PeerVpcPeeringConnectionOptions: z.object({
+    AllowDnsResolutionFromRemoteVpc: z.boolean().describe(
+      "If true, enables a local VPC to resolve public DNS hostnames to private IP addresses when queried from instances in the peer VPC.",
+    ).optional(),
+    MultipathResilienceMode: z.enum(["always-on"]).describe(
+      "The mode of multipath resilience on the peering connection. Applies when AllowMultipathResilience is true.",
+    ).optional(),
+    AllowMultipathResilience: z.boolean().describe(
+      "If true, allows multipath resilience on this side of the peering connection. Multipath resilience is enabled only when both the requester and accepter sides allow it; MultipathResilienceStatus reports the result.",
+    ).optional(),
+  }).describe(
+    "The VPC peering connection options corresponding to the accepter side of the connection.",
+  ).optional(),
   PeerRoleArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the VPC peer role for the peering connection in another AWS account. You can update this property. To manage PeerVpcPeeringConnectionOptions on a peering connection with another AWS account, the role must allow ec2:DescribeVpcPeeringConnections and ec2:ModifyVpcPeeringConnectionOptions.",
   ).optional(),
   VpcId: z.string().describe("The ID of the VPC.").optional(),
   PeerVpcId: z.string().describe(
     "The ID of the VPC with which you are creating the VPC peering connection. You must specify this parameter in the request.",
+  ).optional(),
+  VpcPeeringConnectionOptions: z.object({
+    AllowDnsResolutionFromRemoteVpc: z.boolean().describe(
+      "If true, enables a local VPC to resolve public DNS hostnames to private IP addresses when queried from instances in the peer VPC.",
+    ).optional(),
+    MultipathResilienceMode: z.enum(["always-on"]).describe(
+      "The mode of multipath resilience on the peering connection. Applies when AllowMultipathResilience is true.",
+    ).optional(),
+    AllowMultipathResilience: z.boolean().describe(
+      "If true, allows multipath resilience on this side of the peering connection. Multipath resilience is enabled only when both the requester and accepter sides allow it; MultipathResilienceStatus reports the result.",
+    ).optional(),
+  }).describe(
+    "The VPC peering connection options corresponding to the requester side of the connection.",
   ).optional(),
   AssumeRoleRegion: z.string().describe(
     "The Region code to use when calling Security Token Service (STS) to assume the PeerRoleArn, if provided. You can update this property.",
@@ -88,14 +114,25 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  PeerVpcPeeringConnectionOptions: z.object({
+    AllowDnsResolutionFromRemoteVpc: z.boolean(),
+    MultipathResilienceMode: z.string(),
+    AllowMultipathResilience: z.boolean(),
+  }).partial().optional(),
   PeerRoleArn: z.string().optional(),
   VpcId: z.string().optional(),
   PeerVpcId: z.string().optional(),
+  VpcPeeringConnectionOptions: z.object({
+    AllowDnsResolutionFromRemoteVpc: z.boolean(),
+    MultipathResilienceMode: z.string(),
+    AllowMultipathResilience: z.boolean(),
+  }).partial().optional(),
   AssumeRoleRegion: z.string().optional(),
   Id: z.string(),
   PeerRegion: z.string().optional(),
   PeerOwnerId: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
+  MultipathResilienceStatus: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -106,12 +143,38 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  PeerVpcPeeringConnectionOptions: z.object({
+    AllowDnsResolutionFromRemoteVpc: z.boolean().describe(
+      "If true, enables a local VPC to resolve public DNS hostnames to private IP addresses when queried from instances in the peer VPC.",
+    ).optional(),
+    MultipathResilienceMode: z.enum(["always-on"]).describe(
+      "The mode of multipath resilience on the peering connection. Applies when AllowMultipathResilience is true.",
+    ).optional(),
+    AllowMultipathResilience: z.boolean().describe(
+      "If true, allows multipath resilience on this side of the peering connection. Multipath resilience is enabled only when both the requester and accepter sides allow it; MultipathResilienceStatus reports the result.",
+    ).optional(),
+  }).describe(
+    "The VPC peering connection options corresponding to the accepter side of the connection.",
+  ).optional(),
   PeerRoleArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the VPC peer role for the peering connection in another AWS account. You can update this property. To manage PeerVpcPeeringConnectionOptions on a peering connection with another AWS account, the role must allow ec2:DescribeVpcPeeringConnections and ec2:ModifyVpcPeeringConnectionOptions.",
   ).optional(),
   VpcId: z.string().describe("The ID of the VPC.").optional(),
   PeerVpcId: z.string().describe(
     "The ID of the VPC with which you are creating the VPC peering connection. You must specify this parameter in the request.",
+  ).optional(),
+  VpcPeeringConnectionOptions: z.object({
+    AllowDnsResolutionFromRemoteVpc: z.boolean().describe(
+      "If true, enables a local VPC to resolve public DNS hostnames to private IP addresses when queried from instances in the peer VPC.",
+    ).optional(),
+    MultipathResilienceMode: z.enum(["always-on"]).describe(
+      "The mode of multipath resilience on the peering connection. Applies when AllowMultipathResilience is true.",
+    ).optional(),
+    AllowMultipathResilience: z.boolean().describe(
+      "If true, allows multipath resilience on this side of the peering connection. Multipath resilience is enabled only when both the requester and accepter sides allow it; MultipathResilienceStatus reports the result.",
+    ).optional(),
+  }).describe(
+    "The VPC peering connection options corresponding to the requester side of the connection.",
   ).optional(),
   AssumeRoleRegion: z.string().describe(
     "The Region code to use when calling Security Token Service (STS) to assume the PeerRoleArn, if provided. You can update this property.",
@@ -144,7 +207,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 VPCPeeringConnection. Registered at `@swamp/aws/ec2/vpcpeering-connection`. */
 export const model = {
   type: "@swamp/aws/ec2/vpcpeering-connection",
-  version: "2026.11.08.2",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -219,6 +282,12 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
+      description:
+        "Added: PeerVpcPeeringConnectionOptions, VpcPeeringConnectionOptions",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -77,7 +77,7 @@ const GlobalArgsSchema = z.object({
     'The destination port at the origin. Only specified in conjunction with origin_dns. May use an integer to specify a single origin port, for example `1000`, or a string to specify a range of origin ports, for example `"1000-2000"`.\nNotes: If specifying a port range, the number of ports in the range must match the number of ports specified in the "protocol" field.',
   ).optional(),
   origin_worker_id: z.string().regex(new RegExp("^[0-9a-f]{32}$")).describe(
-    'Optional Worker script tag (worker ID) to use as the application\'s origin. Only supported for TCP applications with traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. tls may only be "off" or "flexible".',
+    'Optional Worker script tag (worker ID) to use as the application\'s origin. Requires traffic_type "worker"; mutually exclusive with origin_direct, origin_dns, origin_port, proxy_protocol, and argo_smart_routing. For TCP applications, tls may be "off" or "flexible"; UDP applications require tls "off".',
   ).optional(),
   origin_worker_name: z.string().describe(
     "Name of the Worker origin. Omitted when the Worker is not found or its name cannot be resolved.",
@@ -94,7 +94,10 @@ const GlobalArgsSchema = z.object({
   tls: z.enum(["off", "flexible", "full", "strict"]).describe(
     "The type of TLS termination associated with the application.",
   ).optional(),
-  traffic_type: z.enum(["direct", "http", "https", "worker"]).describe(
+  traffic_type: z.union([
+    z.enum(["direct", "http", "https", "worker"]),
+    z.string().max(0),
+  ]).describe(
     'Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application\'s type is derived from the `protocol`. When set to "http" or "https", Spectrum will apply Cloudflare\'s HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by `origin_worker_id`.',
   ).optional(),
   virtual_network_id: z.string().describe(
@@ -202,7 +205,10 @@ const InputsSchema = z.object({
   protocol: z.string().optional(),
   proxy_protocol: z.enum(["off", "v1", "v2", "simple"]).optional(),
   tls: z.enum(["off", "flexible", "full", "strict"]).optional(),
-  traffic_type: z.enum(["direct", "http", "https", "worker"]).optional(),
+  traffic_type: z.union([
+    z.enum(["direct", "http", "https", "worker"]),
+    z.string().max(0),
+  ]).optional(),
   virtual_network_id: z.string().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -212,7 +218,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Apps. Registered at `@swamp/cloudflare/spectrum/apps`. */
 export const model = {
   type: "@swamp/cloudflare/spectrum/apps",
-  version: "2026.11.05.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -296,6 +302,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

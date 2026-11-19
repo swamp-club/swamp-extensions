@@ -230,6 +230,9 @@ const GlobalArgsSchema = z.object({
       appPackageId: z.string().describe(
         "The java package for the application under test. The default value is determined by examining the application's manifest.",
       ).optional(),
+      instrumentInPrivateComputeCore: z.boolean().describe(
+        "Optional. Whether to use Private Compute Core (PCC) sandbox testing. For self-instrumenting test APKs, the test process runs directly inside the PCC sandbox. For separate test and application APKs, the PCC sandbox is configured to allow the application's PCC components to run and accept connections from the test process. Effective only on Android 17 (API level 37) and higher, ignored otherwise. Cannot be combined with `OrchestratorOption.USE_ORCHESTRATOR`.",
+      ).optional(),
       orchestratorOption: z.enum([
         "ORCHESTRATOR_OPTION_UNSPECIFIED",
         "USE_ORCHESTRATOR",
@@ -698,6 +701,7 @@ const StateSchema = z.object({
             bundleLocation: z.unknown(),
           }).partial(),
           appPackageId: z.string(),
+          instrumentInPrivateComputeCore: z.boolean(),
           orchestratorOption: z.string(),
           shardingOption: z.object({
             manualSharding: z.unknown(),
@@ -818,6 +822,7 @@ const StateSchema = z.object({
         }).partial(),
       }).partial(),
       appPackageId: z.string(),
+      instrumentInPrivateComputeCore: z.boolean(),
       orchestratorOption: z.string(),
       shardingOption: z.object({
         manualSharding: z.object({
@@ -1137,6 +1142,9 @@ const InputsSchema = z.object({
         .optional(),
       appPackageId: z.string().describe(
         "The java package for the application under test. The default value is determined by examining the application's manifest.",
+      ).optional(),
+      instrumentInPrivateComputeCore: z.boolean().describe(
+        "Optional. Whether to use Private Compute Core (PCC) sandbox testing. For self-instrumenting test APKs, the test process runs directly inside the PCC sandbox. For separate test and application APKs, the PCC sandbox is configured to allow the application's PCC components to run and accept connections from the test process. Effective only on Android 17 (API level 37) and higher, ignored otherwise. Cannot be combined with `OrchestratorOption.USE_ORCHESTRATOR`.",
       ).optional(),
       orchestratorOption: z.enum([
         "ORCHESTRATOR_OPTION_UNSPECIFIED",
@@ -1525,7 +1533,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Testing TestMatrices. Registered at `@swamp/gcp/testing/testmatrices`. */
 export const model = {
   type: "@swamp/gcp/testing/testmatrices",
-  version: "2026.11.13.1",
+  version: "2026.11.19.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1679,6 +1687,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.19.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
