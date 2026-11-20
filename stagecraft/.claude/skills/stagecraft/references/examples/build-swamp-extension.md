@@ -279,15 +279,20 @@ swamp data query 'modelName == "<key>" && name == "artifact-plan"' --select cont
 swamp data query 'modelName == "<key>" && name == "artifact-plan-review"' --select content --single --json
 ```
 
-> Plan-review found one medium finding (README not updated). Your options:
+> Plan-review on `team-1`, plan version 1 ("Add a list method"). Gate
+> `plan-approval` decides whether this plan goes on to implement. The review
+> found one medium finding, not blocking: F1, the plan does not update the
+> README for the new method. Your options:
 >
-> - **Approve** and move to implement. Implement receives plan-review, so the
->   finding is carried into implementation.
-> - **Decline and `revise`** with your feedback, which the next plan is handed:
->   the plan itself changes, at the cost of a new version and a full new review.
-> - **Abandon** the work item.
+> - **`approve`** (gate `plan-approval`), to implement. Implement receives
+>   plan-review, so F1 is carried into implementation.
+> - **`decline`, then `revise`** with your feedback, which the next plan is
+>   handed, back to plan: the plan itself changes, at the cost of a new version
+>   and a full new review. (`rework` is closed: it opens only on a critical or
+>   high finding.)
+> - **`abandon`** (gate `abandon-confirmation`): the work item stops here.
 >
-> Which do you want?
+> Which do you want, and what next?
 
 The person (`sam`) answers: "Decline. The README must be in the plan. Send it
 back." Record the decline with their reason, record their feedback in their
@@ -368,8 +373,12 @@ swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input model=claude-opus-5-5
 ```
 
-> Plan-review found nothing. Approve the plan and move to implement? (Or
-> `revise` it for another round, or abandon.)
+> Plan-review on `team-1`, plan version 2 ("Add a list method", now with the
+> README step). Gate `plan-approval` decides whether this plan goes on to
+> implement. The review found nothing. Your options: **`approve`** (gate
+> `plan-approval`), to implement; **`revise`** with your feedback, back to plan
+> for another round; or **`abandon`** (gate `abandon-confirmation`). Which do
+> you want, and what next?
 
 The person answers: "Approved, go." Their approval carries their go, so approve
 on their behalf, then advance; the advance is yours and names no one:
@@ -463,8 +472,12 @@ team-1 (Add a list method): active at stage 'check' cycle 1
 `next:` names `quality` as your step and the waiver as the person's. This
 extension cannot be scored, so the waiver is the way on.
 
-> Checks passed. The extension has no manifest, so it cannot be scored. Waive
-> the quality score and move to code review? (Or abandon the work item.)
+> Check on `team-1`, for the change-summary commit. All four checks passed (fmt,
+> check, lint, test). The extension has no manifest, so it cannot be scored, and
+> `passed` waits on a quality score. Your options:
+> **`passed-with-quality-waiver`** (gate `quality-waiver`, with your reason), to
+> code review; or **`abandon`** (gate `abandon-confirmation`). Which do you
+> want, and what next?
 
 The person answers: "Waive it, go on. No manifest yet." Record their reason as
 `quality-waiver`, then their approval:
@@ -521,9 +534,13 @@ swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input model=claude-opus-5-5
 ```
 
-> Code review found one low finding (list could page lazily). Approve the
-> release and move to release, with the finding left open? (Or `revise` to go
-> back to implement and a new review, or abandon.)
+> Code review on `team-1`, code-review version 1. Gate `release-approval`
+> decides whether the change is released. The review found one low finding, not
+> blocking: F1, the list could page lazily. Your options: **`accept`** (gate
+> `release-approval`), to release, with F1 left open; **`revise`** with your
+> feedback, back to implement and a new review (`rework` is closed: it opens
+> only on a blocking finding); or **`abandon`** (gate `abandon-confirmation`).
+> Which do you want, and what next?
 
 The person answers: "Approve the release."
 

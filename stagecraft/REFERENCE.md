@@ -93,10 +93,13 @@ stages, work, artifacts, evidence, transitions and gates. Three things change:
   let values, under their own names and with their types kept, beside its
   literal `inputs`. A let value not listed is never sent, since swamp refuses a
   method input the method does not declare. A name may not be both a
-  literal input and passed. Interactive and dispatch stages hand every let value
-  to the agent as data. Until schemaVersion 2 these were `work.bindings`, all
-  sent; an older definition is upgraded on read to the same inputs, and its call
-  target, plain text in v1, is escaped so it is called as written.
+  literal input and passed. The stage's rendered `systemPrompt` is never sent
+  to the call: it is in the dispatch packet for the driver, as instructions for
+  running the call and recording its result. Interactive and dispatch stages
+  hand every let value to the agent as data. Until schemaVersion 2 these were
+  `work.bindings`, all sent; an older definition is upgraded on read to the
+  same inputs, and its call target, plain text in v1, is escaped so it is
+  called as written.
 - **A behavior call's target is `behaviorIdOrName`.** A swamp workflow step still
   spells the same target `modelIdOrName`, under `type: model_method`, so change
   the key when moving a call between a stage and a workflow step. Until
@@ -380,7 +383,10 @@ Writes are `record_artifact`, `record_evidence`, `dispatch`, `record_usage`,
 carries text (a payload, note, reason or title): without it swamp evaluates a
 `${{ }}` in the text. A payload swamp did not store as received (it redacted a
 secret a vault expression resolved to) is refused and not recorded; its stored
-version is left unreferenced. Only evidence declared `recordedBy: person` takes
+version is left unreferenced. That read-back catches only a redacted secret: any
+other expression in text given without `--literal-inputs` is evaluated before
+the method runs and recorded with no error, so `--literal-inputs` is what keeps
+text from being evaluated. Only evidence declared `recordedBy: person` takes
 `onBehalfOf`; any other product write naming a person is refused. Any other
 refused write fails with its reason and writes nothing. Every
 method but `start`, reads included, refuses a key with no work item: `no work

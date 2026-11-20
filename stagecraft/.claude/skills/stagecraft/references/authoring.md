@@ -399,6 +399,12 @@ went through five rounds of plan review.
    arguments: swamp refuses an input a method does not declare. A value from run
    data that fills a target must be a name swamp accepts, or the dispatch is
    refused.
+8. **A call stage's `systemPrompt` is for the driver.** On a `workflow` or
+   `behavior` stage the rendered prompt goes to the agent driving the work item,
+   never to the call: write it as the driver's instructions (what to check
+   before the run, how to judge and record the result). Text the workflow or
+   behavior needs goes in its literal `inputs` or in a let value its
+   `passAsInputs` lists.
 
 ## Findings in plain words
 
@@ -433,7 +439,8 @@ the person.
 ## Change an existing factory
 
 Work items already running are not affected by an edit. Each work item pinned a
-copy of the definition when it started, and works on that copy to the end.
+copy of the definition when it started, and works on that copy to the end. No
+method changes a running item's copy in place.
 
 Never change `schemaVersion` by hand. A definition at an older version is
 upgraded by stagecraft itself when it is read, and `validate` writes the upgrade
@@ -449,7 +456,8 @@ into the factory's file; a newer one needs a newer @swamp/stagecraft
    initial stage ([driving.md](driving.md#ways-back-so-nothing-wedges)).
 3. **Use a new name** (a new factory with its own definition, made through State
    2 to State 5) instead, when either is true:
-   - work items that are running could not reach done under the new definition;
+   - a running work item that may later be moved by a reset with `repin=true`
+     could not reach done on the new definition;
    - a stage, product or schema is renamed or removed that a tracker, a saved
      scenario or another tool depends on.
 

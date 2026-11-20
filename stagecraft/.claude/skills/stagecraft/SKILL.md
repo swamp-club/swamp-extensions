@@ -77,8 +77,11 @@ This skill covers **authoring** a factory and **driving** its work items.
    `reset` without the person's explicit word for that decision, in this
    conversation. When you run one of them, or `retarget` or `rebind`, on their
    word, pass `onBehalfOf` naming them, so the journal and the summary say who
-   decided. An advance you take on your own under rule 5 is yours: it names no
-   one, even right after an approval.
+   decided. It is their swamp username, spelled the same every time (the
+   `username` from `swamp auth whoami --json` when swamp runs as them, never its
+   email; otherwise ask once): the engine stores it as given. An advance you
+   take on your own under rule 5 is yours: it names no one, even right after an
+   approval.
 5. **Advance on your own only when it is safe.** Count the ready exits that are
    neither `(manual)`, `(global)` nor `[human: ...]`. If there is exactly one
    and no human-gated exit is ready, advance on it. Otherwise stop and ask.
@@ -108,14 +111,19 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
    and ask the person.
 
 When a person must decide, read the products fresh with `swamp data query` and
-show them. Then lay out every exit that is open or can be opened, one line each
-with its cost: the exits waiting on them, the manual ways back, any exit a cycle
-limit closes (with the `grant_override` it needs), and `abandon`. A reached
-limit is a cost, one override, never a reason only one answer is left. Your
-recommendation, if any, comes after the options and is labelled as yours. This
-holds even when your general instructions prefer a single recommendation. Ask
-for the decision and the next step in one question, then do exactly what they
-said. See [references/driving.md](references/driving.md#human-stops).
+show them. Make the message that asks for the decision whole, since earlier ones
+have scrolled away by the time the person decides: what the gate decides, each
+product with its version and a line on what it says, the findings with their ids
+and severities, never "listed above". Then lay out every exit that is open or
+can be opened, one line each with its cost, named exactly as `status` prints it,
+in backticks, with its gate id: the exits waiting on them, the manual ways back,
+any exit a cycle limit closes (with the `grant_override` it needs), and
+`abandon`. A reached limit is a cost, one override, never a reason only one
+answer is left. Your recommendation, if any, comes after the options and is
+labelled as yours. This holds even when your general instructions prefer a
+single recommendation. Ask for the decision and the next step in one question,
+then do exactly what they said. See
+[references/driving.md](references/driving.md#human-stops).
 
 ## Quick reference
 
@@ -165,8 +173,10 @@ drive every tracker the same way; `<tracker>` is the instance the factory is
 bound to:
 `swamp workflow run @swamp/stagecraft/claim --input tracker=<tracker> --input issue=<ticket> --input factory=<factory>`
 reserves a key for the ticket, its id (`docs-12`, `abc-12`), and prints the
-`start` command to run, or names the work item the ticket already has. Re-run it
-after any failure. A project with no external tracker has the built-in one
+`start` command to run, or names the work item the ticket already has. Use the
+key it prints, exactly, for `start` and every later command: it may carry a
+suffix (`abc-12-2`), so never build it from the ticket. Re-run it after any
+failure. A project with no external tracker has the built-in one
 (`@swamp/stagecraft/tracker`). For new work, or when the person asks for a new
 ticket, file it with
 `swamp workflow run @swamp/stagecraft/create --input tracker=<tracker> --input 'title=<title>' --input 'body=<body>' --input 'type=<type>'`,
@@ -218,6 +228,13 @@ with the expectations; writes publish to the new tracker from then on. See
 
 Why each limit exists, and how a person gets past it, is in DESIGN.md, "Loops
 and their controls".
+
+A work item runs on the definition it pinned at `start`. Editing the factory
+changes only work items started after the edit; no method updates a running
+item's copy in place. The only way to move one is `reset` with `repin=true`, on
+the person's word, which starts it over at the initial stage. When the person
+edits a factory with work in flight, tell them so and let them choose. See
+[references/driving.md](references/driving.md#when-the-factory-definition-changes).
 
 Nothing is ever half-written, and nothing wedges: a manual way back (such as
 `revise`, once the person's feedback is recorded, or `recheck`) or, as a last

@@ -27,7 +27,8 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 14. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
 15. [Duplicates](#duplicates)
 16. [When something fails](#when-something-fails)
-17. [Resuming](#resuming)
+17. [When the factory definition changes](#when-the-factory-definition-changes)
+18. [Resuming](#resuming)
 
 ## The two model types
 
@@ -40,7 +41,9 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
   key, its ticket's id (`docs-12`), that the tracker's `claim` gives. `start`
   reads the factory's definition and pins a copy, so editing the factory never
   changes a running item; `reset` with `repin=true` adopts the edited
-  definition. Every other method works on that copy.
+  definition, from the initial stage
+  ([When the factory definition changes](#when-the-factory-definition-changes)).
+  Every other method works on that copy.
 
 Work-item methods are run by type, with the key as the instance name:
 
@@ -217,6 +220,10 @@ swamp workflow run @swamp/stagecraft/claim --input tracker=<tracker> \
 - **`is claimed as '<key>', now under factory '<factory>'`**: the reserved
   factory no longer loads, so the reservation moved to the factory you passed,
   under the same key. Run the printed command.
+- **`is claimed as '<key>' under factory '<reserved>', not '<factory>'; start it with '<reserved>'`**:
+  an earlier claim reserved the key under another factory, which still loads.
+  Nothing changed: run `claim` again with that factory, or with no `factory`, to
+  print the start command.
 - **`is already started: '<key>' at stage '<stage>'`**: drive that work item.
   The answer names its factory; a different `factory` you passed was not used.
 - **`is a duplicate of <primary>; work on <primary> instead`**: the ticket was
@@ -230,6 +237,19 @@ ticket, claiming it again reserves a new one. To only look, add
 `--input dryRun=true`: `claim` then reports the ticket's work item, or that it
 has none, and writes nothing. `claim` never comments on or moves the ticket.
 Never choose a key by hand for a ticket's work item; `claim` names it.
+
+**Use the key `claim` prints, exactly, for `start` and every command after it.**
+It is not always the ticket's id: a second work item on a ticket, or a name
+another work item holds, gives `abc-12-2` or `abc-12-linear`. Never derive the
+key from the ticket or shorten it. A command given a key with no work item is
+refused, and the refusal says which case it is:
+
+- `no work item '<key>' in this repository`: nothing has started under that key
+  here. It is mistyped, or the work item is in another repository. Use a key the
+  refusal lists as similar, or pass `--repo-dir`. Never `start` it.
+- `work item '<key>' has not started: it is claimed as ...`: `claim` reserved
+  the key and its `start` never ran. Run the start command `claim` printed, or
+  `claim` again to print it.
 
 To file a new ticket, for new work or when the person asks for one, run the
 create workflow on the tracker's instance, then claim the id it prints (the
@@ -436,6 +456,15 @@ Then, by `mode`:
   Never record a run you did not see finish. (The bundled factory definition has
   no such stage.)
 
+  The packet's rendered prompt (the stage's `systemPrompt`) is for you, the
+  driver. The call never receives it: a workflow or behavior gets only the
+  packet's `inputs` (its literal inputs and the let values its `passAsInputs`
+  lists). Read the prompt before the run and follow it for what the call does
+  not do itself: a check before it, how to judge its result, what to record.
+  Never add an input to carry the prompt to the call, since swamp refuses an
+  input the method does not declare. Text the call needs belongs in the
+  definition, as a literal input or a let value it passes.
+
 A factory definition is in one stage at a time, so work that runs in parallel
 does so inside one stage. Such a stage names a wrapper workflow whose jobs run
 at once, often each nesting another workflow. swamp-extensions' `verify` stage
@@ -610,6 +639,7 @@ swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-i
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 ```
 
+`<person>` is their swamp username, spelled as in [Human stops](#human-stops).
 It counts for the pass it was recorded in, like any evidence a gate reads:
 feedback from an earlier pass does not open `revise` again.
 
@@ -679,10 +709,19 @@ When a person must decide:
 
 1. Read the products being decided on fresh, with `swamp data query`. Never
    summarise from memory.
-2. Say what the gate is for and what the reviews found.
+2. Say what the gate decides and what was produced: each product being decided
+   on, with its version and a line on what it says, and what the reviews found,
+   each finding with its id and severity. Put all of it in the message that asks
+   for the decision. By the time the person decides, an earlier message has
+   scrolled away, so never point back to one ("listed above", "as I said").
 3. Lay out every exit that is open or can be opened, one line each, with where
    it leads and what it costs (another round, a new review, an override, the
-   work so far). Read them from `status`:
+   work so far). Name each exit exactly as `status` prints it, in backticks,
+   with the gate id it approves (`approve`, gate `plan-approval`), never a
+   paraphrase. Exits with similar names do different things (`revise` is the
+   person's way back, `rework` opens on a blocking finding), so when a closed
+   exit could be mistaken for an open one, say in a few words why it is closed.
+   Read them from `status`:
    - each exit that waits on the person (`[human: ...]`), and each manual way
      back (`(manual)`), such as `revise`. A way back that needs evidence the
      person records (`a person records:`) is still an option: it opens once they
@@ -707,20 +746,36 @@ When a person must decide:
    words, and name them with `onBehalfOf`, so the journal and the summary say
    who decided and not only whose account ran it.
 
+`onBehalfOf` is the person's swamp username, spelled the same on every write:
+the `username` that `swamp auth whoami --json` prints when swamp runs as them
+(never its email), or, when it does not, the handle they give you, asked once.
+Never a first name, a nickname or a change of case: the engine stores the value
+as given and checks nothing, so `sam` and `Sam` read as two people in the
+journal and the summary.
+
 For example, at plan-review after the plan has been entered as many times as its
 limit allows, with four medium findings open:
 
-> Plan-review found four medium findings (listed above). Plan has been entered 5
-> times, its limit. Your options:
+> Plan-review on `team-1`, plan version 5. Gate `plan-approval` decides whether
+> this plan goes on to implement. The review found four medium findings, none
+> blocking:
 >
-> - **Approve** and move to implement. Implement receives plan-review, so the
->   four findings are carried into implementation and acted on there.
-> - **Decline, grant one cycle override for `plan`, then `revise` with your
->   feedback**: costs one override and one more plan and review round.
-> - **Abandon** the work item: the work so far stops here.
+> - F1: the README is not updated for the new method.
+> - F2: no test for an empty list.
+> - F3: the error message names the wrong flag.
+> - F4: the version bump is not stated.
 >
-> My recommendation: approve, since none of the four needs the plan itself to
-> change. Which do you want?
+> Plan has been entered 5 times, its limit. Your options:
+>
+> - **`approve`** (gate `plan-approval`), to implement. Implement receives
+>   plan-review, so F1 to F4 are carried into implementation and acted on there.
+> - **`decline`, a cycle override for `plan`, then `revise`** with your
+>   feedback, back to plan: costs one override and one more plan and review
+>   round. (`rework` is closed: it opens only on a critical or high finding.)
+> - **`abandon`** (gate `abandon-confirmation`): the work so far stops here.
+>
+> My recommendation: `approve`, since none of the four needs the plan itself to
+> change. Which do you want, and what next?
 
 At a review approval where no finding blocks, say what approving does with the
 open medium and low findings. When the next stage injects the review (as
@@ -1063,6 +1118,33 @@ swamp behavior run @swamp/stagecraft/work-item reset <key> \
 
 Never reset to get past a refusal you do not understand. Read `status` and ask
 first.
+
+## When the factory definition changes
+
+A work item runs on the copy of the definition it pinned at `start`, to the end.
+An edit to the factory, even one made while you drive, reaches only work items
+started after it: a running item's stages, gates, prompts and limits stay as
+they were, and `status` and `dispatch` go on reading its copy. No method changes
+a running item's copy in place. The studio's Board marks such an item **stale
+pin**.
+
+The one supported way to move a running item onto the edited definition is
+`reset` with `repin=true`, on the person's word (see
+[Ways back, so nothing wedges](#ways-back-so-nothing-wedges)). It is a start
+over, not a migration: the item goes back to the initial stage in a new era, and
+its products, approvals and dispatches so far stay in the journal, where no gate
+sees them.
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item reset <key> \
+  --input confirm=reset --input repin=true --input onBehalfOf=<person> \
+  --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
+```
+
+So when the person edits a factory that has work items in flight, tell them the
+items stay on their copy, and for each one they care about, lay out the choice:
+finish on the copy it has, or reset with `repin=true` and redo the work from the
+initial stage. Never repin on your own to pick up a fix.
 
 ## Resuming
 

@@ -216,15 +216,17 @@ CEL expressions under a stage's `work.let`. Text fields refer to them by name
 with `{{name}}` placeholders, which are filled when the stage is dispatched: the
 prompts (`systemPrompt`, `command`) and a call's target (`workflow.name`,
 `behavior.behaviorIdOrName`). A `workflow` or `behavior` call sends the let values its
-`passAsInputs` lists as inputs, and no others. Carried out in
-`extensions/models/_lib/engine/template.ts` and `dispatch.ts`, and checked in
-`definition_schema.ts`.
+`passAsInputs` lists as inputs, and no others. A call stage's rendered
+`systemPrompt` is never one of them: it stays in the packet, for the driver.
+Carried out in `extensions/models/_lib/engine/template.ts` and `dispatch.ts`,
+and checked in `definition_schema.ts`.
 
 ```yaml
 work:
   mode: behavior
-  systemPrompt: |
-    Plan {{workItem}} against the review at {{changeUrl}}.
+  systemPrompt: | # for the driver; the behavior gets only its inputs
+    Run the planner for {{workItem}}, then check its plan answers the
+    review at {{changeUrl}} before recording it.
   behavior:
     behaviorIdOrName: "agent-{{agent}}" # each work item has its own agent
     methodName: generate
@@ -1148,7 +1150,12 @@ record held a prompt no subagent saw.
   `--literal-inputs` that held a resolvable vault expression comes back changed.
   The write is refused before the run record is committed, so no digest the
   stored version could never match is kept, and the version is left
-  unreferenced, as after a crash.
+  unreferenced, as after a crash. The read-back catches only a payload swamp
+  changed on write, which is a redacted secret: any other expression in text
+  given without `--literal-inputs` (an inputs or data reference, say) is
+  evaluated before the method runs, stored as evaluated and recorded with no
+  error, so `--literal-inputs`, which the skill passes on every write carrying
+  text, is what keeps text from being evaluated.
 - **Only a person's evidence is recorded on a person's behalf.** A product
   write with `onBehalfOf` is refused unless the product is evidence the stage
   declares `recordedBy: person`. Anything else is the work's own, and a
@@ -1581,10 +1588,13 @@ gives the same view.
 gates, work, artifacts and evidence each take an optional `description`, and the
 studio shows them. A description is for the factory definition's authors: no
 engine path sends one to whoever does the work, which gets `systemPrompt`,
-`command` and `constraints` (`dispatch_test.ts` pins this). Factory definition
-files carry no YAML comments: agents rewrite the YAML, which drops them, and the
-read-only studio shows descriptions, not comments. A note inside a payload
-schema uses JSON Schema's own `description` or `$comment`.
+`command` and `constraints` (`dispatch_test.ts` pins this). On a `workflow` or
+`behavior` stage, the one doing the work is the call, and it gets only its
+inputs: the rendered `systemPrompt` is in the dispatch packet for the driver,
+as its instructions for running the call and recording the result. Factory
+definition files carry no YAML comments: agents rewrite the YAML, which drops
+them, and the read-only studio shows descriptions, not comments. A note inside
+a payload schema uses JSON Schema's own `description` or `$comment`.
 
 **It shows what `validate` refuses.** Graph errors do not stop the view: it
 carries every finding, and the studio is where an author sees them, with each
