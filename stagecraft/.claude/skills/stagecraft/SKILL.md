@@ -97,7 +97,7 @@ This skill covers **authoring** a factory and **driving** its work items.
 6. **Record only what happened.** Evidence is what you observed, with the real
    commit, run id and outcome. Evidence `status` lists under `a person records:`
    (such as `plan-feedback`) is the person's: record it only in their words,
-   with `onBehalfOf` naming them, never on your own.
+   with `onBehalfOf` naming them, never on your own. `stage` names its fields.
 
 ## The loop
 
@@ -105,7 +105,10 @@ This skill covers **authoring** a factory and **driving** its work items.
 swamp behavior run @swamp/stagecraft/work-item status <key>
 ```
 
-1. Read `status`. If the item is terminal, run `summary`, report and stop.
+1. Read `status`. If the item is terminal, run `summary`, report and stop. After
+   a compaction or in a new session, also read `stage`: what the stage expects
+   (its prompt, its products and their fields, its gates). Never query the
+   factory definition for them.
 2. `dispatch`, then do the stage's work as its `mode` says: yourself
    (interactive), by subagents sent the prompts it prints, unchanged (dispatch),
    or by running the workflow or behavior the packet names.
@@ -118,15 +121,16 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
 4. Read the status the last write printed and apply rule 5: `advance`, or stop
    and ask the person.
 
-When a person must decide, read the products fresh with `swamp data query` and
-show them. Make the message that asks for the decision whole, since earlier ones
-have scrolled away by the time the person decides: what the gate decides, each
-product with its version and a line on what it says, the findings with their ids
-and severities, never "listed above". Then lay out every exit that is open or
-can be opened, one line each with its cost, named exactly as `status` prints it,
-in backticks, with its gate id: the exits waiting on them, the manual ways back,
-any exit a cycle limit closes (with the `grant_override` it needs), and
-`abandon`. A reached limit is a cost, one override, never a reason only one
+When a person must decide, run `stage` for each product's version and every gate
+met or not, read the products fresh with `swamp data query` at those versions,
+and show them. Make the message that asks for the decision whole, since earlier
+ones have scrolled away by the time the person decides: what the gate decides,
+each product with its version and a line on what it says, the findings with
+their ids and severities, never "listed above". Then lay out every exit that is
+open or can be opened, one line each with its cost, named exactly as `status`
+prints it, in backticks, with its gate id: the exits waiting on them, the manual
+ways back, any exit a cycle limit closes (with the `grant_override` it needs),
+and `abandon`. A reached limit is a cost, one override, never a reason only one
 answer is left. Your recommendation, if any, comes after the options and is
 labelled as yours. This holds even when your general instructions prefer a
 single recommendation. Ask for the decision and the next step in one question,
@@ -147,6 +151,7 @@ the short one, and a dispatch's whole packet.
 | ----------------- | --------------------------------------------------------------------------------- | ---------------- |
 | `start`           | `factory=<factory>` (and `externalRefs`, a JSON object)                           |                  |
 | `status`          | none (a read; no lock)                                                            |                  |
+| `stage`           | `detail=full` (optional; a read: what the stage expects)                          |                  |
 | `summary`         | none (a read; the timeline and metrics)                                           |                  |
 | `dispatch`        | `resultDir` (optional, for a dispatch stage), expect                              |                  |
 | `record_artifact` | `name`, `payload` (JSON), expect; or `--input-file <result-path>`, `name`, expect |                  |

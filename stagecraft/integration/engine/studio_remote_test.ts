@@ -200,6 +200,66 @@ Deno.test("no work item: with --server, a key the serve does not have names the 
   });
 });
 
+Deno.test("stage: with --server, the serve's work item says what its stage expects (#4956)", async () => {
+  await withRepo(async (served) => {
+    await served.factory("team", {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "review",
+          initial: true,
+          work: { mode: "interactive", systemPrompt: "Review it." },
+          artifacts: [{
+            name: "notes",
+            schema: {
+              type: "object",
+              required: ["text"],
+              properties: { text: { type: "string" } },
+            },
+          }],
+          transitions: [{
+            name: "ship",
+            to: "done",
+            gates: [{ type: "artifact-exists", config: { artifact: "notes" } }],
+          }],
+        },
+        { id: "done", terminal: true },
+      ],
+    });
+    await served.workItem("team-1", "start", { factory: "team" });
+    const remote = await swampServe(served);
+    try {
+      await withRepo(async (local) => {
+        const read = await within(
+          120_000,
+          "stage on the serve",
+          local.swamp([
+            "behavior",
+            "run",
+            WORK_ITEM_TYPE,
+            "stage",
+            "team-1",
+            "--input",
+            "detail=full",
+            "--server",
+            remote.url,
+          ]),
+        );
+        assertEquals(read.code, 0, read.output);
+        assertMatch(read.output, /team-1: active at stage 'review' cycle 1/);
+        assertMatch(read.output, /\n {4}Review it\.\n/);
+        assertMatch(read.output, /\n {6}text\* string\n/);
+        assertMatch(
+          read.output,
+          /artifact-exists \{"artifact":"notes"\}: not met: artifact 'notes' has not been recorded/,
+        );
+      });
+    } finally {
+      await stop(remote.child, remote.outputs);
+    }
+  });
+});
+
 Deno.test("waiting: with --server, the factory's waiting method lists the serve's work items held by a person, while a work item starts beside it", async () => {
   await withRepo(async (served) => {
     // A factory whose first exit only a person opens: a started item is held.

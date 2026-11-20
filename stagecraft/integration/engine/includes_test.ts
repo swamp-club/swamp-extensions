@@ -222,6 +222,49 @@ Deno.test("includes: a placeholder in a file is checked as inline, and filled at
   });
 });
 
+Deno.test("includes: stage shows a { file } prompt filled from the pinned text, as dispatch sends it, and names its file (#4956)", async () => {
+  await withRepo(async (repo) => {
+    const definition = await starter();
+    const plan = definition.stages[0];
+    plan.work!.let = { ...(plan.work!.let as object ?? {}), who: "item.key" };
+    plan.work!.systemPrompt = { file: "prompts/plan.md" };
+    await writeFiles(repo, {
+      "prompts/plan.md": "Plan for {{who}}.\nName each file.\n",
+    });
+    await repo.factory("team", definition);
+    await repo.workItem("team-1", "start", { factory: "team" });
+    const rendered = "Plan for team-1.\nName each file.\n";
+    const short = await repo.workItem("team-1", "stage");
+    assert(
+      short.output.includes(
+        `  prompt: ${rendered.length} chars, from prompts/plan.md, rendered as dispatch would send it; detail=full prints it`,
+      ),
+      short.output,
+    );
+    // An edit after the start is not what the work item was pinned with.
+    await writeFiles(repo, { "prompts/plan.md": "Edited after start.\n" });
+    const full = await repo.workItem("team-1", "stage", { detail: "full" });
+    assert(
+      full.output.includes(
+        "  prompt, from prompts/plan.md, rendered as dispatch would send it:\n" +
+          "    Plan for team-1.\n    Name each file.\n",
+      ),
+      full.output,
+    );
+    assert(!full.output.includes("Edited after start."), full.output);
+    await dispatchText(repo, "team-1");
+    const sent = (await repo.run("team-1")).dispatches[0].prompt;
+    assertEquals(sent, rendered);
+    const after = await repo.workItem("team-1", "stage");
+    assert(
+      after.output.includes(
+        `  prompt: ${rendered.length} chars, from prompts/plan.md, as sent with dispatch 1;`,
+      ),
+      after.output,
+    );
+  });
+});
+
 Deno.test("includes: a file edited after a start reaches a new work item and a repin, never the running one", async () => {
   await withRepo(async (repo) => {
     const definition = await starter();

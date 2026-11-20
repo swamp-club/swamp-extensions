@@ -14,7 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
-import { schemaOutline, schemaSummary } from "./schema_outline.ts";
+import {
+  schemaOutline,
+  schemaSummary,
+} from "../../extensions/models/_lib/engine/schema_outline.ts";
 import { EXAMPLES, loadOk } from "./test_support.ts";
 
 Deno.test("schema outline: an object's fields, with types, required and descriptions", () => {

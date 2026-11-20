@@ -38,7 +38,10 @@ import {
   stageExplorer,
   valueOpens,
 } from "./field_rows.ts";
-import { type OutlineNode, schemaOutline } from "./schema_outline.ts";
+import {
+  type OutlineNode,
+  schemaOutline,
+} from "../../extensions/models/_lib/engine/schema_outline.ts";
 import {
   api,
   copyFieldReference,

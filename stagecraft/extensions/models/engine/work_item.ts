@@ -52,6 +52,7 @@ import {
   recordUsageMethod,
   resetMethod,
   retargetMethod,
+  stage,
   startWorkItem,
   status,
   summary,
@@ -124,7 +125,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.20.5",
+  version: "2026.11.20.6",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -196,6 +197,13 @@ export const model = {
       description: "A pinned definition may hold the text of files its " +
         "factory includes; start and reset take snapshotVersion (no " +
         "argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.6",
+      description: "Add stage, a read of what the current stage expects: " +
+        "its prompt, products and their fields, and gates (no argument " +
+        "change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -309,6 +317,23 @@ export const model = {
       arguments: z.object({}),
       execute: (_args: Record<string, never>, context: MethodContextLike) =>
         status(context, systemEnv),
+    },
+    stage: {
+      description:
+        "What the current stage expects: its prompt, each product with its " +
+        "fields and whether it is recorded, and each exit's gates, met or not",
+      kind: "read" as const,
+      arguments: z.object({
+        detail: z.enum(["short", "full"]).optional().describe(
+          "short (default): a line per product and exit, no prompt text; " +
+            "full: the prompt, every field with its description, and every " +
+            "gate's config and reason",
+        ),
+      }),
+      execute: (
+        args: { detail?: OutputDetail },
+        context: MethodContextLike,
+      ) => stage(context, args, systemEnv),
     },
     summary: {
       description:

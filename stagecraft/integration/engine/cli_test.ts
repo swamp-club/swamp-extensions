@@ -687,6 +687,34 @@ Deno.test("cli: status, dispatch and writes print their text once, and a write e
   });
 });
 
+Deno.test("cli: stage prints what the current stage expects once, short by default and whole with detail=full (#4956)", async () => {
+  await withRepo(async (repo) => {
+    const key = await started(repo);
+    const once = (output: string, text: string) =>
+      assertEquals(output.split(text).length, 2, `${text}\n---\n${output}`);
+    const short = await repo.workItem(key, "stage");
+    once(short.output, `${key}: active at stage 'plan' cycle 1`);
+    once(
+      short.output,
+      "  artifact plan: not recorded; you record it; its schema",
+    );
+    once(short.output, "  next: dispatch");
+    once(
+      short.output,
+      "  the prompt, every field and every gate's reason: pass --input detail=full",
+    );
+    assert(!short.output.includes("Plan the change."), short.output);
+    // A read: no Data produced box, and nothing written to the run.
+    assert(!short.output.includes("Data produced"), short.output);
+    const before = (await repo.run(key)).journal.length;
+    const full = await repo.workItem(key, "stage", { detail: "full" });
+    once(full.output, "  prompt, rendered as dispatch would send it:");
+    once(full.output, "Plan the change.");
+    once(full.output, "  gate types:");
+    assertEquals((await repo.run(key)).journal.length, before);
+  });
+});
+
 Deno.test("cli: a write prints the short status and no Data produced box; detail=full prints every reason (#4907)", async () => {
   await withRepo(async (repo) => {
     const key = await started(repo);

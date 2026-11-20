@@ -32,7 +32,7 @@ import type {
   TransitionSpec,
   WorkMode,
 } from "../../extensions/models/_lib/engine/definition_schema.ts";
-import { schemaSummary } from "./schema_outline.ts";
+import { schemaSummary } from "../../extensions/models/_lib/engine/schema_outline.ts";
 import { flowOf, letInputs, type ProductFlow, sourcesOf } from "./flow.ts";
 import { fileReference } from "../../extensions/models/_lib/engine/file_refs.ts";
 import {

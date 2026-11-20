@@ -16,20 +16,21 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 3. [Start a work item](#start-a-work-item)
 4. [Start from a ticket](#start-from-a-ticket)
 5. [Read status](#read-status)
-6. [The loop](#the-loop)
-7. [Do the stage's work](#do-the-stages-work)
-8. [Record products](#record-products)
-9. [Advance: the propulsion rule](#advance-the-propulsion-rule)
-10. [Human stops](#human-stops)
-11. [What is waiting on a person](#what-is-waiting-on-a-person)
-12. [Keep the ticket in step](#keep-the-ticket-in-step)
-13. [Move work to another tracker](#move-work-to-another-tracker)
-14. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
-15. [Duplicates](#duplicates)
-16. [When something fails](#when-something-fails)
-17. [When the factory definition changes](#when-the-factory-definition-changes)
-18. [Included files on workers](#included-files-on-workers)
-19. [Resuming](#resuming)
+6. [Read what the stage expects](#read-what-the-stage-expects)
+7. [The loop](#the-loop)
+8. [Do the stage's work](#do-the-stages-work)
+9. [Record products](#record-products)
+10. [Advance: the propulsion rule](#advance-the-propulsion-rule)
+11. [Human stops](#human-stops)
+12. [What is waiting on a person](#what-is-waiting-on-a-person)
+13. [Keep the ticket in step](#keep-the-ticket-in-step)
+14. [Move work to another tracker](#move-work-to-another-tracker)
+15. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
+16. [Duplicates](#duplicates)
+17. [When something fails](#when-something-fails)
+18. [When the factory definition changes](#when-the-factory-definition-changes)
+19. [Included files on workers](#included-files-on-workers)
+20. [Resuming](#resuming)
 
 ## The two model types
 
@@ -361,6 +362,62 @@ about to lay out the options at a human stop), run `status`, which prints every
 exit's reasons, or pass `--input detail=full` to the next write. A write's
 records do not print either: read them with `swamp data query`, below.
 
+## Read what the stage expects
+
+`stage` says what the current stage expects, in one read: its work and prompt,
+each product with who records it, its fields and whether it is recorded, and
+each exit with every gate met or not. Like `status`, it takes no lock and writes
+nothing. Never read the factory definition out of the data store to find a
+stage's prompt, products, fields or gates: run `stage`.
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item stage <key>
+```
+
+Run it after a compaction or in a new session (with `status`), before you record
+evidence a person gives, and at a gate, before you lay out the options. At a
+human gate, after the review was recorded:
+
+```text
+team-1 (Add a list method): active at stage 'plan-review' cycle 1
+  expect: --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
+  work: dispatch, 1 subagent; dispatches this cycle 1 of 2
+  prompt: 691 chars, as sent with dispatch 1; detail=full prints it
+  open dispatch 1 since 2026-11-20T18:47:00.953Z
+  artifact plan-review: recorded v1 this entry; a subagent writes it; you record its file; the built-in findings contract
+    fields: findings* (array of object)
+  evidence plan-feedback: not recorded; a person records it, in their words; its schema
+    fields: feedback* (string)
+  exit approve -> implement [human: plan-approval]: not ready
+    gates: artifact-fresh plan-review met; findings-clear plan-review met; human-approval plan-approval not met
+  exit rework -> plan: not ready
+    gates: artifact-fresh plan-review met; cel 'rework needs an open critical or high finding' not met
+  exit revise -> plan (manual): not ready
+    gates: evidence-recorded plan-feedback not met
+  exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
+    gates: human-approval abandon-confirmation not met
+  next: a person decides: approval plan-approval, evidence plan-feedback
+  the prompt, every field and every gate's reason: pass --input detail=full
+```
+
+| Line                                    | Meaning                                                                                                                                                                                                                                                                             |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `prompt: <n> chars, ...`                | `rendered as dispatch would send it` when no dispatch is open: the same packet `dispatch` builds. `as sent with dispatch <id>` when one is open: what that dispatch recorded. `from <file>` when the prompt is read from a file: the text pinned at start. `detail=full` prints it. |
+| `<kind> <name>: <recorded>; <who>; ...` | One line per product the stage declares. `recorded v<n> this entry`, `v<n> from stage '<s>' cycle <c>, not this entry` (gates such as `evidence-recorded` want this entry's), or `not recorded`. Then who records it.                                                               |
+| `a person records it, in their words`   | Evidence a person gives (`recordedBy: person`): never record it yourself; see [Evidence a person records](#evidence-a-person-records).                                                                                                                                              |
+| `a subagent writes it; you record ...`  | A dispatch stage's product: the subagent writes a result file, and you record it unedited.                                                                                                                                                                                          |
+| `fields: name* (type), ...`             | The payload's top-level fields from its contract (its schema, the built-in findings or outcome contract); `*` is required. `detail=full` nests them with descriptions and constraints.                                                                                              |
+| `gates: <type> <subject> met`           | Every gate the exit checks, `met`, `not met`, or for a conditional approval whose `when` is false, `not required now`. `detail=full` prints each gate's config and reason.                                                                                                          |
+| `next:`                                 | The same next step a write's short status prints.                                                                                                                                                                                                                                   |
+
+`--input detail=full` prints the prompt as written, the command and constraints,
+the call's inputs, let values and the reads of injected products, every field
+nested with its description, and each gate's config and reason. A dispatch
+stage's subagent prompts start with the prompt `stage` prints and add where to
+read and write, which only `dispatch` prints; once dispatched, the full form
+lists each subagent's result paths. Read product payloads themselves with
+`swamp data query`, below.
+
 To read a recorded product itself (to show a person, or to check a value), get
 its record at the version the run accepted. Artifacts are `artifact-<name>`,
 evidence is `evidence-<name>`. The run record names each product's version under
@@ -388,7 +445,9 @@ answer to issue-lifecycle's `review --input version`).
 
 1. `status`.
 2. If the item is terminal, stop and report.
-3. `dispatch`, then do the stage's work.
+3. `dispatch`, then do the stage's work. When you need what the stage expects
+   and the packet has scrolled away, run `stage`, never a query of the factory
+   definition.
 4. Record each product the stage's work records (the packet's `products`), one
    write per command.
 5. Read the status the last write printed, and apply the propulsion rule:
@@ -675,7 +734,9 @@ Some evidence is a person's, not the work's: the factory definition declares it
 bundled definitions' `plan-feedback` is one: `revise` from plan-review needs the
 person's feedback on the plan, and the next plan is handed it. Never write it
 yourself, and never record it because a gate asks for it. Record it only when
-the person gives it, in their words, and on their behalf:
+the person gives it, in their words, and on their behalf. Run `stage` first: it
+names the evidence's fields, so the payload holds the person's words where the
+schema wants them:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_evidence <key> --literal-inputs \
@@ -752,7 +813,9 @@ tell the person, since the run data or the factory definition needs fixing.
 
 When a person must decide:
 
-1. Read the products being decided on fresh, with `swamp data query`. Never
+1. Run `stage` for the products being decided on (each one's version, and
+   whether it is this entry's) and every gate each exit checks, met or not. Then
+   read each product fresh, at that version, with `swamp data query`. Never
    summarise from memory.
 2. Say what the gate decides and what was produced: each product being decided
    on, with its version and a line on what it says, and what the reviews found,
@@ -1245,7 +1308,9 @@ definition, or none, is refused: run `validate` where the repository is.
 
 ## Resuming
 
-In a new session, or after anything unexpected, trust `status` and nothing else:
-not memory, not the conversation, not what you meant to do. Run it, then go on
-from the loop. If a person's decision was pending, ask again; an answer given
-before is not a go now unless they say so.
+In a new session, after a compaction, or after anything unexpected, trust
+`status` and nothing else: not memory, not the conversation, not what you meant
+to do. Run it, then `stage` for what the stage expects (its prompt, as sent with
+an open dispatch, and each product still to record), then go on from the loop.
+If a person's decision was pending, ask again; an answer given before is not a
+go now unless they say so.

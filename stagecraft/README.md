@@ -225,7 +225,9 @@ approves its own work.
 
 Each step prints a short status: where the work item is, what its exits wait
 on, and the next step. `status` prints every reason in full, as does any write
-given `--input detail=full`.
+given `--input detail=full`. `stage` says what the current stage expects: its
+prompt, each product with its fields and whether it is recorded, and every gate,
+met or not.
 
 Every loop in a factory is bounded. A stage that has been reworked too many
 times, or dispatched to agents too often in one pass, stops the work item until

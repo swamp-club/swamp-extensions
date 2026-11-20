@@ -100,7 +100,13 @@ import {
   type UsageReport,
   usageReportsFrom,
 } from "./dispatch_usage.ts";
-import { expectationProps, type Pinned, runStatus } from "./status_view.ts";
+import {
+  expectationProps,
+  type Pinned,
+  type RunStatus,
+  runStatus,
+} from "./status_view.ts";
+import { stageRead, stageText } from "./stage_view.ts";
 import {
   committingStore,
   contextStore,
@@ -1579,6 +1585,18 @@ async function statusView(
   env: Env,
 ) {
   const { view, readiness } = await runStatus(run, pinned, store, env);
+  return await statusFrom(ctx, run, pinned, view, readiness);
+}
+
+/** The status view from a run's status and the readiness it was built from:
+ * each exit's failures split for the short form, and the tracker's lag. */
+async function statusFrom(
+  ctx: MethodContextLike,
+  run: RunRecord,
+  pinned: Pinned,
+  view: RunStatus,
+  readiness: TransitionReadiness[],
+) {
   const byName = new Map(readiness.map((t) => [t.name, t]));
   return {
     ...view,
@@ -2000,6 +2018,36 @@ export async function status(
   ctx.logger.info("{summary}", {
     summary: statusLines(view).join("\n"),
     status: loggedStatus(view),
+  });
+  return { dataHandles: [] };
+}
+
+/**
+ * What the current stage expects (swamp-club #4956): its work and prompt, each
+ * product with who records it, its contract as fields and the version the run
+ * indexes, each exit with every gate met or not, and the next step, by the
+ * rule a write's short status uses. A read: no lock, nothing written. Short
+ * by default; full prints the prompt, every field and every gate's reason.
+ */
+export async function stage(
+  ctx: MethodContextLike,
+  args: { detail?: OutputDetail },
+  env: Env,
+): Promise<MethodOutput> {
+  const { store, run, pinned } = await open(ctx, env);
+  const { view, readiness } = await runStatus(run, pinned, store, env);
+  const status = await statusFrom(ctx, run, pinned, view, readiness);
+  const read = stageRead(
+    run,
+    pinned.definition,
+    view,
+    readiness,
+    nextStep(status, needsOf(status, true)),
+    pinned.sources,
+  );
+  ctx.logger.info("{summary}", {
+    summary: stageText(read, args.detail ?? "short"),
+    stage: read,
   });
   return { dataHandles: [] };
 }

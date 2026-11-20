@@ -674,6 +674,53 @@ unchanged in both. A write's records are not printed (their resource specs are
 `display: false`); read them with `swamp data query`. Run methods without
 `--log`: swamp prints a method's output without it, and twice with it.
 
+### What the current stage expects
+
+`stage` is a read, like `status`: it takes no lock and writes nothing, and it
+works with `--server` against a serve. It says what the work item's current
+stage expects, so a driver never reads the pinned factory definition out of the
+data store:
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item stage team-1
+swamp behavior run @swamp/stagecraft/work-item stage team-1 --input detail=full
+```
+
+- **The work**: its mode, skills and subagents, the workflow or behavior a call
+  runs, and the dispatch count against the cap. Open dispatches, a park at the
+  cap and a packet that cannot be built show as in `status`.
+- **The prompt**: with no dispatch open, rendered as `dispatch` would send it,
+  from the same packet `dispatch` builds; with one open, as that dispatch
+  recorded it when it was sent, since products recorded since could change a
+  prompt rendered now. A dispatch stage's subagent prompts add where to read and
+  write, which only `dispatch` knows: `stage` prints the prompt they start
+  with, and, once dispatched, the result path each subagent was given. A
+  prompt the definition reads from a file (`systemPrompt: { file: ... }`) is
+  the text pinned at start, filled as dispatch fills it, and `stage` names the
+  file (`from prompts/plan.md`); a file edited since does not change it. The
+  full form names the file of a command, constraints or skill read from one.
+- **Each product** the stage declares (its artifacts, its evidence, a
+  person's included, and its `resultEvidence`): who records it (a person, a
+  subagent's result file you record, you, or you from a call's result), its
+  contract (its schema, the built-in findings contract, both, or the built-in
+  outcome contract), its payload's fields, and the version the run indexes,
+  the one gates and reads judge, with whether it was recorded in this entry
+  into the stage. A pending rejection shows beside it.
+- **Each exit**, with every gate it checks marked met or not met, a
+  conditional approval whose `when` is false as `not required now`, and a
+  closed cycle limit.
+- **next**: the same next step a write's short status prints.
+
+Short, the default, prints a line per product and per exit: the prompt's length
+and where it came from, not its text, and each product's top-level fields by
+name and type, `*` marking a required one. `detail=full` adds the prompt as
+written, the command and constraints, the call's inputs, let values and the
+reads of injected products, every field nested with its description and
+constraints, each gate's config and reason, and the definition's description
+of each gate type and of `recordedBy: person`. A terminal work item prints
+where it ended and `next: the work item is terminal; run summary`. The view is
+logged beside the text, under `stage`, for `--json`.
+
 ### Dispatches, outcomes and checkpoints
 
 A dispatch is open until it has an outcome, set once:

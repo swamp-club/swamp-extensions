@@ -16,8 +16,8 @@
 // A JSON Schema read as a list of fields for people: each property with its
 // type, whether it is required, its description and its constraints, and the
 // fields of an object or of an array's object items under it. The field
-// explorer's value box shows this instead of the schema's source. Pure and
-// DOM-free.
+// explorer's value box and the work item's stage read show this instead of the
+// schema's source. Pure and DOM-free.
 
 export interface OutlineNode {
   name: string;
