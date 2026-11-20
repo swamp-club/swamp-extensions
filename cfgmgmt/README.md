@@ -2213,7 +2213,10 @@ to place the rule and keep it there:
   on other ports, port ranges and app profiles are not looked at. On iptables,
   `ACCEPT`, `DROP` and `REJECT` are the actions, and only rules with the same
   protocol and a single `--dport` are looked at: a rule with no port (such as a
-  conntrack accept) or a `multiport` rule is not.
+  conntrack accept) or a `multiport` rule is not. A rule on the port with a
+  negation (`! -s`) or an interface match (`-i eth0`) does count: it overlaps
+  the rule on some of its traffic, so the rule goes above it, as on ufw, where
+  every rule on the port with another action counts.
 
 ufw lists every IPv4 rule before every IPv6 one, and positions are compared
 within each family. A rule with no address is one rule per family on ufw, and
@@ -2244,13 +2247,24 @@ existing rule carries the anchor's comment), `check` and `apply` refuse it too.
   `allowRemovingOwnAccess` is set, on ufw and iptables alike: on either it can
   land below a rule that blocks the session. A session of the other family is
   not affected. On ufw, every family is checked before either is changed, so a
-  refusal never leaves one family moved and the other not. Moving an `allow`
-  open to every address on a port a deny covers needs `allowWidening`, like
-  adding it.
+  refusal from those checks never leaves one family moved and the other not.
+  Each later family is checked again on its fresh listing just before it is
+  changed; if another tool changed the rules in between and that check refuses,
+  the error says which family was already placed. Moving an `allow` open to
+  every address on a port a deny covers needs `allowWidening`, like adding it.
 - **firewalld** refuses these fields: it evaluates every deny and reject rule
   before accept rules whatever their order.
 - Two configs that disagree (A `before` B and B `before` A) move each other on
   every run; nothing can see both, so keep anchors consistent.
+- **Another tool changing the rules at the same time.** ufw and iptables insert
+  by position, so a rule another tool (fail2ban, docker) adds between `apply`'s
+  read and its change can leave the rule a place off. `apply` reads the rules
+  again after the change; if the rule is not where it should be, it is placed
+  once more on the fresh rules, with the placement and session checks run again,
+  and `preCheck` says so. If it is still off, `apply` fails rather than report a
+  rule in the wrong place. Without `iptables-restore` a rule cannot be moved, so
+  there is no second try: the rule stays where it was inserted, and `check`
+  reports it as misplaced.
 
 On iptables, the rule's chain (`INPUT` for `in`, `OUTPUT` for `out`) is read
 with `iptables -S`, whose `-P` policy line is not a rule: the first `-A` line is
@@ -2275,8 +2289,8 @@ copy, so a rule listed more than once is refused too: delete the copies first.
   without the rule and a failure leaves it unchanged. It is tested with `--test`
   first. Without `iptables-restore` a rule is not moved; a new rule is still
   inserted, unchecked. iptables can only insert by position, so a rule another
-  tool inserts between that read and the insert can leave the new rule one place
-  off; the next `check` reports it as misplaced and `apply` moves it.
+  tool inserts between that read and the insert can leave the new rule a place
+  off (see below).
 
 ### Narrower rules
 
@@ -2848,10 +2862,17 @@ enter the key's directory: when it cannot (for example a `0750` directory made
 by an earlier version under a `027` umask), `check` reports
 `fix GPG key directory permissions` and `apply` adds only the traverse bit
 (`chmod o+x`), so nothing in it becomes listable. `current.gpgKeyDirMode` shows
-that mode. Only the key's own directory is checked, not the ones above it. Modes
-are read through symlinks, as apt opens the key, and a symlinked key is made
-readable at its target. A key named only by `signedBy`, and its directory, are
-never changed: they are managed elsewhere.
+that mode. The directories above it are read too, as apt walks them: along the
+path as written, and along wherever a symlinked key directory or a symlinked key
+leads: one that other users cannot enter (for example `/root`, `0700`; `_apt` is
+taken to be another user, not a member of the directory's group) is reported in
+`current.gpgKeyPathBlockedBy`, `check` names it as a change, and `apply` refuses
+before changing anything. This model does not open directories above the key's
+own; put the key where apt can reach it, or open that directory. A mode that
+cannot be read is not taken as closed. Modes are read through symlinks, as apt
+opens the key, and a symlinked key is made readable at its target. A key named
+only by `signedBy`, and its directory, are never changed: they are managed
+elsewhere.
 
 ### Methods
 

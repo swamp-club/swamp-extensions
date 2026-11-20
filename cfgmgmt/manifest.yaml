@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cfgmgmt"
-version: "2026.11.20.1"
+version: "2026.11.20.2"
 license: "AGPL-3.0-or-later"
 description: |
   SSH-based configuration management for Linux, with package and command

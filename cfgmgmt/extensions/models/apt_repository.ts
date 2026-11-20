@@ -107,6 +107,9 @@ const StateSchema = z.object({
     gpgKeyDirMode: z.string().nullable().optional().describe(
       "The permissions of the GPG key's directory in octal, or null when they could not be read",
     ),
+    gpgKeyPathBlockedBy: z.string().nullable().optional().describe(
+      "A directory above the GPG key's own that apt cannot enter, with its mode; this model does not change it",
+    ),
     repoContent: z.string().nullable().describe("Current repo file content"),
   }).describe("Current repository state"),
   changes: z.array(z.string()).describe("List of changes detected or applied"),
@@ -134,6 +137,7 @@ function emptyCurrent() {
     gpgKeyExists: false,
     gpgKeyMode: null,
     gpgKeyDirMode: null,
+    gpgKeyPathBlockedBy: null,
     repoContent: null,
   };
 }
@@ -190,6 +194,7 @@ async function gather(client: SshConn, g: GlobalArgs) {
   let gpgKeyExists = false;
   let gpgKeyMode: string | null = null;
   let gpgKeyDirMode: string | null = null;
+  let gpgKeyPathBlockedBy: string | null = null;
   if (g.signedBy) {
     const key = shellEscape(g.signedBy);
     const dir = keyDirOf(g.signedBy);
@@ -202,15 +207,40 @@ async function gather(client: SshConn, g: GlobalArgs) {
       `if test -f ${key}; then stat -L -c %a ${key} 2>/dev/null || echo '?'; else echo N; fi` +
         (dir
           ? `; stat -L -c %a ${shellEscape(dir)} 2>/dev/null || echo '?'`
+          : "") +
+        // Then, for a key this model downloads, every directory above its
+        // own up to / as "<mode> <path>": apt must be able to enter them too.
+        // apt walks the path as written and then every link it follows, so
+        // the walk starts three times: from the directory as written, from
+        // where it resolves, and from where the key file itself resolves
+        // (which reads the key's real directory too, unless it is the one
+        // already checked above). Only absolute paths are walked, so an
+        // empty or relative readlink result never loops.
+        (g.gpgKeyUrl && dir.startsWith("/")
+          ? `; r=$(readlink -f ${
+            shellEscape(dir)
+          } 2>/dev/null); k=$(readlink -f ${
+            shellEscape(g.signedBy)
+          } 2>/dev/null); [ "$(dirname "$k" 2>/dev/null)" = "$r" ] && k=$r; for d in ${
+            shellEscape(dir)
+          } "$r" "$k"; do while d=$(dirname "$d"); [ "\${d#/}" != "$d" ] && [ "$d" != / ]; do printf '%s %s\\n' "$(stat -L -c %a "$d" 2>/dev/null || echo '?')" "$d"; done; done`
           : ""),
       so,
     );
-    const [out = "", dirOut = ""] = keyResult.stdout.trim().split("\n").map((
-      l,
-    ) => l.trim());
+    const [out = "", dirOut = "", ...above] = keyResult.stdout.trim().split(
+      "\n",
+    ).map((l) => l.trim());
     gpgKeyExists = out !== "" && out !== "N";
     gpgKeyMode = OCTAL_MODE.test(out) ? out : null;
     gpgKeyDirMode = OCTAL_MODE.test(dirOut) ? dirOut : null;
+    // An unreadable mode is not taken as closed.
+    for (const line of above) {
+      const [mode = "", ...path] = line.split(" ");
+      if (OCTAL_MODE.test(mode) && (parseInt(mode, 8) & 0o001) === 0) {
+        gpgKeyPathBlockedBy = `${path.join(" ")} (mode ${mode})`;
+        break;
+      }
+    }
   }
 
   return {
@@ -218,6 +248,7 @@ async function gather(client: SshConn, g: GlobalArgs) {
     gpgKeyExists,
     gpgKeyMode,
     gpgKeyDirMode,
+    gpgKeyPathBlockedBy,
     repoContent,
   };
 }
@@ -246,6 +277,11 @@ function detectChanges(g: GlobalArgs, current: Current) {
     ) {
       changes.push("fix GPG key directory permissions");
     }
+    if (g.gpgKeyUrl && g.signedBy && current.gpgKeyPathBlockedBy) {
+      changes.push(
+        `apt cannot reach the GPG key: ${current.gpgKeyPathBlockedBy} is closed to other users`,
+      );
+    }
     if (!current.repoFileExists) {
       changes.push("create repository file");
     } else {
@@ -273,7 +309,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/apt_repository",
-  version: "2026.11.20.1",
+  version: "2026.11.20.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -316,6 +352,12 @@ export const model = {
       toVersion: "2026.11.20.1",
       description:
         "No input changes; state reports gpgKeyMode and gpgKeyDirMode, a key from gpgKeyUrl is written 0644, and a key or key directory apt cannot read is repaired",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.2",
+      description:
+        "No input changes; state reports gpgKeyPathBlockedBy, and a key under a directory apt cannot enter is reported by check and refused by apply",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -427,6 +469,15 @@ export const model = {
           const so = sudoOpts(g);
 
           if (g.ensure === "present") {
+            // Directories above the key's own (such as /root) are not this
+            // model's to open, so nothing is changed for a key apt cannot reach.
+            if (g.gpgKeyUrl && current.gpgKeyPathBlockedBy) {
+              throw new Error(
+                `apt cannot reach ${g.signedBy}: ${current.gpgKeyPathBlockedBy} is closed to other users, ` +
+                  `and this model changes only the key and its own directory. Put the key (signedBy) ` +
+                  `where apt can reach it, or open that directory; nothing was changed`,
+              );
+            }
             // Download GPG key if needed
             if (changes.includes("download GPG key")) {
               const keyDir = keyDirOf(g.signedBy!);

@@ -2056,7 +2056,16 @@ Deno.test("firewall apply: moving an allow that admits the SSH session is refuse
   const allowed = await applyCommands(
     [
       { match: "SSH_CONNECTION", stdout: "10.0.0.9 50000 10.0.0.1 22" },
-      ...ufwNumbered(misplaced, misplaced, numbered([WEB4, WEB6, SSH6])),
+      // gather, start, after the IPv4 delete, IPv6's read, after the IPv6
+      // delete, then the gather after both moves.
+      ...ufwNumbered(
+        misplaced,
+        misplaced,
+        numbered([WEB4, WEB6, SSH6]),
+        numbered([SSH4, WEB4, WEB6, SSH6]),
+        numbered([SSH4, WEB4, WEB6]),
+        numbered([SSH4, WEB4, SSH6, WEB6]),
+      ),
     ],
     { ...moveSsh, allowRemovingOwnAccess: true },
   );
@@ -2574,4 +2583,117 @@ Deno.test("firewall check: an iptables rule with a negation is never the wanted 
       negated,
     );
   }
+});
+
+// ---- swamp-club #4950: follow-ups
+
+Deno.test("firewall apply: an iptables insert another tool shifted is placed again, or fails", async () => {
+  // fail2ban inserts at position 1 between apply's read and its insert, so the
+  // deny meant for position 2 (above web) lands at 3, below web.
+  const F2B = "-A INPUT -p tcp -m multiport --dports 22 -j f2b-sshd";
+  const shifted = [F2B, SSH_A, WEB_A, BAD_D];
+  const commands = await applyCommands(
+    // gather, apply's re-read, the gather after the insert (shifted), the
+    // retry's re-read, then the gather after the retry.
+    iptablesSeq(
+      [SSH_A, WEB_A],
+      [SSH_A, WEB_A],
+      shifted,
+      shifted,
+      [F2B, SSH_A, BAD_D, WEB_A],
+    ),
+    DENY_BAD,
+  );
+  const moves = commands.filter((c) =>
+    c.includes("iptables-restore --noflush") && !c.includes("--test")
+  );
+  assertEquals(moves.length, 1, commands.join("\n"));
+  assertStringIncludes(moves[0], "'-I INPUT 3 ");
+});
+
+Deno.test("firewall apply: a placement still off after the retry fails", async () => {
+  const F2B = "-A INPUT -p tcp -m multiport --dports 22 -j f2b-sshd";
+  const { error } = await applyFails(
+    iptablesSeq([SSH_A, WEB_A], [SSH_A, WEB_A], [F2B, SSH_A, WEB_A, BAD_D]),
+    DENY_BAD,
+  );
+  assertStringIncludes(error, "still not in place");
+});
+
+Deno.test("firewall apply: ufw re-runs the guards on the second family's fresh listing", async () => {
+  // A deny on 22 for every address, placed before web, with an IPv6 session.
+  // On the first listing the IPv6 half lands below the IPv6 ssh allow, so it
+  // is harmless; by the time it is placed another tool has removed that allow.
+  const BLK4 =
+    "22/tcp                     DENY IN     Anywhere                   # blk";
+  const start = numbered([SSH4, WEB4, SSH6, WEB6]);
+  const afterV4 = numbered([SSH4, BLK4, WEB4, WEB6]);
+  const { error, commands } = await applyFails(
+    [
+      { match: "SSH_CONNECTION", stdout: "2001:db8::9 50000 2001:db8::1 22" },
+      ...ufwNumbered(start, start, afterV4),
+    ],
+    { port: 22, action: "deny", comment: "blk", before: "web" },
+  );
+  assertStringIncludes(error, "covers this run's SSH session");
+  assertEquals(
+    ufwChanges(commands).some((c) => c.includes("'::/0'")),
+    false,
+    commands.join("\n"),
+  );
+});
+
+Deno.test("firewall apply: without iptables-restore a shifted insert is not retried", async () => {
+  // The add goes in unchecked; a move would need iptables-restore, so apply
+  // succeeds and the state says where the rule landed.
+  const F2B = "-A INPUT -p tcp -m multiport --dports 22 -j f2b-sshd";
+  let state: Record<string, unknown> = {};
+  await withFakeSsh(
+    [
+      { match: "iptables-restore", exitCode: 127 },
+      ...iptablesSeq([SSH_A, WEB_A], [SSH_A, WEB_A], [
+        F2B,
+        SSH_A,
+        WEB_A,
+        BAD_D,
+      ]),
+    ],
+    async (fake) => {
+      const ctx = fakeContext(args(DENY_BAD));
+      await model.methods.apply.execute({}, ctx);
+      state = ctx.writes[0].data as Record<string, unknown>;
+      const inserts = (await fake.commands()).filter((c) =>
+        c.includes("iptables -I INPUT")
+      );
+      assertEquals(inserts.length, 1);
+    },
+  );
+  assertEquals(state.status, "applied");
+  assertStringIncludes(
+    String((state.current as Record<string, unknown>).misplaced),
+    "is not before",
+  );
+});
+
+Deno.test("firewall apply: a ufw insert another tool shifted is placed again", async () => {
+  // Inserted at 2 (above web); by the gather after it, another rule pushed
+  // it below web. The retry deletes it and inserts it above web again.
+  const OTHER4 =
+    "443/tcp                    ALLOW IN    10.9.9.9                   # other";
+  const commands = await applyCommands(
+    ufwNumbered(
+      numbered([SSH4, WEB4, SSH6, WEB6]), // gather
+      numbered([SSH4, WEB4, SSH6, WEB6]), // start
+      numbered([SSH4, WEB4, OTHER4, BAD4, SSH6, WEB6]), // gather: shifted
+      numbered([SSH4, WEB4, OTHER4, BAD4, SSH6, WEB6]), // retry's start
+      numbered([SSH4, WEB4, OTHER4, SSH6, WEB6]), // after its delete
+      numbered([SSH4, BAD4, WEB4, OTHER4, SSH6, WEB6]), // final gather
+    ),
+    DENY_BAD,
+  );
+  const live = ufwChanges(commands).filter((c) => !c.includes("--dry-run"));
+  assertEquals(live.length, 3, commands.join("\n"));
+  assertStringIncludes(live[0], "ufw insert 2 deny from '10.0.0.5'");
+  assertStringIncludes(live[1], "ufw --force delete 4");
+  assertStringIncludes(live[2], "ufw insert 2 deny from '10.0.0.5'");
 });

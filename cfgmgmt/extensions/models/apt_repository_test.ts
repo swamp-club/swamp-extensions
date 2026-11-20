@@ -370,3 +370,74 @@ Deno.test("apt_repository: an unknown directory mode or a signedBy-only key leav
     });
   }
 });
+
+// ---- swamp-club #4950: a directory above the key's own that apt cannot enter
+
+Deno.test("apt_repository: a key under a directory apt cannot enter is reported and refused", async () => {
+  const ROOT_KEY = "/root/keys/docker.gpg";
+  const rules: FakeRule[] = [
+    { match: "cat '/etc/apt", stdout: DESIRED.replace(KEY, ROOT_KEY) },
+    { match: "test -f", stdout: "644\n755\n700 /root\n" },
+  ];
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args({ signedBy: ROOT_KEY }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "non_compliant");
+    assertEquals(ctx.writes[0].data.changes, [
+      "apt cannot reach the GPG key: /root (mode 700) is closed to other users",
+    ]);
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.gpgKeyPathBlockedBy, "/root (mode 700)");
+    const probe = (await fake.commands()).find((c) => c.includes("test -f"))!;
+    // Walked from the path as written, its resolved form and the key's.
+    assertStringIncludes(probe, "r=$(readlink -f '/root/keys'");
+    assertStringIncludes(probe, "k=$(readlink -f '/root/keys/docker.gpg'");
+    assertStringIncludes(probe, `for d in '/root/keys' "$r" "$k"`);
+    assertStringIncludes(probe, "while d=$(dirname");
+  });
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args({ signedBy: ROOT_KEY }));
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "apt cannot reach /root/keys/docker.gpg: /root (mode 700) is closed",
+    );
+    const cmds = await fake.commands();
+    assertEquals(
+      cmds.some((c) => /chmod|curl|wget|gpg --dearmor|mkdir/.test(c)),
+      false,
+      cmds.join("\n"),
+    );
+    assertEquals(await fake.uploads(), new Map());
+  });
+});
+
+Deno.test("apt_repository: open or unreadable ancestors, and a signedBy-only key, are not refused", async () => {
+  for (
+    const [stdout, overrides] of [
+      ["644\n755\n755 /usr/share\n755 /usr\n", {}],
+      ["644\n755\n? /usr/share\n", {}],
+    ] as const
+  ) {
+    await withFakeSsh([
+      { match: "cat '/etc/apt", stdout: DESIRED },
+      { match: "test -f", stdout },
+    ], async () => {
+      const ctx = fakeContext(args(overrides));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "compliant", stdout);
+    });
+  }
+  // Without gpgKeyUrl the directories above are not even read.
+  await withFakeSsh([
+    { match: "cat '/etc/apt", stdout: DESIRED },
+    { match: "test -f", stdout: "644\n755\n" },
+  ], async (fake) => {
+    await model.methods.check.execute(
+      {},
+      fakeContext(args({ gpgKeyUrl: undefined })),
+    );
+    const probe = (await fake.commands()).find((c) => c.includes("test -f"))!;
+    assertEquals(probe.includes("dirname"), false);
+  });
+});

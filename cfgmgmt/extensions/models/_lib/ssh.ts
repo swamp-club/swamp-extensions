@@ -78,6 +78,7 @@ export function socketBase(
  * Whether `dir` can hold the socket directory safely: owned by this user or
  * root, and either writable by nobody else or sticky, as /tmp is, so no other
  * user can rename the socket directory away and put their own in its place.
+ * Only `dir` itself is checked, not the directories above it.
  */
 export async function socketParentIsSafe(
   dir: string,

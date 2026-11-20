@@ -1548,18 +1548,16 @@ async function applyUfwPlacement(
   const ipv6 = await ufwManagesIpv6(client, g);
   const families = ruleFamilies(g, ipv6);
 
-  // Every guard runs for every family before the first change, so a refusal
-  // in one family never leaves the other already changed.
-  const start = await readUfwNumbered(client, g);
-  for (const family of families) {
-    const placed = placeInFamily(start, g, placement, family);
-    if (placed.problem === null || placed.staleComment) continue;
+  /** Refuses placing the rule in `family` of `listing` where it cuts off the session. */
+  const guard = async (listing: UfwLine[], family: 4 | 6) => {
+    const placed = placeInFamily(listing, g, placement, family);
+    if (placed.problem === null || placed.staleComment) return;
     const old = placed.rule;
     // Where the rule lands, among the rules that stay: a moved rule is
     // deleted first, so its target is worked out without it.
     const rest = old === null
-      ? start
-      : start.filter((l) => l !== old).map((l, i) => ({
+      ? listing
+      : listing.filter((l) => l !== old).map((l, i) => ({
         ...l,
         number: i + 1,
       }));
@@ -1581,11 +1579,29 @@ async function applyUfwPlacement(
         line: `[${old.number}] ${oneLine(old.text)}`,
       });
     }
-  }
+  };
+
+  // Every guard runs for every family before the first change, so a refusal
+  // in one family never leaves the other already changed.
+  const start = await readUfwNumbered(client, g);
+  for (const family of families) await guard(start, family);
 
   for (const [i, family] of families.entries()) {
     // Nothing has changed before the first family, so its listing is `start`.
     const before = i === 0 ? start : await readUfwNumbered(client, g);
+    if (i > 0) {
+      // Checked again on the fresh listing: another tool may have changed the
+      // rules since. What was placed in the earlier family stays placed.
+      try {
+        await guard(before, family);
+      } catch (err) {
+        throw new Error(
+          `${errorMessage(err)} (the ${
+            families.slice(0, i).map((f) => `IPv${f}`).join(" and ")
+          } rule was already placed)`,
+        );
+      }
+    }
     const placed = placeInFamily(before, g, placement, family);
     if (placed.problem === null) continue;
     const old = placed.rule;
@@ -1683,6 +1699,10 @@ function iptablesRule(g: GlobalArgs, current: Current) {
 /** Exit status of a shell whose command was not found. */
 const NOT_FOUND = 127;
 
+/** preCheck when an iptables add went in without iptables-restore to check it. */
+const ADDED_UNCHECKED =
+  "none: iptables-restore was not found, so the rule was applied unchecked";
+
 /**
  * Feeds `lines` to `iptables-restore --noflush` as one filter-table
  * transaction, which iptables applies whole or not at all; with `test`, it is
@@ -1772,7 +1792,7 @@ async function applyIptablesPlacement(
       );
     }
     await execChecked(client, `iptables ${op} ${rule.shell}`, so, "iptables");
-    return "none: iptables-restore was not found, so the rule was applied unchecked";
+    return ADDED_UNCHECKED;
   }
   if (test.exitCode !== 0) {
     refuse("iptables-restore --test", test.stderr.trim());
@@ -1841,7 +1861,7 @@ async function preCheck(
       so,
     );
     if (r.exitCode === NOT_FOUND) {
-      return "none: iptables-restore was not found, so the rule was applied unchecked";
+      return ADDED_UNCHECKED;
     }
     if (r.exitCode !== 0) {
       refuse("iptables-restore --test", r.stderr.trim());
@@ -1961,7 +1981,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.11.20.1",
+  version: "2026.11.20.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -2008,6 +2028,12 @@ export const model = {
       toVersion: "2026.11.20.1",
       description:
         "No schema changes; iptables places rules with before, after and first, and placing a deny or reject above every rule that admits this run's SSH session is refused unless allowRemovingOwnAccess",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.2",
+      description:
+        "No schema changes; a placed rule another tool shifted is placed once more, or apply fails, and ufw checks each later family again on its fresh rules",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -2201,7 +2227,31 @@ export const model = {
             throw new Error(`unknown firewall backend ${current.backend}`);
           }
 
-          const updated = await gather(client, g);
+          let updated = await gather(client, g);
+          // Both backends insert by position: a rule another tool inserted
+          // between the read and the change can leave this one a place off.
+          // Placed once more on a fresh read, with the placement and session
+          // guards run again, then given up. Not without iptables-restore,
+          // which a move needs: the rule is in, and check reports where.
+          const placement = placementOf(g);
+          const canMove = checked !== ADDED_UNCHECKED;
+          if (
+            placement && updated.misplaced && canMove &&
+            (current.backend === "ufw" || current.backend === "iptables")
+          ) {
+            const place = current.backend === "ufw"
+              ? applyUfwPlacement
+              : applyIptablesPlacement;
+            await place(client, g, updated, placement);
+            checked += "; placed again after another change to the rules";
+            updated = await gather(client, g);
+            if (updated.misplaced) {
+              throw new Error(
+                `the rule is still not in place after placing it again: ${updated.misplaced}. ` +
+                  `Another tool may be changing the firewall rules at the same time`,
+              );
+            }
+          }
           warnShadowed(context, g, updated);
           const handle = await context.writeResource("state", g.nodeHost, {
             port: g.port,
