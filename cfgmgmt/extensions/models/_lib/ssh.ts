@@ -23,8 +23,9 @@ import {
 } from "./host_keys.ts";
 import { withTrailingNewline } from "./identity.ts";
 
-// ControlMaster sockets live in a per-user directory under /tmp (a short
-// path: unix socket paths are capped near 104 bytes). Whoever holds a socket
+// ControlMaster sockets live in a per-user directory under TMPDIR, or /tmp
+// when TMPDIR is unset or too long (unix socket paths are capped near 104
+// bytes). Whoever holds a socket
 // can run commands on the remote host, so the directory must be ours and
 // closed to everyone else before we put a socket in it.
 let socketDirPromise: Promise<string> | undefined;
@@ -46,13 +47,68 @@ async function currentUid(): Promise<number | null> {
   }
 }
 
+/** sun_path holds 104 bytes on macOS and the BSDs (108 on Linux), with its NUL. */
+const SUN_PATH_MAX = 103;
+/** ssh first binds the master at ControlPath plus `.` and 16 random characters. */
+const SSH_TEMP_SUFFIX = 17;
+/** Socket names are this many bytes of a SHA-256, in hex. */
+const SOCKET_NAME_BYTES = 10;
+
+/**
+ * Where this user's socket directory goes: `tmpdir` (TMPDIR) when it is an
+ * absolute path short enough for the longest socket path ssh makes in it,
+ * else /tmp. The path is passed to ssh in `-o ControlPath=...` and other
+ * options, which ssh splits on whitespace and expands `%` and `~` in, so a
+ * TMPDIR with any character beyond letters, digits and `._/-` is not used.
+ */
+export function socketBase(
+  tmpdir: string | undefined,
+  uid: number | null,
+): string {
+  const base = tmpdir?.replace(/\/+$/, "");
+  if (!base || !base.startsWith("/")) return "/tmp";
+  if (!/^[A-Za-z0-9._\/-]+$/.test(base)) return "/tmp";
+  const longest = new TextEncoder().encode(
+    `${base}/cfgmgmt-ssh-${uid ?? "user"}/`,
+  ).length + SOCKET_NAME_BYTES * 2 + SSH_TEMP_SUFFIX;
+  return longest <= SUN_PATH_MAX ? base : "/tmp";
+}
+
+/**
+ * Whether `dir` can hold the socket directory safely: owned by this user or
+ * root, and either writable by nobody else or sticky, as /tmp is, so no other
+ * user can rename the socket directory away and put their own in its place.
+ */
+export async function socketParentIsSafe(
+  dir: string,
+  uid: number | null,
+): Promise<boolean> {
+  try {
+    const info = await Deno.stat(dir);
+    if (!info.isDirectory) return false;
+    if (uid !== null && info.uid !== uid && info.uid !== 0) return false;
+    const mode = info.mode ?? 0;
+    return (mode & 0o022) === 0 || (mode & 0o1000) !== 0;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Creates (or checks) this user's private control-socket directory under
- * `base` and returns its path.
+ * `base` and returns its path. By default the base is TMPDIR (see
+ * {@link socketBase}) when it is a safe parent, else /tmp.
  */
-export async function prepareSocketDir(base = "/tmp"): Promise<string> {
+export async function prepareSocketDir(base?: string): Promise<string> {
   const uid = await currentUid();
-  const dir = `${base}/cfgmgmt-ssh-${uid ?? "user"}`;
+  let root = base;
+  if (root === undefined) {
+    root = socketBase(Deno.env.get("TMPDIR"), uid);
+    if (root !== "/tmp" && !(await socketParentIsSafe(root, uid))) {
+      root = "/tmp";
+    }
+  }
+  const dir = `${root}/cfgmgmt-ssh-${uid ?? "user"}`;
   try {
     await Deno.mkdir(dir, { mode: 0o700 });
   } catch (err) {
@@ -350,7 +406,7 @@ async function socketName(key: string): Promise<string> {
     "SHA-256",
     new TextEncoder().encode(key),
   );
-  return Array.from(new Uint8Array(digest).slice(0, 10))
+  return Array.from(new Uint8Array(digest).slice(0, SOCKET_NAME_BYTES))
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
 }

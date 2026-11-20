@@ -101,6 +101,12 @@ const StateSchema = z.object({
   current: z.object({
     repoFileExists: z.boolean().describe("Whether the repo source file exists"),
     gpgKeyExists: z.boolean().describe("Whether the GPG key file exists"),
+    gpgKeyMode: z.string().nullable().optional().describe(
+      "The GPG key file's permissions in octal, or null when they could not be read",
+    ),
+    gpgKeyDirMode: z.string().nullable().optional().describe(
+      "The permissions of the GPG key's directory in octal, or null when they could not be read",
+    ),
     repoContent: z.string().nullable().describe("Current repo file content"),
   }).describe("Current repository state"),
   changes: z.array(z.string()).describe("List of changes detected or applied"),
@@ -123,8 +129,27 @@ function connect(g: GlobalArgs) {
 }
 
 function emptyCurrent() {
-  return { repoFileExists: false, gpgKeyExists: false, repoContent: null };
+  return {
+    repoFileExists: false,
+    gpgKeyExists: false,
+    gpgKeyMode: null,
+    gpgKeyDirMode: null,
+    repoContent: null,
+  };
 }
+
+/**
+ * apt verifies signatures as the unprivileged `_apt` user, so a key it cannot
+ * read rejects the repository. The mode is set, never left to root's umask.
+ */
+const KEY_MODE = "0644";
+
+/** The directory holding the key, or "" for a bare file name. */
+function keyDirOf(signedBy: string): string {
+  return signedBy.substring(0, signedBy.lastIndexOf("/"));
+}
+
+const OCTAL_MODE = /^[0-7]{3,4}$/;
 
 function repoFilePath(g: GlobalArgs) {
   if (g.sourceLine) {
@@ -163,16 +188,38 @@ async function gather(client: SshConn, g: GlobalArgs) {
   const repoContent = repoFileExists ? repoResult.stdout : null;
 
   let gpgKeyExists = false;
+  let gpgKeyMode: string | null = null;
+  let gpgKeyDirMode: string | null = null;
   if (g.signedBy) {
+    const key = shellEscape(g.signedBy);
+    const dir = keyDirOf(g.signedBy);
+    // Line 1, N: no key. Otherwise its octal mode, or anything else when GNU
+    // stat is not there to print one: the key exists and its mode is unknown.
+    // Line 2: the key directory's mode, the same way (? when it is missing).
+    // -L: a symlinked key or directory is judged by what apt opens.
     const keyResult = await execSudo(
       client,
-      `test -f ${shellEscape(g.signedBy)} && echo Y || echo N`,
+      `if test -f ${key}; then stat -L -c %a ${key} 2>/dev/null || echo '?'; else echo N; fi` +
+        (dir
+          ? `; stat -L -c %a ${shellEscape(dir)} 2>/dev/null || echo '?'`
+          : ""),
       so,
     );
-    gpgKeyExists = keyResult.stdout.trim() === "Y";
+    const [out = "", dirOut = ""] = keyResult.stdout.trim().split("\n").map((
+      l,
+    ) => l.trim());
+    gpgKeyExists = out !== "" && out !== "N";
+    gpgKeyMode = OCTAL_MODE.test(out) ? out : null;
+    gpgKeyDirMode = OCTAL_MODE.test(dirOut) ? dirOut : null;
   }
 
-  return { repoFileExists, gpgKeyExists, repoContent };
+  return {
+    repoFileExists,
+    gpgKeyExists,
+    gpgKeyMode,
+    gpgKeyDirMode,
+    repoContent,
+  };
 }
 
 function detectChanges(g: GlobalArgs, current: Current) {
@@ -181,6 +228,23 @@ function detectChanges(g: GlobalArgs, current: Current) {
   if (g.ensure === "present") {
     if (g.gpgKeyUrl && g.signedBy && !current.gpgKeyExists) {
       changes.push("download GPG key");
+    }
+    // Only a key this model downloads: one named by signedBy alone belongs to
+    // whoever put it there. An unknown mode is left alone.
+    if (
+      g.gpgKeyUrl && g.signedBy && current.gpgKeyExists &&
+      current.gpgKeyMode != null &&
+      (parseInt(current.gpgKeyMode, 8) & 0o004) === 0
+    ) {
+      changes.push("fix GPG key permissions");
+    }
+    // _apt must also be able to enter the key's directory. Only its own
+    // directory is looked at, never the ones above it.
+    if (
+      g.gpgKeyUrl && g.signedBy && current.gpgKeyDirMode != null &&
+      (parseInt(current.gpgKeyDirMode, 8) & 0o001) === 0
+    ) {
+      changes.push("fix GPG key directory permissions");
     }
     if (!current.repoFileExists) {
       changes.push("create repository file");
@@ -209,7 +273,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/apt_repository",
-  version: "2026.11.17.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -246,6 +310,12 @@ export const model = {
     {
       toVersion: "2026.11.17.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description:
+        "No input changes; state reports gpgKeyMode and gpgKeyDirMode, a key from gpgKeyUrl is written 0644, and a key or key directory apt cannot read is repaired",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -359,14 +429,13 @@ export const model = {
           if (g.ensure === "present") {
             // Download GPG key if needed
             if (changes.includes("download GPG key")) {
-              const keyDir = g.signedBy!.substring(
-                0,
-                g.signedBy!.lastIndexOf("/"),
-              );
+              const keyDir = keyDirOf(g.signedBy!);
               if (keyDir) {
                 await execChecked(
                   client,
-                  `mkdir -p ${shellEscape(keyDir)}`,
+                  // umask 022: every directory created is 0755, not only
+                  // the last one as with mkdir -m.
+                  `(umask 022 && mkdir -p ${shellEscape(keyDir)})`,
                   so,
                   "mkdir",
                 );
@@ -411,6 +480,26 @@ export const model = {
               } finally {
                 await execSudo(client, `rm -f ${tmpKey}`, so);
               }
+            }
+            if (changes.includes("fix GPG key directory permissions")) {
+              // Only the traverse bit apt needs: nothing in it becomes listable.
+              await execChecked(
+                client,
+                `chmod o+x ${shellEscape(keyDirOf(g.signedBy!))}`,
+                so,
+                "chmod GPG key directory",
+              );
+            }
+            if (
+              changes.includes("download GPG key") ||
+              changes.includes("fix GPG key permissions")
+            ) {
+              await execChecked(
+                client,
+                `chmod ${KEY_MODE} ${shellEscape(g.signedBy!)}`,
+                so,
+                "chmod GPG key",
+              );
             }
 
             // Write repo file

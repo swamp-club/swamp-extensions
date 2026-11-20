@@ -61,7 +61,10 @@ Deno.test("apt_repository apply: key is downloaded, dearmored and repo written",
     await model.methods.apply.execute({}, ctx);
     assertEquals(ctx.writes[0].data.status, "applied");
     const cmds = await fake.commands();
-    assertEquals(cmds.includes("mkdir -p '/usr/share/keyrings'"), true);
+    assertEquals(
+      cmds.includes("(umask 022 && mkdir -p '/usr/share/keyrings')"),
+      true,
+    );
     assertEquals(cmds.some((c) => c.startsWith("gpg --dearmor")), true);
     assertEquals(cmds.some((c) => c.startsWith("cp ")), false);
     assertEquals(
@@ -245,4 +248,125 @@ Deno.test("apt_repository: a name that is not a plain file name is refused", () 
     );
   }
   assertEquals(model.globalArguments.safeParse(args()).success, true);
+});
+
+// ---- swamp-club #4896: the key apt verifies with is readable by _apt
+
+const CHMOD = `chmod 0644 '${KEY}'`;
+
+Deno.test("apt_repository apply: a downloaded key is made world-readable whatever the umask", async () => {
+  for (const dearmorExit of [0, 2]) {
+    await withFakeSsh([
+      ...MISSING,
+      { match: "gpg --dearmor", exitCode: dearmorExit },
+    ], async (fake) => {
+      await model.methods.apply.execute({}, fakeContext(args()));
+      const cmds = await fake.commands();
+      const install = cmds.findIndex((c) =>
+        dearmorExit === 0 ? c.startsWith("gpg --dearmor") : c.startsWith("cp ")
+      );
+      const chmod = cmds.indexOf(CHMOD);
+      assertEquals(chmod > install && install >= 0, true, cmds.join("\n"));
+      // A key directory that has to be created is one _apt can enter.
+      assertEquals(
+        cmds.includes("(umask 022 && mkdir -p '/usr/share/keyrings')"),
+        true,
+      );
+    });
+  }
+});
+
+Deno.test("apt_repository: a key apt cannot read is reported and repaired without downloading", async () => {
+  const rules: FakeRule[] = [
+    { match: "cat '/etc/apt", stdout: DESIRED },
+    { match: "test -f", stdout: "640\n" },
+  ];
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "non_compliant");
+    assertEquals(ctx.writes[0].data.changes, ["fix GPG key permissions"]);
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.gpgKeyMode, "640");
+    assertEquals((await fake.commands()).includes(CHMOD), false);
+  });
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes(CHMOD), true, cmds.join("\n"));
+    assertEquals(cmds.some((c) => /curl|wget|gpg --dearmor/.test(c)), false);
+  });
+});
+
+Deno.test("apt_repository: a readable key, a signedBy-only key and an unreadable mode change nothing", async () => {
+  for (
+    const [stdout, overrides] of [
+      ["644\n", {}],
+      ["600\n", { gpgKeyUrl: undefined }],
+      ["?\n", {}],
+    ] as const
+  ) {
+    await withFakeSsh([
+      { match: "cat '/etc/apt", stdout: DESIRED },
+      { match: "test -f", stdout },
+    ], async (fake) => {
+      const ctx = fakeContext(args(overrides));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "compliant", stdout);
+      assertEquals(
+        (await fake.commands()).some((c) => c.startsWith("chmod")),
+        false,
+      );
+    });
+  }
+});
+
+Deno.test("apt_repository: a key directory apt cannot enter is reported and repaired", async () => {
+  const rules: FakeRule[] = [
+    { match: "cat '/etc/apt", stdout: DESIRED },
+    { match: "test -f", stdout: "644\n750\n" },
+  ];
+  await withFakeSsh(rules, async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, [
+      "fix GPG key directory permissions",
+    ]);
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.gpgKeyDirMode, "750");
+    // Modes are read through symlinks, as apt opens the key.
+    const read = (await fake.commands()).find((c) => c.includes("test -f"))!;
+    assertStringIncludes(read, `stat -L -c %a '${KEY}'`);
+    assertStringIncludes(read, "stat -L -c %a '/usr/share/keyrings'");
+  });
+  await withFakeSsh(rules, async (fake) => {
+    await model.methods.apply.execute({}, fakeContext(args()));
+    const cmds = await fake.commands();
+    assertEquals(cmds.includes("chmod o+x '/usr/share/keyrings'"), true);
+    assertEquals(cmds.some((c) => /curl|wget|gpg --dearmor/.test(c)), false);
+  });
+});
+
+Deno.test("apt_repository: an unknown directory mode or a signedBy-only key leaves the directory alone", async () => {
+  for (
+    const [stdout, overrides] of [
+      ["644\n?\n", {}],
+      ["644\n750\n", { gpgKeyUrl: undefined }],
+    ] as const
+  ) {
+    await withFakeSsh([
+      { match: "cat '/etc/apt", stdout: DESIRED },
+      { match: "test -f", stdout },
+    ], async (fake) => {
+      const ctx = fakeContext(args(overrides));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "compliant", stdout);
+      assertEquals(
+        (await fake.commands()).some((c) => c.startsWith("chmod")),
+        false,
+      );
+    });
+  }
 });

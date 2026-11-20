@@ -173,7 +173,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/directory",
-  version: "2026.11.17.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -210,6 +210,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

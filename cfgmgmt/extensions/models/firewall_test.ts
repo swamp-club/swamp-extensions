@@ -1796,23 +1796,14 @@ Deno.test("firewall: placement inputs are validated before connecting", async ()
   }
 });
 
-Deno.test("firewall: firewalld and iptables refuse placement", async () => {
+Deno.test("firewall: firewalld refuses placement", async () => {
   await withFakeSsh([...FIREWALLD], async () => {
     const err = await assertRejects(() =>
       model.methods.check.execute({}, fakeContext(args({ before: "web" })))
     );
     assertStringIncludes(
       (err as Error).message,
-      "ufw backend only, not firewalld",
-    );
-  });
-  await withFakeSsh(iptables(""), async () => {
-    const err = await assertRejects(() =>
-      model.methods.check.execute({}, fakeContext(args({ first: true })))
-    );
-    assertStringIncludes(
-      (err as Error).message,
-      "ufw backend only, not iptables",
+      "ufw and iptables backends only, not firewalld",
     );
   });
 });
@@ -2049,32 +2040,18 @@ Deno.test("firewall apply: moving an allow that admits the SSH session is refuse
   assertStringIncludes(v4session.error, "refusing to move [2]");
   assertEquals(ufwChanges(v4session.commands), []);
 
-  // An IPv6 session is not cut off by moving the IPv4 rule, so that move goes
-  // ahead; moving the IPv6 rule is refused.
+  // An IPv6 session is not cut off by moving the IPv4 rule, but moving the
+  // IPv6 rule is refused, and the refusal comes before either family is
+  // changed: the IPv4 rule is not moved on its own.
   const v6session = await applyFails(
     [
       { match: "SSH_CONNECTION", stdout: "2001:db8::9 50000 2001:db8::1 22" },
-      ...ufwNumbered(
-        misplaced,
-        misplaced,
-        numbered([WEB4, WEB6, SSH6]),
-        numbered([SSH4, WEB4, WEB6, SSH6]),
-      ),
+      ...ufwNumbered(misplaced),
     ],
     moveSsh,
   );
   assertStringIncludes(v6session.error, "refusing to move [4]");
-  assert(
-    ufwChanges(v6session.commands).some((c) =>
-      c.includes("ufw --force delete 2")
-    ),
-  );
-  assertEquals(
-    ufwChanges(v6session.commands).some((c) =>
-      c.includes("ufw --force delete 4")
-    ),
-    false,
-  );
+  assertEquals(ufwChanges(v6session.commands), []);
 
   const allowed = await applyCommands(
     [
@@ -2173,4 +2150,428 @@ Deno.test("firewall apply: a ufw dry run that prints ERROR refuses even with exi
     ufwChanges(commands).filter((c) => !c.includes("--dry-run")),
     [],
   );
+});
+
+// ---- swamp-club #4840: rule placement on iptables
+
+const SSH_A =
+  "-A INPUT -p tcp -m tcp --dport 22 -m comment --comment ssh -j ACCEPT";
+const WEB_A =
+  "-A INPUT -p tcp -m tcp --dport 443 -m comment --comment web -j ACCEPT";
+const BAD_D =
+  "-A INPUT -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment bad -j DROP";
+const CONNTRACK =
+  "-A INPUT -m conntrack --ctstate RELATED,ESTABLISHED -j ACCEPT";
+
+/**
+ * An iptables whose `iptables -S` answers each listing in turn (the last one
+ * from then on), so a test can follow the chain as apply changes it.
+ */
+function iptablesSeq(...listings: string[][]): FakeRule[] {
+  const stdout = (rules: string[]) =>
+    "-P INPUT ACCEPT\n" + rules.map((r) => `${r}\n`).join("");
+  return [
+    ...listings.slice(0, -1).map((rules) => ({
+      match: "iptables -S",
+      stdout: stdout(rules),
+      once: true,
+    })),
+    { match: "iptables -S", stdout: stdout(listings.at(-1)!) },
+  ];
+}
+
+/** iptables commands that change rules, checked or live. */
+function iptablesChanges(commands: string[]) {
+  return commands.filter((c) =>
+    /iptables (-I|-A|-D) |iptables-restore/.test(c)
+  );
+}
+
+Deno.test("firewall check: iptables judges before and after by chain order", async () => {
+  const above = await checkState(iptablesSeq([BAD_D, SSH_A, WEB_A]), DENY_BAD);
+  assertEquals(above.state.status, "compliant");
+  const below = await checkState(iptablesSeq([SSH_A, WEB_A, BAD_D]), DENY_BAD);
+  assertEquals(below.state.status, "non_compliant");
+  const current = below.state.current as Record<string, unknown>;
+  // The -P policy line is not a rule: the deny is rule 3, the anchor rule 2.
+  assertStringIncludes(String(current.misplaced), `[3] ${BAD_D}`);
+  assertStringIncludes(String(current.misplaced), `is not before [2] ${WEB_A}`);
+  assertStringIncludes(
+    (below.state.changes as string[])[0],
+    "move rule for 443/tcp",
+  );
+  assertEquals(iptablesChanges(below.commands), []);
+  const after = await checkState(
+    iptablesSeq([SSH_A, WEB_A]),
+    { port: 22, comment: "ssh", after: "web" },
+  );
+  assertStringIncludes(
+    String((after.state.current as Record<string, unknown>).misplaced),
+    "is not after [2]",
+  );
+});
+
+Deno.test("firewall check: iptables first conflicts on any other target, single-port rules only", async () => {
+  const REJECT_443 =
+    "-A INPUT -p tcp -m tcp --dport 443 -j REJECT --reject-with icmp-port-unreachable";
+  const MULTI =
+    "-A INPUT -p tcp -m multiport --dports 443,8443 -m comment --comment multi -j ACCEPT";
+  const DENY_FIRST = {
+    port: 443,
+    action: "deny",
+    source: "10.0.0.5",
+    first: true,
+  };
+  // A portless conntrack accept and a multiport accept are not looked at.
+  const ignored = await checkState(
+    iptablesSeq([CONNTRACK, MULTI, BAD_D, WEB_A]),
+    DENY_FIRST,
+  );
+  assertEquals(ignored.state.status, "compliant");
+  // DROP and REJECT are different actions, as deny and reject are on ufw.
+  const reject = await checkState(
+    iptablesSeq([REJECT_443, BAD_D, WEB_A]),
+    DENY_FIRST,
+  );
+  assertEquals(reject.state.status, "non_compliant");
+  assertStringIncludes(
+    String((reject.state.current as Record<string, unknown>).misplaced),
+    `is below [1] ${REJECT_443}`,
+  );
+});
+
+Deno.test("firewall: iptables refuses a missing, repeated or self anchor, and a duplicated rule", async () => {
+  const missing = await applyFails(iptablesSeq([SSH_A]), DENY_BAD);
+  assertStringIncludes(
+    missing.error,
+    "before web: no rule in INPUT has that comment",
+  );
+  const WEB_B =
+    "-A INPUT -p tcp -m tcp --dport 8443 -m comment --comment web -j ACCEPT";
+  const repeated = await applyFails(
+    iptablesSeq([WEB_A, WEB_B]),
+    DENY_BAD,
+  );
+  assertStringIncludes(repeated.error, "names 2 rules in INPUT ([1], [2])");
+  const self = await applyFails(
+    iptablesSeq([SSH_A, WEB_A]),
+    { port: 443, before: "web" },
+  );
+  assertStringIncludes(self.error, "is the anchor itself");
+  const duplicated = await applyFails(
+    iptablesSeq([BAD_D, SSH_A, WEB_A, BAD_D]),
+    DENY_BAD,
+  );
+  assertStringIncludes(
+    duplicated.error,
+    "the rule is listed 2 times in INPUT ([1], [4])",
+  );
+  for (const r of [missing, repeated, self, duplicated]) {
+    assertEquals(iptablesChanges(r.commands), []);
+  }
+});
+
+Deno.test("firewall apply: iptables inserts a new rule at its place after testing the same line", async () => {
+  const commands = await applyCommands(
+    iptablesSeq([SSH_A, WEB_A]),
+    DENY_BAD,
+  );
+  const changes = iptablesChanges(commands);
+  assertEquals(changes.length, 2, commands.join("\n"));
+  assertStringIncludes(changes[0], "iptables-restore --test --noflush");
+  assertStringIncludes(changes[0], "-I INPUT 2 -p tcp --dport 443 -s 10.0.0.5");
+  assertStringIncludes(
+    changes[1],
+    "iptables -I INPUT 2 -p tcp --dport 443 -s '10.0.0.5' -m comment --comment 'bad' -j DROP",
+  );
+});
+
+Deno.test("firewall apply: iptables after the last rule appends", async () => {
+  const commands = await applyCommands(
+    iptablesSeq([SSH_A, WEB_A]),
+    { port: 8443, source: "10.0.0.0/8", after: "web" },
+  );
+  const live = iptablesChanges(commands).filter((c) =>
+    !c.includes("iptables-restore")
+  );
+  assertEquals(live.length, 1, commands.join("\n"));
+  assertStringIncludes(live[0], "iptables -A INPUT -p tcp --dport 8443");
+});
+
+Deno.test("firewall apply: iptables moves a misplaced rule in one restore transaction", async () => {
+  const BAD_SPACED =
+    '-A INPUT -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment "bad host" -j DROP';
+  const start = [SSH_A, WEB_A, BAD_SPACED];
+  const commands = await applyCommands(
+    // gather, apply's fresh read, then the gather after the change.
+    iptablesSeq(start, start, [SSH_A, BAD_SPACED, WEB_A]),
+    { ...DENY_BAD, comment: "bad host" },
+  );
+  const changes = iptablesChanges(commands);
+  assertEquals(changes.length, 2, commands.join("\n"));
+  assertStringIncludes(changes[0], "iptables-restore --test --noflush");
+  assert(!changes[1].includes("--test"), changes[1]);
+  for (const c of changes) {
+    // Deleted as listed, quotes included, then inserted at the anchor's
+    // place in the chain without it.
+    assertStringIncludes(
+      c,
+      `'-D INPUT -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment "bad host" -j DROP'`,
+    );
+    assertStringIncludes(
+      c,
+      `'-I INPUT 2 -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment "bad host" -j DROP'`,
+    );
+  }
+  // Never a separate delete and insert: the chain is never without the rule.
+  assertEquals(
+    commands.some((c) => /iptables (-D|-I) /.test(c)),
+    false,
+  );
+  // The chain is read again right before the move.
+  assertEquals(commands.filter((c) => c.includes("iptables -S")).length, 3);
+});
+
+Deno.test("firewall apply: iptables keeps a moved rule's comment when the config sets none", async () => {
+  const start = [SSH_A, WEB_A, BAD_D];
+  const commands = await applyCommands(
+    iptablesSeq(start, start, [SSH_A, BAD_D, WEB_A]),
+    { port: 443, action: "deny", source: "10.0.0.5", before: "web" },
+  );
+  const move = iptablesChanges(commands).at(-1)!;
+  assertStringIncludes(move, `'-I INPUT 2 ${BAD_D.slice("-A INPUT ".length)}'`);
+});
+
+Deno.test("firewall apply: iptables does not move a rule without iptables-restore", async () => {
+  const start = [SSH_A, WEB_A, BAD_D];
+  const { error, commands } = await applyFails(
+    [{ match: "iptables-restore", exitCode: 127 }, ...iptablesSeq(start)],
+    DENY_BAD,
+  );
+  assertStringIncludes(error, "needs iptables-restore");
+  assertStringIncludes(error, "nothing was changed");
+  assertEquals(commands.some((c) => /iptables (-D|-I|-A) /.test(c)), false);
+  // A new rule still goes in, unchecked, as an add without placement does.
+  const add = await applyCommands(
+    [
+      { match: "iptables-restore", exitCode: 127 },
+      ...iptablesSeq([SSH_A, WEB_A]),
+    ],
+    DENY_BAD,
+  );
+  assert(add.some((c) => c.includes("iptables -I INPUT 2 ")), add.join("\n"));
+});
+
+Deno.test("firewall apply: a failed iptables move says the chain was not changed", async () => {
+  const start = [SSH_A, WEB_A, BAD_D];
+  const { error } = await applyFails(
+    [
+      { match: "iptables-restore --test", exitCode: 0 },
+      { match: "iptables-restore", exitCode: 1 },
+      ...iptablesSeq(start),
+    ],
+    DENY_BAD,
+  );
+  assertStringIncludes(error, "moving [3]");
+  assertStringIncludes(error, "the chain was not changed");
+});
+
+// ---- swamp-club #4923: placing a deny never cuts off the run's own session
+
+const SESSION_V4: FakeRule = {
+  match: "SSH_CONNECTION",
+  stdout: "10.0.0.9 50000 10.0.0.1 22",
+};
+const DENY_SSH = { port: 22, action: "deny", source: "10.0.0.0/24" };
+
+Deno.test("firewall apply: iptables refuses a deny placed above every rule admitting the session", async () => {
+  // first puts the deny above the only accept on 22; the conntrack accept
+  // keeps the current connection but not the next, so it does not count.
+  const { error, commands } = await applyFails(
+    [SESSION_V4, ...iptablesSeq([CONNTRACK, SSH_A, WEB_A])],
+    { ...DENY_SSH, first: true },
+  );
+  assertStringIncludes(
+    error,
+    "covers this run's SSH session from 10.0.0.9 to 10.0.0.1 port 22",
+  );
+  assertStringIncludes(error, "Set allowRemovingOwnAccess");
+  assertEquals(iptablesChanges(commands), []);
+});
+
+Deno.test("firewall apply: iptables places a deny that leaves the session admitted", async () => {
+  // Below the accept that admits the session: harmless.
+  const below = await applyCommands(
+    [SESSION_V4, ...iptablesSeq([SSH_A, WEB_A])],
+    { ...DENY_SSH, before: "web" },
+  );
+  assert(
+    below.some((c) => c.includes("iptables -I INPUT 2 ")),
+    below.join("\n"),
+  );
+  // Not covering the session's client at all.
+  const elsewhere = await applyCommands(
+    [SESSION_V4, ...iptablesSeq([SSH_A, WEB_A])],
+    { ...DENY_SSH, source: "192.168.0.0/16", first: true },
+  );
+  assert(elsewhere.some((c) => c.includes("iptables -I INPUT 1 ")));
+  // An IPv6 session is not affected by iptables, which is IPv4 only.
+  const v6 = await applyCommands(
+    [
+      { match: "SSH_CONNECTION", stdout: "2001:db8::9 50000 2001:db8::1 22" },
+      ...iptablesSeq([SSH_A, WEB_A]),
+    ],
+    { port: 22, action: "deny", first: true },
+  );
+  assert(v6.some((c) => c.includes("iptables -I INPUT 1 ")));
+  // The opt-out.
+  const forced = await applyCommands(
+    [SESSION_V4, ...iptablesSeq([SSH_A, WEB_A])],
+    { ...DENY_SSH, first: true, allowRemovingOwnAccess: true },
+  );
+  assert(forced.some((c) => c.includes("iptables -I INPUT 1 ")));
+});
+
+Deno.test("firewall apply: an unreadable session refuses placing a deny on 22", async () => {
+  const { error, commands } = await applyFails(
+    [{ match: "SSH_CONNECTION", stdout: "" }, ...iptablesSeq([SSH_A, WEB_A])],
+    { ...DENY_SSH, first: true },
+  );
+  assertStringIncludes(error, "this run's own session could not be read");
+  assertEquals(iptablesChanges(commands), []);
+});
+
+Deno.test("firewall apply: ufw refuses a first deny above every rule admitting the session", async () => {
+  const { error, commands } = await applyFails(
+    [SESSION_V4, ...ufwNumbered(numbered([SSH4, WEB4, SSH6, WEB6]))],
+    { ...DENY_SSH, first: true },
+  );
+  assertStringIncludes(error, "covers this run's SSH session");
+  assertEquals(ufwChanges(commands), []);
+  // Moving an existing deny above the allow is refused the same way, before
+  // it is deleted.
+  const DENY22 =
+    "22/tcp                     DENY IN     10.0.0.0/24                # blk";
+  const move = await applyFails(
+    [SESSION_V4, ...ufwNumbered(numbered([SSH4, DENY22, WEB4, SSH6, WEB6]))],
+    { ...DENY_SSH, comment: "blk", first: true },
+  );
+  assertStringIncludes(move.error, "covers this run's SSH session");
+  assertEquals(ufwChanges(move.commands), []);
+});
+
+Deno.test("firewall apply: ufw counts a limit rule as admitting the session", async () => {
+  const LIMIT4 =
+    "22/tcp                     LIMIT IN    Anywhere                   # ssh";
+  const commands = await applyCommands(
+    [SESSION_V4, ...ufwNumbered(numbered([LIMIT4, WEB4, SSH6, WEB6]))],
+    { ...DENY_SSH, after: "ssh" },
+  );
+  const live = ufwChanges(commands).filter((c) => !c.includes("--dry-run"));
+  assertEquals(live.length, 1, commands.join("\n"));
+  assertStringIncludes(live[0], "ufw insert 2 deny from '10.0.0.0/24'");
+});
+
+// ---- review follow-ups on #4840 / #4923
+
+Deno.test("firewall apply: iptables refuses moving an allow that admits the session", async () => {
+  const BLK =
+    "-A INPUT -s 10.0.0.0/24 -p tcp -m tcp --dport 22 -m comment --comment blk -j DROP";
+  // allowWidening: an accept open to every address over a deny on its port
+  // is otherwise refused before the move is looked at.
+  const moveSsh = {
+    port: 22,
+    comment: "ssh",
+    after: "blk",
+    allowWidening: true,
+  };
+  // Moving the accept below a deny covering the session would lock it out.
+  const { error, commands } = await applyFails(
+    [SESSION_V4, ...iptablesSeq([SSH_A, BLK])],
+    moveSsh,
+  );
+  assertStringIncludes(error, "refusing to move [1]");
+  assertStringIncludes(error, "admits this run's SSH session");
+  assertEquals(iptablesChanges(commands), []);
+  // The opt-out moves it, in one transaction.
+  const forced = await applyCommands(
+    [SESSION_V4, ...iptablesSeq([SSH_A, BLK], [SSH_A, BLK], [BLK, SSH_A])],
+    { ...moveSsh, allowRemovingOwnAccess: true },
+  );
+  assert(
+    forced.some((c) => c.includes("iptables-restore --noflush")),
+    forced.join("\n"),
+  );
+});
+
+Deno.test("firewall apply: ufw refuses before changing either family", async () => {
+  // A rule with no address is placed per family. With an IPv6 session the
+  // IPv4 half is harmless, but the IPv6 half is refused: nothing may change.
+  const { error, commands } = await applyFails(
+    [
+      { match: "SSH_CONNECTION", stdout: "2001:db8::9 50000 2001:db8::1 22" },
+      ...ufwNumbered(numbered([SSH4, WEB4, SSH6, WEB6])),
+    ],
+    { port: 22, action: "deny", first: true },
+  );
+  assertStringIncludes(error, "covers this run's SSH session");
+  assertEquals(ufwChanges(commands), []);
+});
+
+Deno.test("firewall apply: iptables moves a rule whose kept comment has quotes or backslashes", async () => {
+  // A comment another tool wrote, listed with iptables' own escaping.
+  const ODD =
+    '-A INPUT -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment "a\\"b\\\\c" -j DROP';
+  const start = [SSH_A, WEB_A, ODD];
+  const commands = await applyCommands(
+    iptablesSeq(start, start, [SSH_A, ODD, WEB_A]),
+    { port: 443, action: "deny", source: "10.0.0.5", before: "web" },
+  );
+  const move = iptablesChanges(commands).at(-1)!;
+  // The re-inserted line, not only the delete of the listed one.
+  assertStringIncludes(
+    move,
+    `'-I INPUT 2 -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment "a\\"b\\\\c" -j DROP'`,
+  );
+});
+
+Deno.test("firewall apply: an iptables move puts the rule back exactly as listed", async () => {
+  // Conditions the matcher does not compare (an interface, the reject type)
+  // must survive the move: dropping -i would open the port on every interface.
+  const WG =
+    "-A INPUT -i wg0 -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -m comment --comment bad -j REJECT --reject-with tcp-reset";
+  const start = [SSH_A, WEB_A, WG];
+  const commands = await applyCommands(
+    iptablesSeq(start, start, [SSH_A, WG, WEB_A]),
+    {
+      port: 443,
+      action: "reject",
+      source: "10.0.0.5",
+      comment: "bad",
+      before: "web",
+    },
+  );
+  const move = iptablesChanges(commands).at(-1)!;
+  assertStringIncludes(move, `'-D INPUT ${WG.slice("-A INPUT ".length)}'`);
+  assertStringIncludes(move, `'-I INPUT 2 ${WG.slice("-A INPUT ".length)}'`);
+});
+
+Deno.test("firewall check: an iptables rule with a negation is never the wanted rule", async () => {
+  // Drop everyone but 10.0.0.5: not a rule dropping 10.0.0.5.
+  const NOT_ADMIN =
+    "-A INPUT ! -s 10.0.0.5/32 -p tcp -m tcp --dport 443 -j DROP";
+  const NOT_PORT =
+    "-A INPUT -s 10.0.0.5/32 -p tcp -m tcp ! --dport 443 -j DROP";
+  for (const negated of [NOT_ADMIN, NOT_PORT]) {
+    const { state } = await checkState(
+      iptablesSeq([negated, SSH_A, WEB_A]),
+      { port: 443, action: "deny", source: "10.0.0.5", before: "web" },
+    );
+    assertEquals(state.status, "non_compliant", negated);
+    assertEquals(
+      (state.changes as string[])[0],
+      "add deny rule for 443/tcp",
+      negated,
+    );
+  }
 });

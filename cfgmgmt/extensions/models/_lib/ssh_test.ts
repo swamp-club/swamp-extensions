@@ -30,6 +30,8 @@ import {
   prepareSocketDir,
   scpFile,
   shellEscape,
+  socketBase,
+  socketParentIsSafe,
   SUDO_OK,
   writeFile,
   writeFileAs,
@@ -983,4 +985,102 @@ Deno.test("with no host key policy set, a host without keys is still accept-new"
       "StrictHostKeyChecking=accept-new",
     ]);
   });
+});
+
+// ---- swamp-club #4873: the local socket directory follows TMPDIR
+
+Deno.test("socketBase uses TMPDIR when the longest socket path fits", () => {
+  assertEquals(
+    socketBase("/run/user/1000/job-7", 1000),
+    "/run/user/1000/job-7",
+  );
+  // A trailing slash, as macOS sets TMPDIR, is dropped.
+  assertEquals(
+    socketBase("/var/folders/ab/cd/T/", 501),
+    "/var/folders/ab/cd/T",
+  );
+  // macOS's default TMPDIR (49 bytes) still fits.
+  const mac = "/var/folders/8l/rrhv0gmd3cl_r1dmp82wblhw0000gn/T/";
+  assertEquals(socketBase(mac, 501), mac.slice(0, -1));
+});
+
+Deno.test("socketBase falls back to /tmp when TMPDIR is unset, relative or too long", () => {
+  for (const tmpdir of [undefined, "", "/", "tmp", "./scratch"]) {
+    assertEquals(socketBase(tmpdir, 1000), "/tmp", String(tmpdir));
+  }
+  // base + /cfgmgmt-ssh-1000/ (18) + the 20-byte socket name + ssh's 17-byte
+  // temporary suffix must fit in 103 bytes (sun_path is 104 on macOS).
+  const fits = "/" + "a".repeat(103 - 18 - 20 - 17 - 1);
+  assertEquals(socketBase(fits, 1000), fits);
+  assertEquals(socketBase(fits + "b", 1000), "/tmp");
+  // Bytes, not characters: a multi-byte name is longer than it looks.
+  const wide = "/" + "é".repeat(30);
+  assertEquals(socketBase(wide, 1000), "/tmp");
+});
+
+Deno.test("socketBase falls back to /tmp for a TMPDIR ssh would split or expand", () => {
+  // ssh splits -o values on whitespace and expands % and ~ in ControlPath.
+  for (
+    const tmpdir of ["/Users/a b/T/", "/scratch/100%/", "/home/~x", "/t\tab"]
+  ) {
+    assertEquals(socketBase(tmpdir, 501), "/tmp", tmpdir);
+  }
+  assertEquals(
+    socketBase("/run/user/1000/job_7.x-y", 1000),
+    "/run/user/1000/job_7.x-y",
+  );
+});
+
+Deno.test("socket directory is created under TMPDIR", async () => {
+  // A short private base, so the test never touches the shared /tmp one.
+  const base = await Deno.makeTempDir({ dir: "/tmp" });
+  const original = Deno.env.get("TMPDIR");
+  try {
+    Deno.env.set("TMPDIR", `${base}/`);
+    const dir = await prepareSocketDir();
+    assert(dir.startsWith(`${base}/cfgmgmt-ssh-`), dir);
+    assertEquals(((await Deno.lstat(dir)).mode ?? 0) & 0o077, 0);
+  } finally {
+    if (original === undefined) Deno.env.delete("TMPDIR");
+    else Deno.env.set("TMPDIR", original);
+    await Deno.remove(base, { recursive: true });
+  }
+});
+
+Deno.test("a TMPDIR others can write without the sticky bit is not used", async () => {
+  const base = await Deno.makeTempDir({ dir: "/tmp" });
+  const uid = (await Deno.stat(base)).uid;
+  try {
+    for (
+      const [mode, safe] of [
+        [0o700, true],
+        [0o755, true],
+        [0o1777, true],
+        [0o777, false],
+        [0o770, false],
+      ] as const
+    ) {
+      await Deno.chmod(base, mode);
+      assertEquals(
+        await socketParentIsSafe(base, uid),
+        safe,
+        mode.toString(8),
+      );
+    }
+    // Owned by someone else (neither this user nor root). Run as root, the
+    // directory is root's, which is always accepted, so there is nothing to test.
+    await Deno.chmod(base, 0o700);
+    if (uid !== 0) {
+      assertEquals(await socketParentIsSafe(base, (uid ?? 0) + 4242), false);
+    }
+    // Without a uid (no owner to compare), only the mode decides.
+    assertEquals(await socketParentIsSafe(base, null), true);
+    await Deno.chmod(base, 0o777);
+    assertEquals(await socketParentIsSafe(base, null), false);
+    await Deno.chmod(base, 0o700);
+    assertEquals(await socketParentIsSafe(`${base}/missing`, uid), false);
+  } finally {
+    await Deno.chmod(base, 0o700);
+    await Deno.remove(base, { recursive: true });
+  }
 });

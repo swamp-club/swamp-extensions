@@ -108,8 +108,20 @@ runs; every value a model puts into it is single-quoted with the shared
 argument.
 
 Connections are multiplexed: the control sockets live in a per-user
-`/tmp/cfgmgmt-ssh-<uid>` directory, which the models refuse to use if it is a
-symlink, owned by another user, or reachable by other users.
+`cfgmgmt-ssh-<uid>` directory under `TMPDIR`, which the models refuse to use if
+it is a symlink, owned by another user, or reachable by other users. Unix socket
+paths are capped near 104 bytes, so when `TMPDIR` is unset, not an absolute
+path, too long for the longest socket path ssh makes in it (the directory, a
+20-character socket name and ssh's 17-character temporary suffix), or holds a
+character other than letters, digits and `._/-` (ssh splits its options on
+spaces and expands `%` and `~` in them), the directory is
+`/tmp/cfgmgmt-ssh-<uid>` instead. `/tmp` is also used when `TMPDIR` is not owned
+by you or root, or when other users can write to it and it lacks the sticky bit
+`/tmp` has: they could otherwise rename the socket directory away and put their
+own in its place. Only `TMPDIR` itself is checked, not the directories above it.
+Pinned host keys and a key given as content (below) are kept in the same
+directory. Files the models stage on the remote host still go to the remote
+`/tmp`.
 
 ## Captured output is stored as data
 
@@ -254,7 +266,8 @@ globalArguments:
 ```
 
 The key is held in memory and written to a `0600` file in swamp's private socket
-directory (`/tmp/cfgmgmt-ssh-<uid>`) only while an `ssh` or `scp` process that
+directory (`cfgmgmt-ssh-<uid>` under `TMPDIR`, or `/tmp`; see
+[Local processes](#local-processes)) only while an `ssh` or `scp` process that
 may read it runs, then removed. If swamp itself is killed while such a process
 runs, the file can be left in that directory, which only your user can open;
 deleting `key-*` files there is safe when no run is in progress. Only that key
@@ -2014,23 +2027,23 @@ iptables).
 
 ### Fields
 
-| Field                    | Type    | Default     | Required | Notes                                                                              |
-| ------------------------ | ------- | ----------- | -------- | ---------------------------------------------------------------------------------- |
-| `port`                   | number  | —           | yes      | Port number                                                                        |
-| `protocol`               | enum    | `"tcp"`     | no       | `"tcp"` or `"udp"`                                                                 |
-| `action`                 | enum    | —           | yes      | `"allow"`, `"deny"`, or `"reject"`                                                 |
-| `direction`              | enum    | `"in"`      | no       | `"in"` or `"out"`                                                                  |
-| `source`                 | string  | —           | no       | Source CIDR (e.g. `198.51.100.0/24`)                                               |
-| `destination`            | string  | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)                                  |
-| `comment`                | string  | —           | no       | Rule comment; ufw and iptables only (see below)                                    |
-| `ensure`                 | enum    | `"present"` | no       | `"present"` or `"absent"`                                                          |
-| `allowWidening`          | boolean | `false`     | no       | Add an allow open to every address on a port a deny covers (see below)             |
-| `allowRemovingOwnAccess` | boolean | `false`     | no       | Remove or move the rule even when it admits this run's own SSH session (see below) |
-| `before`                 | string  | —           | no       | ufw only: keep the rule above the rule with this comment (see below)               |
-| `after`                  | string  | —           | no       | ufw only: keep the rule below the rule with this comment (see below)               |
-| `first`                  | boolean | `false`     | no       | ufw only: keep the rule above rules it conflicts with (see below)                  |
-| _(SSH fields)_           |         |             |          | See [SSH connection](#ssh-connection)                                              |
-| _(become fields)_        |         |             |          | See [Privilege escalation](#privilege-escalation-become)                           |
+| Field                    | Type    | Default     | Required | Notes                                                                                                         |
+| ------------------------ | ------- | ----------- | -------- | ------------------------------------------------------------------------------------------------------------- |
+| `port`                   | number  | —           | yes      | Port number                                                                                                   |
+| `protocol`               | enum    | `"tcp"`     | no       | `"tcp"` or `"udp"`                                                                                            |
+| `action`                 | enum    | —           | yes      | `"allow"`, `"deny"`, or `"reject"`                                                                            |
+| `direction`              | enum    | `"in"`      | no       | `"in"` or `"out"`                                                                                             |
+| `source`                 | string  | —           | no       | Source CIDR (e.g. `198.51.100.0/24`)                                                                          |
+| `destination`            | string  | —           | no       | Destination address or CIDR (e.g. `198.51.100.5`)                                                             |
+| `comment`                | string  | —           | no       | Rule comment; ufw and iptables only (see below)                                                               |
+| `ensure`                 | enum    | `"present"` | no       | `"present"` or `"absent"`                                                                                     |
+| `allowWidening`          | boolean | `false`     | no       | Add an allow open to every address on a port a deny covers (see below)                                        |
+| `allowRemovingOwnAccess` | boolean | `false`     | no       | Remove or move the rule, or place a deny above it, even when it admits this run's own SSH session (see below) |
+| `before`                 | string  | —           | no       | ufw and iptables: keep the rule above the rule with this comment (see below)                                  |
+| `after`                  | string  | —           | no       | ufw and iptables: keep the rule below the rule with this comment (see below)                                  |
+| `first`                  | boolean | `false`     | no       | ufw and iptables: keep the rule above rules it conflicts with (see below)                                     |
+| _(SSH fields)_           |         |             |          | See [SSH connection](#ssh-connection)                                                                         |
+| _(become fields)_        |         |             |          | See [Privilege escalation](#privilege-escalation-become)                                                      |
 
 ### Methods
 
@@ -2129,8 +2142,29 @@ destinations never match.
   or on port 22 is refused (behind port forwarding the host's SSH port is not
   `nodePort`). The check does not read the rest of the ruleset, so it also
   refuses when another rule would still admit the session. Set
-  `allowRemovingOwnAccess: true` to remove the rule anyway. Adding `deny` or
-  `reject` rules is never refused.
+  `allowRemovingOwnAccess: true` to remove the rule anyway. Adding a `deny` or
+  `reject` rule without placement is never refused: it is appended, below the
+  rules already there. On a chain that admits SSH only through its default
+  policy or a conntrack rule, an appended deny on the SSH port can still block
+  the next connection, so place it (next item) to have it checked.
+- **A placed deny would cut off this run's own SSH session.** An inbound tcp
+  `deny` or `reject` rule with `before`, `after` or `first` (ufw and iptables)
+  is refused when it covers the session (its port is the session's SSH port, and
+  its `source` and `destination`, where set, contain the session's addresses)
+  and no rule that admits the session would sit above it. A deny placed below
+  such a rule cannot take effect on the session and goes ahead. Admitting rules
+  are inbound `ALLOW` or `LIMIT` lines on ufw, and tcp `ACCEPT` rules on
+  iptables with no condition beyond protocol, port, addresses and a comment, on
+  the session's port. A rule with no port, such as the usual conntrack
+  `ESTABLISHED,RELATED` accept, does not count: it keeps the current connection
+  but not the next one. An accept with a `state` or `conntrack` match (such as
+  `-m state --state NEW -m tcp --dport 22 -j ACCEPT`) or an interface match
+  (`-i eth0`), and ufw app profiles (`OpenSSH`), are not read, so they do not
+  count either: the guard then refuses, and `allowRemovingOwnAccess` places the
+  deny anyway. A session of the other address family is not affected, and
+  iptables never guards an IPv6 session. If the session cannot be read, a placed
+  deny on `nodePort` or port 22 is refused. This covers new rules and moves
+  alike. Set `allowRemovingOwnAccess: true` to place it anyway.
 
 - **The allow opens a port a deny guards to every address.** `ensure: present`
   on an `allow` rule open to every address is refused when a `deny` or `reject`
@@ -2159,14 +2193,15 @@ contains the allow's, and its near side is unset or the same. Order is the
 listing order for ufw and iptables; firewalld evaluates every deny and reject
 rich rule before accept rules and plain ports. A shadowed allow is also logged
 as a warning. On ufw, set `before` on the deny (see
-[Rule order](#rule-order-ufw)) to keep it above the allow it should win over.
+[Rule order](#rule-order-ufw-and-iptables)) to keep it above the allow it should
+win over; on iptables, likewise.
 
-### Rule order (ufw)
+### Rule order (ufw and iptables)
 
-ufw applies the first rule that matches, so a deny for one address has to sit
-above a broader allow. Without `before`, `after` or `first`, a new rule is
-appended and its position is never checked. Set one of them (only one) to place
-the rule and keep it there:
+ufw and iptables apply the first rule that matches, so a deny for one address
+has to sit above a broader allow. Without `before`, `after` or `first`, a new
+rule is appended and its position is never checked. Set one of them (only one)
+to place the rule and keep it there:
 
 - **`before: <comment>`**: the rule is anywhere above the rule whose comment
   this is. Anywhere, not directly: several rules can all be `before` the same
@@ -2175,7 +2210,10 @@ the rule and keep it there:
 - **`first: true`**: the rule is above every rule on the same port, protocol and
   direction with a different action, e.g. a deny above the allows on its port. A
   rule added without a protocol (`ufw allow 80`) counts for tcp and udp. Rules
-  on other ports, port ranges and app profiles are not looked at.
+  on other ports, port ranges and app profiles are not looked at. On iptables,
+  `ACCEPT`, `DROP` and `REJECT` are the actions, and only rules with the same
+  protocol and a single `--dport` are looked at: a rule with no port (such as a
+  conntrack accept) or a `multiport` rule is not.
 
 ufw lists every IPv4 rule before every IPv6 one, and positions are compared
 within each family. A rule with no address is one rule per family on ufw, and
@@ -2203,13 +2241,42 @@ existing rule carries the anchor's comment), `check` and `apply` refuse it too.
 - **Moving an inbound tcp `allow` that admits this run's SSH session** is
   refused like removing it (see
   [Checks before the change](#checks-before-the-change)), unless
-  `allowRemovingOwnAccess` is set; a session of the other family is not
-  affected. Moving an `allow` open to every address on a port a deny covers
-  needs `allowWidening`, like adding it.
-- **firewalld and iptables** refuse these fields: firewalld evaluates every deny
-  and reject rule before accept rules whatever their order.
+  `allowRemovingOwnAccess` is set, on ufw and iptables alike: on either it can
+  land below a rule that blocks the session. A session of the other family is
+  not affected. On ufw, every family is checked before either is changed, so a
+  refusal never leaves one family moved and the other not. Moving an `allow`
+  open to every address on a port a deny covers needs `allowWidening`, like
+  adding it.
+- **firewalld** refuses these fields: it evaluates every deny and reject rule
+  before accept rules whatever their order.
 - Two configs that disagree (A `before` B and B `before` A) move each other on
   every run; nothing can see both, so keep anchors consistent.
+
+On iptables, the rule's chain (`INPUT` for `in`, `OUTPUT` for `out`) is read
+with `iptables -S`, whose `-P` policy line is not a rule: the first `-A` line is
+rule 1, as `iptables -I` counts. The iptables backend is IPv4 only, so there is
+one family. An anchor must be one rule in the chain; a missing or repeated
+anchor, or a rule that is the anchor itself, fails `check` and `apply` before
+anything changes. iptables keeps duplicate rules and evaluates only the first
+copy, so a rule listed more than once is refused too: delete the copies first.
+
+- **`check`** reports a misplaced rule as on ufw. A rule with another comment is
+  a different rule on iptables (as without placement), so it is added, not
+  updated. A rule with a negation (`! -s`, `! --dport`) is never taken for the
+  wanted rule, with or without placement, since this model never writes one.
+- **`apply`** reads the chain again, since other tools (fail2ban, docker) insert
+  rules too, then inserts a new rule at its place (`iptables -I CHAIN N`, or
+  `-A` at the end of the chain) after `iptables-restore --test` of the same
+  line. A misplaced rule is moved in one `iptables-restore --noflush`
+  transaction: the rule as listed is deleted (`-D`) and the same line is
+  inserted again at its place, with every condition it carries (an interface, a
+  reject type, a rate limit) and its comment; only its position changes.
+  iptables applies the transaction whole or not at all, so the chain is never
+  without the rule and a failure leaves it unchanged. It is tested with `--test`
+  first. Without `iptables-restore` a rule is not moved; a new rule is still
+  inserted, unchecked. iptables can only insert by position, so a rule another
+  tool inserts between that read and the insert can leave the new rule one place
+  off; the next `check` reports it as misplaced and `apply` moves it.
 
 ### Narrower rules
 
@@ -2753,19 +2820,38 @@ format (`.sources`) and legacy one-line format (`.list`).
 
 ### Fields
 
-| Field             | Type     | Default     | Required | Notes                                                                         |
-| ----------------- | -------- | ----------- | -------- | ----------------------------------------------------------------------------- |
-| `name`            | string   | —           | yes      | Repository identifier for the filename                                        |
-| `ensure`          | enum     | `"present"` | no       | `"present"` to add, `"absent"` to remove                                      |
-| `uris`            | string[] | —           | no       | Repository URIs (DEB822 format)                                               |
-| `suites`          | string[] | —           | no       | Repository suites (DEB822 format)                                             |
-| `components`      | string[] | —           | no       | Repository components (DEB822 format)                                         |
-| `architectures`   | string[] | —           | no       | Architectures to enable (DEB822 format)                                       |
-| `signedBy`        | string   | —           | no       | Path to GPG keyring file on the remote node                                   |
-| `gpgKeyUrl`       | string   | —           | no       | URL to download the GPG key (dearmored automatically)                         |
-| `sourceLine`      | string   | —           | no       | Legacy one-line format (mutually exclusive with `uris`/`suites`/`components`) |
-| _(SSH fields)_    |          |             |          | See [SSH connection](#ssh-connection)                                         |
-| _(become fields)_ |          |             |          | See [Privilege escalation](#privilege-escalation-become)                      |
+| Field             | Type     | Default     | Required | Notes                                                                            |
+| ----------------- | -------- | ----------- | -------- | -------------------------------------------------------------------------------- |
+| `name`            | string   | —           | yes      | Repository identifier for the filename                                           |
+| `ensure`          | enum     | `"present"` | no       | `"present"` to add, `"absent"` to remove                                         |
+| `uris`            | string[] | —           | no       | Repository URIs (DEB822 format)                                                  |
+| `suites`          | string[] | —           | no       | Repository suites (DEB822 format)                                                |
+| `components`      | string[] | —           | no       | Repository components (DEB822 format)                                            |
+| `architectures`   | string[] | —           | no       | Architectures to enable (DEB822 format)                                          |
+| `signedBy`        | string   | —           | no       | Path to GPG keyring file on the remote node                                      |
+| `gpgKeyUrl`       | string   | —           | no       | URL to download the GPG key (dearmored automatically, written `0644`; see below) |
+| `sourceLine`      | string   | —           | no       | Legacy one-line format (mutually exclusive with `uris`/`suites`/`components`)    |
+| _(SSH fields)_    |          |             |          | See [SSH connection](#ssh-connection)                                            |
+| _(become fields)_ |          |             |          | See [Privilege escalation](#privilege-escalation-become)                         |
+
+### Key permissions
+
+apt checks signatures as the unprivileged `_apt` user, so a key it cannot read
+makes apt reject the repository. A key downloaded from `gpgKeyUrl` is written
+`0644` whatever root's umask, and every directory the download has to create for
+it is made `0755`. When `gpgKeyUrl` is set and the key already exists but is not
+readable by everyone (for example `0640`, from a `027` umask), `check` reports
+`fix GPG key permissions` and `apply` sets it to `0644` without downloading it
+again. `current.gpgKeyMode` shows the mode read; it is null when it could not be
+read (no GNU `stat`), and then nothing is changed. `_apt` must also be able to
+enter the key's directory: when it cannot (for example a `0750` directory made
+by an earlier version under a `027` umask), `check` reports
+`fix GPG key directory permissions` and `apply` adds only the traverse bit
+(`chmod o+x`), so nothing in it becomes listable. `current.gpgKeyDirMode` shows
+that mode. Only the key's own directory is checked, not the ones above it. Modes
+are read through symlinks, as apt opens the key, and a symlinked key is made
+readable at its target. A key named only by `signedBy`, and its directory, are
+never changed: they are managed elsewhere.
 
 ### Methods
 

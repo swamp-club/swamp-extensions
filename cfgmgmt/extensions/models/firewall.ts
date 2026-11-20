@@ -64,18 +64,18 @@ const GlobalArgsSchema = z.object({
     "Add an allow rule open to every address (no address, or any /0, on the remote side: source inbound, destination outbound) even though a deny or reject rule covers the same port",
   ),
   allowRemovingOwnAccess: z.boolean().default(false).describe(
-    "Remove or move an inbound allow rule even when it admits this run's own SSH session",
+    "Remove or move an inbound allow rule even when it admits this run's own SSH session, and place a deny or reject rule (before, after or first) above every rule that admits it",
   ),
   before: z.string().max(255).regex(COMMENT_PATTERN, COMMENT_MESSAGE)
     .optional().describe(
-      "ufw only: keep the rule above the rule whose comment is this",
+      "ufw and iptables: keep the rule above the rule whose comment is this",
     ),
   after: z.string().max(255).regex(COMMENT_PATTERN, COMMENT_MESSAGE)
     .optional().describe(
-      "ufw only: keep the rule below the rule whose comment is this",
+      "ufw and iptables: keep the rule below the rule whose comment is this",
     ),
   first: z.boolean().default(false).describe(
-    "ufw only: keep the rule above every rule on the same port, protocol and direction with a different action",
+    "ufw and iptables: keep the rule above every rule on the same port, protocol and direction with a different action",
   ),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
@@ -128,7 +128,7 @@ const StateSchema = z.object({
       "A rule limited to a destination that the wanted rule would widen",
     ),
     misplaced: z.string().nullable().optional().describe(
-      "ufw with before, after or first: why the existing rule is not where it should be",
+      "With before, after or first (ufw and iptables): why the existing rule is not where it should be",
     ),
   }).describe("Current firewall state"),
   changes: z.array(z.string()).describe("List of changes detected or applied"),
@@ -906,7 +906,9 @@ function iptablesDestination(line: string): string | null {
  */
 function iptablesRuleMatches(line: string, g: GlobalArgs): boolean {
   if (!/^\s*-A\s/.test(line)) return false;
-  if (/\s!\s+-d\s/.test(line.replace(IPTABLES_COMMENT, ""))) return false;
+  // This model never writes a negation (`! -s`, `! --dport`, ...), so a rule
+  // with one is never the wanted rule, however its values read.
+  if (/(^|\s)!\s/.test(line.replace(IPTABLES_COMMENT, ""))) return false;
   const opt = iptablesOptions(line);
   const proto = opt("-p");
   if (proto !== g.protocol && proto !== PROTOCOL_NUMBER[g.protocol]) {
@@ -932,6 +934,139 @@ function iptablesRuleMatches(line: string, g: GlobalArgs): boolean {
     return false;
   }
   return g.comment === undefined || iptablesComment(line) === g.comment;
+}
+
+/** One `-A` rule of `iptables -S CHAIN`, numbered as `iptables -I` counts. */
+interface IptablesLine {
+  number: number;
+  text: string;
+  comment: string | null;
+}
+
+/**
+ * The rules of `iptables -S CHAIN`, in evaluation order. The `-P` policy line
+ * is not a rule, so the first `-A` line is rule 1.
+ */
+function parseIptablesRules(listing: string): IptablesLine[] {
+  const out: IptablesLine[] = [];
+  for (const raw of listing.split("\n")) {
+    const text = raw.trim();
+    if (!/^-A\s/.test(text)) continue;
+    out.push({ number: out.length + 1, text, comment: iptablesComment(text) });
+  }
+  return out;
+}
+
+/** The chain without `rule`, renumbered: where the rule goes once deleted. */
+function withoutIptablesRule(
+  lines: IptablesLine[],
+  rule: IptablesLine,
+): IptablesLine[] {
+  return lines.filter((l) => l !== rule).map((l, i) => ({
+    ...l,
+    number: i + 1,
+  }));
+}
+
+interface IptablesPlacement {
+  /** The rule's line, if it is in the chain. */
+  rule: IptablesLine | null;
+  /** Null when the rule is absent or where it should be. */
+  problem: string | null;
+  /** Where to insert it when it is absent; null appends to the chain. */
+  insertAt: number | null;
+}
+
+/**
+ * Works out the placement of the rule in its chain, with the same meaning as
+ * on ufw: `before` is anywhere above the anchor and `after` anywhere below;
+ * `first` is above every rule with the same protocol and single destination
+ * port and another target. iptables keeps duplicate rules, and only the first
+ * copy is ever evaluated, so a rule listed twice is refused rather than
+ * guessed at.
+ */
+function placeIptables(
+  lines: IptablesLine[],
+  g: GlobalArgs,
+  placement: Placement,
+  chain: string,
+): IptablesPlacement {
+  const copies = lines.filter((l) => iptablesRuleMatches(l.text, g));
+  if (copies.length > 1) {
+    throw new Error(
+      `${placement.kind}: the rule is listed ${copies.length} times in ${chain} (${
+        copies.map((c) => `[${c.number}]`).join(", ")
+      }); iptables evaluates only the first, so delete the copies before placing it`,
+    );
+  }
+  const rule = copies[0] ?? null;
+  const show = (l: IptablesLine) => `[${l.number}] ${l.text}`;
+
+  if (placement.kind === "first") {
+    const target = IPTABLES_TARGET[g.action];
+    const conflicts = lines.filter((l) => {
+      if (l === rule) return false;
+      const opt = iptablesOptions(l.text);
+      const proto = opt("-p");
+      const other = opt("-j");
+      return (proto === g.protocol || proto === PROTOCOL_NUMBER[g.protocol]) &&
+        opt("--dport") === String(g.port) &&
+        (other === "ACCEPT" || other === "DROP" || other === "REJECT") &&
+        other !== target;
+    });
+    const above = conflicts.find((c) =>
+      rule !== null && c.number < rule.number
+    );
+    return {
+      rule,
+      problem: above && rule ? `${show(rule)} is below ${show(above)}` : null,
+      insertAt: conflicts[0]?.number ?? null,
+    };
+  }
+
+  const anchors = lines.filter((l) => l.comment === placement.anchor);
+  if (anchors.length === 0) {
+    throw new Error(
+      `${placement.kind} ${placement.anchor}: no rule in ${chain} has that comment, so the rule cannot be placed`,
+    );
+  }
+  if (anchors.length > 1) {
+    throw new Error(
+      `${placement.kind} ${placement.anchor} names ${anchors.length} rules in ${chain} (${
+        anchors.map((a) => `[${a.number}]`).join(", ")
+      }); give the anchor rule a comment no other rule has`,
+    );
+  }
+  const anchor = anchors[0];
+  if (anchor === rule) {
+    throw new Error(
+      `${placement.kind} ${placement.anchor}: the rule found, ${
+        show(rule)
+      }, is the anchor itself; set comment to tell it apart, or anchor on another rule`,
+    );
+  }
+  if (rule === null) {
+    const last = lines.at(-1)?.number;
+    return {
+      rule,
+      problem: null,
+      insertAt: placement.kind === "before"
+        ? anchor.number
+        : anchor.number === last
+        ? null
+        : anchor.number + 1,
+    };
+  }
+  const ok = placement.kind === "before"
+    ? rule.number < anchor.number
+    : rule.number > anchor.number;
+  return {
+    rule,
+    problem: ok
+      ? null
+      : `${show(rule)} is not ${placement.kind} ${show(anchor)}`,
+    insertAt: null,
+  };
 }
 
 /** Rules without addresses that allow traffic are firewalld plain ports. */
@@ -985,12 +1120,10 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
   let misplaced: string | null = null;
 
   const placement = placementOf(g);
-  if (placement && backend !== "ufw") {
+  if (placement && backend === "firewalld") {
     throw new Error(
-      `${placement.kind} places rules on the ufw backend only, not ${backend}` +
-        (backend === "firewalld"
-          ? ", which evaluates deny and reject rules before accept rules whatever their order"
-          : ""),
+      `${placement.kind} places rules on the ufw and iptables backends only, not firewalld, ` +
+        "which evaluates deny and reject rules before accept rules whatever their order",
     );
   }
 
@@ -1082,6 +1215,14 @@ async function gather(client: SshConn, g: GlobalArgs): Promise<Current> {
         l.trim() === ruleDetails
       );
     }
+    if (placement) {
+      misplaced = placeIptables(
+        parseIptablesRules(result.stdout),
+        g,
+        placement,
+        chain,
+      ).problem;
+    }
     denies = findDenies(backend, result.stdout, g);
   }
 
@@ -1162,9 +1303,10 @@ async function readSession(client: SshConn): Promise<Session | null> {
  * forwarding the host's SSH port differs from nodePort). Other rules that
  * would still admit the session are not looked at.
  *
- * With `move`, the rule's line in that family is about to be deleted and
- * inserted again elsewhere, which leaves it missing in between: a session of
- * the other family is not affected.
+ * With `move`, the rule's line in that family is about to be moved: on ufw it
+ * is deleted and inserted again, which leaves it missing in between, and on
+ * either backend it can land below a rule that blocks the session. A session
+ * of the other family is not affected.
  */
 async function refuseRemovingOwnAccess(
   client: SshConn,
@@ -1201,8 +1343,9 @@ async function refuseRemovingOwnAccess(
   if (move) {
     throw new Error(
       `refusing to move ${move.line}: it admits ${who}, and moving it ` +
-        `deletes it before inserting it again, which can cut this run off ` +
-        `and lock the operator out. Set allowRemovingOwnAccess to move it anyway`,
+        `can leave it missing for a moment (ufw) or put it below a rule that ` +
+        `blocks the session, which can cut this run off and lock the operator ` +
+        `out. Set allowRemovingOwnAccess to move it anyway`,
     );
   }
   throw new Error(
@@ -1211,6 +1354,117 @@ async function refuseRemovingOwnAccess(
     }: it admits ${who}, ` +
       `so removing it can cut this run off and lock the operator out. ` +
       `Set allowRemovingOwnAccess to remove it anyway`,
+  );
+}
+
+/** The rules that will sit above a rule inserted at `insertAt` (null appends). */
+function linesAbove<T extends { number: number }>(
+  lines: T[],
+  insertAt: number | null,
+): T[] {
+  return lines.filter((l) => insertAt === null || l.number < insertAt);
+}
+
+/**
+ * Whether a `ufw status` line admits the session: an inbound ALLOW or LIMIT
+ * on its port (tcp, or no protocol) whose addresses contain it. App profiles
+ * such as `OpenSSH` are not read, so they never count.
+ */
+function ufwAdmits(text: string, session: Session): boolean {
+  const m = text.replace(/\s#\s.*$/, "").trim().match(
+    /^(?:(\S+)\s+)?(\d+)(?:\/(\w+))?(?:\s+\(v6\))?\s+(?:ALLOW|LIMIT)(?:\s+(IN|OUT|FWD))?\s+(\S+)/,
+  );
+  if (!m) return false;
+  const [, destination, port, protocol, dir, from] = m;
+  if (Number(port) !== session.port) return false;
+  if (protocol !== undefined && protocol !== "tcp") return false;
+  if (dir !== undefined && dir !== "IN") return false;
+  return (from === "Anywhere" || networkContains(from, session.client)) &&
+    (destination === undefined ||
+      networkContains(destination, session.server));
+}
+
+/** Options an iptables ACCEPT may carry and still admit every packet it names. */
+const ADMITTING_IPTABLES = new Set([
+  "-A",
+  "-p",
+  "-m",
+  "--dport",
+  "-s",
+  "-d",
+  "-j",
+]);
+
+/**
+ * Whether an `iptables -S` rule admits new connections of the session: a tcp
+ * ACCEPT on its port whose addresses contain it, with no other condition. A
+ * rule with no port, such as the usual conntrack ESTABLISHED,RELATED accept,
+ * keeps the current connection but not the next one, so it never counts.
+ */
+function iptablesAdmits(text: string, session: Session): boolean {
+  if (!/^-A\s/.test(text)) return false;
+  const tokens = text.replace(IPTABLES_COMMENT, "").trim().split(/\s+/);
+  // Read as option/value pairs: an option that takes no value or several
+  // (such as a `!` negation) shifts the pairs and makes the rule not count,
+  // which only ever refuses more.
+  for (let i = 0; i < tokens.length; i += 2) {
+    if (!ADMITTING_IPTABLES.has(tokens[i])) return false;
+    if (tokens[i] === "-m" && !["tcp", "comment"].includes(tokens[i + 1])) {
+      return false;
+    }
+  }
+  const opt = iptablesOptions(text);
+  const proto = opt("-p");
+  const source = opt("-s");
+  const destination = opt("-d");
+  return (proto === "tcp" || proto === PROTOCOL_NUMBER.tcp) &&
+    opt("--dport") === String(session.port) && opt("-j") === "ACCEPT" &&
+    (source === null || networkContains(source, session.client)) &&
+    (destination === null || networkContains(destination, session.server));
+}
+
+/**
+ * Refuses to place an inbound tcp deny or reject rule (before, after or first)
+ * where it would cut this run off: it covers the run's SSH session and no rule
+ * that admits the session would sit above it. A deny placed below an admitting
+ * rule cannot take effect on the session and goes ahead. When the session
+ * cannot be read, a deny on nodePort or on 22 is refused, as for removals.
+ *
+ * `above` holds the rules of `family` that will be evaluated before the deny.
+ */
+async function refusePlacingOverOwnAccess(
+  client: SshConn,
+  g: GlobalArgs,
+  family: 4 | 6,
+  above: string[],
+  admits: (text: string, session: Session) => boolean,
+): Promise<void> {
+  if (
+    g.action === "allow" || g.direction !== "in" || g.protocol !== "tcp" ||
+    g.allowRemovingOwnAccess
+  ) {
+    return;
+  }
+  const what = `the ${g.action} rule for ${g.port}/${g.protocol}`;
+  const session = await readSession(client);
+  if (!session) {
+    if (g.port !== g.nodePort && g.port !== SSH_PORT) return;
+    throw new Error(
+      `refusing to place ${what}: it can block SSH on port ${g.port}, and this run's own session could not be read, ` +
+        `so placing it can cut this run off and lock the operator out. Set allowRemovingOwnAccess to place it anyway`,
+    );
+  }
+  const from = parseNetwork(session.client);
+  if (!from || unmapped(from).family !== family) return;
+  const coversSession = g.port === session.port &&
+    (!g.source || networkContains(g.source, session.client)) &&
+    (!g.destination || networkContains(g.destination, session.server));
+  if (!coversSession) return;
+  if (above.some((text) => admits(text, session))) return;
+  throw new Error(
+    `refusing to place ${what}: it covers this run's SSH session from ${session.client} to ${session.server} port ${session.port}, ` +
+      `and no rule that admits the session would be above it, so placing it can cut this run off and lock the operator out. ` +
+      `Set allowRemovingOwnAccess to place it anyway`,
   );
 }
 
@@ -1292,8 +1546,46 @@ async function applyUfwPlacement(
 ): Promise<string> {
   const so = sudoOpts(g);
   const ipv6 = await ufwManagesIpv6(client, g);
-  for (const family of ruleFamilies(g, ipv6)) {
-    const before = await readUfwNumbered(client, g);
+  const families = ruleFamilies(g, ipv6);
+
+  // Every guard runs for every family before the first change, so a refusal
+  // in one family never leaves the other already changed.
+  const start = await readUfwNumbered(client, g);
+  for (const family of families) {
+    const placed = placeInFamily(start, g, placement, family);
+    if (placed.problem === null || placed.staleComment) continue;
+    const old = placed.rule;
+    // Where the rule lands, among the rules that stay: a moved rule is
+    // deleted first, so its target is worked out without it.
+    const rest = old === null
+      ? start
+      : start.filter((l) => l !== old).map((l, i) => ({
+        ...l,
+        number: i + 1,
+      }));
+    const target = old === null
+      ? placed.insertAt
+      : placeInFamily(rest, g, placement, family).insertAt;
+    await refusePlacingOverOwnAccess(
+      client,
+      g,
+      family,
+      linesAbove(rest.filter((l) => l.family === family), target).map((l) =>
+        l.text
+      ),
+      ufwAdmits,
+    );
+    if (old !== null) {
+      await refuseRemovingOwnAccess(client, g, current, {
+        family,
+        line: `[${old.number}] ${oneLine(old.text)}`,
+      });
+    }
+  }
+
+  for (const [i, family] of families.entries()) {
+    // Nothing has changed before the first family, so its listing is `start`.
+    const before = i === 0 ? start : await readUfwNumbered(client, g);
     const placed = placeInFamily(before, g, placement, family);
     if (placed.problem === null) continue;
     const old = placed.rule;
@@ -1311,10 +1603,6 @@ async function applyUfwPlacement(
       continue;
     }
 
-    await refuseRemovingOwnAccess(client, g, current, {
-      family,
-      line: `[${old.number}] ${oneLine(old.text)}`,
-    });
     const del = `ufw --force delete ${old.number}`;
     const dry = await execSudo(
       client,
@@ -1394,6 +1682,115 @@ function iptablesRule(g: GlobalArgs, current: Current) {
 
 /** Exit status of a shell whose command was not found. */
 const NOT_FOUND = 127;
+
+/**
+ * Feeds `lines` to `iptables-restore --noflush` as one filter-table
+ * transaction, which iptables applies whole or not at all; with `test`, it is
+ * only checked.
+ */
+function iptablesRestore(
+  client: SshConn,
+  g: GlobalArgs,
+  lines: string[],
+  test: boolean,
+) {
+  const input = ["*filter", ...lines, "COMMIT"].map(shellEscape).join(" ");
+  return execSudo(
+    client,
+    `printf '%s\\n' ${input} | iptables-restore${
+      test ? " --test" : ""
+    } --noflush`,
+    sudoOpts(g),
+  );
+}
+
+/**
+ * Adds or moves the rule on iptables so it sits where `placement` says. The
+ * chain is read again first, since other tools (fail2ban, docker) insert rules
+ * too. A new rule is inserted at its place after `iptables-restore --test` of
+ * the same line. A misplaced rule is deleted, as listed, and inserted again in
+ * one `iptables-restore` transaction, so the chain is never without it and a
+ * failure leaves it unchanged; without iptables-restore it is not moved.
+ */
+async function applyIptablesPlacement(
+  client: SshConn,
+  g: GlobalArgs,
+  current: Current,
+  placement: Placement,
+): Promise<string> {
+  const so = sudoOpts(g);
+  const chain = g.direction === "in" ? "INPUT" : "OUTPUT";
+  const listing = await execChecked(
+    client,
+    `iptables -S ${chain}`,
+    so,
+    `iptables -S ${chain}`,
+  );
+  const lines = parseIptablesRules(listing.stdout);
+  const placed = placeIptables(lines, g, placement, chain);
+  const old = placed.rule;
+  if (old !== null && placed.problem === null) {
+    return "none: the rule was in place when apply read the chain again";
+  }
+  const rest = old === null ? lines : withoutIptablesRule(lines, old);
+  const target = old === null
+    ? placed.insertAt
+    : placeIptables(rest, g, placement, chain).insertAt;
+  await refusePlacingOverOwnAccess(
+    client,
+    g,
+    4,
+    linesAbove(rest, target).map((l) => l.text),
+    iptablesAdmits,
+  );
+  // As on ufw: moving an allow that admits the session can put it below a
+  // rule that blocks the session.
+  if (old !== null) {
+    await refuseRemovingOwnAccess(client, g, current, {
+      family: 4,
+      line: `[${old.number}] ${old.text}`,
+    });
+  }
+
+  const op = target === null ? `-A ${chain}` : `-I ${chain} ${target}`;
+  // A new rule is written from the config. A moved rule goes back exactly as
+  // listed, with every condition the matcher does not look at (an interface,
+  // a reject type, a rate limit) and its comment: only its position changes.
+  const rule = iptablesRule(g, { ...current, ruleDetails: null });
+  const insert = old === null
+    ? `${op} ${rule.restore}`
+    : `${op} ${old.text.replace(/^-A\s+\S+\s+/, "")}`;
+  const steps = old === null
+    ? [insert]
+    : [old.text.replace(/^-A(?=\s)/, "-D"), insert];
+  const test = await iptablesRestore(client, g, steps, true);
+  if (test.exitCode === NOT_FOUND) {
+    if (old !== null) {
+      throw new Error(
+        `moving [${old.number}] ${old.text} needs iptables-restore, to delete and insert it in one step, ` +
+          `and it was not found; nothing was changed`,
+      );
+    }
+    await execChecked(client, `iptables ${op} ${rule.shell}`, so, "iptables");
+    return "none: iptables-restore was not found, so the rule was applied unchecked";
+  }
+  if (test.exitCode !== 0) {
+    refuse("iptables-restore --test", test.stderr.trim());
+  }
+  if (old === null) {
+    await execChecked(client, `iptables ${op} ${rule.shell}`, so, "iptables");
+    return "iptables-restore --test";
+  }
+  const moved = await iptablesRestore(client, g, steps, false);
+  if (moved.exitCode !== 0) {
+    throw new Error(
+      `moving [${old.number}] ${old.text} failed: ${
+        moved.stderr.trim() || `exit ${moved.exitCode}`
+      }; iptables-restore applies all of it or none, so the chain was not changed`,
+    );
+  }
+  return "iptables-restore --test, then the move as one iptables-restore transaction";
+}
 
 function refuse(check: string, detail: string): never {
   throw new Error(
@@ -1564,7 +1961,7 @@ function emptyCurrent(): Current {
  */
 export const model = {
   type: "@swamp/cfgmgmt/firewall",
-  version: "2026.11.17.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -1605,6 +2002,12 @@ export const model = {
       toVersion: "2026.11.17.1",
       description:
         "Add optional before, after and first (ufw rule placement); state reports misplaced; existing attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description:
+        "No schema changes; iptables places rules with before, after and first, and placing a deny or reject above every rule that admits this run's SSH session is refused unless allowRemovingOwnAccess",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -1769,6 +2172,13 @@ export const model = {
             checked = await applyFirewalld(client, g);
           } else if (current.backend === "ufw" && placementOf(g)) {
             checked = await applyUfwPlacement(
+              client,
+              g,
+              current,
+              placementOf(g)!,
+            );
+          } else if (current.backend === "iptables" && placementOf(g)) {
+            checked = await applyIptablesPlacement(
               client,
               g,
               current,
