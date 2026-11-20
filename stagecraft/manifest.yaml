@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/stagecraft"
-version: "2026.11.20.4"
+version: "2026.11.20.5"
 license: "AGPL-3.0-or-later"
 description: |
   stagecraft builds factories. A factory describes your process as a set of
@@ -88,6 +88,7 @@ workflows:
   - adopt.yaml
   - rebind.yaml
   - conformance.yaml
+  - snapshot.yaml
 
 additionalFiles:
   - LICENSE.txt

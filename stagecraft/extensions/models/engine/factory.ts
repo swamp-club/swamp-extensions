@@ -20,6 +20,8 @@ import {
   upgradeOrPass,
 } from "../_lib/engine/definition_upgrade.ts";
 import { systemEnv } from "../_lib/engine/run_ops.ts";
+import { stubIncludes } from "../_lib/engine/includes.ts";
+import { SNAPSHOT_SPEC, SnapshotSchema } from "../_lib/engine/snapshot.ts";
 import { SavedScenariosSchema } from "../_lib/engine/scenario.ts";
 import {
   WAITING_SPEC,
@@ -30,6 +32,7 @@ import {
 import {
   type MethodContextLike,
   PUBLISH_MODES,
+  snapshotFactory,
   validateFactory,
 } from "../_lib/engine/work_item_ops.ts";
 
@@ -56,6 +59,11 @@ import {
 // scan neither warns about them nor fails one whose name is a swamp
 // namespace, such as {{run}}.
 //
+// A prompt or skill may be { file: <path> } (includes.ts): swamp checks the
+// shape with each include stood in for by empty text, and stagecraft reads
+// the file when it validates or pins the definition. The snapshot record
+// holds the texts for work items started on enrolled workers.
+//
 // The methods read the definition from the factory's raw model definition,
 // not swamp's evaluated globalArguments (work_item_ops.ts, loadFactory). The
 // full check is the validate method (schema, tracker, graph analysis, saved
@@ -73,7 +81,12 @@ import {
 
 /** A factory's global arguments: its definition and its saved scenarios. */
 export const FactoryArgumentsSchema = z.object({
-  definition: z.preprocess(upgradeOrPass, DefinitionSchema).optional().meta({
+  // Each included file stands as empty text here: swamp checks the shape;
+  // stagecraft reads the files (validate, start) and checks their text.
+  definition: z.preprocess(
+    (raw, ctx) => stubIncludes(upgradeOrPass(raw, ctx)),
+    DefinitionSchema,
+  ).optional().meta({
     foreignTemplate: true,
     description: "The factory definition: its stages, transitions, gates " +
       "and prompts. Start from one of the skill's examples.",
@@ -102,7 +115,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.11.19.2",
+  version: "2026.11.20.5",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -158,6 +171,13 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },
+    {
+      toVersion: "2026.11.20.5",
+      description: "A prompt or skill may be { file: <path> }, and the " +
+        "snapshot method and record (#4937); a definition is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
   ],
   resources: {
     [WAITING_SPEC]: {
@@ -170,6 +190,18 @@ export const model = {
       // A copy of a moment; nobody needs its history.
       garbageCollection: 5,
     },
+    [SNAPSHOT_SPEC]: {
+      description: "The texts of the files the definition includes, for the " +
+        "definition as written then: what a work item started on an " +
+        "enrolled worker, with no repository, reads. Written only when the " +
+        "files or the definition differ from the latest.",
+      schema: SnapshotSchema,
+      lifetime: "infinite" as const,
+      display: false,
+      // A run pins the texts it read, never the record, so old versions
+      // are not needed.
+      garbageCollection: 5,
+    },
   },
   methods: {
     validate: {
@@ -179,6 +211,21 @@ export const model = {
       arguments: z.object({}),
       execute: (_args: Record<string, never>, context: MethodContextLike) =>
         validateFactory(context),
+    },
+    snapshot: {
+      description:
+        "Read the files the definition includes and write the snapshot a work item started on an enrolled worker reads, when it differs; run it where the repository is, in a step with no placement",
+      // Like waiting: no lock on the factory, and it writes only its own
+      // record, so a work item's start can run it.
+      kind: "read" as const,
+      arguments: z.object({
+        quiet: z.boolean().optional().describe(
+          "Log warnings only, not the summary: a work item's start that " +
+            "brings the snapshot level says how it went itself",
+        ),
+      }),
+      execute: (args: { quiet?: boolean }, context: MethodContextLike) =>
+        snapshotFactory(context, args),
     },
     waiting: {
       description:

@@ -1,0 +1,22 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: 5d0c1f7e-3a2b-4c6d-9e8f-4937a1b2c3d4
+name: "@swamp/stagecraft/snapshot"
+description: "Bring a factory's snapshot of its included files level with the repository, writing only when they differ: what a work item started on an enrolled worker reads. Run it with no placement, so on the serve, before such a start, and pass the factory's latest snapshot version to start as snapshotVersion."
+version: 1
+inputs:
+  properties:
+    factory:
+      type: string
+      description: The factory whose included files to snapshot
+  required:
+    - factory
+jobs:
+  - name: snapshot
+    description: Read the included files and write the snapshot
+    steps:
+      - name: snapshot
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.factory }}
+          methodName: snapshot

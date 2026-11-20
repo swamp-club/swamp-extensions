@@ -1393,3 +1393,35 @@ Deno.test("dispatch: a _stagecraft declaration that does not list inject gets th
     );
   }
 });
+
+Deno.test("dispatch: a skill read from a file is sent as its text, a named one by name (#4937)", async () => {
+  const mixed = structuredClone(REVIEWING);
+  const review = mixed.stages.find((s) => s.id === "review");
+  assert(review?.work !== undefined);
+  review.work.skills = [
+    "code-review",
+    { file: "skills/secrets.md", text: "Look for secrets.\nName each.\n" },
+  ];
+  const { store, run } = await reviewingRun();
+  const packet = buildDispatch(mixed, run, await buildCelContext(run, store));
+  assertEquals(packet.skills, ["code-review", "skills/secrets.md"]);
+  assertEquals(packet.subagents, 2);
+  const prompts = buildSubagentPrompts(mixed, packet, {
+    key: "wi-3",
+    dispatchId: 4,
+    resultDir: "/scratch",
+  });
+  assertEquals(prompts.map((p) => p.skill), [
+    "code-review",
+    "skills/secrets.md",
+  ]);
+  assert(prompts[0].prompt.includes("Follow the code-review skill."));
+  assert(
+    prompts[1].prompt.includes(
+      "Follow these instructions (from skills/secrets.md):\n\n" +
+        "Look for secrets.\nName each.\n\n",
+    ),
+    prompts[1].prompt,
+  );
+  assert(!prompts[1].prompt.includes("Follow the skills/secrets.md skill."));
+});

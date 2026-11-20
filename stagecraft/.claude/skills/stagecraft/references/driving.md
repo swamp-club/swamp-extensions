@@ -28,7 +28,8 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 15. [Duplicates](#duplicates)
 16. [When something fails](#when-something-fails)
 17. [When the factory definition changes](#when-the-factory-definition-changes)
-18. [Resuming](#resuming)
+18. [Included files on workers](#included-files-on-workers)
+19. [Resuming](#resuming)
 
 ## The two model types
 
@@ -1193,6 +1194,54 @@ So when the person edits a factory that has work items in flight, tell them the
 items stay on their copy, and for each one they care about, lay out the choice:
 finish on the copy it has, or reset with `repin=true` and redo the work from the
 initial stage. Never repin on your own to pick up a fix.
+
+A factory may keep a prompt or a skill in a file (`{ file: <path> }`). The work
+item pins the file's text at `start`, so editing the file is an edit like any
+other. `status` on a running item says so when the file differs from what it
+pinned: `included file <path> has changed since this work item pinned it`.
+
+## Included files on workers
+
+A work item started in a workflow step placed on an enrolled worker has no
+repository to read files from: the worker's directory is an empty dispatch
+directory. It reads the texts from the factory's snapshot instead, which
+`validate`, the factory's `snapshot` method and every `start` in the repository
+keep level with the files (they write only when something differs). So that a
+worker never starts on old text:
+
+- Set `SWAMP_SERVE_URL` on the worker host. A start on the worker first asks the
+  serve to refresh the snapshot, and pins the files as they are.
+- Or run `@swamp/stagecraft/snapshot` in a step with no placement before the
+  start (so on the serve), and pass the snapshot's version to `start`:
+
+  ```yaml
+  jobs:
+    - name: snapshot
+      steps:
+        - name: snapshot
+          task:
+            type: workflow
+            workflowIdOrName: "@swamp/stagecraft/snapshot"
+            inputs: { factory: "${{ inputs.factory }}" }
+    - name: start
+      dependsOn: [{ job: snapshot, condition: { type: completed } }]
+      labels: { pool: workers }
+      steps:
+        - name: start
+          task:
+            type: model_method
+            modelIdOrName: "${{ inputs.key }}"
+            methodName: start
+            inputs:
+              factory: "${{ inputs.factory }}"
+              snapshotVersion: '${{ data.latest(inputs.factory, "snapshot").version }}'
+  ```
+
+With neither (a serve that needs a token refuses the worker's call), the start
+pins the latest snapshot taken for the factory's current definition, marked
+unverified: its output, `status` and the studio say so, and `status` in the
+repository names a file that has changed since. A snapshot taken for an older
+definition, or none, is refused: run `validate` where the repository is.
 
 ## Resuming
 

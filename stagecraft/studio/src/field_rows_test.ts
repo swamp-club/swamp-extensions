@@ -504,3 +504,22 @@ Deno.test("field rows: a stage's result evidence is one of its products, though 
   assertEquals(row(listed, "evidence")!.items!.map((i) => i.title), ["run"]);
   assertEquals(row(listed, "evidence")!.items![0].declaredBy, undefined);
 });
+
+Deno.test("field rows: an included prompt shows its file in the source slot, and a file skill by its path (#4937)", () => {
+  const ex = stageExplorer({
+    id: "s",
+    work: {
+      mode: "dispatch",
+      systemPrompt: "Plan it.\n",
+      constraints: "Short.",
+      skills: ["review", { file: "skills/s.md", text: "Do it well.\n" }],
+    },
+  }, { includes: { systemPrompt: "prompts/plan.md" } });
+  const prompt = row(ex, "work.systemPrompt")!.value;
+  assert(prompt.kind === "prose" && prompt.source === "prompts/plan.md");
+  const constraints = row(ex, "work.constraints")!.value;
+  assert(constraints.kind === "prose" && !("source" in constraints));
+  const skills = JSON.stringify(row(ex, "work.skills")!.value);
+  assert(skills.includes("skills/s.md"), skills);
+  assert(!skills.includes("Do it well."), skills);
+});

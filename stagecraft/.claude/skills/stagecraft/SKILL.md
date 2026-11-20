@@ -51,6 +51,10 @@ This skill covers **authoring** a factory and **driving** its work items.
   to a signed-off review; `openapi-models.yaml` turns an API's OpenAPI spec into
   swamp models; `build-swamp-extension.yaml` builds a swamp extension. Each
   factory definition's description says what it is for and what to change first.
+  A stage's prompts and skills may live in files of their own
+  (`{ file: <path> }`; `incident-review.yaml` keeps its prompts in
+  `references/examples/prompts/incident-review/`): see
+  [references/authoring.md](references/authoring.md#authoring-rules), rule 9.
 - Saved scenarios, the paths `validate` checks a factory still allows: add one
   to the factory's `scenarios:` list, beside its definition, when you change a
   factory definition or the person names a path to keep, then run `validate`.

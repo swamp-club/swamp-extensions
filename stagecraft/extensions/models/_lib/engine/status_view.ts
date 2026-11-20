@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { IncludeOrigin, IncludeSource } from "./includes.ts";
 import { buildCelContext } from "./cel_context.ts";
 import { buildDispatch } from "./dispatch.ts";
 import {
@@ -38,6 +39,11 @@ export interface Pinned {
   factory: string;
   digest: string;
   definition: FactoryDefinition;
+  /** Where each included value's text came from, when the definition
+   * includes files (includes.ts). */
+  sources?: IncludeSource[];
+  /** How the included files were read (factory_includes.ts). */
+  includes?: IncludeOrigin;
 }
 
 /** The expectation a write passes back: where the caller believes the run is. */

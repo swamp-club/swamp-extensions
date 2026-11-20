@@ -46,6 +46,12 @@ extensions/models/
       definition_schema.ts   the definition meta-schema
       payload_schema.ts     JSON Schema 2020-12 payload schemas and contracts
       template.ts           {{name}} placeholders in prompts and call targets
+      includes.ts           { file } includes: found, put in place, checked
+      include_files.ts      reading included files from the repository
+      repo_paths.ts         the rules for a file a definition names
+      snapshot.ts           the factory's snapshot of its included files
+      factory_includes.ts   where a method reads included files: the
+                            repository, or the snapshot on a worker
       swamp_names.ts        swamp's model and workflow name rules, mirrored
       canonical.ts          JSON safety (CEL integers) and content digests
       journal.ts            journal events and actors
@@ -1283,9 +1289,10 @@ one a run reads.
 them as it checks any model ("What swamp checks, and what validate checks").
 stagecraft's methods still read the definition from the factory's **raw** model
 definition through the definition repository, never swamp's evaluated
-`globalArguments`, so a pinned copy is exactly what was written. On a remote
-worker that model definition arrives as a plain object with `_globalArguments`;
-both shapes are read.
+`globalArguments`, so a pinned copy is exactly what was written, with each
+included file's text in place ("Included files"). On a remote worker that model
+definition arrives as a plain object with `_globalArguments`; both shapes are
+read.
 
 **Keys are stagecraft's.** swamp cannot generate instance names, so a key is the
 work's ticket's id, which the tracker's `claim` reserves, and the work item is
@@ -1452,7 +1459,8 @@ placeholders are its own, so `definition` and `scenarios` carry
 subtree. Bare CEL in gates and let values has no `${{`, so swamp never touches
 it. `cli_test.ts` checks a definition with CEL gates and a placeholder named
 `run` through `swamp behavior validate` and a start, and that the pinned copy is
-the written one.
+the written one; `includes_test.ts` checks the same with prompts in files, the
+pinned copy holding their text.
 
 **`${{` stays rejected.** swamp evaluates `${{ }}` anywhere in `globalArguments`
 before each method runs, vault and env references included, and skips its schema
@@ -1463,6 +1471,78 @@ swamp-native `${{ }}` later, for a vault or env reference in a specific field,
 would mean reading that field from the evaluated arguments while the rest stays
 raw, and accepting that swamp then skips the schema check of the whole
 definition; it is not enabled here.
+
+### Included files
+
+**Decision** (swamp-club #4937). A stage's `systemPrompt`, `command` and
+`constraints`, and each entry of its `skills`, may be `{ file: <path> }`: a
+repo-relative path whose text stagecraft reads in. YAML has no include, anchors
+reach only within one file, and swamp parses with `@std/yaml`, which refuses an
+unknown tag such as `!include`; so the include is an ordinary YAML value that
+stagecraft resolves, and swamp's own check of the factory sees it as a value of
+the right shape (`stubIncludes` stands each in for empty text before swamp's
+schema check). Whole stages and other fragments are not included.
+
+- **Text, byte for byte.** A prompt field's file becomes the field's text with
+  nothing changed but a leading byte-order mark, so a file and the same text
+  inline pin the same definition and digest, and placeholders and `${{` are
+  checked on the text exactly as inline. A skill's file becomes
+  `{ file, text }`, sent to its subagent as instructions where a named skill is
+  sent by name; no inline form produces it, and writing `text` by hand is
+  refused. A plain string stays text even when it looks like a path: the
+  studio opens such a string as a pointer the agent reads (#4938), and the two
+  never look alike.
+- **Read when pinned.** `validate`, `start` and a repinning `reset` read the
+  files; `claim` reads them to check, writing nothing; `rebind` and the
+  tracker's reads load the structure only, reading none. The pinned copy holds
+  the texts, so every later method, the summary report, the studio's
+  work-item page and a worker read the copy, never a file, and an edit to a file
+  reaches new work items and a repin only. Beside the copy, outside its digest,
+  are each value's file and digest (`sources`) and how the files were read
+  (`includes`). `status` compares the sources with the files where the
+  repository can be read, for work items that have any, and names each changed
+  one.
+- **The rules every reader keeps** (`repo_paths.ts`, on the constants of the
+  studio's reference routes in `file_refs.ts`, #4938): relative to the
+  repository, never leaving it (no `..` segment, no absolute path, a symlink
+  followed to its real path must stay inside), never through `.git` or `.swamp`
+  at any depth or in any case, a regular file of at most 256 KB. For
+  an include, also UTF-8 text with no NUL, and not empty: the text becomes part
+  of the pinned definition.
+- **Workers read a snapshot.** A remote worker receives the factory's model
+  definition, not the repository (its directory is an empty dispatch
+  directory), and Seth wants remote starts to keep working. So the factory keeps
+  a `snapshot` record: the digest of the definition as written (references, not
+  texts; the definition only, so editing scenarios leaves it current) and each
+  file's path, digest and text. Freshness is whether the sources changed, never
+  an age. Every reader that can see the files brings it level and writes only
+  when something differs: `validate`, the factory's `snapshot` method (a read
+  method, so it takes no lock), and each `start` or repin in the repository
+  (through `runModel`; a failed refresh only warns, since the start pinned the
+  files). A worker's start is verified when a step before it on the serve took
+  the snapshot and passed its version (`snapshotVersion`, which must still be
+  the latest), or when it can ask the serve `SWAMP_SERVE_URL` names to refresh
+  the snapshot first (a child `swamp workflow run @swamp/stagecraft/snapshot`,
+  as a write's publish does). Otherwise it pins the latest snapshot taken for
+  its definition, marked unverified with why, which `status` and the studio
+  show; a snapshot for another definition, or none, is refused. Two refreshes
+  at once write the same content, so the worst case is a duplicate version.
+- **Measured** on swamp 20261119, a local serve and an enrolled worker: a method
+  running on the worker can run the snapshot workflow through the serve and wait
+  for it mid-method, before it writes anything, on a v2 and a v3 datastore
+  (0.36 s and 0.39 s), and it reads the new version through `readModelData`
+  straight after. In token mode a step gets no server credential (#4916), so a
+  worker there needs the step before the start, or pins unverified.
+- **The studio** gets each included file's text, or why it cannot be read, with
+  the factory's model definition file, and resolves the definition in the page
+  with the same code; its watch follows the included files too, so an edit to a
+  prompt reloads the page as an edit to the YAML does. Inspect names the file
+  beside each included prompt. A factory's digest covers the texts, so a
+  changed prompt file marks a work item's pin older, as an edited YAML does. A
+  remote serve sends no included texts; the page shows where each text is.
+  In the field explorer (#4938) an included prompt's file fills its value's
+  source slot, and a skill read from a file is listed by its path; a prompt
+  that is a bare path stays a reference the explorer opens.
 
 ## Summary and metrics
 
@@ -3560,6 +3640,26 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-20: prompts and skills from files in the repository (swamp-club #4937)
+
+**Decided.** A stage's `systemPrompt`, `command`, `constraints` and each
+`skills` entry may be `{ file: <path> }`, read from the swamp repository when a
+work item pins the definition and held in the pinned copy as text ("Included
+files"). Seth's calls: stagecraft only, not a swamp core include (YAML has
+none, and `@std/yaml` refuses `!include`); prompt fields and skills; remote
+starts must keep working, so workers read a snapshot the factory keeps, fresh
+when the sources are unchanged, never by age; a snapshot refresh checks before
+it writes, so unchanged sources write nothing.
+
+**Alternatives.** A worker start refused for a factory with includes (rejected:
+remote must work). A time bound on the snapshot (rejected: age says nothing
+about whether the files changed). Two schema trees, written and resolved
+(rejected: one schema, with includes stood in for in swamp's check, cannot
+drift). Converting the starter example (kept inline: many tests and the
+getting-started walk-through read it; incident-review shows the form instead).
+A new schemaVersion (not needed: the form is additive and a pinned copy holds
+plain text, so only a definition that uses it needs the newer stagecraft).
 
 ### 2026-11-20: a product write carries its dispatch's usage; usage per subagent; onBehalfOf normalised (swamp-club #4949, #4823)
 

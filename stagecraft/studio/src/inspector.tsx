@@ -249,6 +249,9 @@ function StageDetails({ id }: { id: string }) {
         at={["stages", g.definition.stages.indexOf(spec)]}
         flows={flowsOf(g.definition)}
         findings={g.view.findings.filter((f) => f.stage === id)}
+        {...(s.work?.includes !== undefined
+          ? { includes: s.work.includes }
+          : {})}
         exits={s.transitions.map((t) => (
           <ExitCard key={t.path} t={t} stage={id} />
         ))}

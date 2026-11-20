@@ -122,8 +122,13 @@ factory definition. Open it and put the example's two blocks, `definition:` and
 `scenarios:` from `references/examples/<starter>.yaml`, under its
 `globalArguments:`, right after its `tracker:` line and before `methods:`, each
 indented two more spaces. Leave every other line of the file as swamp wrote it.
-Never replace a `definition:` that is already there: that factory exists, so go
-to [Change an existing factory](#change-an-existing-factory). Then edit the
+An example whose prompts are files (`incident-review` keeps them in
+`references/examples/prompts/incident-review/`) names each file by its path in
+the repository: copy the folder to `prompts/<factory>/` in the repository and
+change each `{ file: ... }` path to match (see the
+[authoring rules](#authoring-rules), rule 9). Never replace a `definition:` that
+is already there: that factory exists, so go to
+[Change an existing factory](#change-an-existing-factory). Then edit the
 definition in that file:
 
 1. Do what the example's `description` says under "Change first".
@@ -413,6 +418,23 @@ fields" tables; the studio's Inspect panel shows the same descriptions.
    before the run, how to judge and record the result). Text the workflow or
    behavior needs goes in its literal `inputs` or in a let value its
    `passAsInputs` lists.
+9. **Keep a long prompt in its own file when the person prefers it.** A stage's
+   `systemPrompt`, `command` and `constraints`, and each entry of its `skills`,
+   may be `{ file: <path> }` instead of text: a path relative to the swamp
+   repository, such as `prompts/<factory>/plan.md`. The file's text is used byte
+   for byte, exactly as if it were written inline, and its `{{name}}`
+   placeholders are checked the same way. A skill read from a file is sent to
+   its subagent as instructions, where a named skill is sent by name. A plain
+   string that happens to be a path is not an include: it stays text, a pointer
+   the agent reads when it works. `validate` reads every file and names the
+   stage, field and path of one it cannot use: missing, empty, not UTF-8 text,
+   over 256 KB, outside the repository (a `..` segment, an absolute path, a
+   symlink out) or under `.git` or `.swamp`. A work item pins the text when it
+   starts, so editing a file reaches new work items only, or one reset with
+   `repin=true`, as editing the YAML does. A work item started on an enrolled
+   worker cannot read the repository: it reads the texts from the factory's
+   snapshot, which `validate` takes, so run `validate` after editing a file
+   ([driving.md](driving.md#included-files-on-workers)).
 
 ## Findings in plain words
 
@@ -447,8 +469,11 @@ the person.
 ## Change an existing factory
 
 Work items already running are not affected by an edit. Each work item pinned a
-copy of the definition when it started, and works on that copy to the end. No
-method changes a running item's copy in place.
+copy of the definition when it started, with the text of every file it includes,
+and works on that copy to the end. No method changes a running item's copy in
+place. Editing an included file is an edit like any other: it reaches new work
+items, and `status` on a running one says the file has changed since it pinned
+it.
 
 Never change `schemaVersion` by hand. A definition at an older version is
 upgraded by stagecraft itself when it is read, and `validate` writes the upgrade

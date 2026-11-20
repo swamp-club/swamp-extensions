@@ -13,6 +13,10 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { join } from "jsr:@std/path@1.1.4";
+import { includeRefs } from "./includes.ts";
+import { writtenDefinition } from "./include_files.ts";
+import { repoPathProblem } from "./repo_paths.ts";
 import { denoRepoFiles } from "./studio_files.ts";
 import {
   type FactoryLister,
@@ -147,7 +151,14 @@ export async function serveStudio(
   // stays listed; shared by the relist and every request.
   const remembered = new Map<string, string>();
   const memory = { factories: remembered, files: denoRepoFiles };
-  const watcher = watchStudio();
+  const watcher = watchStudio(
+    undefined,
+    undefined,
+    async (file) =>
+      includeRefs(writtenDefinition(await Deno.readTextFile(file)))
+        .filter((ref) => repoPathProblem(ref.path) === null)
+        .map((ref) => join(repoDir, ref.path)),
+  );
   // The page hears of file changes from the watch, and of work items from
   // the poll: one stream carries both.
   const polled = new Set<(event: StudioEvent) => void>();

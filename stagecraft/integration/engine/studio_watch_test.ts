@@ -143,3 +143,41 @@ Deno.test("studio watch: a file missing at one relist and back at the next is re
     assertEquals(await seen, { kind: "definition", factory: "team" });
   });
 });
+
+Deno.test("studio watch: an edit to a file the definition includes sends a definition event (#4937)", async () => {
+  const root = await Deno.makeTempDir();
+  const models = join(root, "models");
+  const prompts = join(root, "prompts");
+  const file = join(models, "team.yaml");
+  const prompt = join(prompts, "plan.md");
+  await Deno.mkdir(models);
+  await Deno.mkdir(prompts);
+  await Deno.writeTextFile(file, "a: 1\n");
+  await Deno.writeTextFile(prompt, "Plan it.\n");
+  await settle();
+  const watcher = watchStudio(
+    undefined,
+    20,
+    (definitionFile) =>
+      Promise.resolve(definitionFile.endsWith("team.yaml") ? [prompt] : []),
+  );
+  let waiter: ((e: StudioEvent) => void) | undefined;
+  watcher.subscribe((e) => {
+    waiter?.(e);
+    waiter = undefined;
+  });
+  try {
+    await watcher.follow(ENTRIES, new Map([["team", file]]));
+    await settle();
+    const seen = within(
+      10_000,
+      "the prompt edit",
+      new Promise<StudioEvent>((resolve) => (waiter = resolve)),
+    );
+    await Deno.writeTextFile(prompt, "Plan it better.\n");
+    assertEquals(await seen, { kind: "definition", factory: "team" });
+  } finally {
+    watcher.close();
+    await Deno.remove(root, { recursive: true });
+  }
+});

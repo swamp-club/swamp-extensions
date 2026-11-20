@@ -618,6 +618,34 @@ export const WorkContextSchema = z.strictObject({
   }),
 });
 
+/**
+ * A stage's skill: a name, or, in a definition a work item pinned, a skill
+ * whose text was read from a file. As written, a file skill is `{ file }`;
+ * the text is filled in from the file at pin (includes.ts), never written.
+ */
+export const SkillEntrySchema = z.union([
+  z.string().min(1),
+  z.strictObject({
+    file: doc(z.string().min(1), {
+      description:
+        "The repo file the skill is read from, as { file: <path> } " +
+        "names it.",
+    }),
+    text: doc(z.string(), {
+      description: "The file's text, filled in when a work item starts; " +
+        "never written by hand.",
+    }),
+  }),
+]);
+
+export type SkillEntry = z.infer<typeof SkillEntrySchema>;
+
+/** How a skill is named in a packet, the studio and prompts: its name, or the
+ * path its text was read from. */
+export function skillLabel(entry: SkillEntry): string {
+  return typeof entry === "string" ? entry : entry.file;
+}
+
 export const WORK_MODES = [
   "interactive",
   "dispatch",
@@ -645,28 +673,35 @@ export const WorkSchema = z.strictObject({
     group: "work",
     kind: "prose",
   }),
-  skills: doc(z.array(z.string().min(1)).optional(), {
-    description: "Skills whoever does the work follows. A dispatch stage " +
-      "runs one subagent per skill, or one reviewer when none are listed.",
+  skills: doc(z.array(SkillEntrySchema).optional(), {
+    description: "Skills whoever does the work follows: a name, which the " +
+      "agent finds where its skills are installed, or { file: <path> }, a " +
+      "skill read from a repo file and sent as instructions. A dispatch " +
+      "stage runs one subagent per skill, or one reviewer when none are " +
+      "listed.",
     group: "work",
   }),
   /** Prose for whoever does the work; may use `{{name}}` placeholders. */
   systemPrompt: doc(z.string().optional(), {
     description: "Prose for whoever does the work: the role and how to " +
-      "approach it. May use {{name}} placeholders for let values.",
+      "approach it. May use {{name}} placeholders for let values. Or " +
+      "{ file: <path> }: a repo file whose text is read in when a work " +
+      "item starts.",
     group: "prompts",
     kind: "prose",
   }),
   /** Command for whoever does the work; may use `{{name}}` placeholders. */
   command: doc(z.string().optional(), {
     description: "What to do now, for whoever does the work. May use " +
-      "{{name}} placeholders for let values.",
+      "{{name}} placeholders for let values. Or { file: <path> }: a repo " +
+      "file whose text is read in when a work item starts.",
     group: "prompts",
     kind: "prose",
   }),
   constraints: doc(z.string().optional(), {
     description: "Rules whoever does the work must keep to, sent with the " +
-      "prompt and command.",
+      "prompt and command. Or { file: <path> }: a repo file whose text is " +
+      "read in when a work item starts.",
     group: "prompts",
     kind: "prose",
   }),

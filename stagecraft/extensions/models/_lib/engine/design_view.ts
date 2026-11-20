@@ -21,8 +21,11 @@ import {
   DEFAULT_MIN_APPROVALS,
   type FactoryDefinition,
   type GateSpec,
+  skillLabel,
   type TransitionSpec,
 } from "./definition_schema.ts";
+import type { IncludeSource } from "./includes.ts";
+import type { PromptField } from "./repo_paths.ts";
 
 // ---------------------------------------------------------------------------
 // The design view: what the studio shows of a factory definition, derived
@@ -62,7 +65,12 @@ export interface TransitionView {
 export interface WorkView {
   mode: string;
   description?: string;
+  /** Each skill's name, or the path a skill's text was read from. */
   skills: string[];
+  /** The text of each skill read from a file, by its path. */
+  skillTexts?: Record<string, string>;
+  /** The file each included prompt field's text was read from, by field. */
+  includes?: Partial<Record<PromptField, string>>;
   /** The workflow, or behavior.method, a workflow or behavior stage calls, as
    * written: placeholders are shown, never filled. */
   call?: string;
@@ -248,6 +256,8 @@ export function designView(
   definition: FactoryDefinition,
   report: GraphReport,
   digest: string,
+  /** Where included values came from (includes.ts), shown beside them. */
+  sources: readonly IncludeSource[] = [],
 ): DesignView {
   const loops = loopPaths(definition);
   const stages = definition.stages.map((s, i): StageView => {
@@ -288,7 +298,7 @@ export function designView(
       const w = s.work;
       const work: WorkView = {
         mode: w.mode,
-        skills: w.skills ?? [],
+        skills: (w.skills ?? []).map(skillLabel),
         let: Object.keys(w.let ?? {}),
         passAsInputs: (w.workflow ?? w.behavior)?.passAsInputs ?? [],
         inject: w.context?.inject ?? [],
@@ -305,6 +315,20 @@ export function designView(
       if (w.systemPrompt !== undefined) work.systemPrompt = w.systemPrompt;
       if (w.command !== undefined) work.command = w.command;
       if (w.constraints !== undefined) work.constraints = w.constraints;
+      const files = (w.skills ?? []).filter((k) => typeof k !== "string");
+      if (files.length > 0) {
+        work.skillTexts = Object.fromEntries(
+          files.map((k) => [k.file, k.text]),
+        );
+      }
+      const included = sources.filter((src) =>
+        src.at.startsWith(`stages.${i}.work.`) && src.field !== "skills"
+      );
+      if (included.length > 0) {
+        work.includes = Object.fromEntries(
+          included.map((src) => [src.field, src.path]),
+        );
+      }
       view.work = work;
     }
     return view;

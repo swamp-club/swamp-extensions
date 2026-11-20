@@ -28,13 +28,13 @@ import {
   fileReference,
   inHiddenDir,
   isSkillName,
+  MAX_REF_BYTES,
   PROMPT_FIELDS,
   type RefText,
   skillCandidates,
 } from "./file_refs.ts";
 
-/** Larger files are not shown: a prompt or a skill is read, not scanned. */
-export const MAX_REF_BYTES = 256 * 1024;
+export { MAX_REF_BYTES };
 
 /** Why a reference can't be shown, with the HTTP status to answer. */
 export class RefError extends Error {

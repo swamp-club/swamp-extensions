@@ -28,7 +28,7 @@ import {
   cachedStore,
   indexedRefs,
   type PayloadRef,
-  pinnedByVersion,
+  pinnedRecordByVersion,
   prefetchOrNone,
   type QueryData,
   readRun,
@@ -151,9 +151,9 @@ export async function readWorkItem(
 ): Promise<WorkItemResponse | null> {
   const run = await readRun(query, key);
   if (run === null) return null;
-  let definition;
+  let record;
   try {
-    definition = await pinnedByVersion(query, run);
+    record = await pinnedRecordByVersion(query, run);
   } catch (e) {
     throw new Error(
       `work item '${key}': ${e instanceof Error ? e.message : String(e)}`,
@@ -161,10 +161,13 @@ export async function readWorkItem(
   }
   // The digest of the pinned definition in the current form, which the page
   // compares with the factory file's, as the Board does (boardCard).
+  const definition = record.definition;
   const pinned = {
     factory: run.factory,
     digest: await digestOf(definition),
     definition,
+    ...(record.sources !== undefined ? { sources: record.sources } : {}),
+    ...(record.includes !== undefined ? { includes: record.includes } : {}),
   };
   // Every payload the page reads, in a batch (#4799): the indexed products
   // the status view and each exit's gates read, and when asked, every version

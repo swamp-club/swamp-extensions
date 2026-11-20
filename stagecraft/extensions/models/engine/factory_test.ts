@@ -536,7 +536,11 @@ Deno.test("factory: validate refuses a factory with no definition yet, saying wh
 });
 
 Deno.test("factory: has no init or new_key method; the skill writes the definition in, and claim names work items", () => {
-  assertEquals(Object.keys(factory.methods).sort(), ["validate", "waiting"]);
+  assertEquals(Object.keys(factory.methods).sort(), [
+    "snapshot",
+    "validate",
+    "waiting",
+  ]);
 });
 
 Deno.test("factory: waiting writes one waiting record, the Board's list, and logs a line per work item", async () => {
@@ -594,4 +598,60 @@ Deno.test("factory: waiting refuses, saying why, when swamp gives no data query"
     "no data query (queryData)",
   );
   assertEquals(swamp.resources.get("team"), undefined);
+});
+
+Deno.test("factory: snapshot reads the repository, so on a worker it says to run it unplaced (#4937)", async () => {
+  const swamp = fakeSwamp();
+  swamp.factory("team", {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    stages: [
+      {
+        id: "plan",
+        initial: true,
+        work: { mode: "dispatch", systemPrompt: { file: "prompts/plan.md" } },
+        transitions: [{ name: "done", to: "done" }],
+      },
+      { id: "done", terminal: true },
+    ],
+  });
+  await assertRejects(
+    () => factory.methods.snapshot.execute({}, swamp.context("team")),
+    Error,
+    "factory 'team': snapshot reads the files in the repository, and this " +
+      "method has none (it runs on an enrolled worker): run it in a step " +
+      "with no placement, which runs on the serve",
+  );
+});
+
+Deno.test("factory: swamp's check of the globalArguments takes an include where a prompt or a skill goes, and nowhere else (#4937)", () => {
+  const definition = (work: Record<string, unknown>) => ({
+    tracker: "board",
+    definition: {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "plan",
+          initial: true,
+          work: { mode: "dispatch", ...work },
+          transitions: [{ name: "done", to: "done" }],
+        },
+        { id: "done", terminal: true },
+      ],
+    },
+  });
+  assertEquals(
+    FactoryArgumentsSchema.safeParse(definition({
+      systemPrompt: { file: "prompts/plan.md" },
+      command: { file: "prompts/command.md" },
+      constraints: { file: "prompts/constraints.md" },
+      skills: ["review", { file: "skills/s.md" }],
+    })).success,
+    true,
+  );
+  assertEquals(
+    FactoryArgumentsSchema.safeParse(definition({
+      description: { file: "prompts/about.md" },
+    })).success,
+    false,
+  );
 });

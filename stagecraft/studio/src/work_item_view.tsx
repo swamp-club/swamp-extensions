@@ -167,6 +167,16 @@ export function ItemHead() {
           adopts the new one.
         </p>
       )}
+      {item.data.pinned.includes?.from === "snapshot" &&
+        !item.data.pinned.includes.verified && (
+        <p class="item-notice" role="note">
+          Its included files' texts came from factory{" "}
+          {item.data.pinned.factory}'s snapshot (version{" "}
+          {item.data.pinned.includes.version}, taken{" "}
+          {item.data.pinned.includes.takenAt}), unverified:{" "}
+          {item.data.pinned.includes.reason}.
+        </p>
+      )}
     </>
   );
 }

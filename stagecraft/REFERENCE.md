@@ -90,6 +90,28 @@ stages, work, artifacts, evidence, transitions and gates. Three things change:
   name (`{{ .Values.x }}`, `{{#each}}`) is literal text, and `\{{` is a literal
   `{{`. At dispatch, a null or missing value fails the stage rather than
   rendering blank. See [DESIGN.md](DESIGN.md) for why.
+- **A prompt or a skill may be a file**, new in stagecraft:
+  `systemPrompt`, `command` and `constraints`, and each entry of `skills`, take
+  `{ file: <path> }` in place of text, a path relative to the swamp repository.
+  Nothing else may sit beside `file`. The file's text is used byte for byte
+  (a leading byte-order mark aside), so a file and the same text written inline
+  pin the same definition and digest, and its `{{name}}` placeholders and any
+  `${{` are checked as they are inline. A skill read from a file is sent to its
+  subagent as instructions (`Follow these instructions (from <path>):`), where
+  a named skill is sent by name; the packet's `skills` lists the path. A plain
+  string is never an include, even one that looks like a path. `validate` and
+  `start` read every file and name the stage, field and path of each they
+  cannot use: missing, not a regular file, empty or only whitespace, not UTF-8
+  text, larger than 256 KB, or outside the repository (an absolute path, a
+  `..` segment, a symlink that leaves it) or under `.git` or `.swamp`. The
+  pinned copy holds the texts, and beside it each value's file and digest
+  (`sources`) and how the files were read (`includes`); `status` names a file
+  that has changed since the pin, where the repository can be read. The
+  factory's `snapshot` record holds the texts for work items started on an
+  enrolled worker, which has no repository; see
+  [Included files on workers](#included-files-on-workers). An older
+  @swamp/stagecraft refuses a definition that uses `{ file }` (swamp's check
+  says the field expected a string); 2026.11.20.5 is the first that reads it.
 - **A workflow or behavior call sends what its `passAsInputs` lists**: the named
   let values, under their own names and with their types kept, beside its
   literal `inputs`. A let value not listed is never sent, since swamp refuses a
@@ -193,7 +215,9 @@ Every field a stage may hold, with its default when left out. The studio's Inspe
 | `work` | no |  | What is done in the stage and who does it. Absent: nothing is done; a person or an exit moves the work item on. |
 | `work.mode` | yes |  | Who does the work. interactive: an agent with a person in the session. dispatch: a fresh agent with a packet, alone. workflow: a swamp workflow runs. behavior: a swamp behavior's method runs. One of `interactive`, `dispatch`, `workflow`, `behavior`. |
 | `work.description` | no |  | What the work is and why, for the definition's authors. Shown in the studio; never sent to whoever does the work. |
-| `work.skills` | no |  | Skills whoever does the work follows. A dispatch stage runs one subagent per skill, or one reviewer when none are listed. |
+| `work.skills` | no |  | Skills whoever does the work follows: a name, which the agent finds where its skills are installed, or { file: <path> }, a skill read from a repo file and sent as instructions. A dispatch stage runs one subagent per skill, or one reviewer when none are listed. |
+| `work.skills[].file` | yes |  | The repo file the skill is read from, as { file: <path> } names it. |
+| `work.skills[].text` | yes |  | The file's text, filled in when a work item starts; never written by hand. |
 | `work.context` | no |  | The products handed to whoever does the work. Absent: none are injected. |
 | `work.context.inject` | no |  | Artifacts and evidence handed to whoever does the work. A required one that is missing stops the work. |
 | `work.context.optional` | no |  | The injected products a route to this stage may leave unrecorded. The work is told which are absent instead of failing. Only names inject lists. |
@@ -214,9 +238,9 @@ Every field a stage may hold, with its default when left out. The studio's Inspe
 
 | Field | Required | Default | Description |
 | ----- | -------- | ------- | ----------- |
-| `work.systemPrompt` | no |  | Prose for whoever does the work: the role and how to approach it. May use {{name}} placeholders for let values. |
-| `work.command` | no |  | What to do now, for whoever does the work. May use {{name}} placeholders for let values. |
-| `work.constraints` | no |  | Rules whoever does the work must keep to, sent with the prompt and command. |
+| `work.systemPrompt` | no |  | Prose for whoever does the work: the role and how to approach it. May use {{name}} placeholders for let values. Or { file: <path> }: a repo file whose text is read in when a work item starts. |
+| `work.command` | no |  | What to do now, for whoever does the work. May use {{name}} placeholders for let values. Or { file: <path> }: a repo file whose text is read in when a work item starts. |
+| `work.constraints` | no |  | Rules whoever does the work must keep to, sent with the prompt and command. Or { file: <path> }: a repo file whose text is read in when a work item starts. |
 
 ### Products
 
@@ -1078,6 +1102,36 @@ layout are not shown, and the source is named `<factory> on <server>`.
 `server` cannot be combined with `publicOrigin`: the studio reads with your
 identity, so it answers on 127.0.0.1 only and is never published through a
 proxy.
+
+## Included files on workers
+
+A work item started in a workflow step placed on an enrolled worker cannot read
+the files its factory includes: the worker's directory is an empty dispatch
+directory. It reads their texts from the factory's `snapshot` record, which
+holds, for the definition as written then (its digest), each included file's
+path, digest and text. The record is written only when the files or the
+definition differ from the latest one, by the factory's `validate`, its
+`snapshot` method (the shipped `@swamp/stagecraft/snapshot` workflow runs it)
+and every `start` or repinning `reset` in the repository. A worker's `start`
+(and a repinning `reset`):
+
+- with `snapshotVersion` (an integer input), pins that snapshot, verified, when
+  it is the factory's latest and was taken for its current definition; an older
+  version is refused, naming the latest. A step before the start, with no
+  placement (so on the serve), runs the snapshot workflow and passes
+  `${{ data.latest(<factory>, "snapshot").version }}`.
+- else, when the worker host sets `SWAMP_SERVE_URL`, runs the snapshot workflow
+  on that serve first (a child swamp, as a write's publish does, at most 60
+  seconds), then pins the snapshot, verified.
+- else, or when that refresh fails (a serve that needs a token refuses a step's
+  call), pins the latest snapshot taken for the current definition, unverified,
+  with why. The start's output says so, and so do `status` and the studio's
+  work-item page.
+
+A snapshot taken for another version of the definition, or none, is refused:
+run `validate` where the repository is. Measured on swamp 20261119 with a local
+serve and an enrolled worker, a worker start that refreshes through the serve
+takes about a second; the refresh itself about 0.4 s on a v2 or a v3 datastore.
 
 ## Summary and metrics
 

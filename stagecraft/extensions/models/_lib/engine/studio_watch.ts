@@ -58,6 +58,12 @@ interface Watch {
 export function watchStudio(
   files: RepoFiles = denoRepoFiles,
   debounceMs = 100,
+  /**
+   * The files a factory's model definition file includes (includes.ts), as
+   * absolute paths: they are watched with it, so an edit to an included
+   * prompt reloads the factory as an edit to its YAML does. None by default.
+   */
+  includesOf: (file: string) => Promise<string[]> = () => Promise.resolve([]),
 ): StudioWatcher {
   const listeners = new Set<(event: StudioEvent) => void>();
   // The watch on each directory, with the directory's inode when it opened
@@ -122,6 +128,24 @@ export function watchStudio(
       }
       defs.set(real, [...(defs.get(real) ?? []), name]);
       dirs.add(dirname(real));
+      let included: string[] = [];
+      try {
+        included = await includesOf(real);
+      } catch {
+        // A definition mid-write; the next refresh reads it whole.
+      }
+      for (const path of included) {
+        let target: string;
+        try {
+          target = await files.realPath(path);
+        } catch {
+          // Not there yet: the next refresh after it appears tells the page.
+          continue;
+        }
+        const names = defs.get(target) ?? [];
+        if (!names.includes(name)) defs.set(target, [...names, name]);
+        dirs.add(dirname(target));
+      }
     }
     // Before the watch opens: a directory replaced in between then shows as
     // changed on the next list, never the other way round.

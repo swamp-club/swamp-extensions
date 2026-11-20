@@ -409,3 +409,76 @@ Deno.test("studio: with basePath, serve tells the page its prefix and answers wi
     }
   });
 });
+
+Deno.test("studio: the factory route sends each included file's text, and a prompt edit reloads the page (#4937)", async () => {
+  await withRepo(async (repo) => {
+    const { definition } = await readExample(BUILD_DEFINITION);
+    const stages = definition.stages as { work?: Record<string, unknown> }[];
+    const worked = stages.filter((s) => s.work !== undefined);
+    worked[0].work!.systemPrompt = { file: "prompts/plan.md" };
+    worked[1].work!.systemPrompt = { file: "prompts/missing.md" };
+    await Deno.mkdir(join(repo.dir, "prompts"));
+    await Deno.writeTextFile(join(repo.dir, "prompts", "plan.md"), "Plan.\n");
+    await repo.factory("team", definition);
+    const { child, stdout, stderr, output } = await serve(repo);
+    try {
+      const [, base] = await within(
+        120_000,
+        "the logged studio URL",
+        Promise.race([
+          stdout.match(/studio: (http:\/\/127\.0\.0\.1:\d+)\//),
+          child.status.then((s) => {
+            throw new Error(
+              `serve exited ${s.code} before listening:\n${output()}`,
+            );
+          }),
+        ]),
+      );
+      const read = async () =>
+        (await (await fetch(`${base}/api/factories/team`)).json()) as {
+          includes: { path: string; text?: string; problem?: string }[];
+        };
+      assertEquals((await read()).includes, [
+        { path: "prompts/plan.md", text: "Plan.\n" },
+        {
+          path: "prompts/missing.md",
+          problem: "there is no file there in the repository",
+        },
+      ]);
+      const events = await fetch(`${base}/api/events`);
+      const reader = events.body!.pipeThrough(new TextDecoderStream())
+        .getReader();
+      try {
+        assertEquals((await reader.read()).value, ": connected\n\n");
+        await Deno.writeTextFile(
+          join(repo.dir, "prompts", "plan.md"),
+          "Plan better.\n",
+        );
+        let seen = "";
+        while (!seen.includes('"kind":"definition"')) {
+          const { value, done } = await within(
+            10_000,
+            "the change event for the prompt",
+            reader.read(),
+          );
+          if (done) throw new Error(`the event stream ended; saw:\n${seen}`);
+          seen += value;
+        }
+        assertEquals((await read()).includes[0], {
+          path: "prompts/plan.md",
+          text: "Plan better.\n",
+        });
+      } finally {
+        await reader.cancel();
+      }
+    } finally {
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        // Already gone.
+      }
+      await child.status;
+      await Promise.all([stdout.done, stderr.done]).catch(() => {});
+    }
+  });
+});

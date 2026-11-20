@@ -13,6 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import {
+  applyIncludes,
+  includeRefs,
+  type IncludeText,
+  textInclude,
+} from "./includes.ts";
 import { evaluate } from "npm:@marcbachmann/cel-js@7.6.1";
 import * as posix from "@std/path/posix";
 import { parse as parseYaml } from "@std/yaml";
@@ -396,6 +402,9 @@ export function fakeSwamp(): FakeSwamp {
  */
 export function parseExample(
   text: string,
+  /** Where the example's included files are; the skill's examples folder
+   * by default. null leaves its includes as written. */
+  base: URL | null = EXAMPLES_DIR,
 ): { definition: Record<string, unknown>; scenarios: unknown[] } {
   const doc = parseYaml(text) as {
     definition?: Record<string, unknown>;
@@ -404,5 +413,50 @@ export function parseExample(
   if (doc?.definition === undefined) {
     throw new Error("an example holds a definition: block");
   }
-  return { definition: doc.definition, scenarios: doc.scenarios ?? [] };
+  return {
+    definition: base === null
+      ? doc.definition
+      : resolveExampleIncludes(doc.definition, base),
+    scenarios: doc.scenarios ?? [],
+  };
+}
+
+/** The skill's examples folder, whose included files an example names by
+ * the path they have in a repository the example is copied into. */
+export const EXAMPLES_DIR = new URL(
+  "../../../../.claude/skills/stagecraft/references/examples/",
+  import.meta.url,
+);
+
+/** The texts of the files an example includes, read from `base`. */
+export function exampleIncludeTexts(
+  definition: unknown,
+  base: URL = EXAMPLES_DIR,
+): Map<string, IncludeText> {
+  return new Map(
+    includeRefs(definition).map((ref) => [
+      ref.path,
+      textInclude(Deno.readTextFileSync(new URL(ref.path, base))),
+    ]),
+  );
+}
+
+/**
+ * An example's definition with each included file's text in place, as a
+ * start pins it: what tests that read an example's stages need. Throws when
+ * a file cannot be included.
+ */
+export function resolveExampleIncludes(
+  definition: Record<string, unknown>,
+  base: URL = EXAMPLES_DIR,
+): Record<string, unknown> {
+  if (includeRefs(definition).length === 0) return definition;
+  const applied = applyIncludes(
+    definition,
+    exampleIncludeTexts(definition, base),
+  );
+  if (applied.problems.length > 0) {
+    throw new Error(applied.problems.join("\n"));
+  }
+  return applied.definition as Record<string, unknown>;
 }

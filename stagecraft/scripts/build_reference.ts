@@ -119,6 +119,14 @@ export function stageFieldsMarkdown(): string {
       add("work", [row(work, "work")]);
       for (const w of work.fields!) {
         add(w.group!, rowsUnder(w, "work."));
+        // A list whose items may be objects (a skill read from a file):
+        // the object's fields, under the list's.
+        for (const v of w.variants ?? []) {
+          add(
+            w.group!,
+            v.fields.map((vf) => row(vf, `work.${w.name}[].${vf.name}`)),
+          );
+        }
       }
       continue;
     }

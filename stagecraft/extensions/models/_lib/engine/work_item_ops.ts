@@ -121,8 +121,19 @@ import {
   publishLines,
   type PublishOutcome,
   type PublishRunner,
+  repoKindOf,
   type RunModel,
 } from "./publish_after_write.ts";
+
+import {
+  type IncludeContext,
+  type IncludeOptions,
+  type IncludeOrigin,
+  latestSnapshot,
+  readIncludes,
+} from "./factory_includes.ts";
+import { type IncludeSource, namingFiles, stubIncludes } from "./includes.ts";
+import { readIncludeTexts } from "./include_files.ts";
 
 export type { Pinned } from "./status_view.ts";
 
@@ -547,18 +558,28 @@ function checkRefsFitTracker(
   );
 }
 
+/** A factory's definition, loaded: the current form, the raw
+ * globalArguments it came from, and, when it includes files, where their
+ * texts came from. */
+export interface LoadedFactory {
+  definition: FactoryDefinition;
+  args: Record<string, unknown>;
+  /** Where each included value's text came from (includes.ts). */
+  sources: IncludeSource[];
+  origin: IncludeOrigin;
+}
+
 /**
- * A factory's definition, read from the factory's raw model definition through
- * the definition repository and validated in full, with the raw
- * globalArguments it came from, both in the current form; throws with every
- * error. The raw definition is read, not swamp's evaluated globalArguments,
- * so a pinned copy is exactly what was written, upgraded: no expression
- * evaluated, no default filled in.
+ * A factory's raw globalArguments, upgraded to the current form, with the
+ * definition as written. The raw definition is read, not swamp's evaluated
+ * globalArguments, so a pinned copy is what was written, upgraded, with each
+ * included file's text in place: no expression evaluated, no default filled
+ * in.
  */
-export async function loadFactory(
+async function factoryArgs(
   ctx: MethodContextLike,
   name: string,
-): Promise<{ definition: FactoryDefinition; args: Record<string, unknown> }> {
+): Promise<Record<string, unknown>> {
   const raw = factoryArguments((await findFactoryModel(ctx, name)).definition);
   if (raw.definition === undefined) {
     throw new Error(
@@ -570,9 +591,8 @@ export async function loadFactory(
   // Upgraded in memory as well: swamp upgrades a factory's model definition
   // only when one of the factory's own methods runs, not when a work item
   // reads it (definition_upgrade.ts).
-  let args: Record<string, unknown>;
   try {
-    args = upgradeFactoryArguments(raw);
+    return upgradeFactoryArguments(raw);
   } catch (e) {
     const where = e instanceof UpgradeError && e.path === "scenarios"
       ? "scenarios"
@@ -583,22 +603,82 @@ export async function loadFactory(
       }`,
     );
   }
-  const parsed = parseDefinition(args.definition);
-  if (!parsed.ok) {
-    throw new Error(
-      `factory '${name}': globalArguments.definition is not a valid ` +
-        `definition:\n${parsed.errors.join("\n")}`,
-    );
-  }
-  return { definition: parsed.value, args };
 }
 
-/** A factory's definition, validated in full; throws with every error. */
+function invalid(name: string, errors: string[]): Error {
+  return new Error(
+    `factory '${name}': globalArguments.definition is not a valid ` +
+      `definition:\n${errors.join("\n")}`,
+  );
+}
+
+/**
+ * A factory's definition, read from the factory's raw model definition through
+ * the definition repository and validated in full, with each included file's
+ * text read (factory_includes.ts): from the repository where the method runs
+ * in one, else from the factory's snapshot. `options` says whether the
+ * snapshot is brought level with the files and, on a worker, how it is
+ * trusted. Throws with every error, naming the stage, field and path of each
+ * include that cannot be read.
+ */
+export async function loadFactory(
+  ctx: MethodContextLike,
+  name: string,
+  options: IncludeOptions = { refresh: "none" },
+): Promise<LoadedFactory> {
+  const args = await factoryArgs(ctx, name);
+  // The shape first, includes stood in for, so a definition that is wrong
+  // anyway says so before any file is read.
+  const shaped = parseDefinition(stubIncludes(args.definition));
+  if (!shaped.ok) throw invalid(name, shaped.errors);
+  const included = await readIncludes(
+    ctx as unknown as IncludeContext,
+    name,
+    args.definition,
+    options,
+  );
+  if (included.problems.length > 0) {
+    throw new Error(
+      `factory '${name}': globalArguments.definition includes files that ` +
+        `cannot be read:\n${included.problems.join("\n")}`,
+    );
+  }
+  const parsed = parseDefinition(included.definition);
+  if (!parsed.ok) {
+    throw invalid(name, namingFiles(parsed.errors, included.sources));
+  }
+  return {
+    definition: parsed.value,
+    args,
+    sources: included.sources,
+    origin: included.origin,
+  };
+}
+
+/**
+ * A factory's definition checked in full, its included files read but the
+ * snapshot left alone (the tracker's claim, before it reserves a key).
+ */
 export async function loadFactoryDefinition(
   ctx: MethodContextLike,
   name: string,
 ): Promise<FactoryDefinition> {
   return (await loadFactory(ctx, name)).definition;
+}
+
+/**
+ * A factory's definition for what needs only its structure (its tracker kind,
+ * its stages): no included file is read, and each stands as empty text, so
+ * this copy is never pinned or dispatched.
+ */
+export async function loadFactoryStructure(
+  ctx: MethodContextLike,
+  name: string,
+): Promise<FactoryDefinition> {
+  const args = await factoryArgs(ctx, name);
+  const parsed = parseDefinition(stubIncludes(args.definition));
+  if (!parsed.ok) throw invalid(name, parsed.errors);
+  return parsed.value;
 }
 
 /**
@@ -612,7 +692,11 @@ export async function validateFactory(
   ctx: MethodContextLike,
 ): Promise<MethodOutput> {
   const name = selfName(ctx);
-  const { definition, args } = await loadFactory(ctx, name);
+  const handles: unknown[] = [];
+  const { definition, args, sources, origin } = await loadFactory(ctx, name, {
+    refresh: "self",
+    handles,
+  });
   const tracker = await resolveTrackerBinding(ctx, name, definition);
   const maxStates = DEFAULT_MAX_STATES;
   const graph = analyzeDefinition(definition, { maxStates });
@@ -658,12 +742,116 @@ export async function validateFactory(
         definition.stages.map((s) => s.id).join(", ")
       }), ${graph.warnings.length} warning(s), ` +
       `${scenarios} saved scenario(s) passed; tracker '${tracker.instance}' ` +
-      `(${tracker.kind})`,
+      `(${tracker.kind})` + includesLine(sources, origin),
     factory: name,
     tracker,
     digest: await digestOf(definition),
+    includes: sources.map((s) => ({ at: s.at, path: s.path })),
   });
-  return { dataHandles: [] };
+  return { dataHandles: handles };
+}
+
+/**
+ * The factory's snapshot method: read the files its definition includes, in
+ * the repository where it runs, and write the factory's snapshot of them when
+ * it differs from the latest (factory_includes.ts). A workflow that starts
+ * work items on enrolled workers runs it first, in a step with no placement
+ * (so on the serve, where the repository is), and passes the version to
+ * start as snapshotVersion.
+ */
+export async function snapshotFactory(
+  ctx: MethodContextLike,
+  args: { quiet?: boolean } = {},
+): Promise<MethodOutput> {
+  const name = selfName(ctx);
+  const repoDir = (ctx as { repoDir?: unknown }).repoDir;
+  if (
+    typeof repoDir !== "string" || repoDir === "" ||
+    await repoKindOf(repoDir) === "none"
+  ) {
+    throw new Error(
+      `factory '${name}': snapshot reads the files in the repository, and ` +
+        "this method has none (it runs on an enrolled worker): run it in a " +
+        "step with no placement, which runs on the serve",
+    );
+  }
+  const handles: unknown[] = [];
+  const { sources, origin } = await loadFactory(ctx, name, {
+    refresh: "self",
+    handles,
+  });
+  if (args.quiet === true) return { dataHandles: handles };
+  if (origin.from === "none") {
+    ctx.logger.info("{summary}", {
+      summary: `factory '${name}' includes no files: there is nothing to ` +
+        "snapshot",
+      factory: name,
+    });
+    return { dataHandles: handles };
+  }
+  const latest = await latestSnapshot(
+    ctx as unknown as IncludeContext,
+    name,
+  ).catch(() => null);
+  const paths = [...new Set(sources.map((s) => s.path))];
+  ctx.logger.info("{summary}", {
+    summary: `factory '${name}': snapshot ` +
+      (handles.length > 0 ? "written" : "unchanged") +
+      (latest === null ? "" : ` (version ${latest.version})`) +
+      ` of ${paths.length} included file(s): ${paths.join(", ")}`,
+    factory: name,
+    version: latest?.version ?? null,
+    written: handles.length > 0,
+  });
+  return { dataHandles: handles };
+}
+
+/** Status's lines on a work item's included texts: an unverified snapshot,
+ * and each file changed since the pin. Nothing when all is current. */
+function includeLines(status: IncludeStatus | null): string[] {
+  if (status === null) return [];
+  const lines: string[] = [];
+  const origin = status.origin;
+  if (origin.from === "snapshot" && !origin.verified) {
+    lines.push(
+      `  included texts: from factory snapshot version ${origin.version} ` +
+        `(taken ${origin.takenAt}), unverified: ${origin.reason}`,
+    );
+  }
+  for (const change of status.changed) {
+    lines.push(
+      `  included file ${change.path} ` +
+        (change.problem === undefined
+          ? "has changed since this work item pinned it"
+          : `can no longer be read (${change.problem})`) +
+        ` (${change.at.join(", ")}): this work item keeps its pinned text; ` +
+        "reset with repin=true to take the file",
+    );
+  }
+  return lines;
+}
+
+/** What validate and start say of a definition's included files. */
+export function includesLine(
+  sources: readonly IncludeSource[],
+  origin: IncludeOrigin,
+): string {
+  if (origin.from === "none") return "";
+  const paths = [...new Set(sources.map((s) => s.path))];
+  const read = `; ${paths.length} included file(s): ${paths.join(", ")}`;
+  if (origin.from === "files") {
+    return read +
+      (origin.snapshotVersion === undefined
+        ? ""
+        : ` (snapshot version ${origin.snapshotVersion})`);
+  }
+  return `${read}, read from the factory's snapshot (version ` +
+    `${origin.version}, taken ${origin.takenAt}` +
+    (origin.verified
+      ? ")"
+      : `; unverified: ${origin.reason}. The files may have changed since: ` +
+        "once they can be read, status says so, and reset with repin=true " +
+        "takes them)");
 }
 
 /**
@@ -1002,15 +1190,25 @@ async function pin(
   handles: unknown[],
   factory: string,
   definition: FactoryDefinition,
+  included?: { sources: IncludeSource[]; origin: IncludeOrigin },
 ): Promise<{ digest: string; version: number }> {
   if (ctx.writeResource === undefined) {
     throw new Error("this method context cannot write resources");
   }
+  // The digest is of the definition alone, texts in place: a factory whose
+  // prompts are in files pins what the same text written inline pins.
+  // Where the texts came from is kept beside it.
   const digest = await digestOf(definition);
   const handle = await ctx.writeResource(DEFINITION_SPEC, DEFINITION_NAME, {
     factory,
     digest,
     definition: jsonSafe(definition),
+    ...(included !== undefined && included.origin.from !== "none"
+      ? {
+        sources: jsonSafe(included.sources),
+        includes: jsonSafe(included.origin),
+      }
+      : {}),
   });
   handles.push(handle);
   return { digest, version: handle.version };
@@ -1067,6 +1265,12 @@ export async function checkPinned(
     factory: String(record.factory),
     digest: run.definition.digest,
     definition: parsed.value,
+    ...(Array.isArray(record.sources)
+      ? { sources: record.sources as IncludeSource[] }
+      : {}),
+    ...(record.includes !== null && typeof record.includes === "object"
+      ? { includes: record.includes as IncludeOrigin }
+      : {}),
   };
 }
 
@@ -1159,6 +1363,22 @@ function unwrap<T>(result: OpResult<T>): { run: RunRecord; value: T } {
 
 // --- the work-item methods ------------------------------------------------------
 
+/**
+ * How start and a repinning reset read a factory's included files: from the
+ * repository, bringing the factory's snapshot level with them; on a worker,
+ * from the snapshot, which a step before took (snapshotVersion) or the serve
+ * refreshes first.
+ */
+function pinOptions(args: { snapshotVersion?: number }): IncludeOptions {
+  return {
+    refresh: "runModel",
+    callback: true,
+    ...(args.snapshotVersion !== undefined
+      ? { snapshotVersion: args.snapshotVersion }
+      : {}),
+  };
+}
+
 export async function startWorkItem(
   ctx: MethodContextLike,
   args: {
@@ -1167,6 +1387,7 @@ export async function startWorkItem(
     externalRefs?: Record<string, string> | string;
     onBehalfOf?: string;
     detail?: OutputDetail;
+    snapshotVersion?: number;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -1181,11 +1402,12 @@ export async function startWorkItem(
       `work item '${key}' has already started; run status to see where it is`,
     );
   }
-  const definition = await loadFactoryDefinition(ctx, args.factory);
+  const loaded = await loadFactory(ctx, args.factory, pinOptions(args));
+  const definition = loaded.definition;
   const tracker = await resolveTrackerBinding(ctx, args.factory, definition);
   checkRefsFitTracker(key, args.factory, externalRefs, tracker);
   // Pin first, then commit the run that names the pinned version.
-  const pinned = await pin(ctx, handles, args.factory, definition);
+  const pinned = await pin(ctx, handles, args.factory, definition, loaded);
   const started = unwrap(
     await startRun(
       committing(ctx, base, handles, definition, env),
@@ -1207,7 +1429,8 @@ export async function startWorkItem(
     ctx,
     `started '${key}' at stage '${started.run.stage}' ` +
       `(factory '${args.factory}'; ` +
-      `tracker '${tracker.instance}')`,
+      `tracker '${tracker.instance}'` +
+      includesLine(loaded.sources, loaded.origin) + ")",
     expectationProps(started.run),
     {
       store: base,
@@ -1364,7 +1587,68 @@ async function statusView(
       ...failuresSplit(byName.get(e.name)),
     })),
     tracker: await trackerLag(ctx, run),
+    includes: await includeDrift(
+      (ctx as { repoDir?: unknown }).repoDir,
+      pinned,
+    ),
   };
+}
+
+/** What status says of a work item's included texts: how they were read,
+ * and each file that has changed since they were pinned. */
+export interface IncludeStatus {
+  origin: IncludeOrigin;
+  /** Files that differ from the pinned text now, where the repository can
+   * be read; empty where it cannot. */
+  changed: { path: string; at: string[]; problem?: string }[];
+}
+
+/**
+ * Compare a work item's pinned included texts with the files now, where the
+ * method runs in the repository: only for a pin that has sources, so status
+ * on other work items reads no file. Never throws: status still answers.
+ */
+async function includeDrift(
+  repoDir: unknown,
+  pinned: Pinned,
+  read: typeof readIncludeTexts = readIncludeTexts,
+): Promise<IncludeStatus | null> {
+  const sources = pinned.sources ?? [];
+  if (pinned.includes === undefined || sources.length === 0) return null;
+  const status: IncludeStatus = { origin: pinned.includes, changed: [] };
+  if (
+    typeof repoDir !== "string" || repoDir === "" ||
+    await repoKindOf(repoDir) === "none"
+  ) {
+    return status;
+  }
+  try {
+    const texts = await read(sources, repoDir);
+    const byPath = new Map<string, IncludeSource[]>();
+    for (const source of sources) {
+      byPath.set(source.path, [...(byPath.get(source.path) ?? []), source]);
+    }
+    for (const [path, at] of byPath) {
+      const now = texts.get(path);
+      if (now?.ok === true && at.every((s) => s.sha256 === now.sha256)) {
+        continue;
+      }
+      status.changed.push({
+        path,
+        at: at.map(describeSource),
+        ...(now?.ok === false ? { problem: now.problem } : {}),
+      });
+    }
+  } catch {
+    // A file that cannot be compared is not news; status still answers.
+  }
+  return status;
+}
+
+function describeSource(source: IncludeSource): string {
+  return `stage '${source.stage}' ${
+    source.skill === undefined ? source.field : `skills[${source.skill}]`
+  }`;
 }
 
 /**
@@ -1490,6 +1774,7 @@ function statusLines(
   if (view.personRecords.length > 0) {
     lines.push(`  a person records: ${view.personRecords.join(", ")}`);
   }
+  lines.push(...includeLines(view.includes));
   for (const lag of [view.tracker, ...(view.tracker.previous ?? [])]) {
     if (lag.behind === null) {
       lines.push(`  tracker '${lag.instance}' lag unknown: ${lag.problem}`);
@@ -2510,6 +2795,7 @@ export async function resetMethod(
     expectedEra: string;
     onBehalfOf?: string;
     detail?: OutputDetail;
+    snapshotVersion?: number;
   },
   env: Env,
 ): Promise<MethodOutput> {
@@ -2540,8 +2826,9 @@ export async function resetMethod(
   let repinned: { digest: string; version: number } | undefined;
   let commitStore = store;
   if (args.repin === true) {
-    definition = await loadFactoryDefinition(ctx, pinned.factory);
-    repinned = await pin(ctx, handles, pinned.factory, definition);
+    const loaded = await loadFactory(ctx, pinned.factory, pinOptions(args));
+    definition = loaded.definition;
+    repinned = await pin(ctx, handles, pinned.factory, definition, loaded);
     // The reset commits under the newly pinned factory definition.
     commitStore = committing(ctx, base, handles, definition, env);
   }
@@ -2654,7 +2941,7 @@ export async function rebindMethod(
 ): Promise<MethodOutput> {
   const externalRefs = externalRefsFrom(args.externalRefs);
   const { store, handles, run, pinned } = await open(ctx, env);
-  const definition = await loadFactoryDefinition(ctx, run.factory);
+  const definition = await loadFactoryStructure(ctx, run.factory);
   const tracker = await resolveTrackerBinding(ctx, run.factory, definition);
   if (tracker.instance !== args.tracker) {
     throw new Error(

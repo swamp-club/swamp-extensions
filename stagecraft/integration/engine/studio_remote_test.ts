@@ -19,12 +19,8 @@ import { DEFINITION_SCHEMA_VERSION } from "../../extensions/models/_lib/engine/d
 import { STUDIO_TYPE } from "../../extensions/models/_lib/engine/studio_server.ts";
 import { WaitingListSchema } from "../../extensions/models/_lib/engine/waiting.ts";
 import { WORK_ITEM_TYPE } from "../../extensions/models/_lib/engine/work_item_ops.ts";
-import {
-  BUILD_DEFINITION,
-  readExample,
-  type SwampRepo,
-  withRepo,
-} from "../harness.ts";
+import { BUILD_DEFINITION, readExample, withRepo } from "../harness.ts";
+import { stop, swampServe, watchOutput, within } from "../serve_support.ts";
 
 // ---------------------------------------------------------------------------
 // The studio reading a remote serve (swamp-club #3363) through the installed
@@ -33,117 +29,6 @@ import {
 // remote factory, reads its board, hears of a definition changed on the
 // serve on its slow poll, and ends on Ctrl-C.
 // ---------------------------------------------------------------------------
-
-const decoder = new TextDecoder();
-
-/** Collects a stream's text, and resolves the first match of a pattern. */
-function watchOutput(stream: ReadableStream<Uint8Array>) {
-  let text = "";
-  const waiters: { pattern: RegExp; resolve: (m: RegExpMatchArray) => void }[] =
-    [];
-  const done = (async () => {
-    for await (const chunk of stream) {
-      text += decoder.decode(chunk, { stream: true });
-      for (const w of [...waiters]) {
-        const m = text.match(w.pattern);
-        if (m !== null) {
-          waiters.splice(waiters.indexOf(w), 1);
-          w.resolve(m);
-        }
-      }
-    }
-  })();
-  return {
-    text: () => text,
-    done,
-    match(pattern: RegExp): Promise<RegExpMatchArray> {
-      const m = text.match(pattern);
-      if (m !== null) return Promise.resolve(m);
-      return new Promise((resolve) => waiters.push({ pattern, resolve }));
-    },
-  };
-}
-
-async function within<T>(ms: number, what: string, p: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      p,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(`timed out: ${what}`)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** A free port on 127.0.0.1, for swamp serve, which takes no port 0. */
-function freePort(): number {
-  const listener = Deno.listen({ hostname: "127.0.0.1", port: 0 });
-  const { port } = listener.addr as Deno.NetAddr;
-  listener.close();
-  return port;
-}
-
-/** Ends a spawned swamp, by SIGINT, then SIGKILL if it lingers. */
-async function stop(
-  child: Deno.ChildProcess,
-  outputs: { done: Promise<void> }[],
-): Promise<void> {
-  try {
-    child.kill("SIGINT");
-    await within(30_000, "swamp to exit", child.status);
-  } catch {
-    try {
-      child.kill("SIGKILL");
-    } catch {
-      // Already gone.
-    }
-    await child.status;
-  }
-  await Promise.all(outputs.map((o) => o.done)).catch(() => {});
-}
-
-/** swamp serve in `repo`, without authentication, until stopped. */
-async function swampServe(repo: SwampRepo) {
-  const port = freePort();
-  const child = repo.spawn([
-    "serve",
-    "--port",
-    String(port),
-    "--auth-mode",
-    "none",
-  ]);
-  const stdout = watchOutput(child.stdout);
-  const stderr = watchOutput(child.stderr);
-  const url = `http://127.0.0.1:${port}`;
-  const ready = (async () => {
-    for (;;) {
-      try {
-        const res = await fetch(`${url}/ready`);
-        await res.body?.cancel();
-        if (res.ok) return;
-      } catch {
-        // Not listening yet.
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250));
-    }
-  })();
-  await within(
-    120_000,
-    "swamp serve to be ready",
-    Promise.race([
-      ready,
-      child.status.then((s) => {
-        throw new Error(
-          `swamp serve exited ${s.code}:\n${stdout.text()}\n${stderr.text()}`,
-        );
-      }),
-    ]),
-  );
-  return { child, url, outputs: [stdout, stderr] };
-}
 
 Deno.test("studio: with server set, serve shows a remote serve's factory and board, hears a change, and stops on Ctrl-C", async () => {
   await withRepo(async (served) => {

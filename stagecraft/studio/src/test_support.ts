@@ -18,7 +18,9 @@
 // file, the file the page reads.
 
 import { assert } from "@std/assert";
-import { loadDefinition } from "./model.ts";
+import { type IncludedFile, loadDefinition } from "./model.ts";
+import { includeRefs } from "../../extensions/models/_lib/engine/includes.ts";
+import { writtenDefinition } from "../../extensions/models/_lib/engine/include_files.ts";
 
 const EXAMPLE_DIR = new URL(
   "../../.claude/skills/stagecraft/references/examples/",
@@ -84,15 +86,26 @@ export async function exampleText(name: string): Promise<string> {
 
 /** An example, loaded as the page loads it, which must pass the schema. */
 export async function loadOk(name: string, text?: string) {
+  const file = text ?? await exampleText(name);
   const loaded = await loadDefinition(
     modelPath(name),
-    text ?? await exampleText(name),
+    file,
+    exampleIncludes(file),
   );
   assert(
     loaded.ok,
     `${name}: ${JSON.stringify(!loaded.ok && loaded.problems)}`,
   );
   return loaded;
+}
+
+/** The files an example's model definition file includes, as the studio
+ * server sends them, read from the skill's examples folder. */
+export function exampleIncludes(modelText: string): IncludedFile[] {
+  return includeRefs(writtenDefinition(modelText)).map((ref) => ({
+    path: ref.path,
+    text: Deno.readTextFileSync(new URL(ref.path, EXAMPLE_DIR)),
+  }));
 }
 
 const PLAN_STAGE = "      - id: plan\n        initial: true\n";

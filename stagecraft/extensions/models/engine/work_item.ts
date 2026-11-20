@@ -67,6 +67,15 @@ import {
 
 const payloadSchema = z.record(z.string(), z.unknown());
 
+/** On an enrolled worker, the factory snapshot a step before took on the
+ * serve, whose included-file texts start or a repin pins. */
+const SnapshotVersionInput = z.coerce.number().int().positive().optional()
+  .describe(
+    "On an enrolled worker: the version of the factory's snapshot a step " +
+      "before took with its snapshot method, so the files' texts are known " +
+      "current; ignored where the repository can be read",
+  );
+
 const productArguments = z.object({
   name: z.string().min(1).describe("The artifact or evidence name"),
   payload: PayloadInput,
@@ -115,7 +124,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.20.4",
+  version: "2026.11.20.5",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -182,6 +191,13 @@ export const model = {
         "lowercased (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.20.5",
+      description: "A pinned definition may hold the text of files its " +
+        "factory includes; start and reset take snapshotVersion (no " +
+        "argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   // A string literal, for the same reason as the type; the report's test
   // checks it names the report.
@@ -236,6 +252,11 @@ export const model = {
         factory: z.string(),
         digest: z.string(),
         definition: payloadSchema,
+        /** Where each included value's text came from (includes.ts). */
+        sources: z.array(z.record(z.string(), z.unknown())).optional(),
+        /** How the included files were read: from the repository, or from
+         * the factory's snapshot, verified or not. */
+        includes: z.record(z.string(), z.unknown()).optional(),
       }),
       lifetime: "infinite" as const,
       display: false,
@@ -265,6 +286,7 @@ export const model = {
           "The work's title, its ticket's; status and the studio show it",
         ),
         externalRefs: ExternalRefsInput.optional(),
+        snapshotVersion: SnapshotVersionInput,
         ...ActorInputs,
         ...OutputInputs,
       }),
@@ -273,6 +295,7 @@ export const model = {
           factory: string;
           title?: string;
           externalRefs?: Record<string, string> | string;
+          snapshotVersion?: number;
           onBehalfOf?: string;
           detail?: OutputDetail;
         },
@@ -521,6 +544,7 @@ export const model = {
       arguments: z.object({
         confirm: z.string(),
         repin: z.stringbool().optional(),
+        snapshotVersion: SnapshotVersionInput,
         ...ExpectedInputs,
         ...ActorInputs,
         ...OutputInputs,
@@ -529,6 +553,7 @@ export const model = {
         args: {
           confirm: string;
           repin?: boolean;
+          snapshotVersion?: number;
           expectedStage: string;
           expectedCycle: number;
           expectedEra: string;

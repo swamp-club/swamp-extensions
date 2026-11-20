@@ -246,7 +246,7 @@ export function moveFieldStop(root: HTMLElement | null, to: HTMLElement) {
 }
 
 export function FieldExplorer(
-  { spec, exits, at, flows, findings }: {
+  { spec, exits, at, flows, findings, includes }: {
     spec: StageSpec;
     exits: ComponentChildren;
     /** The stage's document path (stages.2). */
@@ -254,11 +254,14 @@ export function FieldExplorer(
     flows?: Map<string, ProductFlow>;
     /** The graph analysis's findings judged from this stage. */
     findings?: FindingView[];
+    /** The file each included prompt field was read from. */
+    includes?: Partial<Record<string, string>>;
   },
 ) {
   const ex = stageExplorer(spec, {
     ...(at !== undefined ? { at } : {}),
     ...(flows !== undefined ? { flows } : {}),
+    ...(includes !== undefined ? { includes } : {}),
   });
   const skipped = ex.mode === undefined
     ? undefined

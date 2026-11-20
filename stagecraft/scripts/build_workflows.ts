@@ -564,6 +564,53 @@ export function rebindWorkflowText(): string {
   return HEADER + stringify(rebindWorkflow(), { lineWidth: 0 });
 }
 
+/** The snapshot workflow (DESIGN.md, "Included files"): run the factory's
+ * snapshot method where the repository is. A step with no placement runs on
+ * the serve, so a work item started on an enrolled worker can read the
+ * texts of the files its factory includes; such a start also runs this
+ * workflow through the serve itself (SWAMP_SERVE_URL). */
+export const SNAPSHOT_FILE = "snapshot.yaml";
+
+export function snapshotWorkflow(): Record<string, unknown> {
+  return {
+    id: "5d0c1f7e-3a2b-4c6d-9e8f-4937a1b2c3d4",
+    name: "@swamp/stagecraft/snapshot",
+    description:
+      "Bring a factory's snapshot of its included files level with the " +
+      "repository, writing only when they differ: what a work item started " +
+      "on an enrolled worker reads. Run it with no placement, so on the " +
+      "serve, before such a start, and pass the factory's latest snapshot " +
+      "version to start as snapshotVersion.",
+    version: 1,
+    inputs: {
+      properties: {
+        factory: {
+          type: "string",
+          description: "The factory whose included files to snapshot",
+        },
+      },
+      required: ["factory"],
+    },
+    jobs: [{
+      name: "snapshot",
+      description: "Read the included files and write the snapshot",
+      steps: [{
+        name: "snapshot",
+        task: {
+          type: "model_method",
+          modelIdOrName: "${{ inputs.factory }}",
+          methodName: "snapshot",
+        },
+      }],
+    }],
+  };
+}
+
+/** The snapshot workflow file's text. */
+export function snapshotWorkflowText(): string {
+  return HEADER + stringify(snapshotWorkflow(), { lineWidth: 0 });
+}
+
 const HEADER =
   "# Written by scripts/build_workflows.ts: change it there, then\n" +
   "# run deno task build:workflows.\n";
@@ -590,5 +637,9 @@ if (import.meta.main) {
   await Deno.writeTextFile(
     new URL(PUBLISH_FILE, WORKFLOWS_DIR),
     publishWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(SNAPSHOT_FILE, WORKFLOWS_DIR),
+    snapshotWorkflowText(),
   );
 }

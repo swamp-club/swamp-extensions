@@ -15,7 +15,11 @@
 
 import { type Json, jsonSafe } from "./canonical.ts";
 import { type CelContext, evaluateCel } from "./cel_context.ts";
-import { type FactoryDefinition, findStage } from "./definition_schema.ts";
+import {
+  type FactoryDefinition,
+  findStage,
+  skillLabel,
+} from "./definition_schema.ts";
 import {
   artifactContract,
   evidenceContract,
@@ -252,7 +256,7 @@ export function buildDispatch(
     dispatchId: nextDispatchId(run),
     resume,
     mode: work.mode,
-    skills: work.skills ?? [],
+    skills: (work.skills ?? []).map(skillLabel),
     subagents: work.mode === "dispatch"
       ? Math.max(1, (work.skills ?? []).length)
       : 0,
@@ -481,6 +485,11 @@ export function buildSubagentPrompts(
   );
   return Array.from({ length: packet.subagents }, (_, i) => {
     const skill = packet.skills[i];
+    // A skill read from a file is sent as its text; a named one by name.
+    const entry = findStage(definition, packet.stage)?.work?.skills?.[i];
+    const skillText = entry !== undefined && typeof entry !== "string"
+      ? entry.text
+      : undefined;
     const resultPaths: Record<string, string> = {};
     const writes: string[] = [];
     for (const product of packet.products) {
@@ -507,7 +516,15 @@ export function buildSubagentPrompts(
       );
     }
     const sections = [
-      ...(skill !== undefined ? [`Follow the ${skill} skill.`] : []),
+      ...(skillText !== undefined
+        ? [
+          `Follow these instructions (from ${skill}):\n\n${
+            skillText.replace(/\n$/, "")
+          }`,
+        ]
+        : skill !== undefined
+        ? [`Follow the ${skill} skill.`]
+        : []),
       ...(reads.length > 0
         ? [
           "Read these products fresh from the store. Each command prints\n" +

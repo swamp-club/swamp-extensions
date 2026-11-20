@@ -30,7 +30,12 @@ import {
   layout,
   type Orientation,
 } from "./layout.ts";
-import { loadDefinition, type Loaded, type Located } from "./model.ts";
+import {
+  type IncludedFile,
+  loadDefinition,
+  type Loaded,
+  type Located,
+} from "./model.ts";
 import { navModel } from "./nav.ts";
 import {
   parseRoute,
@@ -92,6 +97,9 @@ export interface FileText {
   path: string;
   text: string;
   digest: string;
+  /** The files the definition includes, read by the server; absent from a
+   * remote serve. */
+  includes?: IncludedFile[];
 }
 
 export type StudioEvent =
@@ -731,7 +739,7 @@ async function readDefinition(): Promise<boolean> {
   }
   let result: Loaded;
   try {
-    result = await loadDefinition(file.path, file.text);
+    result = await loadDefinition(file.path, file.text, file.includes);
   } catch (e) {
     // The schema passed but the analysis threw: say so, and keep the last
     // good graph, marked stale.

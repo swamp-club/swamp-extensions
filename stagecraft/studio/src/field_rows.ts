@@ -205,6 +205,10 @@ const slug = (text: string) => text.replace(/[^A-Za-z0-9_-]+/g, "-");
 /** Short text for a value inside a map or list. */
 function inline(value: unknown): string {
   if (typeof value === "string") return value;
+  // A skill read from a file, as a pinned copy holds it: its path.
+  if (isRecord(value) && typeof value.file === "string" && "text" in value) {
+    return value.file;
+  }
   if (isRecord(value)) {
     const keys = Object.keys(value);
     // A tracker entry's trigger: { record: plan } reads "record plan".
@@ -269,12 +273,14 @@ export function valueOf(field: FieldInfo, raw: unknown): RowValue {
   }
   if (field.kind === "cel") return { kind: "cel", text: String(raw) };
   if (Array.isArray(raw)) {
+    // Names, or skills read from files ({ file, text }), by their paths.
+    if (field.path === "work.skills") {
+      return { kind: "list", items: raw.map(inline), skills: true };
+    }
     if (field.fields !== undefined || field.variants !== undefined) {
       return { kind: "count", text: countText(field.name, raw.length) };
     }
-    return field.path === "work.skills"
-      ? { kind: "list", items: raw.map(inline), skills: true }
-      : { kind: "list", items: raw.map(inline) };
+    return { kind: "list", items: raw.map(inline) };
   }
   if (field.shape === "object") return { kind: "object" };
   if (isRecord(raw)) {
@@ -433,9 +439,12 @@ export function stageExplorer(
     at?: (string | number)[];
     /** The definition's product flows, for inputs and uses. */
     flows?: Map<string, ProductFlow>;
+    /** The file each included prompt field's text was read from
+     * ({ file: <path> }), shown in the value's source slot. */
+    includes?: Partial<Record<string, string>>;
   } = {},
 ): StageExplorer {
-  const { at, flows } = options;
+  const { at, flows, includes } = options;
   const prefix = `f-${spec.id}`;
   const raw = spec as unknown as Record<string, unknown>;
   const work = spec.work as Record<string, unknown> | undefined;
@@ -455,6 +464,10 @@ export function stageExplorer(
           labelPrefix: "work.",
           ...(at !== undefined ? { at: [...at, "work"] } : {}),
         });
+        const file = includes?.[w.name];
+        if (file !== undefined && rows[0]?.value.kind === "prose") {
+          rows[0].value.source = file;
+        }
         if (flows !== undefined) inputsOf(rows, spec, flows);
         add(w.group!, rows);
       }

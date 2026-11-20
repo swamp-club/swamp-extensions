@@ -231,7 +231,7 @@ export async function repoKindOf(dir: string): Promise<RepoKind> {
   return datastoreIsV3(text) ? "v3" : "repo";
 }
 
-const realSeams: PublishSeams = {
+export const realSeams: PublishSeams = {
   execPath: () => Deno.execPath(),
   env: () => Deno.env.toObject(),
   repoKind: repoKindOf,

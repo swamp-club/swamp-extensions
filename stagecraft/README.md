@@ -122,7 +122,12 @@ a factory on a remote serve".
   format, your definitions and running work items are upgraded for you; the
   factory's `validate` writes the upgrade into its file.
 - **Stage:** one step of the process: the work done there, by whom, and what it
-  must produce.
+  must produce. A stage's prompts and skills can be written inline or kept in
+  files of their own in the repository, as
+  `systemPrompt: { file: prompts/plan.md }`; a work item pins their text when
+  it starts, so editing a file reaches new work items only (this needs
+  @swamp/stagecraft 2026.11.20.5 or later). REFERENCE.md has the details,
+  including work items started on enrolled workers.
 - **Product:** what a stage produces. An **artifact** is a document such as a
   plan or a review, or a software change, or anything produced by the stage;
   **evidence** is a fact observed, such as a passing check or

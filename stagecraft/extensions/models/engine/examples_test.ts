@@ -17,6 +17,11 @@ import { assert, assertEquals } from "@std/assert";
 import { parse as parseYaml } from "@std/yaml";
 import { FactoryArgumentsSchema, model as factory } from "./factory.ts";
 import { fakeSwamp, parseExample } from "../_lib/engine/fake_swamp.ts";
+import { fromFileUrl } from "@std/path";
+import { digestOf } from "../_lib/engine/canonical.ts";
+import { parseDefinition } from "../_lib/engine/definition_schema.ts";
+import { applyIncludes, includeRefs } from "../_lib/engine/includes.ts";
+import { readIncludeTexts } from "../_lib/engine/include_files.ts";
 
 // ---------------------------------------------------------------------------
 // The example factory definitions the skill points agents at, under its
@@ -232,4 +237,43 @@ Deno.test("examples: implement receives the plan's review, so approving carries 
       `${file}: implement does not inject ${review}`,
     );
   }
+});
+
+// incident-review keeps each stage's prompt in a file beside the examples,
+// at the path it has in a repository the example is copied into
+// (prompts/incident-review/<stage>.md), so the skill's examples show the
+// include form (swamp-club #4937).
+Deno.test("examples: incident-review includes its prompts, and pins what its inline form pinned", async () => {
+  const text = await Deno.readTextFile(
+    new URL("incident-review.yaml", EXAMPLES),
+  );
+  const written = parseExample(text, null).definition;
+  const refs = includeRefs(written);
+  assertEquals(
+    refs.map((r) => r.path),
+    ["timeline", "analysis", "review", "sign-off", "publish"].map((s) =>
+      `prompts/incident-review/${s}.md`
+    ),
+  );
+  // Read under the rules validate keeps, the examples folder as the repo.
+  const texts = await readIncludeTexts(refs, fromFileUrl(EXAMPLES));
+  for (const [path, found] of texts) assert(found.ok, `${path}: ${found}`);
+  const applied = applyIncludes(written, texts);
+  assertEquals(applied.problems, []);
+  const inline = parseExample(
+    await Deno.readTextFile(
+      new URL(
+        "../../../testdata/includes/incident-review-inline.yaml",
+        import.meta.url,
+      ),
+    ),
+    null,
+  ).definition;
+  assertEquals(includeRefs(inline), []);
+  const [resolved, original] = [
+    parseDefinition(applied.definition),
+    parseDefinition(inline),
+  ];
+  assert(resolved.ok && original.ok);
+  assertEquals(await digestOf(resolved.value), await digestOf(original.value));
 });

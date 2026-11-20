@@ -27,6 +27,8 @@ import {
   REBIND_FILE,
   rebindWorkflow,
   rebindWorkflowText,
+  SNAPSHOT_FILE,
+  snapshotWorkflowText,
   workflowName,
   WORKFLOWS_DIR,
   workflowText,
@@ -49,6 +51,11 @@ Deno.test("workflows: each shipped workflow is what build_workflows writes", asy
     await Deno.readTextFile(new URL(PUBLISH_FILE, WORKFLOWS_DIR)),
     publishWorkflowText(),
     `${PUBLISH_FILE} is stale: run deno task build:workflows`,
+  );
+  assertEquals(
+    await Deno.readTextFile(new URL(SNAPSHOT_FILE, WORKFLOWS_DIR)),
+    snapshotWorkflowText(),
+    `${SNAPSHOT_FILE} is stale: run deno task build:workflows`,
   );
 });
 

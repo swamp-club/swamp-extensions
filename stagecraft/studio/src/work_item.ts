@@ -90,6 +90,7 @@ export function loadItem(data: WorkItemResponse): Item {
     definition,
     analyzeDefinition(definition),
     data.pinned.digest,
+    data.pinned.sources ?? [],
   );
   const run = data.run;
   const frame: Frame = {

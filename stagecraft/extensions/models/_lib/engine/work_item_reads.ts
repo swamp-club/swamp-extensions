@@ -45,6 +45,7 @@ export type { BoardCard, CardExit, Park, WorkItemProblem };
 import {
   checkPinned,
   DEFINITION_NAME,
+  type Pinned,
   recordObject,
   safePart,
   WORK_ITEM_TYPE,
@@ -257,6 +258,15 @@ export async function pinnedByVersion(
   query: QueryData,
   run: RunRecord,
 ): Promise<FactoryDefinition> {
+  return (await pinnedRecordByVersion(query, run)).definition;
+}
+
+/** One run's pinned copy in full: the definition, and where its included
+ * texts came from. */
+export async function pinnedRecordByVersion(
+  query: QueryData,
+  run: RunRecord,
+): Promise<Pinned> {
   if (run.definition.version === undefined) {
     throw new Error("its pinned definition is missing");
   }
@@ -267,7 +277,7 @@ export async function pinnedByVersion(
   const refusals: string[] = [];
   for (const record of found) {
     try {
-      return (await checkPinned(recordObject(record), run)).definition;
+      return await checkPinned(recordObject(record), run);
     } catch (e) {
       refusals.push(e instanceof Error ? e.message : String(e));
     }

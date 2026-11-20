@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { IncludeOrigin, IncludeSource } from "./includes.ts";
 import type { FactoryDefinition } from "./definition_schema.ts";
 import type { DispatchPacket } from "./dispatch.ts";
 import type { TransitionReadiness } from "./gates.ts";
@@ -98,6 +99,11 @@ export interface WorkItemResponse {
     version: number | null;
     digest: string;
     definition: FactoryDefinition;
+    /** Where each included value's text came from, when the definition
+     * includes files. */
+    sources?: IncludeSource[];
+    /** How the included files were read. */
+    includes?: IncludeOrigin;
   };
   /** Every product version the journal records, with its payload; null
    * unless asked for with ?payloads=1. */

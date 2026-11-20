@@ -36,6 +36,14 @@ import {
 } from "../../extensions/models/_lib/engine/design_view.ts";
 import { digestOf } from "../../extensions/models/_lib/engine/canonical.ts";
 import {
+  applyIncludes,
+  includeRefs,
+  type IncludeSource,
+  type IncludeText,
+  namingFiles,
+  textInclude,
+} from "../../extensions/models/_lib/engine/includes.ts";
+import {
   storedVersion,
   UpgradeError,
   upgradeFactoryArguments,
@@ -203,9 +211,52 @@ function savedScenarios(
  * file. The value is read with @std/yaml, as swamp reads the file, so the page
  * shows what validate would; the yaml package is used only for positions.
  */
+/** A file the definition includes, as the studio server reads it: its text,
+ * or why it cannot be included. */
+export interface IncludedFile {
+  path: string;
+  text?: string;
+  problem?: string;
+}
+
+/**
+ * The texts to put in a definition's includes: the server's, or, from a
+ * remote serve (which sends none), a line saying where the text is.
+ */
+export function includeTexts(
+  definition: unknown,
+  files: readonly IncludedFile[] | undefined,
+): Map<string, IncludeText> {
+  const texts = new Map<string, IncludeText>();
+  if (files === undefined) {
+    for (const ref of includeRefs(definition)) {
+      texts.set(
+        ref.path,
+        textInclude(
+          `(${ref.path} is read where the repository is; this studio ` +
+            "reads a remote serve, which does not send it)\n",
+        ),
+      );
+    }
+    return texts;
+  }
+  for (const f of files) {
+    texts.set(
+      f.path,
+      f.text !== undefined
+        ? textInclude(f.text)
+        : { ok: false, problem: f.problem ?? "the file was not read" },
+    );
+  }
+  return texts;
+}
+
 export async function loadDefinition(
   file: string,
   text: string,
+  /** The files the definition includes, as the server read them; absent
+   * from a remote serve. */
+  includes?: readonly IncludedFile[],
 ): Promise<Loaded> {
   const doc = parseDocument(text);
   const rangeOf = makeRangeOf(doc, text, DEFINITION_PATH);
@@ -278,13 +329,31 @@ export async function loadDefinition(
   }
   const at = (path: string) =>
     base.upgradedFrom === null ? rangeOf(path) : null;
-  const parsed = DefinitionSchema.safeParse(args.definition);
+  // Included files' texts in place, as validate and a start read them.
+  const applied = applyIncludes(
+    args.definition,
+    includeTexts(args.definition, includes),
+  );
+  if (applied.issues.length > 0) {
+    return fail(applied.issues.map(({ at: path, message }) => ({
+      path,
+      message,
+      range: at(path),
+    })));
+  }
+  const sources: IncludeSource[] = applied.sources;
+  const parsed = DefinitionSchema.safeParse(applied.definition);
   if (!parsed.success) {
     return fail(parsed.error.issues.map((issue) => {
       const path = issue.path.length > 0
         ? issue.path.map(String).join(".")
         : "(root)";
-      return { path, message: issue.message, range: at(path) };
+      const [message] = namingFiles([`${path}: ${issue.message}`], sources);
+      return {
+        path,
+        message: message.slice(path.length + 2),
+        range: at(path),
+      };
     }));
   }
 
@@ -297,6 +366,7 @@ export async function loadDefinition(
     definition,
     report,
     await digestOf(definition),
+    sources,
   );
   return {
     ...base,

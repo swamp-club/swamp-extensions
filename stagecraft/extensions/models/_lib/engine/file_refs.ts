@@ -41,6 +41,9 @@ export type PromptField = typeof PROMPT_FIELDS[number];
 /** A relative path with an extension, of ordinary path characters. */
 const PATH = /^[A-Za-z0-9_@-][A-Za-z0-9._@/-]*\.[A-Za-z0-9]{1,10}$/;
 
+/** Larger files are not read: a prompt or a skill is read, not scanned. */
+export const MAX_REF_BYTES = 256 * 1024;
+
 /** Folders never shown, whatever a definition names. */
 export const HIDDEN_DIRS = [".git", ".swamp"] as const;
 

@@ -13,6 +13,12 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { includeRefs } from "./includes.ts";
+import {
+  type IncludeFiles,
+  readIncludeTexts,
+  writtenDefinition,
+} from "./include_files.ts";
 import { isAbsolute, relative, SEPARATOR } from "jsr:@std/path@1.1.4";
 import { type Env, systemEnv } from "./run_ops.ts";
 import type { RepoFiles } from "./studio_files.ts";
@@ -523,6 +529,7 @@ async function definitionFile(
     path: entry.path,
     text,
     digest: await sha256(text),
+    includes: await includedFiles(deps, text),
   });
 }
 
@@ -555,6 +562,45 @@ async function referencedFile(
     if (e instanceof RefError) return error(e.status, e.message);
     throw e;
   }
+}
+
+/** IncludeFiles over the studio's file operations (studio_files.ts), which
+ * read text, so a byte that is not UTF-8 shows as a replacement character
+ * there; validate refuses it. */
+function includeFilesOf(files: RepoFiles): IncludeFiles {
+  return {
+    realPath: (path) => files.realPath(path),
+    async stat(path) {
+      const kind = await files.lstat(path);
+      if (kind === null) return null;
+      if (!kind.isFile) return { isFile: false, size: 0 };
+      const text = await files.readTextFile(path);
+      return { isFile: true, size: new TextEncoder().encode(text).length };
+    },
+    readFile: async (path) =>
+      new TextEncoder().encode(await files.readTextFile(path)),
+  };
+}
+
+/**
+ * The files a factory's definition includes, read from the repo under the
+ * rules validate keeps, for the page to put in place: each path with its
+ * text, or why it cannot be included.
+ */
+async function includedFiles(
+  deps: StudioDeps,
+  modelText: string,
+): Promise<{ path: string; text?: string; problem?: string }[]> {
+  const refs = includeRefs(writtenDefinition(modelText));
+  if (refs.length === 0) return [];
+  const texts = await readIncludeTexts(
+    refs,
+    deps.repoDir,
+    includeFilesOf(deps.files),
+  );
+  return [...texts].map(([path, found]) =>
+    found.ok ? { path, text: found.text } : { path, problem: found.problem }
+  );
 }
 
 /** The factory routes on a remote serve's factories. */
