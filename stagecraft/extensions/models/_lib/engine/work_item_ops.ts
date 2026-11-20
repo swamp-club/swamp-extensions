@@ -19,6 +19,7 @@ import { buildCelContext } from "./cel_context.ts";
 import {
   buildDispatch,
   buildSubagentPrompts,
+  checkInjectedVersions,
   type DispatchPacket,
   type SubagentPrompt,
 } from "./dispatch.ts";
@@ -70,6 +71,8 @@ import {
 } from "./definition_upgrade.ts";
 import {
   advance,
+  checkExpected,
+  checkExpectedId,
   type Env,
   type Expected,
   expectedOf,
@@ -1968,6 +1971,20 @@ export async function dispatch(
   };
   try {
     outcome = await update(store, (current) => {
+      // A product recorded again since the packet was built: its reads, its
+      // prompts and its _stagecraft input would name a version the run no
+      // longer indexes. Judged only on a run the caller's view and the
+      // packet's dispatch id still match, so a reset, a move or another
+      // dispatch is refused below for what it is.
+      const viewCurrent = checkExpected(current, expectedFrom(args)) === null &&
+        checkExpectedId(current, packet.dispatchId) === null;
+      const drifted = viewCurrent
+        ? checkInjectedVersions(pinned.definition, packet, current)
+        : null;
+      if (drifted !== null) {
+        refusedAtCap = false;
+        return { ok: false, reason: drifted };
+      }
       refusedAtCap = wouldRefuseAtCap(
         current,
         pinned.definition,
@@ -2083,9 +2100,9 @@ export async function dispatch(
  * A dispatch packet as text, the prompts aside. Full is the whole packet,
  * indented, as it always was. Short is one line of JSON without what the
  * driver already has or that says nothing: the work item's key, ready (a
- * dispatch that prints is ready), no problems, no checkpoint and no let
- * values. Product schemas stay: an interactive stage's driver records
- * against them.
+ * dispatch that prints is ready), no problems, no checkpoint, and no let
+ * values or injected reads when there are none. Product schemas stay: an
+ * interactive stage's driver records against them.
  */
 function packetText(
   packet: Omit<DispatchPacket, "products"> & { products: unknown[] },
@@ -2097,6 +2114,7 @@ function packetText(
   if (packet.problems.length === 0) delete short.problems;
   if (packet.resume === null) delete short.resume;
   if (Object.keys(packet.values).length === 0) delete short.values;
+  if (Object.keys(packet.reads).length === 0) delete short.reads;
   return JSON.stringify(short);
 }
 

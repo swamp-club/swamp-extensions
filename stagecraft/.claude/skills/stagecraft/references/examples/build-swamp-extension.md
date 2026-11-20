@@ -203,10 +203,11 @@ the severity of a real defect.
 ---
 
 Read these products fresh from the store. Each command prints
-the product's payload as one JSON object. If it exits non-zero
-with an error (the record is missing or not alone), stop and
-report that; never guess the product.
-- plan: swamp data query 'modelName == "<key>" && name == "artifact-plan"' --select content --single --json
+the product's payload as one JSON object, the version this work
+item accepted. If it exits non-zero with an error (the record is
+missing or not alone), stop and report that; never guess the
+product.
+- plan: swamp data query 'modelName == "<key>" && name == "artifact-plan" && version == 1' --select content --single --json
 
 Write your result as JSON, one file per product: an object with
 the product's "name" and its "payload", and nothing else. The
@@ -275,8 +276,8 @@ a person records: their feedback on the plan, never the agent's own. Stop and
 ask, showing the plan and the review read fresh from the store:
 
 ```sh
-swamp data query 'modelName == "<key>" && name == "artifact-plan"' --select content --single --json
-swamp data query 'modelName == "<key>" && name == "artifact-plan-review"' --select content --single --json
+swamp data query 'modelName == "<key>" && name == "artifact-plan" && version == 1' --select content --single --json
+swamp data query 'modelName == "<key>" && name == "artifact-plan-review" && version == 1' --select content --single --json
 ```
 
 > Plan-review on `team-1`, plan version 1 ("Add a list method"). Gate

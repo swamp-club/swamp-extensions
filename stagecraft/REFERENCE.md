@@ -431,7 +431,9 @@ dispatching makes the packet stale, and `dispatch` refuses it with
 
 A workflow or behavior stage gets those three as one input, `_stagecraft`, when
 its `inputsSchema` declares that property and no literal input or passed let
-value supplies it. Its shape:
+value supplies it. A declaration that lists `inject` under its `properties`
+also gets each injected product's record and the version the run accepted. Its
+shape, with `inject`:
 
 ```json
 {
@@ -442,12 +444,37 @@ value supplies it. Its shape:
     "version": 1,
     "digest": "sha256:...",
     "read": "swamp data query 'modelName == \"<key>\" && name == \"checkpoint-d2\" && version == 1' --select content --single --json"
+  },
+  "inject": {
+    "plan": {
+      "record": "artifact-plan",
+      "version": 2,
+      "read": "swamp data query 'modelName == \"<key>\" && name == \"artifact-plan\" && version == 2' --select content --single --json"
+    }
   }
 }
 ```
 
 `resume` is `null` when there is no checkpoint. Without the declaration nothing
 is added, because swamp refuses an input the method does not declare.
+
+Read an injected product at the version `inject` names, never the latest: the
+latest stored version can be one the run never accepted (a write refused because
+swamp changed it on save, or one written before a crash). A workflow step reads
+it with `data.version`:
+
+```yaml
+summary: ${{ data.version(inputs._stagecraft.workItem, inputs._stagecraft.inject.plan.record, inputs._stagecraft.inject.plan.version).attributes.summary }}
+```
+
+A behavior method runs the `read` command, or queries with the same predicate. A
+required inject with no record in this era (on a first pass through its loop, or
+after a reset) is absent from `inject`. `inject` is opt-in because the workflow
+or method may declare `_stagecraft` strictly in its own inputs, where an added
+property would be refused: list it in the stage's declaration and in the
+workflow's or method's. A dispatch is refused as stale when an injected product
+was recorded again after its packet was built; read the status and dispatch
+again.
 
 ### What is waiting on a person
 

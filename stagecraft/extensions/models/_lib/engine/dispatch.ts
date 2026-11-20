@@ -77,6 +77,21 @@ export interface StagecraftInput {
   workItem: string;
   dispatchId: number;
   resume: ResumeCheckpoint | null;
+  /** Each injected product the run indexes: its record and the version the
+   * run accepted, with the command that prints it. A required inject with no
+   * version in this era is absent. Only when the stage's declaration of the
+   * input lists it (swamp-club #4653). */
+  inject?: Record<string, InjectedVersion>;
+}
+
+/** An injected product's indexed version, for a workflow or behavior call. */
+export interface InjectedVersion {
+  /** The record's name in the work item's data: artifact-<name> or
+   * evidence-<name>. */
+  record: string;
+  version: number;
+  /** Prints the payload of that version. */
+  read: string;
 }
 
 export interface DispatchPacket {
@@ -111,6 +126,14 @@ export interface DispatchPacket {
   /** The optional injects not recorded for this work item. Left out when
    * there are none. */
   notRecorded?: string[];
+  /** For each injected product the run indexes, the command that prints the
+   * version it indexes: the one gates and let values judged, never a later
+   * version the run did not accept (swamp-club #4653). */
+  reads: Record<string, string>;
+  /** The required injects with no version in this era: absent on a first
+   * pass through their loop, or after a reset. Left out when there are
+   * none. */
+  missing?: string[];
   /** Every product the stage's work records, in declaration order, its
    * schema without notes (descriptions are for the definition's authors).
    * Evidence a person records (recordedBy: person) is not the work's and is
@@ -213,6 +236,15 @@ export function buildDispatch(
     !Object.hasOwn(context.evidence, name)
   );
 
+  const inject = (work.context?.inject ?? []).filter((n) =>
+    !absent.includes(n)
+  );
+  const { reads, indexed, missing } = injectReads(
+    definition,
+    run.key,
+    inject,
+    run.products,
+  );
   const packet: DispatchPacket = {
     stage: stage.id,
     cycle: context.stage.cycle,
@@ -225,8 +257,10 @@ export function buildDispatch(
       ? Math.max(1, (work.skills ?? []).length)
       : 0,
     values,
-    inject: (work.context?.inject ?? []).filter((n) => !absent.includes(n)),
+    inject,
     ...(absent.length > 0 ? { notRecorded: absent } : {}),
+    reads,
+    ...(missing.length > 0 ? { missing } : {}),
     products: productsOf(stage),
     problems,
     ready: false,
@@ -259,6 +293,7 @@ export function buildDispatch(
         workItem: packet.workItem,
         dispatchId: packet.dispatchId,
         resume: packet.resume,
+        ...(takesInject(work.inputsSchema) ? { inject: indexed } : {}),
       };
       inputs[STAGECRAFT_INPUT] = supplied as unknown as Json;
     }
@@ -292,6 +327,86 @@ export function buildDispatch(
   }
   packet.ready = problems.length === 0;
   return packet;
+}
+
+/**
+ * The read for each injected product: a data query naming its record and the
+ * version the run indexes. swamp's data query keeps only the latest version
+ * unless the predicate names one, and the latest may be a version the run
+ * never accepted: one written before a crash, before the run committed it,
+ * or one refused because swamp changed it on write (swamp-club #4596). A
+ * product with no version in this era has no read: it is missing.
+ */
+export function injectReads(
+  definition: FactoryDefinition,
+  key: string,
+  inject: readonly string[],
+  products: RunRecord["products"],
+): {
+  reads: Record<string, string>;
+  indexed: Record<string, InjectedVersion>;
+  missing: string[];
+} {
+  const reads: Record<string, string> = {};
+  const indexed: Record<string, InjectedVersion> = {};
+  const missing: string[] = [];
+  for (const name of inject) {
+    const kind = kindOf(definition, name);
+    const ref = kind === "artifact"
+      ? products.artifacts[name]
+      : products.evidence[name];
+    if (ref === undefined) {
+      missing.push(name);
+      continue;
+    }
+    const record = payloadName(kind, name);
+    reads[name] = `swamp data query 'modelName == "${key}" && ` +
+      `name == "${record}" && version == ${ref.version}' --select content ` +
+      "--single --json";
+    indexed[name] = { record, version: ref.version, read: reads[name] };
+  }
+  return { reads, indexed, missing };
+}
+
+/**
+ * Refuse a packet whose injected reads no longer match the run the dispatch
+ * commits with: a product recorded again at the same stage after the packet
+ * was built. The prompts, the reads and the _stagecraft input all come from
+ * the packet, so they agree with each other only while it is current.
+ */
+export function checkInjectedVersions(
+  definition: FactoryDefinition,
+  packet: DispatchPacket,
+  run: RunRecord,
+): string | null {
+  const { reads } = injectReads(
+    definition,
+    run.key,
+    packet.inject,
+    run.products,
+  );
+  const changed = packet.inject.filter((name) =>
+    reads[name] !== packet.reads[name]
+  );
+  if (changed.length === 0) return null;
+  return `stale: ${
+    changed.map((name) => `'${name}'`).join(", ")
+  } was recorded after this packet was built; read the work item's status ` +
+    "and dispatch again";
+}
+
+/** Whether the stage's declaration of the _stagecraft input lists `inject`.
+ * Added after workItem, dispatchId and resume, it is opt-in: the workflow or
+ * method may declare _stagecraft strictly in its own inputs, which stagecraft
+ * cannot see, so a stage that does not ask for it gets the input as before. */
+function takesInject(schema: PayloadSchema | undefined): boolean {
+  const properties = schema?.properties;
+  if (properties === null || typeof properties !== "object") return false;
+  const declared = (properties as Record<string, unknown>)[STAGECRAFT_INPUT];
+  if (declared === null || typeof declared !== "object") return false;
+  const listed = (declared as Record<string, unknown>).properties;
+  return listed !== null && typeof listed === "object" &&
+    Object.hasOwn(listed, "inject");
 }
 
 function declaresInput(
@@ -360,10 +475,9 @@ export function buildSubagentPrompts(
 ): SubagentPrompt[] {
   if (packet.mode !== "dispatch") return [];
   const dir = where.resultDir.replace(/\/+$/, "");
-  const reads = packet.inject.map((name) =>
-    `- ${name}: swamp data query 'modelName == "${where.key}" && ` +
-    `name == "${kindOf(definition, name)}-${name}"' --select content ` +
-    "--single --json"
+  const missing = packet.missing ?? [];
+  const reads = Object.entries(packet.reads).map(([name, read]) =>
+    `- ${name}: ${read}`
   );
   return Array.from({ length: packet.subagents }, (_, i) => {
     const skill = packet.skills[i];
@@ -397,10 +511,18 @@ export function buildSubagentPrompts(
       ...(reads.length > 0
         ? [
           "Read these products fresh from the store. Each command prints\n" +
-          "the product's payload as one JSON object. If it exits non-zero\n" +
-          "with an error (the record is missing or not alone), stop and\n" +
-          "report that; never guess the product.\n" +
+          "the product's payload as one JSON object, the version this work\n" +
+          "item accepted. If it exits non-zero with an error (the record is\n" +
+          "missing or not alone), stop and report that; never guess the\n" +
+          "product.\n" +
           reads.join("\n"),
+        ]
+        : []),
+      ...(missing.length > 0
+        ? [
+          "Missing for this work item, though this stage needs them.\n" +
+          "Stop and report that; never guess the product:\n" +
+          missing.map((name) => `- ${name}`).join("\n"),
         ]
         : []),
       ...(packet.notRecorded !== undefined

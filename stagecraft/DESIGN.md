@@ -1117,16 +1117,24 @@ record held a prompt no subagent saw.
   nothing. A route that legitimately leaves one unrecorded declares it in
   `context.optional`: the engine knows at dispatch what the run holds, so it
   leaves the read out and names the product as not recorded, rather than have
-  the subagent find out from a failed query (swamp-club #4163). This keeps what
-  a reviewer sees in products, not in a let value built to stand in for one: an
-  example once summed up a quality score that way, and its prompt restated the
-  stage's gates to explain what absence meant. A person's waiver is a product
-  too, evidence recorded by the person, so the reviewer reads the decision and
-  its reason. Approvals stay out of the CEL context: a gate reading one directly
-  would skip the rules that a decline blocks and a changed product voids it. The
-  dispatch records these prompts, so replay shows exactly what was sent. The
-  driver adds nothing. That makes the driver honest by construction, which is
-  stronger than recording whatever addendum it chose to write.
+  the subagent find out from a failed query (swamp-club #4163). Each read names
+  the version the run indexes (`version == N`): swamp's data query otherwise
+  prints the latest stored version, which can be one the run never accepted (a
+  payload written before a crash, or one refused because swamp changed it on
+  save), while gates judge the indexed one. A dispatch whose packet names a
+  version the run no longer indexes (the product recorded again since) is
+  refused as stale, so the prompts, the packet's reads and the `_stagecraft`
+  input always agree with the run that commits. A required inject with no
+  version in this era is named missing rather than read (swamp-club #4653). This
+  keeps what a reviewer sees in products, not in a let value built to stand in
+  for one: an example once summed up a quality score that way, and its prompt
+  restated the stage's gates to explain what absence meant. A person's waiver is
+  a product too, evidence recorded by the person, so the reviewer reads the
+  decision and its reason. Approvals stay out of the CEL context: a gate reading
+  one directly would skip the rules that a decline blocks and a changed product
+  voids it. The dispatch records these prompts, so replay shows exactly what was
+  sent. The driver adds nothing. That makes the driver honest by construction,
+  which is stronger than recording whatever addendum it chose to write.
 - **Results are files, recorded as written.** Each result path is
   `<resultDir>/<key>-d<dispatchId>-<n>-<product>.json`. `resultDir` is the
   driver's scratch directory, or a new temporary directory that is removed again
@@ -1219,9 +1227,14 @@ in `_lib/engine/run_store.ts`.
   size; large state (an agent session) is better kept elsewhere, with the
   checkpoint holding a pointer to it.
 - **The `_stagecraft` input.** Every packet carries `workItem`, `dispatchId` and
-  `resume`, so any driver can pass them on. A workflow or behavior stage also gets
-  them as one input, `_stagecraft`, when its `inputsSchema` declares that
+  `resume`, so any driver can pass them on. A workflow or behavior stage also
+  gets them as one input, `_stagecraft`, when its `inputsSchema` declares that
   property and no literal input or passed let value already supplies the name.
+  A declaration that lists `inject` also gets each injected product's record
+  and indexed version, for the same reason the subagent reads name one
+  (swamp-club #4653). It is opt-in: the workflow or method may declare
+  `_stagecraft` strictly in its own inputs, which stagecraft cannot see, so an
+  added property could make swamp refuse a call that worked before.
   It cannot be filled unconditionally: swamp's CLI refuses an input the method
   does not declare ("Unknown method input(s)", even for a plain `z.object`), and
   a `z.strictObject` method refuses it inside a workflow step. Nor can

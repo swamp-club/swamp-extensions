@@ -21,7 +21,10 @@ import {
 } from "@std/assert";
 import { join } from "@std/path";
 import { digestOf } from "../../extensions/models/_lib/engine/canonical.ts";
-import { parseDefinition } from "../../extensions/models/_lib/engine/definition_schema.ts";
+import {
+  DEFINITION_SCHEMA_VERSION,
+  parseDefinition,
+} from "../../extensions/models/_lib/engine/definition_schema.ts";
 import type { Metrics } from "../../extensions/models/_lib/engine/metrics.ts";
 import { stopsDefinition } from "../../extensions/models/_lib/engine/test_support.ts";
 import {
@@ -390,6 +393,196 @@ Deno.test("cli: a vault reference in a payload is refused unless the inputs are 
     assertEquals(await repo.versions(key), versions);
 
     for (const output of outputs) assert(!output.includes(value));
+  });
+});
+
+/** Store a made-up secret in a throwaway vault and try to record `name`
+ * with a plain --input mentioning it: swamp redacts the secret on write, so
+ * the engine refuses the write and the version swamp stored is never indexed
+ * (swamp-club #4596). */
+async function refusedRedactedWrite(
+  repo: SwampRepo,
+  key: string,
+  name: string,
+  payload: Record<string, unknown>,
+): Promise<void> {
+  await repo.swamp(["vault", "create", "local_encryption", "test-vault"]);
+  await repo.swamp([
+    "vault",
+    "put",
+    "test-vault",
+    "TOKEN",
+    "made-up-4653-value-for-this-test",
+  ]);
+  const refused = await repo.workItem(key, "record_artifact", {
+    name,
+    payload: JSON.stringify({
+      ...payload,
+      summary: "x ${{ vault.get(test-vault, TOKEN) }} y",
+    }),
+    ...await repo.expected(key),
+  }, { allowFailure: true });
+  assertNotEquals(refused.code, 0, refused.output);
+}
+
+/** The predicate of a printed `swamp data query '<predicate>' ...` read. */
+function predicateOf(read: string): string {
+  const match = read.match(/swamp data query '([^']+)' --select content/);
+  assert(match !== null, read);
+  return match[1];
+}
+
+async function query(
+  repo: SwampRepo,
+  predicate: string,
+): Promise<Record<string, unknown>> {
+  const { stdout } = await repo.swamp([
+    "data",
+    "query",
+    predicate,
+    "--select",
+    "content",
+    "--single",
+    "--json",
+  ]);
+  return JSON.parse(stdout);
+}
+
+// A subagent reads an injected product with the command its prompt prints.
+// Without a version, swamp's data query gives the latest stored version,
+// which may be one the run never accepted: here, a write refused because
+// swamp redacted a secret in it. The read names the version the run indexed,
+// so the subagent reads what gates judged (swamp-club #4653).
+Deno.test("cli: a subagent's read prints the version the run accepted, not a later one the run refused (#4653)", async () => {
+  await withRepo(async (repo) => {
+    const key = await started(repo);
+    const { record, go } = driver(repo, key);
+    await record("artifact", "plan", PLAN);
+    await refusedRedactedWrite(repo, key, "plan", PLAN);
+    assertEquals((await repo.run(key)).products.artifacts.plan.version, 1);
+    await go("submit");
+
+    const resultDir = join(repo.dir, "results");
+    await Deno.mkdir(resultDir);
+    const dispatched = await repo.workItem(key, "dispatch", {
+      resultDir,
+      ...await repo.expected(key),
+    });
+    const read = dispatched.output.split("\n").find((line) =>
+      line.startsWith("- plan: swamp data query ")
+    );
+    assert(read !== undefined, dispatched.output);
+    const predicate = predicateOf(read);
+    assert(predicate.endsWith(" && version == 1"), read);
+    assertEquals(await query(repo, predicate), PLAN);
+
+    // The same read without the version prints the refused write.
+    const latest = await query(
+      repo,
+      predicate.replace(" && version == 1", ""),
+    );
+    assertEquals(latest.summary, "x *** y");
+  });
+});
+
+// A workflow stage gets each injected product's indexed version in its
+// _stagecraft input, and reads that version with data.version (#4653).
+Deno.test("cli: a workflow stage reads the injected product at the version its _stagecraft input names (#4653)", async () => {
+  await withRepo(async (repo) => {
+    await repo.factory("team", {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "draft",
+          initial: true,
+          artifacts: [{
+            name: "plan",
+            schema: {
+              type: "object",
+              required: ["summary"],
+              properties: { summary: { type: "string" } },
+            },
+          }],
+          transitions: [{ name: "submit", to: "build" }],
+        },
+        {
+          id: "build",
+          work: {
+            mode: "workflow",
+            workflow: { name: "read-plan" },
+            context: { inject: ["plan"] },
+            // Lists inject: the opt-in to injected versions.
+            inputsSchema: {
+              type: "object",
+              properties: {
+                _stagecraft: {
+                  type: "object",
+                  properties: { inject: { type: "object" } },
+                },
+              },
+            },
+            resultEvidence: "build-run",
+          },
+          transitions: [{ name: "done", to: "end" }],
+        },
+        { id: "end", terminal: true },
+      ],
+    });
+    const key = await repo.newKey("team");
+    await repo.workItem(key, "start", { factory: "team" });
+    const { record, go } = driver(repo, key);
+    await record("artifact", "plan", { summary: "accepted" });
+    await refusedRedactedWrite(repo, key, "plan", { summary: "accepted" });
+    await go("submit");
+    await repo.workItem(key, "dispatch", await repo.expected(key));
+    const inputs = (await repo.run(key)).dispatches.at(-1)?.inputs as {
+      _stagecraft: {
+        inject: Record<string, { record: string; version: number }>;
+      };
+    };
+    assertEquals(inputs._stagecraft.inject.plan.record, "artifact-plan");
+    assertEquals(inputs._stagecraft.inject.plan.version, 1);
+
+    const out = join(repo.dir, "read.txt");
+    await Deno.mkdir(join(repo.dir, "workflows"), { recursive: true });
+    await Deno.writeTextFile(
+      join(repo.dir, "workflows", "workflow-read-plan.yaml"),
+      JSON.stringify({
+        id: crypto.randomUUID(),
+        name: "read-plan",
+        version: 1,
+        inputs: { properties: { _stagecraft: { type: "object" } } },
+        jobs: [{
+          name: "read",
+          steps: [{
+            name: "read",
+            task: {
+              type: "model_method",
+              modelType: "command/shell",
+              modelName: "read-plan-${{ run.id }}",
+              methodName: "execute",
+              inputs: {
+                run: "printf '%s' '${{ data.version(" +
+                  "inputs._stagecraft.workItem, " +
+                  "inputs._stagecraft.inject.plan.record, " +
+                  "inputs._stagecraft.inject.plan.version" +
+                  ").attributes.summary }}' > " + out + "\n",
+              },
+            },
+          }],
+        }],
+      }),
+    );
+    const file = join(repo.dir, "inputs.json");
+    await Deno.writeTextFile(file, JSON.stringify(inputs));
+    await repo.swamp([
+      "workflow",
+      "run",
+      "read-plan",
+      "--input-file",
+      file,
+    ]);
+    assertEquals(await Deno.readTextFile(out), "accepted");
   });
 });
 

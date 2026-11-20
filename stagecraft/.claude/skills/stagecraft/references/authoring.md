@@ -390,7 +390,12 @@ went through five rounds of plan review.
    ```
 
    Without the declaration nothing is added: swamp refuses an input a method
-   does not declare. REFERENCE.md gives the input's full shape.
+   does not declare. To also get each injected product's accepted version (its
+   record and version, to read with `data.version`), list
+   `inject: { type:
+   object }` under `_stagecraft`'s properties here and in
+   the method's or workflow's own declaration. REFERENCE.md gives the input's
+   full shape.
 7. **Name run data under `let`, and send only what a call takes.** Each value
    from run data is a bare CEL expression under `work.let`, used in text as
    `{{name}}`: the prompts, and a workflow or behavior call's target

@@ -15,7 +15,11 @@
 
 import { assert, assertEquals } from "@std/assert";
 import { buildCelContext } from "./cel_context.ts";
-import { buildDispatch, buildSubagentPrompts } from "./dispatch.ts";
+import {
+  buildDispatch,
+  buildSubagentPrompts,
+  checkInjectedVersions,
+} from "./dispatch.ts";
 import {
   DEFINITION_SCHEMA_VERSION,
   findStage,
@@ -24,9 +28,11 @@ import {
 import { FINDINGS_SCHEMA, OUTCOME_SCHEMA } from "./payload_schema.ts";
 import {
   advance,
+  type Env,
   expectedOf,
   recordCheckpoint,
   recordDispatch,
+  reset,
   start,
 } from "./run_ops.ts";
 import type { RunRecord } from "./run_record.ts";
@@ -45,6 +51,8 @@ import {
   TEST_TRACKER,
   testEnv,
 } from "./test_support.ts";
+
+type MemoryStore = ReturnType<typeof memoryStore>;
 
 const DEFINITION = smallDefinition();
 
@@ -377,8 +385,13 @@ const REVIEWING = (() => {
   return parsed.value;
 })();
 
-async function reviewingPacket() {
-  const store = memoryStore();
+/** A REVIEWING run at its review stage, plan recorded once (version 1);
+ * `afterPlan` runs between recording the plan and submitting it. */
+async function reviewingRun(
+  store: MemoryStore = memoryStore(),
+  afterPlan: (store: MemoryStore, env: Env) => Promise<void> = () =>
+    Promise.resolve(),
+) {
   const env = testEnv();
   await startRun(
     store,
@@ -402,6 +415,7 @@ async function reviewingPacket() {
     ALICE,
     env,
   );
+  await afterPlan(store, env);
   await update(
     store,
     (run) =>
@@ -417,6 +431,11 @@ async function reviewingPacket() {
   );
   const run = await loadRun(store);
   if (run === null) throw new Error("not started");
+  return { store, env, run };
+}
+
+async function reviewingPacket() {
+  const { store, run } = await reviewingRun();
   return buildDispatch(REVIEWING, run, await buildCelContext(run, store));
 }
 
@@ -494,15 +513,17 @@ Deno.test("dispatch: each subagent's prompt starts with the rendered prompt and 
     assert(
       prompt.includes(
         `- plan: swamp data query 'modelName == "wi-3" && ` +
-          `name == "artifact-plan"' --select content --single --json`,
+          `name == "artifact-plan" && version == 1' --select content ` +
+          "--single --json",
       ),
       prompt,
     );
     assert(
       prompt.includes(
-        "Each command prints\nthe product's payload as one JSON object. " +
-          "If it exits non-zero\nwith an error (the record is missing or " +
-          "not alone), stop and\nreport that; never guess the product.",
+        "Each command prints\nthe product's payload as one JSON object, " +
+          "the version this work\nitem accepted. If it exits non-zero with " +
+          "an error (the record is\nmissing or not alone), stop and report " +
+          "that; never guess the\nproduct.",
       ),
       prompt,
     );
@@ -1054,9 +1075,321 @@ Deno.test("dispatch: an optional inject not recorded is named, not read, so the 
   assert(prompt.includes("Not recorded for this work item"), prompt);
 });
 
-Deno.test("dispatch: a required inject not recorded stays in the reads, so the reviewer stops", async () => {
+Deno.test("dispatch: a required inject not recorded is named missing, never read, so the reviewer stops (#4653)", async () => {
   const { packet, prompt } = await optionalInjectPacket(false);
   assert(packet.inject.includes("plan"));
-  assert(prompt.includes('name == "artifact-plan"'), prompt);
-  assert(prompt.includes("stop and\nreport that"), prompt);
+  assertEquals(packet.missing, ["plan"]);
+  assertEquals(packet.reads, {});
+  assert(!prompt.includes('name == "artifact-plan"'), prompt);
+  assert(
+    prompt.includes(
+      "Missing for this work item, though this stage needs them.\n" +
+        "Stop and report that; never guess the product:\n- plan",
+    ),
+    prompt,
+  );
+});
+
+// --- injected products read at the version the run indexed (swamp-club #4653)
+
+const PLAN_V1_READ = `swamp data query 'modelName == "wi-3" && ` +
+  `name == "artifact-plan" && version == 1' --select content --single --json`;
+
+function promptsFor(packet: ReturnType<typeof buildDispatch>) {
+  return buildSubagentPrompts(REVIEWING, packet, {
+    key: "wi-3",
+    dispatchId: packet.dispatchId,
+    resultDir: "/scratch",
+  });
+}
+
+Deno.test("dispatch: a payload written but never indexed (a crash before the run commit) is not what the prompt reads (#4653)", async () => {
+  const { store, run } = await reviewingRun();
+  // Version 2 is stored, but the run never committed it: the latest record
+  // is one the run did not accept.
+  assertEquals(
+    await store.writePayload("artifact", "plan", { summary: "unaccepted" }),
+    2,
+  );
+  const packet = buildDispatch(
+    REVIEWING,
+    run,
+    await buildCelContext(run, store),
+  );
+  assertEquals(packet.reads, { plan: PLAN_V1_READ });
+  assertEquals(packet.missing, undefined);
+  for (const { prompt } of promptsFor(packet)) {
+    assert(prompt.startsWith("Review Add a list method.\n"), prompt);
+    assert(prompt.includes(`- plan: ${PLAN_V1_READ}`), prompt);
+  }
+});
+
+Deno.test("dispatch: a write refused because swamp redacted a secret leaves the prompt on the accepted version (#4653, #4596)", async () => {
+  const store = memoryStore();
+  const write = store.writePayload;
+  // swamp's write redaction: the stored payload has the secret as ***.
+  store.writePayload = (kind, name, payload) =>
+    write(
+      kind,
+      name,
+      JSON.parse(JSON.stringify(payload).replaceAll("s3cret", "***")),
+    );
+  const { run } = await reviewingRun(store, async (store, env) => {
+    const refused = await recordProduct(
+      store,
+      REVIEWING,
+      await expectNow(store),
+      "artifact",
+      "plan",
+      { summary: "token s3cret here" },
+      ALICE,
+      env,
+    );
+    assert(!refused.ok);
+  });
+  assertEquals(store.payloads.get("artifact-plan")?.length, 2);
+  assertEquals(run.products.artifacts.plan.version, 1);
+  const packet = buildDispatch(
+    REVIEWING,
+    run,
+    await buildCelContext(run, store),
+  );
+  for (const { prompt } of promptsFor(packet)) {
+    assert(prompt.includes(`- plan: ${PLAN_V1_READ}`), prompt);
+  }
+});
+
+Deno.test("dispatch: after a reset, a product from the earlier era is missing, never read (#4653)", async () => {
+  const { store, env } = await reviewingRun();
+  await update(
+    store,
+    (run) => reset(run, REVIEWING, expectedOf(run), ALICE, env),
+  );
+  await update(
+    store,
+    (run) =>
+      advance(
+        run,
+        REVIEWING,
+        expectedOf(run),
+        { transition: "submit" },
+        PASS,
+        ALICE,
+        env,
+      ),
+  );
+  const run = await loadRun(store);
+  assert(run !== null && run.stage === "review");
+  // The earlier era's plan is still the latest record.
+  assertEquals(store.payloads.get("artifact-plan")?.length, 1);
+  const packet = buildDispatch(
+    REVIEWING,
+    run,
+    await buildCelContext(run, store),
+  );
+  assertEquals(packet.reads, {});
+  assertEquals(packet.missing, ["plan"]);
+  for (const { prompt } of promptsFor(packet)) {
+    assert(!prompt.includes("artifact-plan"), prompt);
+    assert(prompt.includes("Missing for this work item"), prompt);
+  }
+});
+
+Deno.test("dispatch: a packet whose injected product was recorded again since it was built is stale (#4653)", async () => {
+  const { store, run } = await reviewingRun();
+  const packet = buildDispatch(
+    REVIEWING,
+    run,
+    await buildCelContext(run, store),
+  );
+  assertEquals(checkInjectedVersions(REVIEWING, packet, run), null);
+  // The plan recorded again at this stage: the run now indexes version 2,
+  // while the packet's reads, prompts and inputs name version 1.
+  const moved: RunRecord = {
+    ...run,
+    products: {
+      ...run.products,
+      artifacts: {
+        ...run.products.artifacts,
+        plan: { ...run.products.artifacts.plan, version: 2 },
+      },
+    },
+  };
+  const stale = checkInjectedVersions(REVIEWING, packet, moved);
+  assert(stale?.startsWith("stale: 'plan' was recorded after"), stale ?? "");
+});
+
+/** A behavior stage that injects the plan, with `inputsSchema`. */
+function injectingBehavior(inputsSchema: Record<string, unknown>) {
+  const parsed = parseDefinition({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    stages: [
+      {
+        id: "draft",
+        initial: true,
+        artifacts: [{
+          name: "plan",
+          schema: {
+            type: "object",
+            required: ["summary"],
+            properties: { summary: { type: "string" } },
+          },
+        }],
+        transitions: [{ name: "submit", to: "build" }],
+      },
+      {
+        id: "build",
+        work: {
+          mode: "behavior",
+          behavior: { behaviorIdOrName: "agent", methodName: "run" },
+          inputsSchema,
+          context: { inject: ["plan"] },
+        },
+        transitions: [{ name: "done", to: "end" }],
+      },
+      { id: "end", terminal: true },
+    ],
+  });
+  if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+  return parsed.value;
+}
+
+async function injectingPacket(inputsSchema: Record<string, unknown>) {
+  const definition = injectingBehavior(inputsSchema);
+  const store = memoryStore();
+  const env = testEnv();
+  await startRun(
+    store,
+    definition,
+    {
+      key: "wi-5",
+      tracker: TEST_TRACKER,
+      factory: "team",
+      definitionDigest: "sha256:i",
+    },
+    ALICE,
+    env,
+  );
+  await recordProduct(
+    store,
+    definition,
+    await expectNow(store),
+    "artifact",
+    "plan",
+    { summary: "s" },
+    ALICE,
+    env,
+  );
+  await store.writePayload("artifact", "plan", { summary: "unaccepted" });
+  await update(
+    store,
+    (run) =>
+      advance(
+        run,
+        definition,
+        expectedOf(run),
+        { transition: "submit" },
+        PASS,
+        ALICE,
+        env,
+      ),
+  );
+  const run = await loadRun(store);
+  assert(run !== null);
+  return buildDispatch(definition, run, await buildCelContext(run, store));
+}
+
+/** STAGECRAFT_INPUTS_SCHEMA with `inject` listed: the opt-in. */
+const INJECT_INPUTS_SCHEMA = {
+  type: "object",
+  properties: {
+    _stagecraft: {
+      ...STAGECRAFT_INPUTS_SCHEMA.properties._stagecraft,
+      properties: {
+        ...STAGECRAFT_INPUTS_SCHEMA.properties._stagecraft.properties,
+        inject: { type: "object" },
+      },
+    },
+  },
+};
+
+Deno.test("dispatch: a behavior stage's _stagecraft input names each injected product's indexed version when it lists inject (#4653)", async () => {
+  const packet = await injectingPacket(INJECT_INPUTS_SCHEMA);
+  assert(packet.ready, packet.problems.join());
+  assertEquals(packet.inputs?._stagecraft, {
+    workItem: "wi-5",
+    dispatchId: 1,
+    resume: null,
+    inject: {
+      plan: {
+        record: "artifact-plan",
+        version: 1,
+        read: `swamp data query 'modelName == "wi-5" && ` +
+          `name == "artifact-plan" && version == 1' --select content ` +
+          "--single --json",
+      },
+    },
+  });
+});
+
+Deno.test("dispatch: a strict _stagecraft declaration gets inject only when it lists it, and stays ready (#4653)", async () => {
+  const strict = (properties: Record<string, unknown>) => ({
+    type: "object",
+    properties: {
+      _stagecraft: {
+        type: "object",
+        additionalProperties: false,
+        properties: {
+          workItem: { type: "string" },
+          dispatchId: { type: "integer" },
+          resume: { type: ["object", "null"] },
+          ...properties,
+        },
+      },
+    },
+  });
+  const without = await injectingPacket(strict({}));
+  assert(without.ready, without.problems.join());
+  assertEquals(without.inputs?._stagecraft, {
+    workItem: "wi-5",
+    dispatchId: 1,
+    resume: null,
+  });
+  const listed = await injectingPacket(strict({ inject: { type: "object" } }));
+  assert(listed.ready, listed.problems.join());
+  assertEquals(
+    Object.keys(
+      (listed.inputs?._stagecraft as Record<string, unknown>).inject as object,
+    ),
+    ["plan"],
+  );
+});
+
+Deno.test("dispatch: a _stagecraft declaration that does not list inject gets the input as before, open, closed or composed (#4653)", async () => {
+  for (
+    const declaration of [
+      { type: "object" },
+      STAGECRAFT_INPUTS_SCHEMA.properties._stagecraft,
+      { type: "object", additionalProperties: { type: "string" } },
+      { type: "object", unevaluatedProperties: false },
+      { allOf: [{ type: "object" }] },
+      { $ref: "#/$defs/stagecraft" },
+    ]
+  ) {
+    const packet = await injectingPacket({
+      type: "object",
+      $defs: {
+        stagecraft: { type: "object", additionalProperties: false },
+      },
+      properties: { _stagecraft: declaration },
+    });
+    assertEquals(
+      Object.hasOwn(
+        packet.inputs?._stagecraft as Record<string, unknown>,
+        "inject",
+      ),
+      false,
+      JSON.stringify(declaration),
+    );
+  }
 });

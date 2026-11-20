@@ -361,21 +361,27 @@ exit's reasons, or pass `--input detail=full` to the next write. A write's
 records do not print either: read them with `swamp data query`, below.
 
 To read a recorded product itself (to show a person, or to check a value), get
-its record. Artifacts are `artifact-<name>`, evidence is `evidence-<name>`.
-`--select content --single` prints the payload as one object, and fails when the
-record is missing or not alone:
+its record at the version the run accepted. Artifacts are `artifact-<name>`,
+evidence is `evidence-<name>`. The run record names each product's version under
+`products.artifacts.<name>.version` (or `products.evidence`):
 
 ```sh
-swamp data query 'modelName == "<key>" && name == "artifact-<name>"' --select content --single --json
+swamp data query 'modelName == "<key>" && name == "run"' --select content --single --json
 ```
 
-That is the latest version. An earlier one, such as the plan version a ticket
-entry says was approved, is read by its number (stagecraft's answer to
-issue-lifecycle's `review --input version`):
+`--select content --single` prints the payload as one object, and fails when the
+record is missing or not alone. Name the version:
 
 ```sh
 swamp data query 'modelName == "<key>" && name == "artifact-<name>" && version == <version>' --select content --single --json
 ```
+
+Never leave the version out. Without it the query prints the latest stored
+version, which can be one the run never accepted: a write refused because swamp
+changed the payload on save, or one written just before a crash. Gates judged
+the version the run names. An earlier version, such as the plan version a ticket
+entry says was approved, is read the same way, by its number (stagecraft's
+answer to issue-lifecycle's `review --input version`).
 
 ## The loop
 
@@ -402,7 +408,9 @@ stage's dispatch cap (one refused past it parks the work item for a person; see
 "When something fails"), and prints the dispatch id and the packet: the rendered
 prompt, then the rest as JSON on one line (indented, with the work item's key,
 `ready` and the empty fields, under `--input detail=full`) (`mode`, `subagents`,
-`values`, `inject`, `notRecorded` when an optional inject has no record,
+`values`, `inject`, `notRecorded` when an optional inject has no record, `reads`
+with the command that prints each injected product at the version the run
+accepted, `missing` when a required inject has no record in this era,
 `products`, and for workflow and behavior stages `inputs` with the `workflow` or
 `behavior` to call). `products` lists every artifact and evidence the stage's
 work records, each with the `schema` its payload must meet: record each one.
@@ -431,10 +439,12 @@ each between these two lines:
 The `(<skill>)` part appears only when the stage lists skills. Each prompt
 starts with the rendered prompt and goes on to name the skill to follow, a
 `swamp data query` read for each injected product that is required or was
-recorded, the optional ones not recorded (also the packet's `notRecorded`), and
-a result file for each product with its schema. The dispatch records these
-prompts as they were printed. The status block comes after the last end line, so
-it is never part of a prompt.
+recorded, naming the version the run accepted (the packet's `reads`), any
+required one with no record in this era (the subagent stops on it), the optional
+ones not recorded (also the packet's `notRecorded`), and a result file for each
+product with its schema. The dispatch records these prompts as they were
+printed. The status block comes after the last end line, so it is never part of
+a prompt.
 
 Then, by `mode`:
 
@@ -556,8 +566,9 @@ it. The next dispatch of the same stage and cycle prints the latest checkpoint
 as `resume`, with the command that reads it; a dispatch stage's subagent prompts
 include that read. Resume from it rather than starting over. A workflow or
 behavior stage gets `workItem`, `dispatchId` and `resume` as its `_stagecraft`
-input when its `inputsSchema` declares it (see authoring.md); otherwise pass the
-packet's values on yourself.
+input when its `inputsSchema` declares it, and `inject` (each injected product's
+accepted version) when the declaration lists it (see authoring.md); otherwise
+pass the packet's values on yourself.
 
 ## Record products
 
