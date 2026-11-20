@@ -108,7 +108,8 @@ export type StudioEvent =
   | { kind: "work-items"; factory: string }
   | { kind: "work-item"; key: string }
   | { kind: "tickets"; factory: string }
-  | { kind: "readable" };
+  | { kind: "readable" }
+  | { kind: "theme" };
 
 type OkLoaded = Extract<Loaded, { ok: true }>;
 
@@ -1465,6 +1466,54 @@ export async function copyWalk() {
   }
 }
 
+/** What the studio made of the repo's theme, as /api/theme gives it. */
+export interface ThemeReportView {
+  path: string | null;
+  applied: boolean;
+  tokens: string[];
+  fonts: number;
+  problems: { line?: number; message: string }[];
+  warnings: { message: string }[];
+}
+
+/** The theme report, null until read. */
+export const themeReport = signal<ThemeReportView | null>(null);
+let themeDigest = "";
+let themeAsked = 0;
+
+/**
+ * Reads the theme report, and loads the theme's stylesheet under the digest
+ * that report names: on the first read too, so a theme changed between the
+ * page's own load of theme.css and this read still shows. An answer that
+ * comes back after a newer request is dropped.
+ */
+export async function loadThemeReport(): Promise<void> {
+  const asked = ++themeAsked;
+  try {
+    const res = await fetch(served("/api/theme"));
+    if (!res.ok || asked !== themeAsked) return;
+    const body = await res.json() as {
+      digest: string;
+      report: ThemeReportView;
+    };
+    if (asked !== themeAsked) return;
+    themeReport.value = body.report;
+    if (body.digest !== themeDigest) {
+      const link = document.querySelector<HTMLLinkElement>(
+        'link[rel="stylesheet"][href*="theme.css"]',
+      );
+      if (link !== null) {
+        link.href = `${served("/assets/theme.css")}?v=${
+          encodeURIComponent(body.digest)
+        }`;
+      }
+      themeDigest = body.digest;
+    }
+  } catch {
+    // The report is a convenience; the stylesheet already applies.
+  }
+}
+
 export function listen() {
   const events = new EventSource(served("/api/events"));
   // A change while the stream was down sent nothing, so a reconnect reads
@@ -1477,6 +1526,7 @@ export function listen() {
     if (mode.value === "board") void loadBoard();
     if (mode.value === "work-item") void loadWorkItem();
     if (mode.value === "ticket") void loadTicketPage();
+    void loadThemeReport();
   };
   let dropped = false;
   events.addEventListener("open", () => {
@@ -1498,6 +1548,11 @@ export function listen() {
     }
     if (event.kind === "readable") {
       readAgain();
+      return;
+    }
+    if (event.kind === "theme") {
+      flash("theme reloaded");
+      void loadThemeReport();
       return;
     }
     if (event.kind === "factories") {

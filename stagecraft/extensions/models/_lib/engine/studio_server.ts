@@ -22,6 +22,7 @@ import {
 import { isAbsolute, relative, SEPARATOR } from "jsr:@std/path@1.1.4";
 import { type Env, systemEnv } from "./run_ops.ts";
 import type { RepoFiles } from "./studio_files.ts";
+import type { LoadedTheme } from "./studio_theme.ts";
 import { promptFile, RefError, skillFile } from "./studio_refs.ts";
 import { FACTORY_VIEWS } from "./studio_cards.ts";
 import type { WorkItemWatch } from "./studio_work_items.ts";
@@ -149,7 +150,9 @@ export type StudioEvent =
    * A remote serve answers again after its rate limit refused reads
    * (swamp-club #3906): the page reads again whatever it shows.
    */
-  | { kind: "readable" };
+  | { kind: "readable" }
+  /** The studio theme, or a font it names, changed (studio_theme.ts). */
+  | { kind: "theme" };
 
 export interface StudioEvents {
   /** Returns the unsubscribe function. */
@@ -184,6 +187,11 @@ export interface StudioDeps {
   remote?: FactorySource;
   /** The page's files by served name; "index.html" is served at /. */
   assets: Readonly<Record<string, StudioAsset>>;
+  /**
+   * The repo's studio theme, served as /assets/theme.css and its fonts.
+   * Without it, theme.css is empty and the built-in look shows.
+   */
+  theme?: { current(): LoadedTheme };
   events: StudioEvents;
   /**
    * swamp's data query, from the method context, for work items. Without
@@ -944,6 +952,46 @@ function segments(pathname: string): string[] | null {
   }
 }
 
+/**
+ * The theme's routes: /assets/theme.css, written by the studio from what
+ * it accepted of the theme file; /assets/theme-fonts/<index>.woff2, a font
+ * the theme names, by its index, never a path; and /api/theme, the report
+ * of what was ignored and the contrast warnings. Null for any other path.
+ */
+function themeRoute(deps: StudioDeps, parts: string[]): Response | null {
+  const theme = deps.theme?.current();
+  if (parts.length === 2 && parts[0] === "assets" && parts[1] === "theme.css") {
+    return respond(theme?.css ?? "/* No studio theme. */\n", 200, {
+      "content-type": "text/css; charset=utf-8",
+    });
+  }
+  if (
+    parts.length === 3 && parts[0] === "assets" && parts[1] === "theme-fonts"
+  ) {
+    // One address per font: no leading zeros.
+    const m = /^(0|[1-9]\d?)\.woff2$/.exec(parts[2]);
+    const font = m === null ? undefined : theme?.fonts[Number(m[1])];
+    if (font === undefined) return error(404, `no theme font ${parts[2]}`);
+    return respond(font.bytes as Uint8Array<ArrayBuffer>, 200, {
+      "content-type": "font/woff2",
+    });
+  }
+  if (parts.length === 2 && parts[0] === "api" && parts[1] === "theme") {
+    return json({
+      digest: theme?.digest ?? "none",
+      report: theme?.report ?? {
+        path: null,
+        applied: false,
+        tokens: [],
+        fonts: 0,
+        problems: [],
+        warnings: [],
+      },
+    });
+  }
+  return null;
+}
+
 /** Answers one request to the studio server. */
 export async function handleStudioRequest(
   req: Request,
@@ -956,6 +1004,8 @@ export async function handleStudioRequest(
   if (parts === null) return error(400, "the path is not valid");
 
   if (isPagePath(parts)) return page(deps);
+  const theme = themeRoute(deps, parts);
+  if (theme !== null) return theme;
   if (parts[0] === "assets" && parts.length >= 2) {
     return asset(deps, parts.slice(1).join("/"));
   }

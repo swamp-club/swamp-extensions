@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/stagecraft"
-version: "2026.11.20.6"
+version: "2026.11.20.7"
 license: "AGPL-3.0-or-later"
 description: |
   stagecraft builds factories. A factory describes your process as a set of
@@ -38,7 +38,8 @@ description: |
   - `@swamp/stagecraft/studio`: a local page showing every factory and its
     work items, or, with `serve --input server=<url>`, a deployed swamp
     serve's, read-only with your own swamp login (not together with
-    `publicOrigin`)
+    `publicOrigin`); a repo can give it its own theme (colours, fonts,
+    corner rounding, tabs and buttons) from a CSS file of theme tokens
   - `@swamp/stagecraft/tracker`: the built-in tracker, kept in swamp data; a
     ticket can relate to one in another tracker, here or in another repository
   - `@swamp/stagecraft/linear`: publishes work items as Linear issues

@@ -74,10 +74,10 @@ const seconds = (ms: number) =>
 function Outcome() {
   const f = frame.value!;
   const [cls, text] = f.refused
-    ? f.asExpected ? ["exp", "REFUSED · AS EXPECTED"] : ["bad", "REFUSED"]
+    ? f.asExpected ? ["exp", "Refused · as expected"] : ["bad", "Refused"]
     : f.asExpected
     ? ["ok", "OK"]
-    : ["bad", "NOT AS EXPECTED"];
+    : ["bad", "Not as expected"];
   return <span class={`oc ${cls}`}>{text}</span>;
 }
 
@@ -90,7 +90,7 @@ function StepCard() {
       aria-live="polite"
     >
       <div class="sc-top">
-        <span class="sc-n">STEP {f.index}</span>
+        <span class="sc-n">Step {f.index}</span>
         <Outcome />
       </div>
       <p class="sc-label">{f.label}</p>

@@ -164,7 +164,7 @@ function Overview() {
       <h3>Reading the graph</h3>
       <ul class="key">
         <li>
-          <span class="k-lane">OPEN</span> A{" "}
+          <span class="k-lane">Open</span> A{" "}
           {graph.value?.orientation === "down" ? "column" : "row"}{" "}
           is the tracker status a ticket shows while the work is in that stage.
         </li>
@@ -183,7 +183,7 @@ function Overview() {
           <span class="k-pip" aria-hidden="true" /> Any other gate.
         </li>
         <li>
-          <span class="c-changed-key">CHANGED</span>{" "}
+          <span class="c-changed-key">Changed</span>{" "}
           The stage differs from what you last looked at. Selecting it marks it
           seen.
         </li>
@@ -239,7 +239,8 @@ function StageDetails({ id }: { id: string }) {
         <span class={`mchip ${meta.cls}`} title={meta.blurb}>
           {meta.glyph} {meta.label}
         </span>
-        {lane !== undefined && <span class="lchip">{lane.label}</span>}
+        {lane !== undefined && <span class="lchip lane-chip">{lane.label}
+        </span>}
       </div>
       <div class="insp-actions">
         <CopyButton target={target} label={`stage ${id}`} />

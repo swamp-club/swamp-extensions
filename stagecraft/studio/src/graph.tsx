@@ -472,7 +472,7 @@ function TileView(props: {
     current ? "sim-current" : "",
     sim !== null && !isAny && entered === 0 ? "sim-unvisited" : "",
   ].filter(Boolean).join(" ");
-  const title = isAny ? "ANY STAGE" : tile.id;
+  const title = isAny ? "Any stage" : tile.id;
   const label = isAny
     ? "Any stage: global exits, open from every stage but the last"
     : `Stage ${tile.id}, ${meta.label}${s!.initial ? ", entry" : ""}${
@@ -488,15 +488,15 @@ function TileView(props: {
     }`;
 
   const chips: { text: string; cls: string }[] = [];
-  if (s?.initial) chips.push({ text: "ENTRY", cls: "c-entry" });
-  if (s?.terminal) chips.push({ text: "END", cls: "c-end" });
+  if (s?.initial) chips.push({ text: "Entry", cls: "c-entry" });
+  if (s?.terminal) chips.push({ text: "End", cls: "c-end" });
   if (props.findings?.e) {
-    chips.push({ text: `${props.findings.e} ERR`, cls: "c-err" });
+    chips.push({ text: `${props.findings.e} err`, cls: "c-err" });
   }
   if (props.findings?.w) {
-    chips.push({ text: `${props.findings.w} WARN`, cls: "c-warn" });
+    chips.push({ text: `${props.findings.w} warn`, cls: "c-warn" });
   }
-  if (props.isChanged) chips.push({ text: "CHANGED", cls: "c-changed" });
+  if (props.isChanged) chips.push({ text: "Changed", cls: "c-changed" });
   let cx = x + w - 8;
   const placed = chips.map((c) => {
     const cw = c.text.length * 6.4 + 10;
@@ -524,12 +524,35 @@ function TileView(props: {
     >
       <title>{isAny ? "Any stage" : tile.id}</title>
       <rect class="frame" x={x} y={y} width={w} height={h} />
-      <rect class="stripe" x={x} y={y} width="3" height={h} />
-      <text class="t-name" x={x + 14} y={y + 21}>{short(title)}</text>
+      {
+        /* The stripe keeps inside the frame's corners, which the stylesheet
+          rounds by --radius. */
+      }
+      <clipPath id={`${ids.get(targetKey(target))}-clip`}>
+        {/* Out to the frame's stroke, so a square frame clips nothing. */}
+        <rect
+          class="frame-clip"
+          x={x - 0.5}
+          y={y - 0.5}
+          width={w + 1}
+          height={h + 1}
+        />
+      </clipPath>
+      <rect
+        class="stripe"
+        x={x}
+        y={y}
+        width="3"
+        height={h}
+        clip-path={`url(#${ids.get(targetKey(target))}-clip)`}
+      />
+      <text class={isAny ? "t-name t-any" : "t-name"} x={x + 14} y={y + 21}>
+        {short(title)}
+      </text>
       <text class="t-mode" x={x + 14} y={y + 38}>
         {isAny
-          ? "✱ GLOBAL EXITS"
-          : `${meta.glyph} ${meta.label.toUpperCase()}${
+          ? "✱ Global exits"
+          : `${meta.glyph} ${meta.label}${
             s!.terminal ? "" : ` · ⟳${s!.maxCycles}`
           }`}
       </text>

@@ -114,6 +114,13 @@ see a deployed `swamp serve`'s factories from your machine instead, give `serve`
 its URL with `--input server=<url>`; see [REFERENCE.md](REFERENCE.md), "Reading
 a factory on a remote serve".
 
+To give the studio your own look (colours, fonts, corner rounding, and how
+tabs and buttons look), point the studio's `theme` argument at a CSS file of
+theme tokens in your repo. Everyone who opens that studio sees it, and each
+viewer still picks light, dark or the system's scheme. The stagecraft skill
+installs a complete example, `references/examples/studio-theme.css` in its
+folder; see [REFERENCE.md](REFERENCE.md), "Studio theme", for every token.
+
 ## Concepts
 
 - **Factory:** your process, as a swamp model your agent creates and edits.

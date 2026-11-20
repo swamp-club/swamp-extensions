@@ -165,10 +165,63 @@ Deno.test("studio.css: every colour token has a light and a dark value", () => {
   assertHas(':root[data-theme="dark"]', { "color-scheme": "dark" });
 });
 
-Deno.test("studio.css: text takes a hue's ink, never its brighter line colour", () => {
-  const hues = "green|cyan|pink|gold|red|orange|lime|mc";
-  const text = new RegExp(`^\\s*color: var\\(--(${hues})\\)`, "m");
+Deno.test("studio.css: text takes a role's ink, never its brighter line colour", () => {
+  const roles =
+    "accent|highlight|success|warning|danger|person|loop|mode-[a-z]+|default-tag|mc";
+  const text = new RegExp(`^\\s*color: var\\(--(${roles})\\)`, "m");
   assert(!text.test(CSS), "color: uses the -ink token");
+});
+
+Deno.test("studio.css: colours are named by meaning; no hue token is left (swamp-club #4939)", () => {
+  const hue = /var\(--(green|cyan|pink|gold|red|orange|lime)(-ink|-2)?\)/;
+  assert(!hue.test(CSS), "use a role token: accent, highlight, success, …");
+  assert(!/--(hud|display|mono)\b(?!-)/.test(CSS.replace(/font-display/g, "")));
+});
+
+Deno.test("studio.css: corners come only from the radius tokens (swamp-club #4939)", () => {
+  const rest = CSS.replace(/\/\*[\s\S]*?\*\//g, "").replace(block(":root"), "");
+  const fixed = rest.split("\n").filter((line) =>
+    /border(-[a-z-]+)?-radius:|^\s*rx:/.test(line) &&
+    !/var\(--(radius|control-radius|chip-radius)\)|calc\(var\(--control-radius\)/
+      .test(line)
+  );
+  // The scrollbar thumb and the health dot keep their own shape.
+  assertEquals(fixed.map((l) => l.trim()), [
+    "border-radius: 4px;",
+    "border-radius: 50%;",
+  ]);
+});
+
+Deno.test("studio.css: the controls read the theme's control tokens (swamp-club #4939)", () => {
+  assertHas(".tools button", {
+    "background": "var(--button-fill)",
+    "border": "var(--control-border-width) solid var(--button-border)",
+    "font-family": "var(--button-font)",
+    "border-radius": "var(--control-radius)",
+  });
+  assertHas('.tools button[aria-pressed="true"]', {
+    "background": "var(--button-on-fill)",
+    "color": "var(--button-on-text)",
+  });
+  assertHas(".tabs button", {
+    "font-family": "var(--tab-font)",
+    "text-transform": "var(--tab-case)",
+    "letter-spacing": "calc(.16em * var(--tab-tracking))",
+    "border-bottom": "var(--tab-indicator) solid transparent",
+  });
+  assertHas('.tabs button[aria-selected="true"]', {
+    "color": "var(--tab-on-text)",
+    "background": "var(--tab-on-fill)",
+  });
+  assertHas(".item-go input", { "background": "var(--input-fill)" });
+  assertHas("button.wide", { "background": "var(--button-fill)" });
+  assertHas(".card", { "border-radius": "var(--radius)" });
+});
+
+Deno.test("studio.css: a switch rounds its end options, not by clipping, so a picked option's glow shows (swamp-club #4939)", () => {
+  for (const sel of [".modes", ".theme-pick", ".seg", ".fbox-switch"]) {
+    assert(!declarations(sel).has("overflow"), `${sel} clips its options`);
+  }
 });
 
 Deno.test("studio.css: nothing changes on hover; descriptions show only when asked (swamp-club #4938)", () => {

@@ -49,6 +49,8 @@ export interface MemoryRepo {
   files: RepoFiles;
   /** Write a file at a repo-relative or absolute path, making directories. */
   write(path: string, text: string): void;
+  /** Write a binary file, such as a font, making directories. */
+  writeBytes(path: string, bytes: Uint8Array): void;
   /** A symlink at `path` to `target` (absolute, or relative to its directory). */
   symlink(path: string, target: string): void;
   remove(path: string): void;
@@ -56,7 +58,7 @@ export interface MemoryRepo {
 }
 
 type Entry =
-  | { kind: "file"; text: string }
+  | { kind: "file"; text: string; bytes?: Uint8Array }
   | { kind: "dir" }
   | { kind: "link"; target: string };
 
@@ -116,7 +118,7 @@ export function memoryRepo(dir = "/repo"): MemoryRepo {
         isDirectory: found[1].kind === "dir",
         isSymlink: found[1].kind === "link",
         size: found[1].kind === "file"
-          ? new TextEncoder().encode(found[1].text).length
+          ? (found[1].bytes ?? new TextEncoder().encode(found[1].text)).length
           : 0,
       };
       return Promise.resolve(kind);
@@ -126,6 +128,17 @@ export function memoryRepo(dir = "/repo"): MemoryRepo {
         const entry = entries.get(real(path));
         if (entry?.kind !== "file") throw notFound(path);
         return Promise.resolve(entry.text);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    readFile: (path) => {
+      try {
+        const entry = entries.get(real(path));
+        if (entry?.kind !== "file") throw notFound(path);
+        return Promise.resolve(
+          entry.bytes ?? new TextEncoder().encode(entry.text),
+        );
       } catch (error) {
         return Promise.reject(error);
       }
@@ -149,6 +162,10 @@ export function memoryRepo(dir = "/repo"): MemoryRepo {
     write(path, text) {
       mkdirs(posix.dirname(abs(path)));
       entries.set(abs(path), { kind: "file", text });
+    },
+    writeBytes(path, bytes) {
+      mkdirs(posix.dirname(abs(path)));
+      entries.set(abs(path), { kind: "file", text: "", bytes });
     },
     symlink(path, target) {
       mkdirs(posix.dirname(abs(path)));

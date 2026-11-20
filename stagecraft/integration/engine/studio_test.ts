@@ -105,8 +105,19 @@ async function rawGet(
   }
 }
 
-async function serve(repo: SwampRepo, inputs: string[] = []) {
-  await repo.swamp(["behavior", "create", STUDIO_TYPE, "studio", "--json"]);
+async function serve(
+  repo: SwampRepo,
+  inputs: string[] = [],
+  globalArgs: string[] = [],
+) {
+  await repo.swamp([
+    "behavior",
+    "create",
+    STUDIO_TYPE,
+    "studio",
+    ...globalArgs.flatMap((arg) => ["--global-arg", arg]),
+    "--json",
+  ]);
   const child = repo.spawn([
     "behavior",
     "run",
@@ -480,5 +491,89 @@ Deno.test("studio: the factory route sends each included file's text, and a prom
       await child.status;
       await Promise.all([stdout.done, stderr.done]).catch(() => {});
     }
+  });
+});
+
+Deno.test("studio: a repo's theme and its font are served under basePath, an edit is read again, and check_theme reports it (swamp-club #4939)", async () => {
+  await withRepo(async (repo) => {
+    await Deno.mkdir(`${repo.dir}/studio/fonts`, { recursive: true });
+    await Deno.writeFile(
+      `${repo.dir}/studio/fonts/brand.woff2`,
+      new Uint8Array([...new TextEncoder().encode("wOF2"), 0, 0, 0, 0]),
+    );
+    const theme = `${repo.dir}/studio/theme.css`;
+    await Deno.writeTextFile(
+      theme,
+      `@font-face { font-family: "Brand"; src: url("fonts/brand.woff2"); }
+:root { --accent: #2457c5; --font-body: "Brand", sans-serif; --nope: 1px; }`,
+    );
+    const { child, stdout, stderr, output } = await serve(
+      repo,
+      ["basePath=/_stagecraft"],
+      ["theme=studio/theme.css"],
+    );
+    try {
+      const [, portText] = await within(
+        120_000,
+        "the logged studio URL",
+        Promise.race([
+          stdout.match(/studio: http:\/\/127\.0\.0\.1:(\d+)\/_stagecraft\//),
+          child.status.then((s) => {
+            throw new Error(
+              `serve exited ${s.code} before listening:\n${output()}`,
+            );
+          }),
+        ]),
+      );
+      assertMatch(
+        output(),
+        /studio theme studio\/theme\.css: 2 token\(s\), 1 font face/,
+      );
+      assertMatch(output(), /--nope is not a theme token/);
+      const port = Number(portText);
+      const host = `127.0.0.1:${port}`;
+      const page = await rawGet(port, "/_stagecraft/", host);
+      assertMatch(page, /href="\/_stagecraft\/assets\/theme\.css"/);
+      const css = await rawGet(port, "/_stagecraft/assets/theme.css", host);
+      assertMatch(css, /^HTTP\/1\.1 200/);
+      assertMatch(css, /content-security-policy: default-src 'self'/i);
+      assertMatch(css, /--accent: #2457c5;/);
+      assertMatch(css, /url\("theme-fonts\/0\.woff2\?v=/);
+      const font = await rawGet(
+        port,
+        "/_stagecraft/assets/theme-fonts/0.woff2",
+        host,
+      );
+      assertMatch(font, /^HTTP\/1\.1 200/);
+      assertMatch(font, /content-type: font\/woff2/i);
+
+      // An edit is read again without restarting serve.
+      await Deno.writeTextFile(theme, ":root { --accent: #112233; }");
+      await within(
+        30_000,
+        "the edited theme",
+        (async () => {
+          while (
+            !(await rawGet(port, "/assets/theme.css", host)).includes("#112233")
+          ) {
+            await new Promise((r) => setTimeout(r, 200));
+          }
+        })(),
+      );
+    } finally {
+      child.kill("SIGINT");
+      await within(30_000, "serve to exit", child.status);
+      await Promise.all([stdout.done, stderr.done]);
+    }
+    const checked = await repo.swamp([
+      "behavior",
+      "run",
+      "studio",
+      "check_theme",
+    ]);
+    assertMatch(
+      checked.stdout + checked.stderr,
+      /studio theme studio\/theme\.css: 1 token\(s\), 0 font face/,
+    );
   });
 });

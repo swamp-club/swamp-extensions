@@ -453,7 +453,11 @@ Deno.test("state: after its event stream reconnects, the page reads the list and
       () => asked.includes(api(NAME)),
       () => asked,
     );
-    assertEquals(asked, ["/api/factories", api(NAME)]);
+    // The theme report is read again too, so a theme edited meanwhile shows.
+    assertEquals(
+      asked.sort(),
+      ["/api/factories", api(NAME), "/api/theme"].sort(),
+    );
 
     // An open with no error before it does not.
     asked.length = 0;

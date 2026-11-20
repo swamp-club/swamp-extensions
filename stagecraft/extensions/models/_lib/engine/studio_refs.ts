@@ -63,15 +63,18 @@ function stagesOf(modelText: string): Json[] {
 }
 
 /**
- * Reads a repo-relative file the definition names: refused when it
- * resolves outside the repo or into a hidden folder, is not a file, is too
- * large, or is not text.
+ * The real path of a repo-relative file, null when nothing is there:
+ * refused when it resolves outside the repo or into a hidden folder, is not
+ * a file, or is larger than maxBytes (checked before it is read). The theme
+ * and its font files (studio_theme.ts) are read by the same rules.
  */
-async function repoText(
+export async function repoFileAt(
   files: RepoFiles,
   repoDir: string,
   path: string,
-): Promise<RefText | null> {
+  maxBytes: number,
+  tooLarge: string,
+): Promise<string | null> {
   let realRepo: string;
   let real: string;
   try {
@@ -91,12 +94,33 @@ async function repoText(
   const kind = await files.lstat(real);
   if (kind?.isFile !== true) return null;
   // Refused by its size before it is read, so a large file is never loaded.
-  if (kind.size > MAX_REF_BYTES) {
+  if (kind.size > maxBytes) {
     throw new RefError(
       413,
-      `${path} is larger than ${MAX_REF_BYTES / 1024} KB; open it in an editor`,
+      `${path} is larger than ${maxBytes / 1024} KB; ${tooLarge}`,
     );
   }
+  return real;
+}
+
+/**
+ * Reads a repo-relative file the definition names: refused when it
+ * resolves outside the repo or into a hidden folder, is not a file, is too
+ * large, or is not text.
+ */
+async function repoText(
+  files: RepoFiles,
+  repoDir: string,
+  path: string,
+): Promise<RefText | null> {
+  const real = await repoFileAt(
+    files,
+    repoDir,
+    path,
+    MAX_REF_BYTES,
+    "open it in an editor",
+  );
+  if (real === null) return null;
   const text = await files.readTextFile(real);
   if (text.includes("\u0000")) {
     throw new RefError(415, `${path} is not a text file`);

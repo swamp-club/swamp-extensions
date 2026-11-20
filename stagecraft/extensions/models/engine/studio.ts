@@ -25,6 +25,45 @@ import {
   serveStudio,
   type StudioContext,
 } from "../_lib/engine/studio_serve.ts";
+import { loadTheme, reportLines } from "../_lib/engine/studio_theme.ts";
+import { denoRepoFiles } from "../_lib/engine/studio_files.ts";
+
+/**
+ * A theme path as the studio's theme argument takes it: a repo-relative
+ * .css file, with no .. and not absolute. Throws on anything else.
+ */
+export function parseThemePath(text: string): string {
+  const parts = text.split("/");
+  if (
+    text === "" || text.startsWith("/") || /^[A-Za-z]:/.test(text) ||
+    text.includes("\\") || parts.some((p) => p === ".." || p === "") ||
+    !text.endsWith(".css")
+  ) {
+    throw new Error(
+      `theme must be a .css file in this repo, given relative to its root, ` +
+        `such as studio/theme.css, not '${text}'`,
+    );
+  }
+  return text;
+}
+
+/** The studio's global arguments: its repo's theme. */
+const StudioArgumentsSchema = z.object({
+  theme: z.string().superRefine((text, ctx) => {
+    try {
+      parseThemePath(text);
+    } catch (e) {
+      ctx.addIssue({ code: "custom", message: (e as Error).message });
+    }
+  }).optional().describe(
+    'The repo\'s studio theme: a CSS file, relative to the repo, that sets theme tokens (colours, fonts, corner rounding, tabs and buttons) and may add @font-face rules for woff2 files in the repo. Everyone who opens this studio sees it; see REFERENCE.md, "Studio theme"',
+  ),
+});
+
+/** What the studio's methods read from swamp's context. */
+type StudioMethodContext = StudioContext & {
+  globalArgs?: { theme?: string };
+};
 
 // ---------------------------------------------------------------------------
 // The studio: one instance per repo, created once, whose serve method runs
@@ -47,8 +86,16 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. studio_test checks it equals STUDIO_TYPE.
   type: "@swamp/stagecraft/studio",
-  version: "2026.09.30.1",
-  globalArguments: z.object({}),
+  version: "2026.11.20.7",
+  globalArguments: StudioArgumentsSchema,
+  upgrades: [
+    {
+      toVersion: "2026.11.20.7",
+      description:
+        "Add the optional theme argument and the check_theme method (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   methods: {
     serve: {
       description:
@@ -101,7 +148,7 @@ export const model = {
           basePath?: string;
           server?: string;
         },
-        context: StudioContext,
+        context: StudioMethodContext,
       ) =>
         serveStudio(
           context,
@@ -110,7 +157,43 @@ export const model = {
           args.publicOrigin,
           args.server === undefined ? undefined : { server: args.server },
           args.basePath,
+          context.globalArgs?.theme,
         ),
+    },
+    check_theme: {
+      description:
+        "Read the studio theme the theme argument names, as serve would, and report what applies, what was ignored and why, and any colours below WCAG AA contrast, without serving",
+      // A read: it takes no lock, so it runs while serve does.
+      kind: "read" as const,
+      arguments: z.object({}),
+      execute: (_args: Record<string, never>, context: StudioMethodContext) =>
+        checkTheme(context),
     },
   },
 };
+
+/** The check_theme method: the theme report, logged line by line. */
+export async function checkTheme(
+  context: StudioMethodContext,
+): Promise<{ dataHandles: [] }> {
+  const repoDir = context.repoDir;
+  if (repoDir === undefined) {
+    throw new Error("this method context has no repo directory");
+  }
+  const theme = await loadTheme(
+    denoRepoFiles,
+    repoDir,
+    context.globalArgs?.theme,
+    STUDIO_ASSETS["studio.css"]?.text ?? "",
+  );
+  for (const line of reportLines(theme.report)) {
+    context.logger.info("{line}", { line });
+  }
+  context.logger.info("{summary}", {
+    summary: theme.report.path === null
+      ? "no theme: set the studio's theme argument to a CSS file"
+      : `${theme.report.problems.length} problem(s), ${theme.report.warnings.length} contrast warning(s)`,
+    report: theme.report,
+  });
+  return { dataHandles: [] };
+}

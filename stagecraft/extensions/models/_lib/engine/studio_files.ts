@@ -34,6 +34,8 @@ export interface RepoFiles {
   realPath(path: string): Promise<string>;
   lstat(path: string): Promise<PathKind | null>;
   readTextFile(path: string): Promise<string>;
+  /** The file's bytes, for a theme's font files. */
+  readFile(path: string): Promise<Uint8Array>;
   /** The names of the folders in path (and links, which may be folders). */
   readDir(path: string): Promise<string[]>;
 }
@@ -60,6 +62,7 @@ export const denoRepoFiles: RepoFiles = {
     }
   },
   readTextFile: (path) => Deno.readTextFile(path),
+  readFile: (path) => Deno.readFile(path),
   async readDir(path) {
     const names: string[] = [];
     for await (const entry of Deno.readDir(path)) {

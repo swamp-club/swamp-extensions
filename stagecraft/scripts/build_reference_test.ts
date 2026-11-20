@@ -18,15 +18,18 @@ import {
   BEGIN,
   END,
   readReference,
+  readStudioCss,
   spliceReference,
   stageFieldsMarkdown,
+  themeTokensMarkdown,
 } from "./build_reference.ts";
+import { THEME_TOKENS } from "../extensions/models/_lib/engine/studio_theme_tokens.ts";
 import { allStageFields } from "../extensions/models/_lib/engine/field_docs.ts";
 
 Deno.test("reference: REFERENCE.md's stage fields match the schema's descriptions", async () => {
   const text = await readReference();
   assert(
-    text === spliceReference(text),
+    text === spliceReference(text, await readStudioCss()),
     "REFERENCE.md's stage fields are stale: run deno task build:reference " +
       "in stagecraft/",
   );
@@ -49,4 +52,13 @@ Deno.test("reference: splicing keeps the text around the markers", () => {
   assert(next.endsWith(`\n\n${END}\nafter\n`));
   assertEquals(spliceReference(next), next);
   assertThrows(() => spliceReference("no markers"), Error, "markers");
+});
+
+Deno.test("reference: every theme token has a row with its built-in values (swamp-club #4939)", async () => {
+  const markdown = themeTokensMarkdown(await readStudioCss());
+  for (const token of THEME_TOKENS) {
+    assert(markdown.includes(`| \`${token.name}\` |`), token.name);
+  }
+  assert(markdown.includes("| `--accent` | colour | `#199e00` | `#39ff14` |"));
+  assert(markdown.includes("| `--glow` | number (0 to 1) | `.7` | `1` |"));
 });

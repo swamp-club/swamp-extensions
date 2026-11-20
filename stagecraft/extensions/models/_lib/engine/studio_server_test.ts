@@ -44,6 +44,7 @@ import {
   scenarioItem,
 } from "./studio_work_items_testing.ts";
 import { FACTORY_TYPE } from "./work_item_ops.ts";
+import { loadTheme } from "./studio_theme.ts";
 import { DEFINITION_SCHEMA_VERSION } from "./definition_schema.ts";
 
 // The studio's handler on an in-memory repo: each route, each refusal, and
@@ -1715,4 +1716,150 @@ Deno.test("studio: a nested .git folder is refused, and a repo listing failure s
     String((await body(res)).error),
     /could not list the repo's folders/,
   );
+});
+
+// --- the studio theme -------------------------------------------------------
+
+const STUDIO_CSS = await Deno.readTextFile(
+  new URL("../../../../studio/src/studio.css", import.meta.url),
+);
+const PAGE_INDEX = await Deno.readTextFile(
+  new URL("../../../../studio/src/index.html", import.meta.url),
+);
+
+/** A woff2 file's signature, then padding. */
+const WOFF2 = new Uint8Array([...new TextEncoder().encode("wOF2"), 0, 1, 2, 3]);
+
+async function themed(theme: string) {
+  const { repo, deps } = setup();
+  repo.write("studio/theme.css", theme);
+  repo.writeBytes("studio/fonts/brand.woff2", WOFF2);
+  const loaded = await loadTheme(
+    repo.files,
+    repo.dir,
+    "studio/theme.css",
+    STUDIO_CSS,
+  );
+  deps.theme = { current: () => loaded };
+  return { repo, deps, loaded };
+}
+
+const BRAND_THEME =
+  `@font-face { font-family: "Brand"; src: url("fonts/brand.woff2"); }
+:root { --accent: #2457c5; --font-body: "Brand", sans-serif; --nope: 1px; }`;
+
+Deno.test("studio theme: the page links theme.css after studio.css, before its script", () => {
+  const css = PAGE_INDEX.indexOf('href="/assets/studio.css"');
+  const theme = PAGE_INDEX.indexOf('href="/assets/theme.css"');
+  const app = PAGE_INDEX.indexOf('src="/assets/app.js"');
+  assert(css > 0 && theme > css && app > theme, PAGE_INDEX);
+});
+
+Deno.test("studio theme: theme.css is the rewritten stylesheet, served as CSS with the security headers", async () => {
+  const { deps } = await themed(BRAND_THEME);
+  const res = await handleStudioRequest(get("/assets/theme.css"), deps);
+  assertEquals(res.status, 200);
+  assertEquals(res.headers.get("content-type"), "text/css; charset=utf-8");
+  assertSecurityHeaders(res);
+  const text = await res.text();
+  assertMatch(
+    text,
+    /--accent: light-dark\(#2457c5, #2457c5\)|--accent: #2457c5;/,
+  );
+  assert(!text.includes("--nope"), text);
+});
+
+Deno.test("studio theme: a font is served by its index as font/woff2 with the security headers; nothing else is", async () => {
+  const { deps } = await themed(BRAND_THEME);
+  const font = await handleStudioRequest(
+    get("/assets/theme-fonts/0.woff2"),
+    deps,
+  );
+  assertEquals(font.status, 200);
+  assertEquals(font.headers.get("content-type"), "font/woff2");
+  assertSecurityHeaders(font);
+  assertEquals(new Uint8Array(await font.arrayBuffer()), WOFF2);
+  for (
+    const path of [
+      "/assets/theme-fonts/1.woff2",
+      "/assets/theme-fonts/00.woff2",
+      "/assets/theme-fonts/brand.woff2",
+      "/assets/theme-fonts/..%2Ffonts%2Fbrand.woff2",
+      "/assets/theme-fonts/0.ttf",
+    ]
+  ) {
+    const res = await handleStudioRequest(get(path), deps);
+    assertEquals(res.status, 404, path);
+    await res.body?.cancel();
+  }
+});
+
+Deno.test("studio theme: /api/theme reports what was ignored, and the digest the page reloads by", async () => {
+  const { deps, loaded } = await themed(BRAND_THEME);
+  const res = await handleStudioRequest(get("/api/theme"), deps);
+  assertSecurityHeaders(res);
+  const got = await body(res) as {
+    digest: string;
+    report: { problems: { message: string }[]; fonts: number };
+  };
+  assertEquals(got.digest, loaded.digest);
+  assertEquals(got.report.fonts, 1);
+  assertMatch(got.report.problems[0].message, /--nope is not a theme token/);
+});
+
+Deno.test("studio theme: with no theme, theme.css is empty and the report says so", async () => {
+  const { deps } = setup();
+  const css = await handleStudioRequest(get("/assets/theme.css"), deps);
+  assertEquals(css.status, 200);
+  assertMatch(await css.text(), /No studio theme/);
+  const report = await body(await handleStudioRequest(get("/api/theme"), deps));
+  assertEquals((report.report as { path: unknown }).path, null);
+});
+
+Deno.test("studio theme: under basePath the page asks for theme.css there, and its fonts resolve beside it", async () => {
+  const html = pageAt(PAGE_INDEX, BASE);
+  assertMatch(html, /href="\/_stagecraft\/assets\/theme\.css"/);
+  const { deps, loaded } = await themed(BRAND_THEME);
+  deps.basePath = BASE;
+  // Relative to /_stagecraft/assets/theme.css: /_stagecraft/assets/theme-fonts/.
+  assertMatch(loaded.css, /url\("theme-fonts\/0\.woff2\?v=/);
+  for (
+    const path of [
+      `${BASE}/assets/theme.css`,
+      `${BASE}/assets/theme-fonts/0.woff2`,
+      `${BASE}/api/theme`,
+    ]
+  ) {
+    const res = await handleStudioRequest(get(path), deps);
+    assertEquals(res.status, 200, path);
+    await res.body?.cancel();
+  }
+});
+
+Deno.test("studio theme: a studio reading a remote serve serves the local theme and reads nothing remote for it", async () => {
+  const { deps } = await themed(BRAND_THEME);
+  const remote = remoteSource();
+  deps.remote = remote;
+  for (
+    const path of [
+      "/assets/theme.css",
+      "/assets/theme-fonts/0.woff2",
+      "/api/theme",
+    ]
+  ) {
+    const res = await handleStudioRequest(get(path), deps);
+    assertEquals(res.status, 200, path);
+    await res.body?.cancel();
+  }
+  assertEquals(remote.read, []);
+});
+
+Deno.test("studio theme: the theme routes refuse another site's Origin like every other route", async () => {
+  const { deps } = await themed(BRAND_THEME);
+  const res = await handleStudioRequest(
+    get("/assets/theme.css", { origin: "https://evil.example" }),
+    deps,
+  );
+  assertEquals(res.status, 403);
+  await res.body?.cancel();
 });

@@ -130,17 +130,21 @@ export interface Layout {
   height: number;
 }
 
+// In sentence case: the stylesheet sets the case (--heading-case), so a
+// theme can show them as written. The built-in shows them in capitals.
 const LANE_LABELS: Record<string, string> = {
-  open: "OPEN",
-  triaged: "TRIAGED",
-  in_progress: "IN PROGRESS",
-  shipped: "SHIPPED",
-  closed: "CLOSED",
+  open: "Open",
+  triaged: "Triaged",
+  in_progress: "In progress",
+  shipped: "Shipped",
+  closed: "Closed",
 };
 
 export function laneLabel(key: string): string {
-  if (key === "") return "NO STATUS";
-  return LANE_LABELS[key] ?? key.replace(/[_-]+/g, " ").toUpperCase();
+  if (key === "") return "No status";
+  if (LANE_LABELS[key] !== undefined) return LANE_LABELS[key];
+  const words = key.replace(/[_-]+/g, " ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** Longest path from the initial stage over forward (non-loop) transitions. */

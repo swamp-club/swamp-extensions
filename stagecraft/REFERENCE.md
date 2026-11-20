@@ -1039,7 +1039,8 @@ swamp behavior run studio serve --input port=8123   # a fixed port
 
 The server listens on 127.0.0.1 only, answers only requests addressed to it from
 its own page, and serves nothing but the page, each factory's model definition
-file, at the path swamp's definition repository gives, and what the Board needs
+file, at the path swamp's definition repository gives, the repo's studio theme
+([Studio theme](#studio-theme)), and what the Board needs
 of its work items, which it reads with swamp's data query
 (`GET /api/work-items?factory=<name>`, `GET /api/work-items/<key>` for one, and
 `GET /api/work-items/<key>/ticket` for its ticket), so it works whatever
@@ -1149,6 +1150,271 @@ layout are not shown, and the source is named `<factory> on <server>`.
 `server` cannot be combined with `publicOrigin`: the studio reads with your
 identity, so it answers on 127.0.0.1 only and is never published through a
 proxy.
+
+### Studio theme
+
+A repository can give its studio one theme, so the studio shows your brand's
+colours, fonts and shapes instead of swamp's. Everyone who opens that studio
+sees it; each viewer still switches between light, dark and the system's
+scheme. The theme is a CSS file in the repo, named by the studio's `theme`
+argument:
+
+```yaml
+# models/@swamp/stagecraft/studio/studio.yaml
+globalArguments:
+  theme: studio/theme.css
+```
+
+The path is relative to the repo, ends in `.css`, and may not leave the repo.
+The stagecraft skill installs a complete example to copy or point at,
+`.claude/skills/stagecraft/references/examples/studio-theme.css`: warm paper in
+light, slate in dark, a blue accent, the system font, rounded filled buttons and
+underlined tabs.
+
+**What a theme file may hold.** The studio reads it with a strict parser of its
+own and accepts only:
+
+- a `:root { … }` block, and `:root[data-theme="light"] { … }` and
+  `:root[data-theme="dark"] { … }` blocks, of the theme tokens listed below
+  (`--accent: #2457c5;`). A colour may be given once for both modes, as
+  `light-dark(<light>, <dark>)` in `:root`, or in a mode's block. A mode the
+  theme leaves out keeps the built-in value.
+- `@font-face` rules for woff2 files in the repo (see Fonts).
+- comments.
+
+Anything else is dropped and reported with its line: other selectors and
+properties, `@import`, `@media` and other at-rules, `url()` outside
+`@font-face`, `calc()`, `!important`, backslash escapes, and any value of the
+wrong kind or out of bounds. The page never gets your file as written: the
+studio writes its own stylesheet from the values it accepted
+(`/assets/theme.css`), so a theme cannot restyle an element, load anything from
+another site, or get past the studio's Content-Security-Policy, which stays
+`default-src 'self'`.
+
+**Values by kind.**
+
+| Kind | Takes |
+| --- | --- |
+| colour | `#rgb`, `#rrggbb` (and with alpha), `rgb()`, `hsl()`, `oklch()`, `transparent`, `var(--<colour token>)`, `color-mix(in srgb, <colour> [<n>%], <colour> [<n>%])`, and `light-dark(<colour>, <colour>)` in `:root` |
+| length | `px` or `rem`, from 0 to the token's bound; `999px` makes pills |
+| number | a plain number within the token's bounds; a `-tracking` token multiplies the built-in letter spacing, so `0` removes it |
+| weight | 100 to 900 in hundreds, `normal` or `bold` |
+| case | `uppercase`, `none`, `lowercase` or `capitalize` |
+| font | a list of family names: a bundled face (Chakra Petch, JetBrains Mono, Orbitron), a generic family (`system-ui`, `sans-serif`, `serif`, `monospace`, `ui-sans-serif`, `ui-serif`, `ui-monospace`, `ui-rounded`, `cursive`), or a family the theme's own `@font-face` declares |
+| font-role | `var(--font-display)`, `var(--font-body)` or `var(--font-mono)` |
+| shadow | `none`, or up to two of `[inset] <x> <y> [<blur> [<spread>]] <colour>`, lengths in px from -40 to 40 |
+
+**Fonts.** A theme names its own faces with `@font-face`:
+
+```css
+@font-face {
+  font-family: "Brand Sans";
+  src: url("fonts/brand-sans.woff2") format("woff2");
+  font-weight: 100 900; /* a variable font's range, or one weight */
+  font-style: normal;
+}
+:root {
+  --font-body: "Brand Sans", system-ui;
+}
+```
+
+The `url()` is a path relative to the theme file, to a woff2 file (checked by
+its signature, not its name) in the repo, outside `.git` and `.swamp`, of at
+most 2 MB; a theme reads at most 16 faces. The studio serves each from its own
+origin, as `/assets/theme-fonts/<n>.woff2`, under a face name of its own, so a
+theme cannot replace a bundled face. Every font token keeps the role's built-in
+stack after the theme's names, so a face whose file is missing or refused falls
+back to the built-in one, and the report says why.
+
+**When something is wrong.** A theme never breaks the page. Each ignored
+declaration, rule or font keeps its built-in value, and the rest applies; a
+missing, unreadable or oversized theme file (over 64 KB) leaves the built-in
+look. The studio reports what it ignored and why:
+
+- `serve` logs it when it starts and whenever the theme changes;
+- the page shows a **Theme: N notes** button beside the light/dark switch, only
+  when there is something to say; a click lists the notes;
+- `swamp behavior run studio check_theme` gives the same report without serving,
+  for an agent writing a theme;
+- `GET /api/theme` answers it as JSON.
+
+The studio watches the theme file and its fonts while it serves: an edit shows
+on open pages without restarting `serve`.
+
+**Contrast.** Colours that carry meaning are measured against what they sit on
+(WCAG 2 AA) in both modes: text and each role's ink on the panel, raised panel
+and canvas at 4.5:1; each role's line colour, control borders and the journal's
+ticks at 3:1; button, tab and input text on their fills, plain and picked, at
+4.5:1, with a translucent fill measured over what is behind it. A pair is
+measured only when the theme changes one of its colours, and a pair below its
+ratio is a warning, never a refusal. A selected tab with no underline and no
+fill of its own (`--tab-indicator: 0`, `--tab-on-fill: transparent`) is
+reported too, since it would differ by colour alone. The built-in palette meets
+every pair except the journal's ticks, which are lighter than 3:1 on the panel;
+a theme that sets the ticks or the panel is warned about them.
+
+**Through a proxy or a remote serve.** The theme's stylesheet and fonts are
+served beside the page, so they work at `publicOrigin` and under `basePath`. A
+studio reading a remote serve with `server` uses the theme of the studio you
+run, from your repo; nothing is read from the remote serve for it.
+
+**Finding the right token.** Open the studio, inspect an element in your
+browser's developer tools, and look at the custom properties it uses: the names
+are the theme tokens. Change them live there, then copy the values into your
+theme file.
+
+The tokens, with their built-in light and dark values:
+
+<!-- theme-tokens:begin. Generated by deno task build:reference from studio_theme_tokens.ts and studio.css; edit them, not here. -->
+
+#### Surfaces and text
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--ground` | colour | `#eef1ec` | `#030705` | The page behind everything |
+| `--canvas` | colour | `#f7f9f5` | `#050b08` | The graph's canvas and code blocks |
+| `--panel` | colour | `#ffffff` | `#08110c` | Panels, columns and buttons |
+| `--panel-2` | colour | `#edf2ec` | `#0c1811` | Cards and raised rows on a panel |
+| `--rule` | colour | `#d3ddd5` | `#17281f` | Light dividers |
+| `--rule-2` | colour | `#a9bcae` | `#244034` | Card and chip borders |
+| `--text` | colour | `#0e1c14` | `#e4eee8` | Body text |
+| `--text-2` | colour | `#24352b` | `#cbd8d0` | Secondary text |
+| `--muted` | colour | `#46594d` | `#a2b5aa` | Quiet text: unselected tabs, hints |
+| `--faint` | colour | `#56695d` | `#7d9487` | The quietest text: tags, counts |
+| `--hi` | colour | `#0e1c14` | `#fff` | Emphasis brighter than text |
+| `--on-accent` | colour | `#ffffff` | `#021013` | Text on a filled accent |
+| `--control` | colour | `#76897c` | `#4f6b5c` | A control's only edge: input and button borders (3:1) |
+| `--bar-1` | colour | `#ffffff` | `#0a150f` | The header bar's top |
+| `--bar-2` | colour | `#f2f5f0` | `#060d09` | The header bar's bottom |
+| `--dock-1` | colour | `#f7f9f5` | `#07100b` | The docked panel's top |
+| `--dock-2` | colour | `#eef1ec` | `#040906` | The docked panel's bottom |
+| `--brand` | colour | `#e0408e` | `#f062a8` | The wordmark's first word |
+| `--brand-2` | colour | `#0899b8` | `#22d3ee` | The wordmark's second word |
+
+#### Meaning
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--accent` | colour | `#199e00` | `#39ff14` | The choice in effect (view, tab, toggle): borders, strokes and glows (3:1) |
+| `--accent-ink` | colour | `#1b7a0c` | `#39ff14` | The choice in effect (view, tab, toggle): text (4.5:1) |
+| `--accent-2` | colour | `#166a09` | `#2fd10f` | A progress bar's darker stop |
+| `--highlight` | colour | `#0d96aa` | `#22d3ee` | Focus, hover, selection, links, changes: borders, strokes and glows (3:1) |
+| `--highlight-ink` | colour | `#0a6f80` | `#22d3ee` | Focus, hover, selection, links, changes: text (4.5:1) |
+| `--success` | colour | `#199e00` | `#39ff14` | A good state: ready, passed, all clear: borders, strokes and glows (3:1) |
+| `--success-ink` | colour | `#1b7a0c` | `#39ff14` | A good state: ready, passed, all clear: text (4.5:1) |
+| `--warning` | colour | `#dc6505` | `#fb923c` | Warnings, stale notes, parked cards: borders, strokes and glows (3:1) |
+| `--warning-ink` | colour | `#b04a0c` | `#fb923c` | Warnings, stale notes, parked cards: text (4.5:1) |
+| `--danger` | colour | `#f64646` | `#f87171` | Errors, blocked exits, refusals: borders, strokes and glows (3:1) |
+| `--danger-ink` | colour | `#bb2424` | `#f87171` | Errors, blocked exits, refusals: text (4.5:1) |
+| `--danger-text` | colour | `#9a1c1c` | `#fbc4c4` | Text in an error box |
+| `--person` | colour | `#af7f03` | `#fbbf24` | Where a person decides: human gates, waits: borders, strokes and glows (3:1) |
+| `--person-ink` | colour | `#8a5a00` | `#fbbf24` | Where a person decides: human gates, waits: text (4.5:1) |
+| `--person-wash` | colour | `#fbf3df` | `#120e04` | The background of a person's notice |
+| `--person-text` | colour | `#6e4800` | `#f5d98a` | Text on the person wash |
+| `--loop` | colour | `#ed4598` | `#f062a8` | Loops back, overrides, stale pins: borders, strokes and glows (3:1) |
+| `--loop-ink` | colour | `#b3226b` | `#f062a8` | Loops back, overrides, stale pins: text (4.5:1) |
+
+#### Work modes
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--mode-interactive` | colour | `#0d96aa` | `#22d3ee` | Interactive stages: borders, strokes and glows (3:1) |
+| `--mode-interactive-ink` | colour | `#0a6f80` | `#22d3ee` | Interactive stages: text (4.5:1) |
+| `--mode-dispatch` | colour | `#ed4598` | `#f062a8` | Dispatch stages: borders, strokes and glows (3:1) |
+| `--mode-dispatch-ink` | colour | `#b3226b` | `#f062a8` | Dispatch stages: text (4.5:1) |
+| `--mode-workflow` | colour | `#199e00` | `#39ff14` | Workflow stages: borders, strokes and glows (3:1) |
+| `--mode-workflow-ink` | colour | `#1b7a0c` | `#39ff14` | Workflow stages: text (4.5:1) |
+| `--mode-behavior` | colour | `#61920c` | `#bef264` | Behavior stages: borders, strokes and glows (3:1) |
+| `--mode-behavior-ink` | colour | `#4a7310` | `#bef264` | Behavior stages: text (4.5:1) |
+| `--default-tag` | colour | `#61920c` | `#bef264` | The DEFAULT tag on a field: borders, strokes and glows (3:1) |
+| `--default-tag-ink` | colour | `#4a7310` | `#bef264` | The DEFAULT tag on a field: text (4.5:1) |
+
+#### Journal ticks
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--tick` | colour | `#b7c4bb` | `#3d5447` | A plain journal tick |
+| `--tick-record` | colour | `#5fb3c2` | `#1c6b7a` | A recorded product |
+| `--tick-override` | colour | `#d9a93a` | `#8a6a14` | An override |
+| `--tick-move` | colour | `#5cb865` | `#1f7a2a` | A move between stages |
+| `--tick-wait` | colour | `#d3ddd5` | `#2a3a31` | A wait |
+| `--tick-refused` | colour | `#d66a6a` | `#8b2b2b` | A refused move |
+
+#### Effects
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--glow` | number (0 to 1) | `.7` | `1` | How far glows spread: 0 for none, 1 for full |
+
+#### Fonts
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--font-display` | font | `"Orbitron", "Chakra Petch", ui-sans-serif, sans-serif` | same | Headings, tabs and the wordmark |
+| `--font-body` | font | `"Chakra Petch", ui-sans-serif, system-ui, sans-serif` | same | Body text |
+| `--font-mono` | font | `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace` | same | Code, data, keys and buttons |
+
+#### Shape
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--radius` | length (0 to 32px) | `0px` | same | Corners of panels, cards, columns and floating boxes |
+| `--control-radius` | length (0 to 999px) | `0px` | same | Corners of buttons, inputs, switches and tabs (999px: pill) |
+| `--chip-radius` | length (0 to 999px) | `0px` | same | Corners of chips, tags and badges (999px: pill) |
+| `--control-border-width` | length (0 to 3px) | `1px` | same | The border of buttons, inputs and switches |
+| `--panel-shadow` | shadow | `none` | same | Cards and columns: none is flat |
+
+#### Headings and labels
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--heading-font` | font-role | `var(--font-display)` | same | Section headings' font: var(--font-display), body or mono |
+| `--heading-case` | case | `uppercase` | same | Section headings: uppercase, none, lowercase or capitalize |
+| `--heading-tracking` | number (0 to 3) | `1` | same | Section headings' letter spacing, times the built-in |
+| `--label-case` | case | `uppercase` | same | Small labels (field tags, journal kinds, facts) |
+| `--label-tracking` | number (0 to 3) | `1` | same | Small labels' letter spacing, times the built-in |
+
+#### Tabs
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--tab-font` | font-role | `var(--font-display)` | same | Tabs and the view switch: var(--font-display), body or mono |
+| `--tab-weight` | weight | `700` | same | Tab labels' weight |
+| `--tab-case` | case | `uppercase` | same | Tab labels: uppercase, none, lowercase or capitalize |
+| `--tab-tracking` | number (0 to 3) | `1` | same | Tab labels' letter spacing, times the built-in |
+| `--tab-text` | colour | `var(--muted)` | same | An unselected tab's text |
+| `--tab-on-text` | colour | `var(--accent-ink)` | same | The selected tab's text |
+| `--tab-on-fill` | colour | `transparent` | same | The selected tab's fill |
+| `--tab-indicator` | length (0 to 4px) | `2px` | same | The selected tab's underline: 0 for none |
+| `--tab-indicator-color` | colour | `var(--accent)` | same | The selected tab's underline |
+
+#### Buttons and switches
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--button-font` | font-role | `var(--font-mono)` | same | Buttons' font: var(--font-mono), body or display |
+| `--button-weight` | weight | `400` | same | Buttons' weight |
+| `--button-case` | case | `none` | same | Buttons: none, uppercase, lowercase or capitalize |
+| `--button-fill` | colour | `var(--panel)` | same | A button's fill |
+| `--button-fill-2` | colour | `var(--panel-2)` | same | A row button's fill (actions, scenarios, the factory list) |
+| `--button-text` | colour | `var(--text)` | same | A button's text |
+| `--button-border` | colour | `var(--control)` | same | A button's border |
+| `--button-shadow` | shadow | `none` | same | Buttons: none is flat |
+| `--button-hover-border` | colour | `var(--highlight)` | same | A button's border under the pointer |
+| `--button-hover-text` | colour | `var(--highlight-ink)` | same | A button's text under the pointer |
+| `--button-on-fill` | colour | `color-mix(in srgb, var(--accent) 8%, transparent)` | same | A pressed button's or picked option's fill |
+| `--button-on-text` | colour | `var(--accent-ink)` | same | A pressed button's or picked option's text |
+| `--button-on-border` | colour | `var(--accent)` | same | A pressed button's border |
+
+#### Inputs
+
+| Token | Kind | Light | Dark | What it styles |
+| --- | --- | --- | --- | --- |
+| `--input-fill` | colour | `var(--panel)` | same | A text field's fill |
+| `--input-text` | colour | `var(--text)` | same | A text field's text |
+| `--input-border` | colour | `var(--control)` | same | A text field's border |
+
+<!-- theme-tokens:end -->
 
 ## Included files on workers
 

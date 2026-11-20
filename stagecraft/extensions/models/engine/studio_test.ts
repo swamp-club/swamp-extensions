@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertFalse, assertMatch } from "@std/assert";
-import { model as studio } from "./studio.ts";
+import { checkTheme, model as studio, parseThemePath } from "./studio.ts";
 import { STUDIO_TYPE } from "../_lib/engine/studio_server.ts";
 
 Deno.test("studio: the type literal is STUDIO_TYPE", () => {
@@ -104,4 +104,63 @@ Deno.test("studio: serve refuses server together with publicOrigin", () => {
   });
   assertFalse(refused.success);
   assertMatch(refused.error.issues[0].message, /cannot be combined/);
+});
+
+Deno.test("studio: theme is an optional repo-relative .css path (swamp-club #4939)", () => {
+  const args = studio.globalArguments;
+  assertEquals(args.parse({}), {});
+  assertEquals(args.parse({ theme: "studio/theme.css" }), {
+    theme: "studio/theme.css",
+  });
+  for (
+    const theme of [
+      "",
+      "/etc/theme.css",
+      "../theme.css",
+      "studio/../../theme.css",
+      "studio//theme.css",
+      "C:/theme.css",
+      "studio\\theme.css",
+      "studio/theme.yaml",
+    ]
+  ) {
+    assertFalse(args.safeParse({ theme }).success, theme);
+  }
+  assertEquals(parseThemePath("theme.css"), "theme.css");
+});
+
+Deno.test("studio: check_theme is a read, and reports the theme without serving (swamp-club #4939)", async () => {
+  assertEquals(studio.methods.check_theme.kind, "read");
+  const logged: Record<string, unknown>[] = [];
+  const repoDir = new URL("../../../", import.meta.url).pathname;
+  await checkTheme({
+    repoDir,
+    globalArgs: {
+      theme: ".claude/skills/stagecraft/references/examples/studio-theme.css",
+    },
+    logger: { info: (_m, props) => logged.push(props ?? {}) },
+  });
+  const lines = logged.map((p) => String(p.line ?? p.summary));
+  assertMatch(
+    lines[0],
+    /studio theme \.claude\/skills\/stagecraft\/references\/examples\/studio-theme\.css: \d+ token/,
+  );
+  assertEquals(lines.at(-1), "0 problem(s), 0 contrast warning(s)");
+
+  logged.length = 0;
+  await checkTheme({
+    repoDir,
+    globalArgs: {},
+    logger: { info: (_m, p) => logged.push(p ?? {}) },
+  });
+  assertMatch(String(logged.at(-1)?.summary), /no theme/);
+});
+
+Deno.test("studio: its upgrades end at its version and change no arguments (swamp-club #4939)", () => {
+  assertEquals(studio.upgrades.at(-1)?.toVersion, studio.version);
+  for (const upgrade of studio.upgrades) {
+    assertEquals(upgrade.upgradeAttributes({ theme: "a.css" }), {
+      theme: "a.css",
+    });
+  }
 });

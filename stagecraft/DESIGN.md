@@ -75,6 +75,10 @@ extensions/models/
       studio_watch.ts       the studio's file watch, for live reload
       studio_serve.ts       the studio's serve method
       studio_remote.ts      the studio's reads of a remote swamp serve
+      studio_theme.ts       a repo's studio theme: its parser, the stylesheet
+                            the studio writes from it, and contrast checks
+      studio_theme_tokens.ts  the tokens a theme may set, by kind
+      studio_theme_watch.ts the theme serve holds, read again on a change
       work_item_reads.ts    reads of a factory's work items through the data
                             query: the Board's cards, and the waiting
                             method's list made from them
@@ -1757,6 +1761,9 @@ read commands against it (below).
 | `GET /api/tickets/<factory>/<id>`                      | one ticket on the factory's tracker, as the Ticket tab reads a work item's                                               |
 | `GET /f/<factory>/{design,simulate,board}`, `/w/<key>` | the page, at each view's own address                                                                                     |
 | `GET /f/<factory>/ticket/<id>`                         | the page, at a ticket's address                                                                                          |
+| `GET /assets/theme.css`                                | the repo's studio theme, as the studio rewrote it from what it accepted; empty with no theme                             |
+| `GET /assets/theme-fonts/<n>.woff2`                    | the theme's font number `n`, by index, never by a path                                                                   |
+| `GET /api/theme`                                       | the theme report: what applies, what was ignored and why, the contrast warnings, and the digest the page reloads by      |
 
 The page reads the definition at `globalArguments.definition` in that text and
 the saved scenarios at `globalArguments.scenarios`; there is no scenario route
@@ -1777,6 +1784,28 @@ followed, and the file must land in the repo outside any `.git` or `.swamp`
 folder (at any depth, in any case), be a file, be at most 256 KB (checked
 before it is read), and be text; otherwise the route says why. A studio
 reading a remote serve reads no files, so these routes say so there.
+
+**A studio theme** (swamp-club #4939, `studio_theme.ts`,
+`studio_theme_tokens.ts`, `studio_theme_watch.ts`). A repository's studio can
+take one theme, a CSS file the studio's `theme` global argument names. The
+studio reads it with a strict parser of its own: `:root` and
+`:root[data-theme="light"|"dark"]` blocks of the theme tokens, and
+`@font-face` rules for woff2 files in the repo. Every value is checked by its
+token's kind and written back from what was parsed, never copied, so
+`/assets/theme.css` holds nothing a theme wrote but accepted values; anything
+else is dropped, with its line, into the report. The theme file and its fonts
+are read with the refs routes' rules (`repoFileAt`: in the repo, outside `.git`
+and `.swamp`, symlinks followed, size checked before reading: 64 KB for the
+theme, 2 MB a font, 16 faces), and a font must start with the woff2 signature.
+Fonts are served by index under a face name of the studio's own, so a theme
+cannot shadow a bundled face, and each role's built-in stack follows the
+theme's names. Colours are emitted as `light-dark()`, filling a mode the theme
+leaves out from the built-in value, so the light, dark and system switch is
+unchanged; other per-mode values go under the `data-theme` rules and a
+`prefers-color-scheme` rule for the frame before `app.js` runs. `serve` reads
+the theme at startup and again when a watched file changes (both serve modes;
+a remote studio uses the local repo's theme), logs the report, and sends a
+`theme` event, on which the page reloads the stylesheet under a new query.
 
 **Work items are read through swamp's data query** (`ctx.queryData`,
 `_lib/engine/work_item_reads.ts`), never from files, so the Board works
@@ -1953,6 +1982,7 @@ and reveals only files the local account can already read.
 | Reading other files (path traversal)         | A request names a factory, never a path. The only file read is the one swamp's definition repository gives for that factory's model definition                                                                                                                                                                                                                                                                                                                                                                                               |
 | A query changed by a crafted name            | A factory must be one the repo lists, and every name put in a data-query predicate passes `safePart` (letters, digits, `.`, `_`, `-`, no `..`), so no quote or operator reaches the predicate                                                                                                                                                                                                                                                                                                                                                |
 | Scripts from elsewhere                       | CSP `default-src 'self'`, no inline script or style; the fonts are bundled                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| A theme that restyles or loads from outside  | The theme file is never served: the studio writes `/assets/theme.css` from values it parsed and checked by kind (no selectors but `:root`, no properties but theme tokens, no `url()` outside `@font-face`, no `@import`, `calc()`, `!important` or escapes, nested functions bounded); a font is a woff2 file in the repo served from the studio's own origin by index; the CSP is unchanged                                                                                                                                                  |
 
 There is no token or cookie: nothing is written, and the files are ones the
 local account can already read. **If a write route is ever added**, it needs the
@@ -3640,6 +3670,40 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-20: a repository can theme its studio (swamp-club #4939)
+
+**Decision.** A repo's studio takes one theme: a CSS file of theme tokens and
+woff2 `@font-face` rules, named by the studio's `theme` global argument, read
+by a strict parser and rewritten by the studio; see "A studio theme" under The
+studio server and REFERENCE.md, "Studio theme". Colour tokens are named by
+meaning (accent, highlight, success, warning, danger, person, loop, the work
+modes) instead of hue, and buttons, tabs, switches, chips, inputs, headings and
+labels read control tokens (fill, text, border, corner, font, weight, case,
+letter spacing, shadow, the picked state). With no theme the page is as before.
+`check_theme`, a read method, gives the theme report without serving.
+
+**Why.** Teams running a factory want the studio white-labelled to their brand;
+colours and fonts matter most, then how the flat controls look (Seth). He
+chose a checked CSS file over YAML, since the names are the ones DevTools shows
+and a designer can tweak them live, and control tokens over colours-and-corners
+only, with variants from values rather than named presets. One theme per repo;
+viewers keep the light, dark and system switch. Hue names (`--green` meaning
+both "picked" and "passed") could not be themed apart, so green became accent,
+success and the workflow mode; cyan highlight and the interactive mode; and so
+on, rule by rule, with each view's computed styles compared before and after:
+identical. Found in the work: the picked view's glow was clipped once switches
+were rounded by `overflow: hidden`, so their end options round instead; the
+graph's labels and a few page labels were capitals in code, so a theme could not
+set their case, and are now in sentence case with the stylesheet's case token
+(capitals by default); the coloured stripe on a graph tile hid its rounded
+corners, so it is clipped to the frame; plain "wide" buttons (Go, Refresh,
+Copy as scenario, the claim buttons) were the browser's default grey, which no
+theme reached and which was 4.37:1 in dark, so they take the button tokens.
+Contrast is checked by WCAG AA and only warns; the built-in palette meets every
+pair except the journal's ticks (1.4 to 3.8:1 on the panel), which is reported,
+not changed here. The page stays read-only and the CSP is unchanged; the
+stagecraft and studio versions are bumped.
 
 ### 2026-11-20: prompts and skills from files in the repository (swamp-club #4937)
 

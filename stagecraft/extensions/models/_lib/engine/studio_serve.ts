@@ -38,6 +38,7 @@ import {
   swampRunner,
 } from "./studio_remote.ts";
 import { watchStudio } from "./studio_watch.ts";
+import { type ThemeSource, themeSource } from "./studio_theme_watch.ts";
 import { watchWorkItems } from "./studio_work_items.ts";
 import type { QueryData } from "./work_item_reads.ts";
 import type { Logger, MethodOutput } from "./work_item_ops.ts";
@@ -109,6 +110,7 @@ export async function serveStudio(
   publicOrigin?: string,
   remote?: StudioRemote,
   basePath?: string,
+  themePath?: string,
 ): Promise<MethodOutput> {
   // Checked here as well as in the argument schema, so a bad value stops
   // serve before it binds rather than failing each request.
@@ -117,7 +119,7 @@ export async function serveStudio(
   if (remote !== undefined) {
     parseServer(remote.server);
     if (publicOrigin !== undefined) throw new Error(REMOTE_PUBLIC);
-    return await serveRemote(ctx, port, assets, remote, basePath);
+    return await serveRemote(ctx, port, assets, remote, basePath, themePath);
   }
   const repoDir = ctx.repoDir;
   if (repoDir === undefined) {
@@ -160,8 +162,15 @@ export async function serveStudio(
         .map((ref) => join(repoDir, ref.path)),
   );
   // The page hears of file changes from the watch, and of work items from
-  // the poll: one stream carries both.
+  // the poll: one stream carries both, and the theme's changes too.
   const polled = new Set<(event: StudioEvent) => void>();
+  const theme = await serveTheme(
+    ctx,
+    repoDir,
+    assets,
+    themePath,
+    (event) => polled.forEach((listener) => listener(event)),
+  );
   const workItems = query === undefined ? undefined : watchWorkItems(
     query,
     (event) => polled.forEach((listener) => listener(event)),
@@ -206,6 +215,7 @@ export async function serveStudio(
       factories,
       remembered,
       assets,
+      theme,
       events,
       query,
       workItems,
@@ -229,6 +239,7 @@ export async function serveStudio(
     clearInterval(relist);
     clearInterval(poll);
     watcher.close();
+    theme.close();
   }
   return { dataHandles: [] };
 }
@@ -303,6 +314,7 @@ async function serveRemote(
   assets: Readonly<Record<string, StudioAsset>>,
   remote: StudioRemote,
   basePath?: string,
+  themePath?: string,
 ): Promise<MethodOutput> {
   const { server } = remote;
   const paced = pacedRunner(
@@ -407,6 +419,15 @@ async function serveRemote(
       };
     },
   };
+  // The theme is this repo's, read here; nothing is read from the remote
+  // serve for it.
+  const theme = await serveTheme(
+    ctx,
+    ctx.repoDir,
+    assets,
+    themePath,
+    (event) => listeners.forEach((l) => l(event)),
+  );
   try {
     const deps: StudioDeps = {
       repoDir: ctx.repoDir ?? "",
@@ -416,6 +437,7 @@ async function serveRemote(
       factories: NO_FACTORIES,
       remote: factories,
       assets,
+      theme,
       events,
       query,
       workItems,
@@ -431,8 +453,39 @@ async function serveRemote(
   } finally {
     stopped = true;
     clearTimeout(timer);
+    theme.close();
   }
   return { dataHandles: [] };
+}
+
+/**
+ * The repo's studio theme, read now and again when its files change; each
+ * reading is logged, and a change tells the page.
+ */
+function serveTheme(
+  ctx: StudioContext,
+  repoDir: string | undefined,
+  assets: Readonly<Record<string, StudioAsset>>,
+  path: string | undefined,
+  tell: (event: StudioEvent) => void,
+): Promise<ThemeSource> {
+  // Without a repo directory a path would resolve against the working
+  // directory; the built-in look shows instead, and the log says why.
+  if (repoDir === undefined && path !== undefined) {
+    ctx.logger.info("{line}", {
+      line: `studio theme ${path}: not read, since this method context ` +
+        "has no repo directory; the built-in look shows",
+    });
+  }
+  return themeSource({
+    files: denoRepoFiles,
+    repoDir: repoDir ?? "",
+    path: repoDir === undefined ? undefined : path,
+    builtinCss: assets["studio.css"]?.text ?? "",
+    // A template, so braces in a theme problem are never read as one.
+    log: (line) => ctx.logger.info("{line}", { line }),
+    onChange: () => tell({ kind: "theme" }),
+  });
 }
 
 /** The local listing a remote studio never reads. */

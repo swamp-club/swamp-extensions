@@ -59,6 +59,12 @@ This skill covers **authoring** a factory and **driving** its work items.
   to the factory's `scenarios:` list, beside its definition, when you change a
   factory definition or the person names a path to keep, then run `validate`.
   The format: [references/scenarios.md](references/scenarios.md)
+- The studio's look, when the person asks for their own colours, fonts or
+  shapes: copy
+  [references/examples/studio-theme.css](references/examples/studio-theme.css)
+  into the repo, change its tokens, set the studio's `theme` global argument to
+  its path, and run `swamp behavior run <studio> check_theme` until it reports
+  nothing. Every token: REFERENCE.md, "Studio theme".
 
 ## Rules
 

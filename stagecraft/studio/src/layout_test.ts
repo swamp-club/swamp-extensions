@@ -190,9 +190,9 @@ Deno.test("layout: a stage's own status, its enter entry's, or its predecessor's
   });
   const l = layout(loaded.definition, loaded.view);
   assertEquals(l.lanes.map((lane) => lane.label), [
-    "OPEN",
-    "IN PROGRESS",
-    "CLOSED",
+    "Open",
+    "In progress",
+    "Closed",
   ]);
   assertEquals(l.tiles.get("c")!.col, 1);
 });
@@ -233,7 +233,7 @@ Deno.test("layout: without statuses every stage is in one lane with no status", 
   const l = layout(loaded.definition, loaded.view);
   assertEquals(l.lanes.map((lane) => [lane.key, lane.label]), [[
     "",
-    "NO STATUS",
+    "No status",
   ]]);
 });
 

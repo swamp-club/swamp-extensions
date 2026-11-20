@@ -23,7 +23,7 @@
 
 import "./jitless.ts";
 import { render } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Findings } from "./findings.tsx";
 import { fitZoom, Graph } from "./graph.tsx";
 import { BoardMode } from "./board_view.tsx";
@@ -57,6 +57,7 @@ import {
   live,
   loaded,
   loadFactories,
+  loadThemeReport,
   loadTicketPage,
   loadWorkItem,
   markStagesSeen,
@@ -73,6 +74,7 @@ import {
   stale,
   startRoute,
   theme,
+  themeReport,
   themeSetting,
   zoom,
 } from "./state.ts";
@@ -85,7 +87,7 @@ function Bar() {
       <div class="brand" aria-label="Stagecraft Studio">
         <span class="a">STAGECRAFT</span>
         <span class="b">STUDIO</span>
-        <small>READ-ONLY</small>
+        <small>Read-only</small>
       </div>
       <div class="file">
         <label for="factory-pick" class="sr-only">Factory</label>
@@ -106,7 +108,7 @@ function Bar() {
         aria-live="polite"
       >
         <span class="dot" />
-        <b>{live.value ? "LIVE" : "DISCONNECTED"}</b>
+        <b>{live.value ? "Live" : "Disconnected"}</b>
         <span>
           {live.value
             ? "reloads when a file changes"
@@ -117,6 +119,7 @@ function Bar() {
       <GoToItem />
       <ViewNav />
       <ThemePick />
+      <ThemeNote />
       <span class="flash" role="status" aria-live="polite">
         {flashText.value ?? ""}
       </span>
@@ -145,6 +148,74 @@ function ThemePick() {
           {text}
         </button>
       ))}
+    </div>
+  );
+}
+
+/**
+ * What the studio ignored in the repo's theme, and its contrast warnings:
+ * shown only when there is something to say. A click opens the list beside
+ * it; Escape or another click closes it.
+ */
+function ThemeNote() {
+  const [isOpen, setOpen] = useState(false);
+  const report = themeReport.value;
+  const count = report === null
+    ? 0
+    : report.problems.length + report.warnings.length;
+  if (report === null || count === 0) return null;
+  const close = () => setOpen(false);
+  return (
+    <div class="theme-note">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls="theme-note-box"
+        onClick={() => setOpen(!isOpen)}
+        onKeyDown={(e) => e.key === "Escape" && close()}
+      >
+        Theme: {count} {count === 1 ? "note" : "notes"}
+      </button>
+      {isOpen && (
+        <div
+          id="theme-note-box"
+          class="theme-note-box"
+          role="region"
+          aria-label="Theme report"
+          onKeyDown={(e) => e.key === "Escape" && close()}
+        >
+          <p>
+            {report.applied
+              ? `${report.path}: ${report.tokens.length} token(s), ${report.fonts} font(s) in use. The rest keeps the built-in look.`
+              : `${
+                report.path ?? "No theme"
+              }: not in use; the built-in look shows.`}
+          </p>
+          {report.problems.length > 0 && (
+            <>
+              <h3>Ignored</h3>
+              <ul>
+                {report.problems.map((p, i) => (
+                  <li key={`p${i}`}>
+                    {p.line === undefined ? "" : `line ${p.line}: `}
+                    {p.message}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {report.warnings.length > 0 && (
+            <>
+              <h3>Contrast</h3>
+              <ul>
+                {report.warnings.map((w, i) => (
+                  <li key={`w${i}`}>{w.message}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -450,6 +521,7 @@ async function main() {
   // Listen first, so a file saved while the first load is in flight is
   // reloaded rather than missed.
   listen();
+  void loadThemeReport();
   followAddress();
   keepBoardCurrent();
   try {
