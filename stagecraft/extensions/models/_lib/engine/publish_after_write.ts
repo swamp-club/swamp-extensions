@@ -219,18 +219,22 @@ export function datastoreIsV3(swampYaml: string): boolean {
 
 const decoder = new TextDecoder();
 
+/** What a directory is, read from its .swamp.yaml: no swamp repository (an
+ * enrolled worker's empty dispatch directory, for one), or a repository. */
+export async function repoKindOf(dir: string): Promise<RepoKind> {
+  let text: string;
+  try {
+    text = await Deno.readTextFile(`${dir}/.swamp.yaml`);
+  } catch {
+    return "none";
+  }
+  return datastoreIsV3(text) ? "v3" : "repo";
+}
+
 const realSeams: PublishSeams = {
   execPath: () => Deno.execPath(),
   env: () => Deno.env.toObject(),
-  repoKind: async (dir) => {
-    let text: string;
-    try {
-      text = await Deno.readTextFile(`${dir}/.swamp.yaml`);
-    } catch {
-      return "none";
-    }
-    return datastoreIsV3(text) ? "v3" : "repo";
-  },
+  repoKind: repoKindOf,
   spawn: async (binary, args, env, signal) => {
     const out = await new Deno.Command(binary, {
       args,

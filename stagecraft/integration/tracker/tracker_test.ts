@@ -600,6 +600,147 @@ Deno.test("tracker: claim refuses a Lab issue that issue-lifecycle drives in the
 // finishes, the ticket claims a new one under <id>-2.
 // ---------------------------------------------------------------------------
 
+Deno.test("tracker: a status under the key before claim leaves an empty instance, and claim still gives the plain key; a key started by hand still qualifies (#4922)", async () => {
+  await withRepo(async (repo) => {
+    const { stdout } = await repo.swamp([
+      "behavior",
+      "create",
+      BUILTIN_TYPE,
+      "board",
+      "--json",
+    ]);
+    const path = (JSON.parse(stdout) as { path: string }).path;
+    const definition = parseYaml(await Deno.readTextFile(path)) as Record<
+      string,
+      unknown
+    >;
+    definition.globalArguments = { prefix: "cue" };
+    await Deno.writeTextFile(path, stringifyYaml(definition));
+    await repo.factory("entries", entriesDefinition(), { tracker: "board" });
+    const board = (method: string, inputs: Record<string, string>) =>
+      repo.swamp([
+        "behavior",
+        "run",
+        "board",
+        method,
+        ...Object.entries(inputs).flatMap((
+          [k, v],
+        ) => ["--input", `${k}=${v}`]),
+      ]);
+    const file = async (title: string) => {
+      const created = await board("create", { title, body: "b", type: "bug" });
+      const id = created.output.match(/created (cue-[0-9]+) /)?.[1];
+      assert(id !== undefined, created.output);
+      return id;
+    };
+    const claimAndStart = async (id: string) => {
+      const claimed = await board("claim", { issue: id, factory: "entries" });
+      const command = claimed.output.match(/Start it: (swamp .*)$/m);
+      assert(command !== null, claimed.output);
+      const key = claimed.output.match(/is claimed as '([^']+)'/)?.[1];
+      // Claimed, not started: status points at the start command.
+      const waiting = await repo.workItem(String(key), "status", {}, {
+        allowFailure: true,
+      });
+      assert(
+        waiting.output.includes(
+          `work item '${key}' has not started: it is claimed as '${key}' ` +
+            "by tracker 'board'",
+        ),
+        waiting.output,
+      );
+      await repo.swamp(splitWords(command[1]).slice(1));
+      return key;
+    };
+
+    // The driver looks under the key it expects before claiming: swamp
+    // makes an empty instance there, and status refuses.
+    const first = await file("First");
+    const early = await repo.workItem(first, "status", {}, {
+      allowFailure: true,
+    });
+    assert(
+      early.output.includes(`no work item '${first}' in this repository`),
+      early.output,
+    );
+    assertEquals(await claimAndStart(first), first);
+    assertEquals((await repo.run(first)).key, first);
+
+    // A work item started by hand under the next id is a real collision.
+    const second = await file("Second");
+    await repo.workItem(second, "start", { factory: "entries" });
+    assertEquals(await claimAndStart(second), `${second}-board`);
+  });
+});
+
+Deno.test("tracker: two trackers reaching one id: a key the other has reserved, not started, is qualified (#4922)", async () => {
+  const fake = swampClubFake();
+  const issue = String(LAB_ISSUE);
+  try {
+    await withRepo(async (repo) => {
+      await labAdapter(repo, fake.url);
+      const { stdout } = await repo.swamp([
+        "behavior",
+        "create",
+        BUILTIN_TYPE,
+        "board",
+        "--json",
+      ]);
+      const path = (JSON.parse(stdout) as { path: string }).path;
+      const definition = parseYaml(await Deno.readTextFile(path)) as Record<
+        string,
+        unknown
+      >;
+      definition.globalArguments = { prefix: "cue" };
+      await Deno.writeTextFile(path, stringifyYaml(definition));
+      await repo.factory(
+        "team",
+        {
+          ...(await readExample(MINIMAL)).definition,
+          tracker: { kind: "swamp-club" },
+        },
+        { tracker: "lab", publish: "manual" },
+      );
+      await repo.factory("entries", entriesDefinition(), { tracker: "board" });
+      const run = (instance: string, method: string, inputs: string[][]) =>
+        repo.swamp([
+          "behavior",
+          "run",
+          instance,
+          method,
+          ...inputs.flatMap(([k, v]) => ["--input", `${k}=${v}`]),
+        ]);
+
+      // The Lab reserves lab-<n> and does not start it.
+      const lab = await run("lab", "claim", [["issue", `#${issue}`], [
+        "factory",
+        "team",
+      ]]);
+      assert(
+        lab.output.includes(`is claimed as 'lab-${issue}'`),
+        lab.output,
+      );
+      // The built-in tracker files a ticket under the same id.
+      await run("board", "create", [
+        ["title", "Same id"],
+        ["body", "b"],
+        ["type", "bug"],
+        ["id", `LAB-${issue}`],
+      ]);
+      const board = await run("board", "claim", [["issue", `lab-${issue}`], [
+        "factory",
+        "entries",
+      ]]);
+      assert(
+        board.output.includes(`is claimed as 'lab-${issue}-board'`),
+        board.output,
+      );
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
 Deno.test("tracker: the built-in tracker files a ticket, claims it and takes a work item's history, with no network", async () => {
   await withRepo(async (repo) => {
     const { stdout } = await repo.swamp([

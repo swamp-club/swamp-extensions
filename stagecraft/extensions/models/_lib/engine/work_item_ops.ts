@@ -96,12 +96,15 @@ import {
   loadRun,
   recordProduct,
   type ResourceContext,
+  RUN_NAME,
+  RUN_SPEC,
   type RunStore,
   startRun,
   update,
   writeCheckpoint,
 } from "./run_store.ts";
 import { SWAMP_NAME_MAX_LENGTH } from "./swamp_names.ts";
+import { noWorkItemRefusal } from "./not_found.ts";
 import {
   publishLines,
   type PublishOutcome,
@@ -162,6 +165,9 @@ export interface MethodContextLike extends ResourceContext {
 export interface ModelDataRecord {
   /** The instance the record belongs to; queryData gives it. */
   modelName?: string;
+  /** Its definition's id and type; queryData gives them. */
+  modelId?: string;
+  modelType?: string;
   name?: string;
   version: number;
   isLatest?: boolean;
@@ -777,12 +783,154 @@ export function nthKey(base: string, n: number, qualifier?: string): string {
     sequence;
 }
 
-/** Whether no definition uses this name yet, so a work item may take it. */
+/**
+ * Whether a work item may take this name: no definition uses it, or only a
+ * work item that never started does (DESIGN.md, "Keys are stagecraft's").
+ * swamp creates an instance for any method run under a name it lacks, so a
+ * status or a write under a key not claimed yet leaves an empty one; it must
+ * not push the ticket onto `<key>-<tracker>`. A definition of any other type
+ * takes the name, and so does a work item with a run record. A context that
+ * cannot read data counts any definition, as before.
+ */
 export async function keyIsFree(
-  ctx: { definitionRepository?: DefinitionLookup },
+  ctx: {
+    definitionRepository?: DefinitionLookup;
+    readModelData?: DataReadingContext["readModelData"];
+  },
   name: string,
 ): Promise<boolean> {
-  return await ctx.definitionRepository?.findByNameGlobal(name) == null;
+  const found = await ctx.definitionRepository?.findByNameGlobal(name);
+  if (found == null) return true;
+  if (typeNameOf(found.type) !== WORK_ITEM_TYPE) return false;
+  if (ctx.readModelData === undefined) return false;
+  return (await ownRunRecords(ctx, name)).length === 0;
+}
+
+/**
+ * A work item's own run records, newest first. Only a record whose own key
+ * is this key counts: swamp's readModelData labels every record it returns
+ * with the name asked for, including data it attributes to that name from
+ * an earlier definition.
+ */
+export async function ownRunRecords(
+  ctx: { readModelData?: DataReadingContext["readModelData"] },
+  key: string,
+): Promise<ModelDataRecord[]> {
+  if (ctx.readModelData === undefined) {
+    throw new Error("this method context cannot read another model's data");
+  }
+  return (await ctx.readModelData(key, RUN_SPEC))
+    .filter((r) => r.name === RUN_NAME && recordObject(r)?.key === key)
+    .sort((a, b) => b.version - a.version);
+}
+
+/** What scoping query rows to this repository reads from the context. */
+export interface QueryingContext {
+  definitionRepository?: DefinitionLookup;
+  queryData?(predicate: string): Promise<unknown[]>;
+}
+
+/**
+ * The rows, of a data query, that belong to this repository's instances: a
+ * query reaches every repository sharing the datastore, and no predicate
+ * field names the repository. A row is kept when this repository resolves
+ * its model name to a definition (of `type`, when given) whose id is the
+ * row's modelId. A definition that carries no id (a remote worker's plain
+ * object) cannot be told apart, so its rows are kept.
+ */
+export async function inThisRepository(
+  ctx: QueryingContext,
+  rows: readonly ModelDataRecord[],
+  type?: string,
+): Promise<ModelDataRecord[]> {
+  const lookup = ctx.definitionRepository;
+  if (lookup === undefined) return [];
+  const owners = new Map<string, { id: unknown; type: string } | null>();
+  const kept: ModelDataRecord[] = [];
+  for (const row of rows) {
+    const name = row.modelName;
+    if (typeof name !== "string") continue;
+    if (!owners.has(name)) {
+      const found = await lookup.findByNameGlobal(name);
+      owners.set(
+        name,
+        found === null ? null : {
+          id: (found.definition as { id?: unknown } | null)?.id,
+          type: typeNameOf(found.type),
+        },
+      );
+    }
+    const owner = owners.get(name);
+    if (owner == null) continue;
+    if (type !== undefined && owner.type !== type) continue;
+    if (typeof owner.id === "string" && owner.id !== row.modelId) continue;
+    kept.push(row);
+  }
+  return kept;
+}
+
+/** The resource spec of a tracker's ticket index records (DESIGN.md, "Start
+ * from a ticket"); the tracker layer writes them, the engine only reads. */
+export const TICKET_INDEX_SPEC = "ticket";
+
+/**
+ * The latest ticket index record of every tracker instance in this
+ * repository: each names the key its ticket reserved or started.
+ */
+export async function ticketIndexRecords(
+  ctx: QueryingContext,
+): Promise<ModelDataRecord[]> {
+  if (ctx.queryData === undefined) return [];
+  return await inThisRepository(
+    ctx,
+    (await ctx.queryData(
+      `specName == "${TICKET_INDEX_SPEC}" && isLatest == true`,
+    )) as ModelDataRecord[],
+  );
+}
+
+/**
+ * The ticket that has claimed `key` and not started it, if a tracker's index
+ * here names it: the tracker instance and the ticket's display id.
+ */
+export async function claimOf(
+  ctx: QueryingContext,
+  key: string,
+): Promise<{ tracker: string; display?: string } | null> {
+  for (const row of await ticketIndexRecords(ctx)) {
+    const data = recordObject(row);
+    if (data?.key !== key || typeof row.modelName !== "string") continue;
+    return {
+      tracker: row.modelName,
+      ...(typeof data.display === "string" ? { display: data.display } : {}),
+    };
+  }
+  return null;
+}
+
+/**
+ * The keys of this repository's started work items: each work item whose
+ * latest run record names it. Read for the refusal of a key with no work
+ * item, so a typo or a qualified key (`cue-15-cue-board`) can be offered.
+ */
+export async function startedWorkItems(
+  ctx: QueryingContext,
+): Promise<string[]> {
+  if (ctx.queryData === undefined) return [];
+  const rows = (await ctx.queryData(
+    `modelType == "${WORK_ITEM_TYPE}" && specName == "${RUN_SPEC}" && ` +
+      `name == "${RUN_NAME}" && isLatest == true`,
+  )) as ModelDataRecord[];
+  const own = rows.filter((r) =>
+    typeof r.modelName === "string" && recordObject(r)?.key === r.modelName
+  );
+  return [
+    ...new Set(
+      (await inThisRepository(ctx, own, WORK_ITEM_TYPE)).map((r) =>
+        r.modelName as string
+      ),
+    ),
+  ];
 }
 
 // Record names and query predicates are built from ids, keys and factory
@@ -952,8 +1100,16 @@ async function open(ctx: MethodContextLike, env: Env): Promise<Session> {
   const base = contextStore(ctx, handles);
   const run = await loadRun(base);
   if (run === null) {
+    // A key with no run is a typo or the wrong repository far more often
+    // than work not begun, so the refusal never suggests start: that would
+    // begin a second, empty work item (swamp-club #4922, #4359).
     throw new Error(
-      "the work item has not started; run start with --input factory=<factory>",
+      await noWorkItemRefusal(
+        (ctx as { repoDir?: unknown }).repoDir,
+        selfName(ctx),
+        () => startedWorkItems(ctx),
+        () => claimOf(ctx, selfName(ctx)),
+      ),
     );
   }
   const pinned = await readPinned(ctx, run);

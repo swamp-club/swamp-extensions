@@ -148,7 +148,13 @@ export interface FakeSwamp {
   /** Definitions by name: raw globalArguments plus the model type. */
   definitions: Map<
     string,
-    { globalArguments: unknown; type: string; remote?: boolean }
+    {
+      globalArguments: unknown;
+      type: string;
+      remote?: boolean;
+      /** The definition's id, which query rows carry as modelId. */
+      id?: string;
+    }
   >;
   /** Evaluated globalArgs per instance, as a method sees them. */
   globalArgs: Map<string, Record<string, unknown>>;
@@ -293,12 +299,17 @@ export function fakeSwamp(): FakeSwamp {
         return Promise.resolve(records);
       },
       // Like swamp's data query: a CEL predicate over every version of every
-      // record, by modelName, specName, name and version. Reaches history.
+      // record, by modelName, modelType, modelId, specName, name, version and
+      // isLatest. Reaches history (swamp restricts a predicate that names
+      // neither version nor isLatest to the latest; ask with isLatest).
       queryData: (predicate) => {
         const records: ModelDataRecord[] = [];
         for (const [modelName, map] of resources) {
           for (const [resource, versions] of map) {
             const specName = specs.get(modelName)?.get(resource) ?? "";
+            const owner = definitions.get(modelName);
+            const modelType = owner?.type ?? "";
+            const modelId = owner?.id ?? "";
             versions.forEach((data, i) => {
               // swamp's model("<name>") resolves a model in this
               // repository; the fake has one namespace, so it is the name.
@@ -309,14 +320,19 @@ export function fakeSwamp(): FakeSwamp {
                 ),
                 {
                   modelName,
+                  modelType,
+                  modelId,
                   specName,
                   name: resource,
                   version: i + 1,
+                  isLatest: i === versions.length - 1,
                 },
               );
               if (hit !== true) return;
               records.push({
                 modelName,
+                modelType,
+                modelId,
                 name: resource,
                 version: i + 1,
                 isLatest: i === versions.length - 1,
@@ -335,7 +351,10 @@ export function fakeSwamp(): FakeSwamp {
           // A remote worker receives a plain object with _globalArguments.
           const definition = found.remote === true
             ? { _globalArguments: structuredClone(found.globalArguments) }
-            : { globalArguments: structuredClone(found.globalArguments) };
+            : {
+              ...(found.id === undefined ? {} : { id: found.id }),
+              globalArguments: structuredClone(found.globalArguments),
+            };
           return Promise.resolve({
             definition,
             type: { raw: found.type, normalized: found.type.toLowerCase() },

@@ -34,6 +34,7 @@ import {
   type MethodContextLike,
   recordProductMethod,
   retargetMethod,
+  startedWorkItems,
   startWorkItem,
   summary,
   WORK_ITEM_TYPE,
@@ -617,6 +618,137 @@ Deno.test("dispatch: a dispatch stage records the subagent prompts it prints", a
   // never sends it.
   const statusAt = summary.indexOf(`\n${ITEM}: active at stage 'plan-review'`);
   assert(statusAt > summary.lastIndexOf("--- end subagent 1 prompt ---"));
+});
+
+// --- a key with no work item (swamp-club #4922, #4359) -------------------------
+
+Deno.test("no work item: writes, status and summary under an unknown key say where they looked, list similar keys and never suggest start", async () => {
+  const swamp = await started();
+  await call(swamp, "start", { factory: "team" }, "cue-15-cue-board");
+  // swamp keeps a definition for each instance a method ran under.
+  for (const name of [ITEM, "cue-15-cue-board"]) {
+    swamp.definitions.set(name, { globalArguments: {}, type: WORK_ITEM_TYPE });
+  }
+  const expectation = await expected(swamp);
+  const attempts: [MethodName, Record<string, unknown>][] = [
+    ["status", {}],
+    ["summary", {}],
+    ["record_artifact", { name: "plan", payload: "{}", ...expectation }],
+    ["advance", { transition: "submit", ...expectation }],
+  ];
+  for (const [method, raw] of attempts) {
+    const error = await assertRejects(
+      () => call(swamp, method, raw, "cue-15"),
+      Error,
+    );
+    assertEquals(
+      error.message,
+      "no work item 'cue-15' in this repository. It may be in another " +
+        "one: run the command from that repository, or pass --repo-dir " +
+        "<path>. Work items here with a similar key: cue-15-cue-board.",
+      method,
+    );
+    assert(!/\bstart\b/.test(error.message), error.message);
+  }
+  assertEquals(swamp.versionsWritten("cue-15"), 0, "nothing written");
+  // A typo one edit away is found too.
+  const typo = await assertRejects(
+    () => call(swamp, "status", {}, `${ITEM.slice(0, -1)}x`),
+    Error,
+  );
+  assert(typo.message.endsWith(`similar key: ${ITEM}.`), typo.message);
+});
+
+Deno.test("no work item: a key a tracker has claimed and not started says so, and names the start command claim printed", async () => {
+  const swamp = await started();
+  swamp.definitions.set("board", { globalArguments: {}, type: "other" });
+  await swamp.context("board").writeResource?.("ticket", "ticket-cue-7", {
+    tracker: "builtin",
+    issue: "cue-7",
+    display: "cue-7",
+    key: "cue-7",
+    factory: "team",
+    claimedAt: "2026-11-19T00:00:00.000Z",
+    previous: [],
+  });
+  const error = await assertRejects(
+    () => call(swamp, "status", {}, "cue-7"),
+    Error,
+  );
+  assertEquals(
+    error.message,
+    "work item 'cue-7' has not started: it is claimed as 'cue-7' by " +
+      "tracker 'board' (ticket cue-7); run the start command claim " +
+      "printed, or claim the ticket again to print it",
+  );
+});
+
+Deno.test("no work item: nothing similar, or a query that fails, leaves the list out", async () => {
+  const swamp = await started();
+  const plain = "no work item 'zzz-1' in this repository. It may be in " +
+    "another one: run the command from that repository, or pass " +
+    "--repo-dir <path>.";
+  await assertRejects(() => call(swamp, "status", {}, "zzz-1"), Error, plain);
+  const ctx = swamp.context("zzz-1");
+  ctx.queryData = () => Promise.reject(new Error("query down"));
+  const error = await assertRejects(
+    () => describeStatus(ctx, systemEnv),
+    Error,
+  );
+  assertEquals(error.message, plain);
+});
+
+Deno.test("started work items: this repository's work items whose latest run names them, from one query that asks for the latest", async () => {
+  const predicates: string[] = [];
+  const run = (modelName: string, modelId: string, key = modelName) => ({
+    modelName,
+    modelId,
+    name: "run",
+    version: 3,
+    content: { key },
+  });
+  const ids: Record<string, { id?: string; type: string }> = {
+    "cue-1": { id: "id-1", type: WORK_ITEM_TYPE },
+    "cue-2": { id: "id-2", type: WORK_ITEM_TYPE },
+    "cue-3": { id: "id-3", type: WORK_ITEM_TYPE },
+    "cue-4": { id: "id-4", type: "@acme/other" },
+    "cue-6": { type: WORK_ITEM_TYPE },
+  };
+  const keys = await startedWorkItems({
+    queryData: (predicate) => {
+      predicates.push(predicate);
+      return Promise.resolve([
+        run("cue-1", "id-1"),
+        // Another repository sharing the datastore: same name, other id.
+        run("cue-2", "id-of-another-repo"),
+        // Data swamp attributes to a name from an earlier definition.
+        run("cue-3", "id-3", "cue-30"),
+        // This repository has the name under another type.
+        run("cue-4", "id-4"),
+        // No definition here at all.
+        run("cue-5", "id-5"),
+        // A remote worker's definition carries no id: kept.
+        { ...run("cue-6", "id-6"), content: JSON.stringify({ key: "cue-6" }) },
+        run("cue-1", "id-1"),
+      ]);
+    },
+    definitionRepository: {
+      findByNameGlobal: (name) => {
+        const found = ids[name];
+        return Promise.resolve(
+          found === undefined ? null : {
+            definition: found.id === undefined ? {} : { id: found.id },
+            type: found.type,
+          },
+        );
+      },
+    },
+  });
+  assertEquals(keys.sort(), ["cue-1", "cue-6"]);
+  assertEquals(predicates, [
+    `modelType == "${WORK_ITEM_TYPE}" && specName == "run" && ` +
+    'name == "run" && isLatest == true',
+  ]);
 });
 
 // --- what a write prints ----------------------------------------------------------

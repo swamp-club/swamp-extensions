@@ -224,6 +224,69 @@ Deno.test("cli: start, status, a rejected payload and a stale write", async () =
   });
 });
 
+Deno.test("cli: a key with no work item, here or from another repository, names the repository and never suggests start (#4922, #4359)", async () => {
+  await withRepo(async (repo) => {
+    const key = await started(repo);
+    // A typo: one character off.
+    const typo = `${key.slice(0, -1)}x`;
+    const here = await repo.workItem(typo, "status", {}, {
+      allowFailure: true,
+    });
+    assertNotEquals(here.code, 0);
+    assert(
+      here.output.includes(
+        `no work item '${typo}' in this repository (${repo.dir})`,
+      ),
+      here.output,
+    );
+    assert(here.output.includes("--repo-dir <path>"), here.output);
+    assert(
+      here.output.includes(`Work items here with a similar key: ${key}.`),
+      here.output,
+    );
+    // A write that passes its expectation reaches the same refusal.
+    const write = await repo.workItem(typo, "record_artifact", {
+      name: "plan",
+      payload: "{}",
+      ...await repo.expected(key),
+    }, { allowFailure: true });
+    assert(
+      write.output.includes(`no work item '${typo}' in this repository`),
+      write.output,
+    );
+    for (const output of [here.output, write.output]) {
+      assert(!output.includes("run start"), output);
+    }
+
+    await withRepo(async (other) => {
+      const there = await other.workItem(key, "status", {}, {
+        allowFailure: true,
+      });
+      assertNotEquals(there.code, 0);
+      assert(
+        there.output.includes(
+          `no work item '${key}' in this repository (${other.dir}). It may ` +
+            "be in another one: run the command from that repository, or " +
+            "pass --repo-dir <path>.",
+        ),
+        there.output,
+      );
+      assert(!there.output.includes("similar key"), there.output);
+      // --repo-dir reaches the work item.
+      const reached = await other.swamp([
+        "behavior",
+        "run",
+        WORK_ITEM_TYPE,
+        "status",
+        key,
+        "--repo-dir",
+        repo.dir,
+      ]);
+      assert(reached.output.includes("stage 'plan'"), reached.output);
+    });
+  });
+});
+
 // swamp evaluates a plain --input, so a vault reference in payload text
 // reaches the method as the secret, and swamp redacts the secret when it
 // stores the payload. The engine reads the stored payload back and refuses one

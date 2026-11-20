@@ -26,6 +26,7 @@ import {
   systemEnv,
   workItemModel as workItem,
 } from "../_lib/engine/tracker_testing.ts";
+import { WORK_ITEM_TYPE } from "../_lib/engine/tracker.ts";
 import {
   nextKey,
   startCommand,
@@ -634,6 +635,104 @@ Deno.test("claim: a key another work item has is qualified by the tracker instan
   // abc-12-2 is free, but the ticket's keys stay one family.
   await claim(swamp, methods, { issue: "T1", factory: "team" });
   assertEquals(index(swamp).at(-1)?.key, `abc-12-${TRACKER}-2`);
+});
+
+Deno.test("claim: a never-started work item does not take the key, so the plain key is used", async () => {
+  // swamp makes an instance for a status or a write under a key not claimed
+  // yet; one holding nothing, and one a failed start left data in, are both
+  // free, as start itself takes either (swamp-club #4922).
+  for (const leftover of [undefined, { factory: "team" }]) {
+    const swamp = await withFactories();
+    swamp.definitions.set("abc-12", {
+      globalArguments: {},
+      type: WORK_ITEM_TYPE,
+    });
+    if (leftover !== undefined) {
+      await swamp.context("abc-12").writeResource?.(
+        "definition",
+        "definition",
+        leftover,
+      );
+    }
+    await claim(swamp, ticketShown("ABC-12").methods, {
+      issue: "T1",
+      factory: "team",
+    });
+    assertEquals(index(swamp)[0].key, "abc-12");
+    await start(swamp, "abc-12", "team", {
+      test: "T1",
+      "test.display": "ABC-12",
+    });
+  }
+});
+
+Deno.test("claim: a work item that started still takes the key, so it is qualified", async () => {
+  const swamp = await withFactories();
+  swamp.definitions.set("abc-12", {
+    globalArguments: {},
+    type: WORK_ITEM_TYPE,
+  });
+  // Started by hand, for other work.
+  await start(swamp, "abc-12", "team", {});
+  await claim(swamp, ticketShown("ABC-12").methods, {
+    issue: "T1",
+    factory: "team",
+  });
+  assertEquals(index(swamp)[0].key, `abc-12-${TRACKER}`);
+});
+
+Deno.test("claim: a key another tracker's ticket has reserved, not started, is taken, so two trackers sharing a prefix never both get it", async () => {
+  const swamp = await withFactories();
+  // A second tracker instance here, same prefix: it claimed its own ABC-12
+  // as abc-12 and has not started it.
+  swamp.definitions.set("linear-b", { globalArguments: {}, type: "other" });
+  await swamp.context("linear-b").writeResource?.(TICKET_SPEC, "ticket-B1", {
+    tracker: "linear",
+    issue: "B1",
+    display: "ABC-12",
+    key: "abc-12",
+    factory: "team",
+    claimedAt: NOW.toISOString(),
+    previous: [],
+  });
+  await claim(swamp, ticketShown("ABC-12").methods, {
+    issue: "T1",
+    factory: "team",
+  });
+  assertEquals(index(swamp)[0].key, `abc-12-${TRACKER}`);
+});
+
+Deno.test("claim: a ticket index another repository holds, or that cannot be read, reserves nothing here", async () => {
+  // An instance this repository has no definition for: the datastore is
+  // shared with another repository, whose keys are its own.
+  const swamp = await withFactories();
+  await swamp.context("elsewhere").writeResource?.(TICKET_SPEC, "ticket-B1", {
+    key: "abc-12",
+  });
+  await claim(swamp, ticketShown("ABC-12").methods, {
+    issue: "T1",
+    factory: "team",
+  });
+  assertEquals(index(swamp)[0].key, "abc-12");
+
+  // A query that fails warns, and only started work items count.
+  const failing = await withFactories();
+  const context = failing.context.bind(failing);
+  failing.context = (name, by) => {
+    const ctx = context(name, by);
+    ctx.queryData = () => Promise.reject(new Error("query down"));
+    return ctx;
+  };
+  await claim(failing, ticketShown("ABC-12").methods, {
+    issue: "T1",
+    factory: "team",
+  });
+  assertEquals(index(failing)[0].key, "abc-12");
+  assert(
+    failing.logs.some((l) =>
+      String(l.props?.warning).includes("could not read the other tickets")
+    ),
+  );
 });
 
 Deno.test("claim: refused, with the reason, when the qualified key is taken too", async () => {

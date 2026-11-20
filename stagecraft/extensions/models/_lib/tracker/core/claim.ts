@@ -31,15 +31,20 @@ import {
   type DataReadingContext,
   keyIsFree,
   loadFactoryDefinition,
+  type ModelDataRecord,
   nthKey,
+  ownRunRecords,
   parseRun,
-  RUN_SPEC,
+  type QueryingContext,
+  recordObject,
   type RunRecord,
   shellQuote,
+  TICKET_INDEX_SPEC,
+  ticketIndexRecords,
   WORK_ITEM_TYPE,
 } from "../../engine/tracker.ts";
 
-export const TICKET_SPEC = "ticket";
+export const TICKET_SPEC = TICKET_INDEX_SPEC;
 
 export const TicketClaimSchema = z.object({
   tracker: z.string(),
@@ -120,23 +125,16 @@ export function startCommand(
 }
 
 /**
- * The work item's run record, or null when it has not started. Only a record
- * whose own key is this key counts: swamp's readModelData labels every record
- * it returns with the name asked for, including data it attributes to that
- * name from an earlier definition.
+ * The work item's run record, or null when it has not started: its own run
+ * records only, as keyIsFree counts them (ownRunRecords).
  */
 export async function readClaimedRun(
   ctx: ClaimContext,
   key: string,
 ): Promise<RunRecord | null> {
-  if (ctx.readModelData === undefined) {
-    throw new Error("this method context cannot read another model's data");
-  }
-  const records = (await ctx.readModelData(key, RUN_SPEC))
-    .filter((r) => r.attributes?.key === key)
-    .sort((a, b) => b.version - a.version);
+  const records = await ownRunRecords(ctx, key);
   if (records.length === 0) return null;
-  const parsed = parseRun(records[0].attributes);
+  const parsed = parseRun(recordObject(records[0]));
   if (!parsed.ok) {
     throw new Error(
       `work item '${key}' has a run record claim cannot read: ${
@@ -315,7 +313,10 @@ export async function claimTicket(
   // of the key.
   await loadFactoryDefinition(ctx, req.factory);
   // The key is for reading only; externalRefs is the link.
-  const key = await nextKey(ctx, req.base, req.qualifier, previous);
+  const key = await nextKey(ctx, req.base, req.qualifier, previous, {
+    instance: ctx.definition?.name,
+    record: req.recordName,
+  });
   // The index first: a crash before the work item starts leaves a
   // reservation that the next claim hands back.
   const handle = await ctx.writeResource(
@@ -444,16 +445,19 @@ export async function moveClaim(
 /**
  * The key for a ticket's next work item: the base for its first, `<base>-<n>`
  * for its nth (DESIGN.md, "Keys are stagecraft's"). When another work item
- * already has that name, the tracker instance's name qualifies it
+ * already has that name, or another ticket's index record in this
+ * repository has reserved it, the tracker instance's name qualifies it
  * (`abc-12-linear`), and a ticket whose earlier key was qualified keeps the
  * qualifier, so one ticket's keys stay one family. Refused when the
- * qualified key is taken too.
+ * qualified key is taken too. `self` is this ticket's own index record,
+ * which never reserves a key against it.
  */
 export async function nextKey(
-  ctx: ClaimContext,
+  ctx: ClaimContext & QueryingContext,
   base: string,
   qualifier: string,
   previous: readonly string[],
+  self?: { instance?: string; record: string },
 ): Promise<string> {
   const n = previous.length + 1;
   const qualified = nthKey(base, 1, qualifier);
@@ -462,15 +466,50 @@ export async function nextKey(
     previous.some((k) =>
       k === qualified || new RegExp(`^${qualified}-[0-9]+$`).test(k)
     );
+  const reserved = await reservedKeys(ctx, self);
+  const free = async (key: string) =>
+    !reserved.has(key) && await keyIsFree(ctx, key);
   const plain = nthKey(base, n);
-  if (!keepsQualifier && await keyIsFree(ctx, plain)) return plain;
+  if (!keepsQualifier && await free(plain)) return plain;
   const key = nthKey(base, n, qualifier);
-  if (await keyIsFree(ctx, key)) return key;
+  if (await free(key)) return key;
   throw new Error(
     `the keys '${plain}' and '${key}' are both taken by other work items, ` +
       "so nothing was claimed; two trackers with the same prefix reached the " +
       "same id. Give one of them another prefix (its prefix global argument)",
   );
+}
+
+/**
+ * The keys other tickets' index records in this repository name, on any
+ * tracker instance: reserved and not started yet, or started (those a run
+ * record takes anyway). Without it, two trackers sharing a prefix could
+ * both reserve one plain key before either starts. A context that cannot
+ * query gives none, as before; so does a query that fails, which is logged.
+ */
+async function reservedKeys(
+  ctx: ClaimContext & QueryingContext,
+  self?: { instance?: string; record: string },
+): Promise<Set<string>> {
+  if (ctx.queryData === undefined) return new Set();
+  let rows: ModelDataRecord[];
+  try {
+    rows = await ticketIndexRecords(ctx);
+  } catch (error) {
+    ctx.logger.info("{warning}", {
+      warning: `could not read the other tickets' reserved keys (${
+        error instanceof Error ? error.message : String(error)
+      }); only work items that started count as taken`,
+    });
+    return new Set();
+  }
+  const keys = new Set<string>();
+  for (const row of rows) {
+    if (row.modelName === self?.instance && row.name === self?.record) continue;
+    const key = recordObject(row)?.key;
+    if (typeof key === "string") keys.add(key);
+  }
+  return keys;
 }
 
 /** Why a factory does not load, or null when it does. */

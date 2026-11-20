@@ -267,6 +267,54 @@ Deno.test("studio: with server set, serve shows a remote serve's factory and boa
   });
 });
 
+Deno.test("no work item: with --server, a key the serve does not have names the serve's repository (#4922)", async () => {
+  await withRepo(async (served) => {
+    await served.factory("team", {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      stages: [
+        {
+          id: "review",
+          initial: true,
+          work: { mode: "interactive", systemPrompt: "Review it." },
+          transitions: [{ name: "ship", to: "done" }],
+        },
+        { id: "done", terminal: true },
+      ],
+    });
+    await served.workItem("team-1", "start", { factory: "team" });
+    const remote = await swampServe(served);
+    try {
+      await withRepo(async (local) => {
+        const refused = await within(
+          120_000,
+          "status on the serve",
+          local.swamp([
+            "behavior",
+            "run",
+            WORK_ITEM_TYPE,
+            "status",
+            "team-9",
+            "--server",
+            remote.url,
+          ], { allowFailure: true }),
+        );
+        assert(refused.code !== 0, refused.output);
+        assertMatch(
+          refused.output,
+          new RegExp(
+            `no work item 'team-9' in this repository \\(${
+              served.dir.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            }\\)`,
+          ),
+        );
+        assertMatch(refused.output, /similar key: team-1\./);
+      });
+    } finally {
+      await stop(remote.child, remote.outputs);
+    }
+  });
+});
+
 Deno.test("waiting: with --server, the factory's waiting method lists the serve's work items held by a person, while a work item starts beside it", async () => {
   await withRepo(async (served) => {
     // A factory whose first exit only a person opens: a started item is held.

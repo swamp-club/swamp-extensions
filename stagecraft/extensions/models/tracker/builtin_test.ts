@@ -158,9 +158,13 @@ Deno.test("builtin model: a supplied id another tracker's ticket or a work item 
     origin: "builtin",
     id: "ops-12",
   });
+  // A work item that started: its run record names it.
   swamp.definitions.set("sremon-7", {
     globalArguments: {},
     type: "@swamp/stagecraft/work-item",
+  });
+  await swamp.context("sremon-7").writeResource?.("run", "run", {
+    key: "sremon-7",
   });
   for (
     const [id, says] of [
@@ -177,6 +181,29 @@ Deno.test("builtin model: a supplied id another tracker's ticket or a work item 
   }
   assertEquals(record(swamp, "issue-ops-12"), undefined);
   assertEquals(record(swamp, "issue-sremon-7"), undefined);
+});
+
+Deno.test("builtin model: an id only a never-started work item has is not taken, by a supplied id or by the counter", async () => {
+  const swamp = withArgs({ prefix: "cue" });
+  await call(swamp, "create", { title: "x", body: "y", type: "bug" });
+  assertEquals(record(swamp, "issue-cue-1")?.at(-1)?.id, "cue-1");
+  // What a status or a write under a key not claimed yet leaves: swamp
+  // created the instance, and it holds no run record (swamp-club #4922).
+  for (const name of ["sremon-7", "cue-2"]) {
+    swamp.definitions.set(name, {
+      globalArguments: {},
+      type: "@swamp/stagecraft/work-item",
+    });
+  }
+  await call(swamp, "create", {
+    title: "x",
+    body: "y",
+    type: "bug",
+    id: "SREMON-7",
+  });
+  assertEquals(record(swamp, "issue-sremon-7")?.at(-1)?.id, "sremon-7");
+  await call(swamp, "create", { title: "x", body: "y", type: "bug" });
+  assertEquals(record(swamp, "issue-cue-2")?.at(-1)?.id, "cue-2");
 });
 
 Deno.test("builtin model: a recreated tracker continues above the highest number in the repository", async () => {

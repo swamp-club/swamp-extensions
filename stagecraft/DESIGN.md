@@ -1288,6 +1288,21 @@ say: `blog-12`, `abc-12`. It does not say what the work is; the title does, and
   qualified keeps the qualifier for its later work items (`abc-12-linear-2`). If
   the qualified key is taken too, `claim` refuses and says to give one tracker
   another prefix. The first tracker to reach a number gets the plain key.
+- **A work item that never started takes no key.** swamp creates an instance
+  for any method run under a name it lacks, so a `status` or a write under a key
+  before its claim leaves an empty work item there. A name is taken only by a
+  definition of another type or by a work item with a run record of its own; an
+  instance with none (empty, or one a failed `start` left data in, which `start`
+  would take over) is free, for `claim` and for the built-in tracker's ids.
+  Every method but `start` refuses such a key, naming the repository and
+  suggesting `--repo-dir`, never `start` (#4922). stagecraft cannot avoid the
+  empty instance: swamp saves the definition before the method runs.
+- **A reserved key is taken.** `claim` also counts a key another ticket's index
+  record in the repository names, on any tracker instance, reserved and not
+  started yet, so two trackers sharing a prefix never both reserve one plain
+  key; the second is qualified. Index records and similar-key lists are read
+  through a data query, which reaches every repository sharing a datastore, so
+  only rows whose model id is this repository's definition of that name count.
 - **The prefix** is a tracker instance's `prefix` global argument, on the
   built-in, Linear and swamp-club models: lowercase letters, digits and `-`, at
   most 12 characters, a trailing `-` dropped. Unset, it is the instance's name

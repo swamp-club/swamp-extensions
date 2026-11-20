@@ -382,7 +382,13 @@ carries text (a payload, note, reason or title): without it swamp evaluates a
 secret a vault expression resolved to) is refused and not recorded; its stored
 version is left unreferenced. Only evidence declared `recordedBy: person` takes
 `onBehalfOf`; any other product write naming a person is refused. Any other
-refused write fails with its reason and writes nothing. A payload that breaks
+refused write fails with its reason and writes nothing. Every
+method but `start`, reads included, refuses a key with no work item: `no work
+item '<key>' in this repository (<path>)`, with how to reach another repository
+(`--repo-dir`) and the keys here that look like it, such as the qualified
+key `claim` gave. It never suggests `start`, which would begin a second
+work item, unless a ticket in this repository has claimed the key: then it
+says so and points at the start command `claim` printed. A payload that breaks
 its schema also fails, but is kept on the work item as retry feedback, before
 the stored check, so only swamp's own redaction protects a secret in it. A write
 that succeeds ends its output with the status that follows it, so no separate
@@ -1126,10 +1132,13 @@ With no work item for the ticket, `claim` reserves a key, the ticket's id as a
 key: `ext-12` for a built-in ticket, `abc-12` for Linear's `ABC-12`, and the
 instance's `prefix` before a number-only id (`ops-2711` for `#2711`). A later
 work item on the same ticket adds a number (`abc-12-2`). When another work item
-already has the name, which happens only when two trackers share a prefix, the
-tracker instance's name qualifies it (`abc-12-linear`, then `abc-12-linear-2`);
-if that is taken too, `claim` refuses and says to give one tracker another
-prefix. `claim` records the key in the adapter's ticket index
+already has the name, or another ticket in the repository
+has reserved it, which happens when two trackers share a prefix or a key
+was started by hand, the tracker instance's name qualifies it (`abc-12-linear`,
+then `abc-12-linear-2`); if that is taken too, `claim` refuses and says to give
+one tracker another prefix. A work item that never started does not count: the
+empty instance swamp makes when a method runs under a key before it is claimed
+leaves the key free. `claim` records the key in the adapter's ticket index
 (`ticket-<stable id>`), and prints the work-item `start` command to run, with
 the ticket's `externalRefs` and title. The record is written before the work
 item starts, so if anything fails in between, `claim` again hands back the same

@@ -204,15 +204,17 @@ with the expectations; writes publish to the new tracker from then on. See
 
 ## When something is refused
 
-| Refusal                                   | Do                                                                                                                        |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `stale: ...`                              | Read `status`; act on what it says now.                                                                                   |
-| `... rejected and kept as retry feedback` | Fix the payload from the errors (also in `status`); record again.                                                         |
-| `... was not stored as received`          | Record it again with `--literal-inputs`, before anything else.                                                            |
-| `onBehalfOf names a person, but ...`      | Record it without `onBehalfOf`: only evidence a person records takes it.                                                  |
-| `transition ... is not ready`             | Do what the failures name, or ask the person about a human gate.                                                          |
-| `transition ... is manual`                | Ask the person; `confirm=true` only on their word.                                                                        |
-| cycle limit, `runaway loop suspected`     | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. |
+| Refusal                                                   | Do                                                                                                                        |
+| --------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `stale: ...`                                              | Read `status`; act on what it says now.                                                                                   |
+| `... rejected and kept as retry feedback`                 | Fix the payload from the errors (also in `status`); record again.                                                         |
+| `... was not stored as received`                          | Record it again with `--literal-inputs`, before anything else.                                                            |
+| `onBehalfOf names a person, but ...`                      | Record it without `onBehalfOf`: only evidence a person records takes it.                                                  |
+| `transition ... is not ready`                             | Do what the failures name, or ask the person about a human gate.                                                          |
+| `transition ... is manual`                                | Ask the person; `confirm=true` only on their word.                                                                        |
+| cycle limit, `runaway loop suspected`                     | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. |
+| `no work item '<key>' in this repository`                 | Wrong key or wrong repository: use a similar key it lists, or `--repo-dir`. Never `start` it.                             |
+| `work item '<key>' has not started: it is claimed as ...` | A ticket claimed the key; run the start command `claim` printed, or `claim` again to print it.                            |
 
 Why each limit exists, and how a person gets past it, is in DESIGN.md, "Loops
 and their controls".
