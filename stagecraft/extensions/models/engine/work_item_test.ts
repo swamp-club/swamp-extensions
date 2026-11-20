@@ -2486,3 +2486,430 @@ Deno.test("writes: a ready global exit never hides what an exit waits on from an
       "exit abort (global)",
   );
 });
+
+// --- usage on the product write, per subagent (#4949) -----------------------
+
+/** At plan-review, whose dispatch sends one prompt per reviewer skill. */
+async function atTwoReviewers(): Promise<FakeSwamp> {
+  const definition = await buildDefinition();
+  const stages = definition.stages as Array<Record<string, unknown>>;
+  const review = stages.find((s) => s.id === "plan-review");
+  assert(review !== undefined);
+  review.work = {
+    ...(review.work as Record<string, unknown>),
+    skills: ["change-review", "adversarial-review"],
+  };
+  const swamp = fakeSwamp();
+  swamp.factory("team", definition);
+  await call(swamp, "start", { factory: "team" });
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "submit",
+    ...await expected(swamp),
+  });
+  const dir = fromFileUrl(new URL(".", import.meta.url)).replace(/\/$/, "");
+  await call(swamp, "dispatch", { resultDir: dir, ...await expected(swamp) });
+  assertEquals((await runOf(swamp)).dispatches[0].subagentPrompts?.length, 2);
+  return swamp;
+}
+
+const FINDINGS = JSON.stringify({ findings: [] });
+
+Deno.test("usage: one product write carries every subagent's usage, and the dispatch is complete", async () => {
+  const swamp = await atTwoReviewers();
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: FINDINGS,
+    dispatchId: "1",
+    usage: JSON.stringify([
+      { subagent: 1, totalTokens: 70000, toolUses: 20, durationMs: 247211 },
+      { subagent: 2, totalTokens: 65095, toolUses: 23, durationMs: 200000 },
+    ]),
+    ...await expected(swamp),
+  });
+  const run = await runOf(swamp);
+  assertEquals(run.products.artifacts["plan-review"]?.version, 1);
+  assertEquals(run.dispatches[0].subagentUsage?.map((u) => u.subagent), [
+    1,
+    2,
+  ]);
+  const types = run.journal.map((e) => e.type);
+  const at = types.lastIndexOf("recorded");
+  assertEquals(types.slice(at, at + 2), ["recorded", "usage"]);
+  assert(
+    lastLines(swamp)[0].endsWith("; usage for dispatch 1: complete"),
+    lastLines(swamp)[0],
+  );
+  await call(swamp, "summary");
+  const summary = String(swamp.logs.at(-1)?.props?.summary);
+  assert(
+    summary.includes(
+      "- **Tokens (attested):** 135095 over 1 dispatch(es); 43 tool uses; " +
+        "4m 7s reported;",
+    ),
+    summary,
+  );
+  assert(summary.includes("complete (2 of 2 subagents)"), summary);
+  assert(!summary.includes("partial"), summary);
+});
+
+Deno.test("usage: recorded before every subagent finishes, the dispatch is partial until the last", async () => {
+  const swamp = await atTwoReviewers();
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "1",
+    totalTokens: "70000",
+    toolUses: "20",
+  });
+  assert(
+    lastLines(swamp)[0].startsWith(
+      "recorded usage for dispatch 1: partial: 1 of 2 subagents reported",
+    ),
+    lastLines(swamp)[0],
+  );
+  await call(swamp, "summary");
+  let summary = String(swamp.logs.at(-1)?.props?.summary);
+  assert(
+    summary.includes(
+      "70000 over 1 dispatch(es), 1 partial: 1 of 2 subagents reported, " +
+        "so not final",
+    ),
+    summary,
+  );
+  // The second subagent comes with the product.
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: FINDINGS,
+    dispatchId: "1",
+    usage: { subagent: 2, totalTokens: 65095, toolUses: 23 },
+    ...await expected(swamp),
+  });
+  assert(
+    lastLines(swamp)[0].endsWith("usage for dispatch 1: complete"),
+    lastLines(swamp)[0],
+  );
+  await call(swamp, "summary");
+  summary = String(swamp.logs.at(-1)?.props?.summary);
+  assert(summary.includes("135095 over 1 dispatch(es); 43 tool uses"), summary);
+  assert(summary.includes("partial: 1 of 2 subagents reported"), summary);
+  assert(summary.includes("complete (2 of 2 subagents)"), summary);
+});
+
+Deno.test("usage: one total for several subagents is refused, as is a subagent twice", async () => {
+  const swamp = await atTwoReviewers();
+  await assertRejects(
+    () => call(swamp, "record_usage", { dispatchId: "1", totalTokens: "10" }),
+    Error,
+    "dispatch 1 sent 2 subagents, so each usage record names its subagent",
+  );
+  await assertRejects(
+    () =>
+      call(swamp, "record_usage", {
+        dispatchId: "1",
+        subagent: "3",
+        totalTokens: "10",
+      }),
+    Error,
+    "there is no subagent 3",
+  );
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "2",
+    totalTokens: "10",
+  });
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: FINDINGS,
+        dispatchId: "1",
+        usage: JSON.stringify([
+          { subagent: 1, totalTokens: 5 },
+          { subagent: 2, totalTokens: 10 },
+        ]),
+        ...await expected(swamp),
+      }),
+    Error,
+    "dispatch 1 already has usage for subagent 2",
+  );
+  // A refused usage writes nothing: no product, no payload version.
+  const run = await runOf(swamp);
+  assertEquals(run.products.artifacts["plan-review"], undefined);
+  assertEquals(
+    swamp.resources.get(ITEM)?.get("artifact-plan-review"),
+    undefined,
+  );
+  assertEquals(run.dispatches[0].subagentUsage?.length, 1);
+});
+
+Deno.test("usage: a product write needs dispatchId and usage together, and its own dispatch", async () => {
+  const swamp = await atTwoReviewers();
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: FINDINGS,
+        usage: { subagent: 1, totalTokens: 5 },
+        ...await expected(swamp),
+      }),
+    Error,
+    "usage needs dispatchId",
+  );
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: FINDINGS,
+        dispatchId: "1",
+        ...await expected(swamp),
+      }),
+    Error,
+    "give usage too",
+  );
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: FINDINGS,
+        dispatchId: "1",
+        usage: "{not json",
+        ...await expected(swamp),
+      }),
+    Error,
+    "usage is not valid JSON",
+  );
+  // Back at plan, the plan-review dispatch is an earlier entry's.
+  await call(swamp, "record_evidence", {
+    name: "plan-feedback",
+    payload: JSON.stringify({ feedback: "smaller" }),
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "revise",
+    confirm: "true",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan",
+        payload: PLAN,
+        dispatchId: "1",
+        usage: { subagent: 1, totalTokens: 5 },
+        ...await expected(swamp),
+      }),
+    Error,
+    "dispatch 1 is not in the current stage and cycle",
+  );
+  // record_usage still takes it.
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "1",
+    totalTokens: "5",
+  });
+});
+
+Deno.test("usage: a rejected payload records no usage; the fixed write carries it", async () => {
+  const swamp = await atTwoReviewers();
+  const usage = JSON.stringify([
+    { subagent: 1, totalTokens: 5 },
+    { subagent: 2, totalTokens: 6 },
+  ]);
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: JSON.stringify({ findings: "none" }),
+        dispatchId: "1",
+        usage,
+        ...await expected(swamp),
+      }),
+    Error,
+    "Its usage for dispatch 1 was not recorded",
+  );
+  assertEquals((await runOf(swamp)).dispatches[0].subagentUsage, undefined);
+  // A rejection is kept as feedback even when the usage would be refused.
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: JSON.stringify({ findings: "still none" }),
+        dispatchId: "9",
+        usage,
+        ...await expected(swamp),
+      }),
+    Error,
+    "was rejected and kept as retry feedback",
+  );
+  assertEquals(
+    (await runOf(swamp)).validations.artifacts["plan-review"]?.rejected,
+    { findings: "still none" },
+  );
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: FINDINGS,
+    dispatchId: "1",
+    usage,
+    ...await expected(swamp),
+  });
+  assertEquals((await runOf(swamp)).dispatches[0].subagentUsage?.length, 2);
+});
+
+Deno.test("usage: a dispatch with no subagent prompts takes one record on its product write", async () => {
+  const swamp = await started();
+  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    dispatchId: "1",
+    usage: { totalTokens: 900, model: "m1" },
+    ...await expected(swamp),
+  });
+  assertEquals((await runOf(swamp)).dispatches[0].usage, {
+    totalTokens: 900,
+    model: "m1",
+    attested: true,
+  });
+  await assertRejects(
+    () =>
+      call(swamp, "record_usage", {
+        dispatchId: "1",
+        subagent: "1",
+        totalTokens: "1",
+      }),
+    Error,
+    "already has usage recorded",
+  );
+});
+
+// --- onBehalfOf, recorded consistently (#4949) -------------------------------
+
+Deno.test("onBehalfOf: spelled two ways, it is one person in the journal and the summary", async () => {
+  const swamp = await atPlanReview();
+  await call(swamp, "record_evidence", {
+    name: "plan-feedback",
+    payload: JSON.stringify({ feedback: "smaller" }),
+    onBehalfOf: " Sam ",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "revise",
+    confirm: "true",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  const run = await runOf(swamp);
+  const asserted = run.journal.slice(-3).map((e) => e.actor.asserted)
+    .filter((a) => a !== undefined);
+  assertEquals([...new Set(asserted)], ["sam"]);
+});
+
+Deno.test("onBehalfOf: a person's decision written without it says so; the driver's own advance does not", async () => {
+  const swamp = await started();
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "submit",
+    ...await expected(swamp),
+  });
+  assert(
+    !lastLines(swamp).some((l) => l.startsWith("no onBehalfOf")),
+    lastLines(swamp).join("\n"),
+  );
+  await call(swamp, "record_evidence", {
+    name: "plan-feedback",
+    payload: JSON.stringify({ feedback: "smaller" }),
+    ...await expected(swamp),
+  });
+  const line = "no onBehalfOf: the journal names only user:alice for this ";
+  assert(
+    lastLines(swamp)[1].startsWith(`${line}person's evidence.`),
+    lastLines(swamp).join("\n"),
+  );
+  await call(swamp, "advance", {
+    transition: "revise",
+    confirm: "true",
+    ...await expected(swamp),
+  });
+  assert(
+    lastLines(swamp)[1].startsWith(`${line}exit.`),
+    lastLines(swamp).join("\n"),
+  );
+  await call(swamp, "grant_override", {
+    kind: "dispatch",
+    ...await expected(swamp),
+  });
+  assert(
+    lastLines(swamp)[1].startsWith(`${line}override.`),
+    lastLines(swamp).join("\n"),
+  );
+  await call(swamp, "grant_override", {
+    kind: "dispatch",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  assert(
+    !lastLines(swamp).some((l) => l.startsWith("no onBehalfOf")),
+    lastLines(swamp).join("\n"),
+  );
+});
+
+Deno.test("usage: a dispatch that ended with subagents missing reads partial (dispatch ended), not 'not final'", async () => {
+  const swamp = await atTwoReviewers();
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "1",
+    totalTokens: "70000",
+  });
+  await call(swamp, "record_outcome", { dispatchId: "1", outcome: "failed" });
+  await call(swamp, "summary");
+  const summary = String(swamp.logs.at(-1)?.props?.summary);
+  assert(
+    summary.includes(
+      "70000 over 1 dispatch(es), 1 partial (dispatch ended): 1 of 2 " +
+        "subagents reported",
+    ),
+    summary,
+  );
+  assert(!summary.includes("not final"), summary);
+  // A later write for the ended dispatch says so too.
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "2",
+    totalTokens: "5",
+  });
+  assert(
+    lastLines(swamp)[0].startsWith(
+      "recorded usage for dispatch 1: complete",
+    ),
+    lastLines(swamp)[0],
+  );
+});
+
+Deno.test("onBehalfOf: a global exit taken without it says so", async () => {
+  const swamp = await started();
+  await call(swamp, "approve", {
+    gateId: "abandon-confirmation",
+    onBehalfOf: "sam",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "abandon",
+    ...await expected(swamp),
+  });
+  assert(
+    lastLines(swamp)[1].startsWith(
+      "no onBehalfOf: the journal names only user:alice for this exit.",
+    ),
+    lastLines(swamp).join("\n"),
+  );
+});

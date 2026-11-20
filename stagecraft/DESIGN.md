@@ -427,11 +427,16 @@ the run record indexes each one's version and digest. Code:
   refused at the dispatch cap adds one too, marked as waiting on a dispatch
   override; its actor is the caller who dispatched. See "Summary and metrics".
 - Token usage is attached to a dispatch by id, after the work, because it is
-  only known then. It is marked attested until a driver measures it.
+  only known then: on the dispatch's product write, or by `record_usage` for a
+  dispatch that records no product. A dispatch stage's dispatch keeps one
+  record per subagent and adds them up; it is partial until every subagent has
+  reported. It is marked attested until a driver measures it. See "2026-11-20:
+  a product write carries its dispatch's usage" in the decision log.
 - Every event records its actor: the platform's caller
   (`tagOverrides.initiatedBy`), or none where swamp gives none (webhook runs,
   remote workers, nested `runModel` calls). A caller may assert who it acts for;
-  that is kept beside the principal, never in place of it.
+  that is kept beside the principal, never in place of it, trimmed and
+  lowercased so one person is one name.
 
 ### Retention (for the model type)
 
@@ -3555,6 +3560,53 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-20: a product write carries its dispatch's usage; usage per subagent; onBehalfOf normalised (swamp-club #4949, #4823)
+
+**Decided.** Three changes to how a dispatch's outcome is recorded.
+
+1. `record_artifact` and `record_evidence` take `dispatchId` and `usage`, and
+   record the dispatch's usage in the same commit as the product. The usage is
+   checked before the payload is written, so a refused usage writes nothing; a
+   payload its schema rejects records no usage, since the work goes back to be
+   fixed. The dispatch must be in the current stage and cycle. `record_usage`
+   stays for a dispatch that records no product. In factory sessions of Nov 4
+   to 18 drivers made 31 `record_usage` calls beside product writes for the
+   same dispatches.
+2. A dispatch stage's dispatch keeps usage per subagent
+   (`dispatch.subagentUsage`, numbered as its prompts were printed). A
+   dispatch that sent two or more prompts refuses a record that names no
+   subagent, and each subagent takes one record. The engine adds them up:
+   tokens and tool uses summed, duration the longest, the input/output split
+   only when every record has it, per-model figures per record. The dispatch
+   is complete when every subagent has reported and partial until then; the
+   summary, metrics (`dispatchesPartial`, `dispatchesPartialEnded`,
+   `subagentsReported`, `subagentsExpected`) and the write's own line say so,
+   and never show a partial figure as final. A partial dispatch that has an
+   outcome reads `partial (dispatch ended)` rather than not final, since its
+   missing subagents will never report. Status is unchanged.
+3. `onBehalfOf` is stored trimmed and lowercased, as swamp usernames are, and
+   the summary reads older entries the same way; they are never rewritten. A
+   person's decision written without it (approve, decline, grant_override,
+   reset, retarget, rebind, a manual or global advance, evidence recorded by a
+   person) succeeds, and its output says the journal names only the caller.
+
+**Considered.** A later complete record replacing an earlier partial one, or a
+journaled correction: either keeps a window where an estimate reads as final,
+and needs a rule for which record wins. Per-subagent records remove the reason
+to estimate, so there is no estimated marker and no correction. Refusing a
+person's decision with no `onBehalfOf` was ruled out: a person running swamp
+themselves is already the principal, and serve, workers and tests write with no
+person. An alias map was ruled out: one normal form is enough for one person
+spelled two ways.
+
+**Compatibility.** The new fields are optional, so run records written before
+read unchanged and the run schema stays at version 2. A dispatch-level record on
+a dispatch that sent several prompts counts as complete, since nothing in it
+says what it covered: such a work item keeps the figure it has. A driver still
+recording one total for several subagents is refused, and the refusal says how
+to name each. Metrics count no people, so old mixed-case entries change only
+how the summary prints them.
 
 ### 2026-11-20: Inspect shows each stage as a field explorer (swamp-club #4938)
 

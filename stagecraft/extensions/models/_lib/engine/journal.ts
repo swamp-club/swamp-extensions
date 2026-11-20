@@ -37,6 +37,15 @@ export const ActorSchema = z.strictObject({
 
 export type Actor = z.infer<typeof ActorSchema>;
 
+/**
+ * The form a person's name is kept in: trimmed and lowercased, as swamp
+ * usernames are, so `Sam`, `sam` and ` sam ` are one person in the journal
+ * and the summary. Entries written before are read through it too.
+ */
+export function personName(name: string): string {
+  return name.trim().toLowerCase();
+}
+
 /** Build an actor from a method context's tagOverrides. */
 export function actorFrom(
   context: { tagOverrides?: Record<string, string> },
@@ -46,7 +55,8 @@ export function actorFrom(
   const actor: Actor = principal !== undefined && principal !== ""
     ? { principal, source: "platform" }
     : { principal: null, source: "none" };
-  if (asserted !== undefined && asserted !== "") actor.asserted = asserted;
+  const person = asserted === undefined ? "" : personName(asserted);
+  if (person !== "") actor.asserted = person;
   return actor;
 }
 
@@ -126,6 +136,9 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
     ...EVENT_BASE,
     type: z.literal("usage"),
     dispatchId: z.number().int().positive(),
+    /** The subagents whose usage this event recorded. Absent for a
+     * dispatch's single record, and on events written before. */
+    subagents: z.array(z.number().int().positive()).optional(),
   }),
   z.strictObject({
     ...EVENT_BASE,

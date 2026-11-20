@@ -26,11 +26,13 @@ import {
   type Expected,
   type OpResult,
   recordCheckpoint,
+  recordUsage,
   rejectProduct,
   start,
   type StartInput,
 } from "./run_ops.ts";
 import { parseRun, type RunRecord } from "./run_record.ts";
+import type { UsageReport } from "./dispatch_usage.ts";
 
 // ---------------------------------------------------------------------------
 // Storage and the commit protocol.
@@ -318,10 +320,21 @@ export type RecordResult =
   | { ok: false; rejected: true; run: RunRecord; errors: string[] }
   | { ok: false; rejected: false; reason: string };
 
+/** A dispatch's usage carried on a product write. */
+export interface ProductUsage {
+  dispatchId: number;
+  reports: UsageReport[];
+}
+
 /**
  * Record a product. A payload that fails its schema is not written: the
  * rejection is kept on the run as retry feedback and returned, never thrown,
  * so it survives even where the caller's writes would be rolled back.
+ *
+ * With `usage`, the product's dispatch's usage is recorded in the same
+ * commit: checked before the payload is written, so a refused usage writes
+ * nothing, and left out of a rejection, since the work goes back to be
+ * fixed and its usage comes with the next write.
  */
 export async function recordProduct(
   store: RunStore,
@@ -332,6 +345,7 @@ export async function recordProduct(
   payload: Record<string, unknown>,
   actor: Actor,
   env: Env,
+  usage?: ProductUsage,
 ): Promise<RecordResult> {
   const run = await loadRun(store);
   if (run === null) {
@@ -364,6 +378,14 @@ export async function recordProduct(
   if (onBehalf !== null) {
     return { ok: false, rejected: false, reason: onBehalf };
   }
+  const withUsage = (r: RunRecord) =>
+    usage === undefined
+      ? { ok: true as const, run: r }
+      : recordUsage(r, usage.dispatchId, usage.reports, actor, env, {
+        currentEntry: true,
+      });
+  // A rejection is kept as feedback first, whatever the usage: the work goes
+  // back to be fixed, and its usage is not recorded with it.
   if (check.errors !== null) {
     const next = rejectProduct(
       run,
@@ -377,6 +399,12 @@ export async function recordProduct(
     const committed = await store.writeRun(next);
     return { ok: false, rejected: true, run: committed, errors: check.errors };
   }
+  // Judged on the run as read; the commit below applies it to the run with
+  // the product accepted, which never moves the stage or cycle it checks.
+  const usageCheck = withUsage(run);
+  if (!usageCheck.ok) {
+    return { ok: false, rejected: false, reason: usageCheck.reason };
+  }
   // Store the JSON-safe form: the digest was taken over it, so the stored
   // version reads back with the same digest.
   const version = await store.writePayload(
@@ -386,7 +414,7 @@ export async function recordProduct(
   );
   const changed = await storedChange(store, kind, name, version, digest);
   if (changed !== null) return { ok: false, rejected: false, reason: changed };
-  const next = acceptProduct(
+  const accepted = acceptProduct(
     run,
     kind,
     name,
@@ -394,7 +422,9 @@ export async function recordProduct(
     actor,
     env,
   );
-  return { ok: true, run: await store.writeRun(next), version, digest };
+  const next = withUsage(accepted);
+  if (!next.ok) return { ok: false, rejected: false, reason: next.reason };
+  return { ok: true, run: await store.writeRun(next.run), version, digest };
 }
 
 /**

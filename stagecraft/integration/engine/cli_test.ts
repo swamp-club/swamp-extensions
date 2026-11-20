@@ -485,6 +485,73 @@ Deno.test("cli: a subagent's read prints the version the run accepted, not a lat
   });
 });
 
+// A dispatch stage with two reviewers: the joined product and both
+// subagents' usage go in one write, through swamp's own input handling
+// (swamp-club #4949).
+Deno.test("cli: one product write records the product and every subagent's usage (#4949)", async () => {
+  await withRepo(async (repo) => {
+    const definition = await buildDefinition();
+    const review = (definition.stages as Record<string, unknown>[])
+      .find((s) => s.id === "plan-review");
+    assert(review !== undefined);
+    review.work = {
+      ...(review.work as Record<string, unknown>),
+      skills: ["change-review", "adversarial-review"],
+    };
+    await repo.factory("team", definition);
+    const key = await repo.newKey("team");
+    await repo.workItem(key, "start", { factory: "team" });
+    const { record, go } = driver(repo, key);
+    await record("artifact", "plan", PLAN);
+    await go("submit");
+    const resultDir = join(repo.dir, "results");
+    await Deno.mkdir(resultDir);
+    const dispatched = await repo.workItem(key, "dispatch", {
+      resultDir,
+      ...await repo.expected(key),
+    });
+    assert(dispatched.output.includes("subagent 2 of 2"), dispatched.output);
+    const recorded = await repo.workItem(key, "record_artifact", {
+      name: "plan-review",
+      payload: JSON.stringify({ findings: [] }),
+      dispatchId: "1",
+      usage: JSON.stringify([
+        { subagent: 1, totalTokens: 70000, toolUses: 20, durationMs: 247211 },
+        { subagent: 2, totalTokens: 65095, toolUses: 23, durationMs: 200000 },
+      ]),
+      ...await repo.expected(key),
+    });
+    assert(
+      recorded.output.includes(
+        "recorded artifact 'plan-review' version 1; usage for dispatch 1: " +
+          "complete",
+      ),
+      recorded.output,
+    );
+    const run = await repo.run(key);
+    assertEquals(run.dispatches[0].subagentUsage?.length, 2);
+    const summary = await repo.workItem(key, "summary");
+    assert(
+      summary.output.includes(
+        "135095 over 1 dispatch(es); 43 tool uses; 4m 7s reported",
+      ),
+      summary.output,
+    );
+    // One total for both is refused, saying how to name each.
+    const refused = await repo.workItem(key, "record_usage", {
+      dispatchId: "1",
+      totalTokens: "1",
+    }, { allowFailure: true });
+    assertNotEquals(refused.code, 0, refused.output);
+    assert(
+      refused.output.includes(
+        "dispatch 1 sent 2 subagents, so each usage record names its subagent",
+      ),
+      refused.output,
+    );
+  });
+});
+
 // A workflow stage gets each injected product's indexed version in its
 // _stagecraft input, and reads that version with data.version (#4653).
 Deno.test("cli: a workflow stage reads the injected product at the version its _stagecraft input names (#4653)", async () => {

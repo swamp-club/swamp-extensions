@@ -407,7 +407,10 @@ export function journalText(e: JournalEvent): string {
     case "dispatched":
       return `dispatch ${e.dispatchId}`;
     case "usage":
-      return `usage for dispatch ${e.dispatchId}`;
+      return `usage for dispatch ${e.dispatchId}` +
+        (e.subagents !== undefined
+          ? `, subagent ${e.subagents.join(", ")}`
+          : "");
     case "outcome":
       return `dispatch ${e.dispatchId} ${e.outcome}` +
         (e.supersededBy !== undefined

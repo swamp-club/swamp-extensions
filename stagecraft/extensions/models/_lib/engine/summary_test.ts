@@ -17,6 +17,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { fakeSwamp } from "./fake_swamp.ts";
 import { contextStore, loadRun } from "./run_store.ts";
 import { buildSummary, formatDuration } from "./summary.ts";
+import { parseRun } from "./run_record.ts";
 import {
   handoffDefinition,
   settableEnv,
@@ -306,4 +307,43 @@ Deno.test("formatDuration: seconds, minutes and hours; none is a dash", () => {
   assertEquals(formatDuration(4_000), "4s");
   assertEquals(formatDuration(65_000), "1m 5s");
   assertEquals(formatDuration(3_723_000), "1h 2m 3s");
+});
+
+Deno.test("summary: a run recorded before #4949 still reads and renders: one total on a multi-subagent dispatch, mixed-case onBehalfOf", async () => {
+  const { swamp, env, ctx, expected } = await reviewed();
+  await dispatch(ctx(), await expected(), env);
+  const run = await loadRun(contextStore(swamp.context(ITEM)));
+  assert(run !== null);
+  // As written before: one usage record on a dispatch that sent two
+  // prompts, a usage event with no subagents, and onBehalfOf as given.
+  const old = structuredClone(run);
+  old.dispatches[0] = {
+    ...old.dispatches[0],
+    subagentPrompts: [
+      { resultPaths: {}, prompt: "one" },
+      { resultPaths: {}, prompt: "two" },
+    ],
+    usage: { totalTokens: 278474, toolUses: 91, attested: true },
+  };
+  old.journal.push(
+    { ...old.journal.at(-1)!, type: "usage", dispatchId: 1 },
+  );
+  const decided = old.journal.filter((e) => e.type === "approval");
+  assert(decided.length > 0);
+  decided[0].actor = { ...decided[0].actor, asserted: "Seth" };
+  // It parses as stored data does.
+  parseRun(JSON.parse(JSON.stringify(old)));
+  const built = buildSummary(old, stopsParsedDefinition());
+  assert(
+    built.markdown.includes(
+      "usage for dispatch 1: 278474 tokens, 91 tool " +
+        "uses, attested",
+    ),
+    built.markdown,
+  );
+  // Nothing in the old record says what it covered: it counts as complete.
+  assertEquals(built.metrics.summary.usage.dispatchesPartial, 0);
+  assertEquals(built.metrics.summary.usage.totalTokens, 278474);
+  assert(built.markdown.includes(" for seth |"), built.markdown);
+  assert(!built.markdown.includes(" for Seth"), built.markdown);
 });

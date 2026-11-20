@@ -40,9 +40,8 @@ import {
   currentCycle,
   RUN_SCHEMA_VERSION,
   type RunRecord,
-  type Usage,
-  UsageSchema,
 } from "./run_record.ts";
+import { attachUsage, type UsageReport } from "./dispatch_usage.ts";
 import { jsonSafe } from "./canonical.ts";
 import type { TrackerBinding } from "./tracker_binding.ts";
 import type { SubagentPrompt } from "./dispatch.ts";
@@ -843,26 +842,40 @@ export function openDispatches(
 /**
  * Attach reported token usage to a dispatch. Usage is known only after the
  * work, often after the run has moved on, so the dispatch is named by id.
- * A dispatch takes usage once.
+ * A dispatch stage's dispatch takes one report per subagent, each naming it
+ * when there are several; any other dispatch takes one (dispatch_usage.ts).
+ * With `currentEntry`, as on a product write, the dispatch must belong to the
+ * stage entry the work item is in.
  */
 export function recordUsage(
   run: RunRecord,
   dispatchId: number,
-  usage: Omit<Usage, "attested">,
+  reports: UsageReport | UsageReport[],
   actor: Actor,
   env: Env,
+  options: { currentEntry?: boolean } = {},
 ): OpResult<number> {
   const index = run.dispatches.findIndex((d) => d.id === dispatchId);
   if (index === -1) return refuse(`no dispatch ${dispatchId}`);
-  if (run.dispatches[index].usage !== undefined) {
-    return refuse(`dispatch ${dispatchId} already has usage recorded`);
+  const dispatch = run.dispatches[index];
+  if (
+    options.currentEntry === true &&
+    (dispatch.era !== run.era || dispatch.stage !== run.stage ||
+      dispatch.cycle !== currentCycle(run))
+  ) {
+    return refuse(
+      `dispatch ${dispatchId} is not in the current stage and cycle; ` +
+        "a product write carries only its own dispatch's usage (record_usage " +
+        "takes usage for an earlier one)",
+    );
   }
-  const parsed = UsageSchema.safeParse({ ...usage, attested: true });
-  if (!parsed.success) {
-    return refuse(parsed.error.issues.map((i) => i.message).join("; "));
-  }
+  const attached = attachUsage(
+    dispatch,
+    Array.isArray(reports) ? reports : [reports],
+  );
+  if (!attached.ok) return refuse(attached.reason);
   const dispatches = [...run.dispatches];
-  dispatches[index] = { ...dispatches[index], usage: parsed.data };
+  dispatches[index] = attached.dispatch;
   return {
     ok: true,
     value: dispatchId,
@@ -871,7 +884,13 @@ export function recordUsage(
       dispatches,
       journal: [
         ...run.journal,
-        journal(run, actor, env, { type: "usage", dispatchId }),
+        journal(run, actor, env, {
+          type: "usage",
+          dispatchId,
+          ...(attached.subagents !== undefined
+            ? { subagents: attached.subagents }
+            : {}),
+        }),
       ],
     },
   };

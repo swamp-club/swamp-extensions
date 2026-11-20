@@ -115,7 +115,7 @@ export type Validation = z.infer<typeof ValidationSchema>;
  * The total is not checked against the split, since a harness total can count
  * tokens (cache reads) the split does not.
  */
-export const UsageSchema = z.strictObject({
+const USAGE_FIELDS = {
   totalTokens: z.number().int().nonnegative().optional(),
   inputTokens: z.number().int().nonnegative().optional(),
   outputTokens: z.number().int().nonnegative().optional(),
@@ -124,17 +124,38 @@ export const UsageSchema = z.strictObject({
   model: z.string().min(1).optional(),
   /** Always true until a driver measures usage itself. */
   attested: z.literal(true),
-}).refine(
-  (u) =>
-    (u.inputTokens === undefined) === (u.outputTokens === undefined) &&
-    (u.totalTokens !== undefined || u.inputTokens !== undefined),
-  {
-    message: "usage needs totalTokens, or inputTokens and outputTokens " +
-      "together (or all three)",
-  },
+};
+
+function usageComplete(u: {
+  totalTokens?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+}): boolean {
+  return (u.inputTokens === undefined) === (u.outputTokens === undefined) &&
+    (u.totalTokens !== undefined || u.inputTokens !== undefined);
+}
+
+const USAGE_MESSAGE = "usage needs totalTokens, or inputTokens and " +
+  "outputTokens together (or all three)";
+
+export const UsageSchema = z.strictObject(USAGE_FIELDS).refine(
+  usageComplete,
+  { message: USAGE_MESSAGE },
 );
 
 export type Usage = z.infer<typeof UsageSchema>;
+
+/**
+ * One subagent's usage on a dispatch stage's dispatch, numbered as its
+ * prompt was (1 to the number of subagentPrompts). A dispatch's usage is the
+ * sum of these (dispatch_usage.ts); each subagent takes one.
+ */
+export const SubagentUsageSchema = z.strictObject({
+  subagent: z.number().int().positive(),
+  ...USAGE_FIELDS,
+}).refine(usageComplete, { message: USAGE_MESSAGE });
+
+export type SubagentUsage = z.infer<typeof SubagentUsageSchema>;
 
 /**
  * How a dispatch ended, set once: by a driver's record_outcome, or as
@@ -193,7 +214,12 @@ export const DispatchSchema = z.strictObject({
     resultPaths: z.record(z.string(), z.string()),
     prompt: z.string(),
   })).optional(),
+  /** The dispatch's usage as one record: a dispatch with no subagent
+   * prompts, or one recorded before usage was kept per subagent. */
   usage: UsageSchema.optional(),
+  /** A dispatch stage's usage, one record per subagent that has reported.
+   * Absent on dispatches recorded before it was kept. */
+  subagentUsage: z.array(SubagentUsageSchema).optional(),
   /** Who is doing the work, as the driver names itself. The actor is no
    * help here: remote workers have none. */
   driverId: z.string().min(1).optional(),

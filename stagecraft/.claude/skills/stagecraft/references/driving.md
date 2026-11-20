@@ -491,24 +491,54 @@ records each part, not only the wrapper:
 
 See DESIGN.md, "Parallel work inside one stage", for the rule and the pattern.
 
-Attach each subagent's usage to its dispatch as soon as it hands back. The
-number comes from the harness's report of the subagent, not from anything the
-subagent says: a subagent cannot see its own token count, so never ask one (a
-reviewer included) to report it. In Claude Code the report is the `<usage>`
-block of the subagent's task notification, or of the Agent tool result when the
-call was synchronous: `subagent_tokens` is `totalTokens`, and `tool_uses` and
+Record a dispatch's usage with its product, on the same write. The number comes
+from the harness's report of each subagent, not from anything the subagent says:
+a subagent cannot see its own token count, so never ask one (a reviewer
+included) to report it. In Claude Code the report is the `<usage>` block of the
+subagent's task notification, or of the Agent tool result when the call was
+synchronous: `subagent_tokens` is `totalTokens`, and `tool_uses` and
 `duration_ms` are `toolUses` and `durationMs`. That is one total, with no
 input/output split; give `inputTokens` and `outputTokens` too only when the
 harness reports them. Take `model` from the model the Agent call resolved to.
-Several subagents on one dispatch each report their own count: record their sum.
-`record_usage` takes no expectation, since usage arrives after the item may have
-moved on, and each dispatch takes usage once:
+
+Each subagent's report is its own entry, numbered as the dispatch printed its
+prompts (`subagent 1 of 2` is `"subagent": 1`). Never add them up yourself and
+never estimate: the engine adds them (tokens and tool uses summed, duration the
+longest, since the subagents run side by side), and a dispatch whose subagents
+have not all reported is shown as partial, never as final. Wait until every
+subagent has handed back, including any you sent back to fix its file, and add a
+sent-back subagent's reports together into its one entry. Then record the
+product with `dispatchId` and `usage`:
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
+  --input-file <joined-path> --input name=<name> \
+  --input dispatchId=<dispatch-id> \
+  --input 'usage=[{"subagent":1,"totalTokens":<tokens>,"toolUses":<tool-uses>,"durationMs":<duration-ms>,"model":"<model>"},{"subagent":2,"totalTokens":<tokens>,"toolUses":<tool-uses>,"durationMs":<duration-ms>,"model":"<model>"}]' \
+  --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
+```
+
+A dispatch that sent one prompt takes one entry, with or without `subagent`. A
+stage with several products carries the usage on one of them. The product and
+its usage are written together or not at all: a payload its schema rejects
+records no usage (send the subagent back, and carry the usage on the fixed
+write), and a refused usage writes no product. The write's line says whether the
+dispatch's usage is now complete or partial.
+
+Before, a two-reviewer dispatch took two writes after the subagents: the joined
+`record_artifact`, then `record_usage` with a total you added up. Now it is the
+one `record_artifact` above.
+
+`record_usage` stays for a dispatch that records no product (its subagent
+failed, or it was interrupted). It takes no expectation, since usage arrives
+after the item may have moved on, and names the subagent when the dispatch sent
+several; each subagent, and each dispatch with no subagents, takes usage once:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
-  --input dispatchId=<dispatch-id> --input totalTokens=<tokens> \
-  --input toolUses=<tool-uses> --input durationMs=<duration-ms> \
-  --input model=<model>
+  --input dispatchId=<dispatch-id> --input subagent=<subagent> \
+  --input totalTokens=<tokens> --input toolUses=<tool-uses> \
+  --input durationMs=<duration-ms> --input model=<model>
 ```
 
 Interactive work (your own planning, implementing and checking) has no usage you
@@ -623,6 +653,9 @@ payload's other fields come from the first file:
 ```text
 jq -s '.[0] + {payload: (.[0].payload + {findings: map(.payload.findings) | add})}' <result-path-1> <result-path-2> > <joined-path>
 ```
+
+A subagent's product write also carries its dispatch's usage, once every
+subagent has handed back: add `dispatchId` and `usage` to it, as above.
 
 Recording the same name again makes a new version; gates and let values read the
 latest. A `findings` artifact (a review) holds
@@ -760,9 +793,13 @@ When a person must decide:
 `onBehalfOf` is the person's swamp username, spelled the same on every write:
 the `username` that `swamp auth whoami --json` prints when swamp runs as them
 (never its email), or, when it does not, the handle they give you, asked once.
-Never a first name, a nickname or a change of case: the engine stores the value
-as given and checks nothing, so `sam` and `Sam` read as two people in the
-journal and the summary.
+Never a first name or a nickname. The engine trims and lowercases it, so `Sam`
+and `sam` are one person, but it cannot tell `sam` from `samantha`. A person's
+decision written without it (an approval, a decline, an override, a manual or
+global exit, a reset, a retarget, a rebind, or evidence a person records) still
+goes through, and its output says
+`no onBehalfOf: the journal names only <caller> ...`: if you acted on someone's
+word, you left their name out.
 
 For example, at plan-review after the plan has been entered as many times as its
 limit allows, with four medium findings open:

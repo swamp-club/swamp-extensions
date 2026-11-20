@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
-import { actorFrom, JournalEventSchema } from "./journal.ts";
+import { actorFrom, JournalEventSchema, personName } from "./journal.ts";
 
 Deno.test("actorFrom: the platform's initiatedBy is the principal", () => {
   assertEquals(actorFrom({ tagOverrides: { initiatedBy: "user:alice" } }), {
@@ -36,6 +36,14 @@ Deno.test("actorFrom: an asserted actor is kept beside the principal, not in pla
     actorFrom({ tagOverrides: { initiatedBy: "user:bot" } }, "linear:jane"),
     { principal: "user:bot", source: "platform", asserted: "linear:jane" },
   );
+});
+
+Deno.test("actorFrom: an asserted person is trimmed and lowercased, and a blank one is none", () => {
+  const ctx = { tagOverrides: { initiatedBy: "user:alice" } };
+  assertEquals(actorFrom(ctx, " Sam ").asserted, "sam");
+  assertEquals(actorFrom(ctx, "SAM").asserted, "sam");
+  assertEquals(actorFrom(ctx, "   ").asserted, undefined);
+  assertEquals(personName("Seth"), "seth");
 });
 
 Deno.test("retargeted: the event carries both ref maps and a reason", () => {

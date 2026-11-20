@@ -621,7 +621,12 @@ version is left unreferenced. That read-back catches only a redacted secret: any
 other expression in text given without `--literal-inputs` is evaluated before
 the method runs and recorded with no error, so `--literal-inputs` is what keeps
 text from being evaluated. Only evidence declared `recordedBy: person` takes
-`onBehalfOf`; any other product write naming a person is refused. Any other
+`onBehalfOf`; any other product write naming a person is refused. `onBehalfOf`
+is stored trimmed and lowercased, and the summary reads entries written before
+the same way, so `Sam` and `sam` are one person. A person's decision written
+without it (`approve`, `decline`, `grant_override`, `reset`, `retarget`,
+`rebind`, a manual or global `advance`, or evidence recorded by a person)
+succeeds, and its output adds `no onBehalfOf: the journal names only <caller>`. Any other
 refused write fails with its reason and writes nothing. Every
 method but `start`, reads included, refuses a key with no work item: `no work
 item '<key>' in this repository (<path>)`, with how to reach another repository
@@ -709,6 +714,34 @@ property would be refused: list it in the stage's declaration and in the
 workflow's or method's. A dispatch is refused as stale when an injected product
 was recorded again after its packet was built; read the status and dispatch
 again.
+
+### Usage
+
+A dispatch's token usage is recorded on its product write: `record_artifact` or
+`record_evidence` with `dispatchId` and `usage`, which commit with the product or
+not at all. `usage` is JSON: one object for a dispatch that sent one prompt or
+none, or a list with one object per subagent, each naming its `subagent` (1 to
+the number of prompts the dispatch printed). Each object takes `totalTokens`, or
+`inputTokens` and `outputTokens` (or all three), and optionally `toolUses`,
+`durationMs` and `model`. The dispatch must belong to the current stage and
+cycle. A payload its schema rejects records no usage; a refused usage writes no
+product.
+
+`record_usage` takes the same figures as inputs (`dispatchId`, `subagent`,
+`totalTokens`, ...) for a dispatch that records no product, any dispatch, with no
+expectation. A dispatch that sent two or more prompts takes one record per
+subagent, each naming it: a record with no `subagent` is refused. Each subagent,
+and each dispatch with no subagents, takes usage once.
+
+A dispatch's usage is its subagents' added up: tokens and tool uses summed,
+duration the longest (they run side by side), the input/output split only when
+every subagent gave it. It is complete once every subagent has reported, and
+partial until then. The summary and metrics count partial dispatches apart
+(`dispatchesPartial`, `dispatchesPartialEnded`, `subagentsReported`,
+`subagentsExpected`): a partial dispatch still open is not final, and one that
+has an outcome reads `partial (dispatch ended)`, since its missing subagents
+will never report. A dispatch recorded before usage was kept per subagent
+has one record and counts as complete.
 
 ### What is waiting on a person
 
@@ -1061,7 +1094,8 @@ Every write also stores a `metrics` record on the work item: time in each stage
 and cycle, rework (re-entries, review rounds, declines, rejected payloads),
 waits at human stops (including a park at the dispatch cap, ended by a dispatch
 override), dispatches and retries (an interrupted dispatch is not a retry) with
-how each ended, overrides, and token usage, marked attested. It is computed from
+how each ended, overrides, and token usage, marked attested, with partial
+dispatches counted apart. It is computed from
 the run record alone and names the journal version it was computed from. A
 dashboard reads every work item's metrics in one query:
 

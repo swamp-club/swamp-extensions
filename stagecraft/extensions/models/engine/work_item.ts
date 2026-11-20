@@ -71,6 +71,20 @@ const productArguments = z.object({
   name: z.string().min(1).describe("The artifact or evidence name"),
   payload: PayloadInput,
   ...ExpectedInputs,
+  dispatchId: z.coerce.number().int().positive().optional().describe(
+    "The dispatch whose work this product is, when the write carries its " +
+      "usage; give usage with it",
+  ),
+  usage: z.union([
+    z.array(z.record(z.string(), z.unknown())),
+    z.record(z.string(), z.unknown()),
+    z.string(),
+  ]).optional().describe(
+    "The dispatch's usage, recorded with the product: one object " +
+      "(totalTokens, or inputTokens and outputTokens; toolUses, durationMs, " +
+      "model), or a list with one per subagent, each naming its subagent " +
+      "(1, 2, ...), as JSON",
+  ),
   ...ActorInputs,
   ...OutputInputs,
 });
@@ -101,7 +115,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.19.2",
+  version: "2026.11.20.4",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -159,6 +173,13 @@ export const model = {
       toVersion: "2026.11.19.2",
       description: "A write publishes its events to the tracker the work " +
         "item is bound to, and says how that went (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.4",
+      description: "A product write carries its dispatch's usage; usage " +
+        "is kept per subagent, complete or partial; onBehalfOf is stored " +
+        "lowercased (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -310,10 +331,16 @@ export const model = {
     },
     record_usage: {
       description:
-        "Attach reported token usage to a dispatch, once: totalTokens, " +
-        "or inputTokens and outputTokens, or all three",
+        "Attach reported token usage to a dispatch that records no product " +
+        "(a product write carries its own): totalTokens, or inputTokens and " +
+        "outputTokens, or all three; once per dispatch, or once per " +
+        "subagent, naming it, when the dispatch sent several",
       arguments: z.object({
         dispatchId: z.coerce.number().int().positive(),
+        subagent: z.coerce.number().int().positive().optional().describe(
+          "The subagent this usage is for, numbered as the dispatch printed " +
+            "its prompts; needed when the dispatch sent several",
+        ),
         totalTokens: z.coerce.number().int().nonnegative().optional(),
         inputTokens: z.coerce.number().int().nonnegative().optional(),
         outputTokens: z.coerce.number().int().nonnegative().optional(),
@@ -326,6 +353,7 @@ export const model = {
       execute: (
         args: {
           dispatchId: number;
+          subagent?: number;
           totalTokens?: number;
           inputTokens?: number;
           outputTokens?: number;

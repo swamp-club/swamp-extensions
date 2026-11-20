@@ -13,7 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type { Actor, JournalEvent } from "./journal.ts";
+import { type Actor, type JournalEvent, personName } from "./journal.ts";
 import type { FactoryDefinition } from "./definition_schema.ts";
 import {
   computeMetrics,
@@ -22,6 +22,7 @@ import {
   type Summary,
 } from "./metrics.ts";
 import type { RunRecord, Usage } from "./run_record.ts";
+import { subagentCount } from "./dispatch_usage.ts";
 
 // ---------------------------------------------------------------------------
 // The work-item summary: the journal as a timeline, per era, with the
@@ -77,7 +78,9 @@ function table(head: string[], rows: string[][]): string[] {
 
 function actorText(actor: Actor): string {
   const who = actor.principal ?? "(no principal)";
-  return actor.asserted !== undefined ? `${who} for ${actor.asserted}` : who;
+  return actor.asserted !== undefined
+    ? `${who} for ${personName(actor.asserted)}`
+    : who;
 }
 
 function detail(event: JournalEvent, run: RunRecord): string {
@@ -86,12 +89,8 @@ function detail(event: JournalEvent, run: RunRecord): string {
       return `started in factory '${event.factory}'`;
     case "dispatched":
       return `dispatch ${event.dispatchId}`;
-    case "usage": {
-      const usage = run.dispatches.find((d) => d.id === event.dispatchId)
-        ?.usage;
-      return `usage for dispatch ${event.dispatchId}` +
-        (usage !== undefined ? `: ${usageText(usage)}, attested` : "");
-    }
+    case "usage":
+      return usageEventText(event, run);
     case "outcome":
       return `dispatch ${event.dispatchId} ${event.outcome}` +
         (event.supersededBy !== undefined
@@ -190,6 +189,7 @@ function summaryLines(summary: Summary): string[] {
     `- **Overrides:** ${summary.overrides.cycle} cycle, ${summary.overrides.dispatch} dispatch`,
     `- **Tokens (attested):** ${u.totalTokens} over ` +
     `${u.dispatchesWithUsage} dispatch(es)` +
+    partialText(u) +
     (u.dispatchesWithSplit > 0
       ? ` (${u.inputTokens} in, ${u.outputTokens} out over ` +
         `${u.dispatchesWithSplit} with the split)`
@@ -210,6 +210,23 @@ function summaryLines(summary: Summary): string[] {
   ];
 }
 
+/**
+ * The partial dispatches in the tokens line. One still running is not final;
+ * one that ended will never be completed, so it says so rather than promise
+ * more.
+ */
+function partialText(u: Summary["usage"]): string {
+  if (u.dispatchesPartial === 0) return "";
+  const open = u.dispatchesPartial - u.dispatchesPartialEnded;
+  const head = `, ${u.dispatchesPartial} partial`;
+  const counts = `${u.subagentsReported} of ${u.subagentsExpected} ` +
+    "subagents reported";
+  if (open === 0) return `${head} (dispatch ended): ${counts}`;
+  if (u.dispatchesPartialEnded === 0) return `${head}: ${counts}, so not final`;
+  return `${head}: ${counts}; ${open} not final, ` +
+    `${u.dispatchesPartialEnded} dispatch(es) ended`;
+}
+
 /** The outcomes worth a reader's attention, once there are any. */
 function outcomesText(o: DispatchOutcomes): string {
   const parts = [
@@ -220,8 +237,45 @@ function outcomesText(o: DispatchOutcomes): string {
   return parts.length > 0 ? `; ${parts.join(", ")}` : "";
 }
 
+/**
+ * A usage event: the dispatch's single record, or each subagent's record it
+ * added and how many of the dispatch's subagents had reported by then, so a
+ * partial figure reads as partial.
+ */
+function usageEventText(
+  event: Extract<JournalEvent, { type: "usage" }>,
+  run: RunRecord,
+): string {
+  const head = `usage for dispatch ${event.dispatchId}`;
+  const dispatch = run.dispatches.find((d) => d.id === event.dispatchId);
+  if (dispatch === undefined) return head;
+  if (event.subagents === undefined) {
+    return dispatch.usage !== undefined
+      ? `${head}: ${usageText(dispatch.usage)}, attested`
+      : head;
+  }
+  const records = event.subagents.map((n) => {
+    const record = dispatch.subagentUsage?.find((u) => u.subagent === n);
+    return `subagent ${n}` +
+      (record !== undefined ? `: ${usageText(record)}` : "");
+  });
+  // Subagents reported up to and including this event.
+  const upTo = run.journal.indexOf(event);
+  const seen = new Set<number>();
+  for (const e of run.journal.slice(0, upTo + 1)) {
+    if (e.type === "usage" && e.dispatchId === event.dispatchId) {
+      for (const n of e.subagents ?? []) seen.add(n);
+    }
+  }
+  const expected = subagentCount(dispatch);
+  return `${head}, ${records.join("; ")}, attested; ` +
+    (seen.size >= expected
+      ? `complete (${expected} of ${expected} subagents)`
+      : `partial: ${seen.size} of ${expected} subagents reported`);
+}
+
 /** One dispatch's reported usage, as reported. */
-function usageText(usage: Usage): string {
+function usageText(usage: Omit<Usage, "attested">): string {
   const parts: string[] = [];
   if (usage.totalTokens !== undefined) {
     parts.push(`${usage.totalTokens} tokens`);

@@ -173,9 +173,9 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
 ## plan-review (cycle 1): the person declines
 
 A dispatch stage: dispatch with a scratch directory, send the printed subagent
-prompt to one reviewer subagent as it is, record the result file it writes, and
-attach the token count the harness reports for it (the task notification's
-`<usage>` block) to the dispatch id.
+prompt to one reviewer subagent as it is, and record the result file it writes
+with the token count the harness reports for it (the task notification's
+`<usage>` block) as the dispatch's usage, in one write.
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
@@ -243,19 +243,19 @@ The reviewer writes its result file:
 }
 ```
 
-Record it from the file, as written:
+Record it from the file, as written, with the reviewer's usage from the harness
+on the same write:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input-file <result-path> --input name=plan-review \
+  --input dispatchId=2 \
+  --input 'usage=[{"subagent":1,"totalTokens":65155,"toolUses":12,"durationMs":94000,"model":"claude-opus-5-5"}]' \
   --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
-  --input dispatchId=2 --input totalTokens=65155 --input toolUses=12 --input durationMs=94000 \
-  --input model=claude-opus-5-5
 ```
 
 ```text
-recorded usage for dispatch 2
+recorded artifact 'plan-review' version 1; usage for dispatch 2: complete
 team-1 (Add a list method): active at stage 'plan-review' cycle 1
   expect: --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
   exit approve -> implement [human: plan-approval]: not ready
@@ -363,15 +363,15 @@ The reviewer writes its result file:
 }
 ```
 
-Record it from the file, as written:
+Record it from the file, as written, with the reviewer's usage from the harness
+on the same write:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input-file <result-path> --input name=plan-review \
+  --input dispatchId=4 \
+  --input 'usage=[{"subagent":1,"totalTokens":49659,"toolUses":8,"durationMs":61000,"model":"claude-opus-5-5"}]' \
   --input expectedStage=plan-review --input expectedCycle=2 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
-  --input dispatchId=4 --input totalTokens=49659 --input toolUses=8 --input durationMs=61000 \
-  --input model=claude-opus-5-5
 ```
 
 > Plan-review on `team-1`, plan version 2 ("Add a list method", now with the
@@ -524,15 +524,15 @@ The reviewer writes its result file:
 }
 ```
 
-Record it from the file, as written:
+Record it from the file, as written, with the reviewer's usage from the harness
+on the same write:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input-file <result-path> --input name=code-review \
+  --input dispatchId=7 \
+  --input 'usage=[{"subagent":1,"totalTokens":80523,"toolUses":15,"durationMs":122000,"model":"claude-opus-5-5"}]' \
   --input expectedStage=code-review --input expectedCycle=1 --input expectedEra=<era>
-swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
-  --input dispatchId=7 --input totalTokens=80523 --input toolUses=15 --input durationMs=122000 \
-  --input model=claude-opus-5-5
 ```
 
 > Code review on `team-1`, code-review version 1. Gate `release-approval`

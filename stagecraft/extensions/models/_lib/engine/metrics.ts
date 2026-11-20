@@ -15,6 +15,7 @@
 
 import type { AwaitingExit, JournalEvent } from "./journal.ts";
 import { type FactoryDefinition, findStage } from "./definition_schema.ts";
+import { dispatchUsage } from "./dispatch_usage.ts";
 import { currentCycle, type RunRecord } from "./run_record.ts";
 
 // ---------------------------------------------------------------------------
@@ -97,11 +98,23 @@ export interface Usage {
   inputTokens: number;
   outputTokens: number;
   dispatchesWithSplit: number;
-  /** Over the dispatches that reported them. */
+  /** Over the dispatches that reported them. A dispatch's duration is its
+   * longest subagent's, since its subagents run side by side. */
   toolUses: number;
   durationMs: number;
   byModel: Record<string, ModelUsage>;
   dispatchesWithUsage: number;
+  /** Of dispatchesWithUsage, those where some subagents have not reported
+   * yet: their figures are in the totals but are not final. */
+  dispatchesPartial: number;
+  /** Of dispatchesPartial, those that have ended (an outcome is recorded):
+   * their missing subagents will never report, so their figures are final
+   * as far as they go. The rest are still to be completed. */
+  dispatchesPartialEnded: number;
+  /** Over the partial dispatches: subagents that have reported, and how
+   * many those dispatches sent. */
+  subagentsReported: number;
+  subagentsExpected: number;
   dispatchesWithoutUsage: number;
   /** Dispatches without usage by their stage's work mode. An interactive
    * dispatch normally has none: nothing reports the driver's own tokens. */
@@ -212,6 +225,10 @@ function emptySummary(): Summary {
       durationMs: 0,
       byModel: {},
       dispatchesWithUsage: 0,
+      dispatchesPartial: 0,
+      dispatchesPartialEnded: 0,
+      subagentsReported: 0,
+      subagentsExpected: 0,
       dispatchesWithoutUsage: 0,
       withoutUsageByMode: {},
       attested: true,
@@ -580,8 +597,8 @@ function summarize(
       entry.dispatches - entry.outcomes.interrupted - 1,
     );
     s.dispatches.count++;
-    const usage = dispatch.usage;
-    if (usage === undefined) {
+    const reported = dispatchUsage(dispatch);
+    if (reported === undefined) {
       s.usage.dispatchesWithoutUsage++;
       // A dispatch recorded before its mode was kept falls back to the
       // stage's mode in the pinned definition.
@@ -591,24 +608,41 @@ function summarize(
         (s.usage.withoutUsageByMode[mode] ?? 0) + 1;
       continue;
     }
+    const usage = reported.usage;
     s.usage.dispatchesWithUsage++;
-    const model = usage.model ?? "unknown";
-    const byModel = s.usage.byModel[model] ?? emptyModelUsage();
-    const total = usage.totalTokens ??
+    if (reported.coverage === "partial") {
+      s.usage.dispatchesPartial++;
+      if (reported.ended) s.usage.dispatchesPartialEnded++;
+      s.usage.subagentsReported += reported.reported;
+      s.usage.subagentsExpected += reported.expected;
+    }
+    s.usage.totalTokens += usage.totalTokens ??
       (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
-    s.usage.totalTokens += total;
-    byModel.totalTokens += total;
     if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
       s.usage.dispatchesWithSplit++;
       s.usage.inputTokens += usage.inputTokens;
       s.usage.outputTokens += usage.outputTokens;
-      byModel.inputTokens += usage.inputTokens;
-      byModel.outputTokens += usage.outputTokens;
     }
     s.usage.toolUses += usage.toolUses ?? 0;
     s.usage.durationMs += usage.durationMs ?? 0;
-    byModel.dispatches++;
-    s.usage.byModel[model] = byModel;
+    // Per model, each record on its own: subagents of one dispatch may run
+    // on different models. A dispatch counts once for each model it used.
+    const models = new Set<string>();
+    for (const record of reported.records) {
+      const model = record.model ?? "unknown";
+      const byModel = s.usage.byModel[model] ?? emptyModelUsage();
+      byModel.totalTokens += record.totalTokens ??
+        (record.inputTokens ?? 0) + (record.outputTokens ?? 0);
+      if (
+        record.inputTokens !== undefined && record.outputTokens !== undefined
+      ) {
+        byModel.inputTokens += record.inputTokens;
+        byModel.outputTokens += record.outputTokens;
+      }
+      if (!models.has(model)) byModel.dispatches++;
+      models.add(model);
+      s.usage.byModel[model] = byModel;
+    }
   }
   s.dispatches.retries = m.dispatches.reduce((n, d) => n + d.retries, 0);
   for (const override of m.overrides) s.overrides[override.kind]++;
@@ -655,6 +689,10 @@ function addSummary(into: Summary, from: Summary): void {
   u.toolUses += from.usage.toolUses;
   u.durationMs += from.usage.durationMs;
   u.dispatchesWithUsage += from.usage.dispatchesWithUsage;
+  u.dispatchesPartial += from.usage.dispatchesPartial;
+  u.dispatchesPartialEnded += from.usage.dispatchesPartialEnded;
+  u.subagentsReported += from.usage.subagentsReported;
+  u.subagentsExpected += from.usage.subagentsExpected;
   u.dispatchesWithoutUsage += from.usage.dispatchesWithoutUsage;
   for (const [mode, n] of Object.entries(from.usage.withoutUsageByMode)) {
     u.withoutUsageByMode[mode] = (u.withoutUsageByMode[mode] ?? 0) + n;

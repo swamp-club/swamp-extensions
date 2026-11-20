@@ -79,9 +79,10 @@ This skill covers **authoring** a factory and **driving** its work items.
    word, pass `onBehalfOf` naming them, so the journal and the summary say who
    decided. It is their swamp username, spelled the same every time (the
    `username` from `swamp auth whoami --json` when swamp runs as them, never its
-   email; otherwise ask once): the engine stores it as given. An advance you
-   take on your own under rule 5 is yours: it names no one, even right after an
-   approval.
+   email; otherwise ask once). The engine trims and lowercases it, and a
+   person's decision written without it says `no onBehalfOf: ...`. An advance
+   you take on your own under rule 5 is yours: it names no one, even right after
+   an approval.
 5. **Advance on your own only when it is safe.** Count the ready exits that are
    neither `(manual)`, `(global)` nor `[human: ...]`. If there is exactly one
    and no human-gated exit is ready, advance on it. Otherwise stop and ask.
@@ -104,9 +105,12 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
 2. `dispatch`, then do the stage's work as its `mode` says: yourself
    (interactive), by subagents sent the prompts it prints, unchanged (dispatch),
    or by running the workflow or behavior the packet names.
-3. Record each product the packet lists (the stage's work). When a subagent
-   hands back, `record_usage` for its dispatch with the token count the harness
-   reported for it (see `references/driving.md`).
+3. Record each product the packet lists (the stage's work). Once every subagent
+   has handed back, the product write carries the dispatch's usage, one entry
+   per subagent with the count the harness reported for it: `dispatchId` and
+   `usage` on the same `record_artifact` or `record_evidence` (see
+   `references/driving.md`). `record_usage` is only for a dispatch that records
+   no product.
 4. Read the status the last write printed and apply rule 5: `advance`, or stop
    and ask the person.
 
@@ -143,7 +147,8 @@ the short one, and a dispatch's whole packet.
 | `dispatch`        | `resultDir` (optional, for a dispatch stage), expect                              |                  |
 | `record_artifact` | `name`, `payload` (JSON), expect; or `--input-file <result-path>`, `name`, expect |                  |
 | `record_evidence` | `name`, `payload` (JSON), expect                                                  |                  |
-| `record_usage`    | `dispatchId`, `totalTokens`, `toolUses`, `durationMs`, `model`                    |                  |
+|                   | either one, with its dispatch's usage: `dispatchId`, `usage` (JSON, per subagent) |                  |
+| `record_usage`    | `dispatchId`, `subagent`, `totalTokens`, `toolUses`, `durationMs`, `model`        |                  |
 | `advance`         | `transition`, expect                                                              |                  |
 | `advance`         | `transition`, `confirm=true`, expect (a manual exit)                              | yes              |
 | `approve`         | `gateId`, `note`, expect                                                          | yes              |
@@ -220,6 +225,8 @@ with the expectations; writes publish to the new tracker from then on. See
 | `... rejected and kept as retry feedback`                 | Fix the payload from the errors (also in `status`); record again.                                                         |
 | `... was not stored as received`                          | Record it again with `--literal-inputs`, before anything else.                                                            |
 | `onBehalfOf names a person, but ...`                      | Record it without `onBehalfOf`: only evidence a person records takes it.                                                  |
+| `... so each usage record names its subagent`             | Give each subagent's own count, naming it (`subagent`, or one `usage` entry each); never one total for several.           |
+| `... already has usage for subagent <n>`                  | That subagent's usage is in: leave it out of this write (a send-back's count goes on the write after it, added together). |
 | `transition ... is not ready`                             | Do what the failures name, or ask the person about a human gate.                                                          |
 | `transition ... is manual`                                | Ask the person; `confirm=true` only on their word.                                                                        |
 | cycle limit, `runaway loop suspected`                     | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. |

@@ -58,9 +58,11 @@ import {
 } from "./journal.ts";
 import {
   type FactoryDefinition,
+  findStage,
   formatIssues,
   parseDefinition,
   trackerKindOf,
+  transitionsFrom,
 } from "./definition_schema.ts";
 import {
   DEFINITION_CHAIN,
@@ -91,12 +93,19 @@ import {
 } from "./run_ops.ts";
 import { computeMetrics } from "./metrics.ts";
 import { buildSummary } from "./summary.ts";
-import { currentCycle, type RunRecord, type Usage } from "./run_record.ts";
+import { currentCycle, type RunRecord } from "./run_record.ts";
+import {
+  coverageText,
+  dispatchUsage,
+  type UsageReport,
+  usageReportsFrom,
+} from "./dispatch_usage.ts";
 import { expectationProps, type Pinned, runStatus } from "./status_view.ts";
 import {
   committingStore,
   contextStore,
   loadRun,
+  type ProductUsage,
   recordProduct,
   type ResourceContext,
   RUN_NAME,
@@ -324,6 +333,24 @@ function expectedFrom(args: {
 
 function actorOf(ctx: MethodContextLike, onBehalfOf?: string): Actor {
   return actorFrom(ctx, onBehalfOf);
+}
+
+/**
+ * The line a person's decision written with no onBehalfOf adds to its
+ * output: the write stands, but the journal and the summary name only the
+ * platform caller for it. Empty when a person is named.
+ */
+function noPersonLine(
+  ctx: MethodContextLike,
+  onBehalfOf: string | undefined,
+  what: string,
+): string {
+  if (actorOf(ctx, onBehalfOf).asserted !== undefined) return "";
+  const principal = actorOf(ctx).principal;
+  return `\nno onBehalfOf: the journal names only ${
+    principal ?? "no caller"
+  } for this ${what}. On a person's word, pass onBehalfOf=<their swamp ` +
+    "username>";
 }
 
 // --- the factory ----------------------------------------------------------------
@@ -1837,6 +1864,38 @@ export async function logWrite(
   });
 }
 
+/** The dispatch usage a product write carries, read from its inputs; each
+ * of dispatchId and usage needs the other. */
+function productUsageFrom(
+  args: { dispatchId?: number; usage?: unknown },
+): ProductUsage | undefined {
+  if (args.dispatchId === undefined && args.usage === undefined) {
+    return undefined;
+  }
+  if (args.usage === undefined) {
+    throw new Error(
+      "dispatchId names the dispatch whose usage this write carries; give " +
+        "usage too, or leave both out",
+    );
+  }
+  if (args.dispatchId === undefined) {
+    throw new Error(
+      "usage needs dispatchId: the dispatch whose work this product is",
+    );
+  }
+  const read = usageReportsFrom(args.usage);
+  if (!read.ok) throw new Error(read.reason);
+  return { dispatchId: args.dispatchId, reports: read.reports };
+}
+
+/** What a write says about a dispatch's usage once it is recorded. */
+function usageLine(run: RunRecord, dispatchId: number): string {
+  const dispatch = run.dispatches.find((d) => d.id === dispatchId);
+  const u = dispatch === undefined ? undefined : dispatchUsage(dispatch);
+  return `usage for dispatch ${dispatchId}` +
+    (u === undefined ? "" : `: ${coverageText(u)}`);
+}
+
 export async function recordProductMethod(
   ctx: MethodContextLike,
   kind: ProductKind,
@@ -1846,11 +1905,14 @@ export async function recordProductMethod(
     expectedStage: string;
     expectedCycle: number;
     expectedEra: string;
+    dispatchId?: number;
+    usage?: unknown;
     onBehalfOf?: string;
     detail?: OutputDetail;
   },
   env: Env,
 ): Promise<MethodOutput> {
+  const usage = productUsageFrom(args);
   const { store, handles, pinned } = await open(ctx, env);
   const result = await recordProduct(
     store,
@@ -1861,6 +1923,7 @@ export async function recordProductMethod(
     payloadFrom(args.payload),
     actorOf(ctx, args.onBehalfOf),
     env,
+    usage,
   );
   if (!result.ok && result.rejected) {
     throw await refusedAfterPublishing(
@@ -1869,13 +1932,26 @@ export async function recordProductMethod(
       env,
       `${kind} '${args.name}' was rejected and kept as retry feedback:\n${
         result.errors.join("\n")
-      }`,
+      }` +
+        (usage !== undefined
+          ? `\nIts usage for dispatch ${usage.dispatchId} was not recorded: ` +
+            "carry it on the fixed write, adding any further work, or " +
+            "record_usage if the work is dispatched again"
+          : ""),
     );
   }
   if (!result.ok) throw new Error(result.reason);
   await logWrite(
     ctx,
-    `recorded ${kind} '${args.name}' version ${result.version}`,
+    `recorded ${kind} '${args.name}' version ${result.version}` +
+      (usage !== undefined
+        ? `; ${usageLine(result.run, usage.dispatchId)}`
+        : "") +
+      (kind === "evidence" &&
+          (findStage(pinned.definition, result.run.stage)?.evidence ?? [])
+            .some((e) => e.name === args.name && e.recordedBy === "person")
+        ? noPersonLine(ctx, args.onBehalfOf, "person's evidence")
+        : ""),
     { version: result.version, digest: result.digest },
     { store, run: result.run, pinned },
     env,
@@ -2122,6 +2198,7 @@ export async function recordUsageMethod(
   ctx: MethodContextLike,
   args: {
     dispatchId: number;
+    subagent?: number;
     totalTokens?: number;
     inputTokens?: number;
     outputTokens?: number;
@@ -2135,6 +2212,7 @@ export async function recordUsageMethod(
 ): Promise<MethodOutput> {
   const { store, handles, pinned } = await open(ctx, env);
   const reported = {
+    subagent: args.subagent,
     totalTokens: args.totalTokens,
     inputTokens: args.inputTokens,
     outputTokens: args.outputTokens,
@@ -2145,7 +2223,7 @@ export async function recordUsageMethod(
   // Only what was reported: the stored usage is a strict object.
   const usage = Object.fromEntries(
     Object.entries(reported).filter(([, v]) => v !== undefined),
-  ) as Omit<Usage, "attested">;
+  ) as UsageReport;
   const recorded = unwrap(
     await update(store, (run) =>
       recordUsage(
@@ -2158,7 +2236,8 @@ export async function recordUsageMethod(
   );
   await logWrite(
     ctx,
-    `recorded usage for dispatch ${args.dispatchId}`,
+    `recorded ${usageLine(recorded.run, args.dispatchId)}` +
+      (args.subagent !== undefined ? ` (subagent ${args.subagent})` : ""),
     {},
     { store, run: recorded.run, pinned },
     env,
@@ -2309,7 +2388,8 @@ export async function decide(
   await logWrite(
     ctx,
     `${decision === "approve" ? "approved" : "declined"} '${args.gateId}' ` +
-      `(decision ${recorded.value})`,
+      `(decision ${recorded.value})` +
+      noPersonLine(ctx, args.onBehalfOf, "decision"),
     {},
     { store, run: recorded.run, pinned },
     env,
@@ -2354,7 +2434,8 @@ export async function grantOverrideMethod(
   );
   await logWrite(
     ctx,
-    `granted ${args.kind} override ${granted.value}`,
+    `granted ${args.kind} override ${granted.value}` +
+      noPersonLine(ctx, args.onBehalfOf, "override"),
     {},
     { store, run: granted.run, pinned },
     env,
@@ -2378,9 +2459,23 @@ export async function advanceMethod(
 ): Promise<MethodOutput> {
   const { store, handles, pinned } = await open(ctx, env);
   const gates = makeGateEvaluator(pinned.definition, store, env);
+  // Whether the exit taken is a person's (manual or global), judged on the
+  // run the advance commits from.
+  let personsExit = false;
   const moved = unwrap(
-    await update(store, (run) =>
-      advance(
+    await update(store, (run) => {
+      const from = findStage(pinned.definition, run.stage);
+      const taken = from === undefined
+        ? undefined
+        : transitionsFrom(pinned.definition, from).find((t) =>
+          t.name === args.transition
+        );
+      personsExit = taken !== undefined &&
+        (taken.manual === true ||
+          (pinned.definition.globalTransitions ?? []).some((t) =>
+            t.name === taken.name
+          ));
+      return advance(
         run,
         pinned.definition,
         expectedFrom(args),
@@ -2388,13 +2483,15 @@ export async function advanceMethod(
         gates,
         actorOf(ctx, args.onBehalfOf),
         env,
-      )),
+      );
+    }),
   );
   await logWrite(
     ctx,
     `took '${args.transition}' to stage '${moved.run.stage}' cycle ${
       currentCycle(moved.run)
-    }` + (moved.run.status === "terminal" ? " (finished)" : ""),
+    }` + (moved.run.status === "terminal" ? " (finished)" : "") +
+      (personsExit ? noPersonLine(ctx, args.onBehalfOf, "exit") : ""),
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,
@@ -2465,7 +2562,8 @@ export async function resetMethod(
   await logWrite(
     ctx,
     `reset: new era ${result.value} at stage '${result.run.stage}'` +
-      (repinned !== undefined ? ` with definition ${repinned.digest}` : ""),
+      (repinned !== undefined ? ` with definition ${repinned.digest}` : "") +
+      noPersonLine(ctx, args.onBehalfOf, "reset"),
     expectationProps(result.run),
     {
       store: commitStore,
@@ -2511,7 +2609,8 @@ export async function retargetMethod(
   );
   await logWrite(
     ctx,
-    `retargeted to ${JSON.stringify(moved.value)}`,
+    `retargeted to ${JSON.stringify(moved.value)}` +
+      noPersonLine(ctx, args.onBehalfOf, "retarget"),
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,
@@ -2589,7 +2688,8 @@ export async function rebindMethod(
   await logWrite(
     ctx,
     `rebound to tracker '${moved.value.tracker.instance}' with ` +
-      JSON.stringify(moved.value.externalRefs),
+      JSON.stringify(moved.value.externalRefs) +
+      noPersonLine(ctx, args.onBehalfOf, "rebind"),
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
     env,
