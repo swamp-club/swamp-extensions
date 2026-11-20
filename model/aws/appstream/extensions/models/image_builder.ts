@@ -34,6 +34,7 @@ import {
   isResourceNotFoundError,
   listResources,
   readResource,
+  updateResource,
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
@@ -47,6 +48,15 @@ const TagSchema = z.object({
   Key: z.string(),
 });
 
+const AgentAccessSettingSchema = z.object({
+  AgentAction: z.string().describe(
+    "The agent action to configure. Valid values are COMPUTER_VISION, COMPUTER_INPUT, and FORWARD_MCP_TOOLS. COMPUTER_VISION allows agents to take screenshots of the desktop. COMPUTER_INPUT allows agents to click, type, and scroll on the desktop and requires COMPUTER_VISION to also be enabled. FORWARD_MCP_TOOLS allows agents to interact with applications and the desktop operating system through direct MCP calls rather than using computer use tools.",
+  ),
+  Permission: z.string().describe(
+    "Whether the agent action is enabled or disabled.",
+  ),
+});
+
 const AccessEndpointStateSchema = z.object({
   EndpointType: z.string(),
   VpceId: z.string(),
@@ -55,6 +65,11 @@ const AccessEndpointStateSchema = z.object({
 const TagStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
+}).partial();
+
+const AgentAccessSettingStateSchema = z.object({
+  AgentAction: z.string(),
+  Permission: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -95,6 +110,28 @@ const GlobalArgsSchema = z.object({
     VolumeSizeInGb: z.number().int().optional(),
   }).optional(),
   DisableIMDSV1: z.boolean().optional(),
+  AgentAccessConfig: z.object({
+    Settings: z.array(AgentAccessSettingSchema).describe(
+      "The list of agent access settings that define permissions for each agent action. You must specify at least one setting. Agent actions that aren't listed are disabled, so list only the actions that you enable.",
+    ),
+    ScreenResolution: z.string().describe(
+      "The screen resolution for the agent streaming environment.",
+    ),
+    ScreenImageFormat: z.string().describe(
+      "The image format for agent screen captures.",
+    ),
+    S3BucketArn: z.string().describe(
+      "The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored. Required when ScreenshotsUploadEnabled is true.",
+    ).optional(),
+    ScreenshotsUploadEnabled: z.boolean().describe(
+      "Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.",
+    ).optional(),
+    UserControlMode: z.string().describe(
+      "The user control mode for agent sessions. This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.",
+    ).optional(),
+  }).describe(
+    "The configuration for agent access on the image builder. If specified, agent access is enabled for the image builder.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -124,6 +161,14 @@ const StateSchema = z.object({
     VolumeSizeInGb: z.number(),
   }).partial().optional(),
   DisableIMDSV1: z.boolean().optional(),
+  AgentAccessConfig: z.object({
+    Settings: z.array(AgentAccessSettingStateSchema),
+    ScreenResolution: z.string(),
+    ScreenImageFormat: z.string(),
+    S3BucketArn: z.string(),
+    ScreenshotsUploadEnabled: z.boolean(),
+    UserControlMode: z.string(),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -158,6 +203,28 @@ const InputsSchema = z.object({
     VolumeSizeInGb: z.number().int().optional(),
   }).optional(),
   DisableIMDSV1: z.boolean().optional(),
+  AgentAccessConfig: z.object({
+    Settings: z.array(AgentAccessSettingSchema).describe(
+      "The list of agent access settings that define permissions for each agent action. You must specify at least one setting. Agent actions that aren't listed are disabled, so list only the actions that you enable.",
+    ).optional(),
+    ScreenResolution: z.string().describe(
+      "The screen resolution for the agent streaming environment.",
+    ).optional(),
+    ScreenImageFormat: z.string().describe(
+      "The image format for agent screen captures.",
+    ).optional(),
+    S3BucketArn: z.string().describe(
+      "The Amazon Resource Name (ARN) of the Amazon S3 bucket where agent screenshots are stored. Required when ScreenshotsUploadEnabled is true.",
+    ).optional(),
+    ScreenshotsUploadEnabled: z.boolean().describe(
+      "Indicates whether screenshot uploads to Amazon S3 are enabled for agent sessions.",
+    ).optional(),
+    UserControlMode: z.string().describe(
+      "The user control mode for agent sessions. This setting determines how users can interact with agent sessions. Valid values are VIEW_ONLY, VIEW_STOP, and DISABLED.",
+    ).optional(),
+  }).describe(
+    "The configuration for agent access on the image builder. If specified, agent access is enabled for the image builder.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -179,7 +246,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AppStream ImageBuilder. Registered at `@swamp/aws/appstream/image-builder`. */
 export const model = {
   type: "@swamp/aws/appstream/image-builder",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -261,6 +328,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: AgentAccessConfig",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -325,6 +397,70 @@ export const model = {
           ((result.Name ?? context.globalArgs.Name)?.toString() ??
             args.identifier).replace(/[\/\\]/g, "_").replace(/\.\./g, "_")
             .replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    update: {
+      description: "Update a AppStream ImageBuilder",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const credentials = _buildCredentials(g);
+        const instanceName = (g.Name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          instanceName,
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        const identifier = existing.Name?.toString();
+        if (!identifier) {
+          throw new Error("No identifier found in existing state");
+        }
+        const currentState = await readResource(
+          "AWS::AppStream::ImageBuilder",
+          identifier,
+          credentials,
+        ) as StateData;
+        const desiredState: Record<string, unknown> = { ...currentState };
+        for (const [key, value] of Object.entries(g)) {
+          if (_credentialKeys.has(key)) continue;
+          if (value !== undefined) desiredState[key] = value;
+        }
+        const result = await updateResource(
+          "AWS::AppStream::ImageBuilder",
+          identifier,
+          currentState,
+          desiredState,
+          [
+            "Name",
+            "InstanceType",
+            "ImageArn",
+            "ImageName",
+            "IamRoleArn",
+            "EnableDefaultInternetAccess",
+            "AppstreamAgentVersion",
+            "VpcConfig",
+            "DomainJoinInfo",
+            "AccessEndpoints",
+            "SoftwaresToInstall",
+            "SoftwaresToUninstall",
+            "RootVolumeConfig",
+            "DisableIMDSV1",
+          ],
+          credentials,
+        );
         const handle = await context.writeResource(
           "state",
           instanceName,

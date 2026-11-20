@@ -105,6 +105,12 @@ const GlobalArgsSchema = z.object({
     ResourcePath: z.string().max(255).optional(),
     SearchString: z.string().max(255).optional(),
     RoutingControlArn: z.string().min(1).max(255).optional(),
+    EndpointType: z.enum(["PUBLIC", "PRIVATE"]).describe(
+      "Whether the health check targets a public endpoint or a private endpoint inside a VPC. Defaults to PUBLIC. Adding this property to an existing health check's template replaces the health check; leave it unset for existing public health checks.",
+    ).optional(),
+    HealthCheckSourceId: z.string().min(1).max(64).describe(
+      "The ID of the health check source that Route 53 uses to reach a private endpoint. Required when EndpointType is PRIVATE.",
+    ).optional(),
     Type: z.enum([
       "CALCULATED",
       "CLOUDWATCH_METRIC",
@@ -142,6 +148,8 @@ const StateSchema = z.object({
     ResourcePath: z.string(),
     SearchString: z.string(),
     RoutingControlArn: z.string(),
+    EndpointType: z.string(),
+    HealthCheckSourceId: z.string(),
     Type: z.string(),
   }).partial().optional(),
   HealthCheckTags: z.array(HealthCheckTagStateSchema).optional(),
@@ -182,6 +190,12 @@ const InputsSchema = z.object({
     ResourcePath: z.string().max(255).optional(),
     SearchString: z.string().max(255).optional(),
     RoutingControlArn: z.string().min(1).max(255).optional(),
+    EndpointType: z.enum(["PUBLIC", "PRIVATE"]).describe(
+      "Whether the health check targets a public endpoint or a private endpoint inside a VPC. Defaults to PUBLIC. Adding this property to an existing health check's template replaces the health check; leave it unset for existing public health checks.",
+    ).optional(),
+    HealthCheckSourceId: z.string().min(1).max(64).describe(
+      "The ID of the health check source that Route 53 uses to reach a private endpoint. Required when EndpointType is PRIVATE.",
+    ).optional(),
     Type: z.enum([
       "CALCULATED",
       "CLOUDWATCH_METRIC",
@@ -219,7 +233,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53 HealthCheck. Registered at `@swamp/aws/route53/health-check`. */
 export const model = {
   type: "@swamp/aws/route53/health-check",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -293,6 +307,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -413,6 +432,7 @@ export const model = {
             "HealthCheckConfig/Type",
             "HealthCheckConfig/MeasureLatency",
             "HealthCheckConfig/RequestInterval",
+            "HealthCheckConfig/EndpointType",
           ],
           credentials,
         );

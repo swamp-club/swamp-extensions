@@ -72,9 +72,11 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  TemplateName: z.string().describe("The name of the template.").optional(),
-  TemplateDescription: z.string().describe("A description of the template.")
-    .optional(),
+  TemplateName: z.string().regex(
+    new RegExp("^[a-zA-Z0-9][a-zA-Z0-9 _.:/=+\\-@]*$"),
+  ).describe("The name of the template.").optional(),
+  TemplateDescription: z.string().regex(new RegExp("^[a-zA-Z0-9 _.:/=+\\-@]*$"))
+    .describe("A description of the template.").optional(),
   AssociatedRuleList: z.array(AssociatedRuleSchema).describe(
     "List of rules associated with this template.",
   ).optional(),
@@ -109,9 +111,11 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  TemplateName: z.string().describe("The name of the template.").optional(),
-  TemplateDescription: z.string().describe("A description of the template.")
-    .optional(),
+  TemplateName: z.string().regex(
+    new RegExp("^[a-zA-Z0-9][a-zA-Z0-9 _.:/=+\\-@]*$"),
+  ).describe("The name of the template.").optional(),
+  TemplateDescription: z.string().regex(new RegExp("^[a-zA-Z0-9 _.:/=+\\-@]*$"))
+    .describe("A description of the template.").optional(),
   AssociatedRuleList: z.array(AssociatedRuleSchema).describe(
     "List of rules associated with this template.",
   ).optional(),
@@ -144,7 +148,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkSecurityManager Template. Registered at `@swamp/aws/networksecuritymanager/template`. */
 export const model = {
   type: "@swamp/aws/networksecuritymanager/template",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.10.03.1",
@@ -168,6 +172,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

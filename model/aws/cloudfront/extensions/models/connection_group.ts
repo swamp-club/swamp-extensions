@@ -78,6 +78,9 @@ const GlobalArgsSchema = z.object({
     .optional(),
   Enabled: z.boolean().describe("Whether the connection group is enabled.")
     .optional(),
+  ViewerFallback: z.object({
+    DistributionId: z.string().min(1),
+  }).optional(),
 });
 
 const StateSchema = z.object({
@@ -94,6 +97,9 @@ const StateSchema = z.object({
   Enabled: z.boolean().optional(),
   IsDefault: z.boolean().optional(),
   ETag: z.string().optional(),
+  ViewerFallback: z.object({
+    DistributionId: z.string(),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -114,6 +120,9 @@ const InputsSchema = z.object({
     .optional(),
   Enabled: z.boolean().describe("Whether the connection group is enabled.")
     .optional(),
+  ViewerFallback: z.object({
+    DistributionId: z.string().min(1).optional(),
+  }).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -135,7 +144,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudFront ConnectionGroup. Registered at `@swamp/aws/cloudfront/connection-group`. */
 export const model = {
   type: "@swamp/aws/cloudfront/connection-group",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -205,6 +214,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: ViewerFallback",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

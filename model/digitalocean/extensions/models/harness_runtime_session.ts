@@ -42,7 +42,7 @@ const GlobalArgsSchema = z.object({
     "Opt the new session in to automatic resumption when the team's prepayment balance is restored. Defaults to false. Session-scoped, not config-scoped: the referenced config never confers this, so one shared config cannot enrol every session created from it. Omit to leave the default (or to let the ?resume_on_topoff= query parameter supply it).",
   ).optional(),
   manifest_yaml: z.string().describe(
-    "A partial manifest, as YAML, holding only the sections to change: `tools`, `env`, `secrets`. Absent sections are untouched; any other top-level key is 400, and `model` / `permissions` return 501. `tools` is the full replacement list (`tools: []` detaches every MCP server; `tools: null` is 400). `env` and `secrets` are full sets: a key left out is removed. A secret value is a string (set or rotate) or `{}` (keep the current value); per-key `null` is 400. Platform and framework keys and non-plain secrets must be sent back unchanged, or the request is 422. Cannot be combined with `resume_on_topoff`. Requires the team to be enrolled in the config-update feature (403 otherwise).",
+    "A partial agent manifest, as a YAML string, that holds only the sections to change. Can't\nbe combined with `resume_on_topoff`. Requires session settings updates to be enabled for\nyour team (`403` otherwise).\n\nSupported sections are `tools`, `env`, and `secrets`. Sections you omit are not changed.\nAny other top-level key returns `400`, including `model` (to change the model, set\n`HARNESS_INFERENCE_MODEL` in `env`) and `permissions` (can't be changed on an existing\nsession).\n\nEach section you include replaces that section in full:\n\n- `tools`: the complete list of tools for the session. Only Action Gateway tools\n  (`do.actions` entries) can be added, removed, or changed. Custom MCP servers can't be\n  changed on an existing session: include the session's current custom MCP servers\n  exactly as they are. Adding, removing, or changing one returns `422`. To remove all Action Gateway tools from a session that has no custom\n  MCP servers, send `tools: []`. `tools: null` returns `400`.\n- `env`: the complete set of environment variables, as name-value pairs. A variable you\n  leave out is removed. `env: {}` removes all variables; `env: null` returns `400`.\n- `secrets`: the complete set of secrets, as name-value pairs. A secret you leave out is\n  removed. For each secret, set the value to a string to add or rotate it, or to `{}` to\n  keep its current value. A `null` value returns `400`.\n\n**Changing the model.** The only way to change a session's model is through `env`. Set\n`HARNESS_INFERENCE_MODEL` to a DigitalOcean Serverless Inference model ID, or to\n`router:<name>` for an inference router. This works\nonly on sessions created with `HARNESS_INFERENCE_MODEL` set and without their own\ninference endpoint. Adding, removing, or changing the key on any other session, or moving\na session to its own endpoint, returns `422`. A malformed value (empty, multi-line, or over\n256 bytes) returns `400`. Whether the model exists is not checked when you send the\nrequest; an unknown model fails on the agent's next turn.\n\n**Reserved keys.** `HARNESS_INFERENCE_API_KEY` and `HARNESS_INFERENCE_BASE_URL` are\nmanaged by the platform: include them with their current values, or the request returns\n`422`. Framework keys can't be changed either (`422`). Secrets that are not plain values\n(such as URL-bound or OAuth secrets) can't be changed on an existing session (`422`).\n\nExample that changes the model, keeps one secret, and rotates another. Because each\nsection is a full replacement, the example assumes the session has no other env\nvariables or secrets:\n\n```yaml\nenv:\n  HARNESS_INFERENCE_MODEL: llama3.3-70b-instruct\n  LOG_LEVEL: info\nsecrets:\n  GITHUB_TOKEN: {}\n  JIRA_API_TOKEN: new-token-value\n```",
   ).optional(),
   name: z.string().min(1).max(64).describe(
     "Session name, independent of the config name. Must satisfy the existing environment-spec metadata.name rules and must not be UUID-shaped.",
@@ -182,7 +182,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean harness runtime session. Registered at `@swamp/digitalocean/harness-runtime-session`. */
 export const model = {
   type: "@swamp/digitalocean/harness-runtime-session",
-  version: "2026.11.18.1",
+  version: "2026.11.20.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.20.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

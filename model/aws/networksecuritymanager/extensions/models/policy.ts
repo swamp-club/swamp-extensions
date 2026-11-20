@@ -57,6 +57,40 @@ const WafConfigSchema = z.object({
   ),
 });
 
+const SubnetConnectivityOverrideSchema = z.object({
+  ConnectivityType: z.enum([
+    "flexible",
+    "bidirectional",
+    "outbound-only",
+    "exclude",
+  ]).describe(
+    "The connectivity treatment applied to the subnets that the referenced scope selects.",
+  ),
+  Scopes: z.array(
+    z.string().min(20).max(1010).regex(
+      new RegExp(
+        "^arn(:[a-z0-9]+([.-][a-z0-9]+)*){2}(:([a-z0-9]+([.-][a-z0-9]+)*)?){2}:(.+)$",
+      ),
+    ),
+  ).describe(
+    "The ARN of the IGW_FIREWALL_SUBNET_CONNECTIVITY_OVERRIDE scope whose selected subnets receive ConnectivityType.",
+  ),
+});
+
+const IgwFirewallConfigSchema = z.object({
+  DefaultSubnetConnectivity: z.enum([
+    "flexible",
+    "bidirectional",
+    "outbound-only",
+  ]).describe(
+    "The default internet connectivity treatment applied to subnets in scope unless a subnet connectivity override applies. Required for IGW_FIREWALL policies.",
+  ).optional(),
+  SubnetConnectivityOverrides: z.array(SubnetConnectivityOverrideSchema)
+    .describe(
+      "An ordered list of subnet connectivity overrides. When a subnet matches more than one override, the first match applies. At most one override per connectivity type.",
+    ).optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128),
   Value: z.string().min(0).max(256),
@@ -70,6 +104,16 @@ const AssociatedTemplateAndRuleStateSchema = z.object({
 const WafConfigStateSchema = z.object({
   ExistingCustomerWebACLResolution: z.string(),
   ConflictResolution: z.string(),
+}).partial();
+
+const SubnetConnectivityOverrideStateSchema = z.object({
+  ConnectivityType: z.string(),
+  Scopes: z.array(z.string()),
+}).partial();
+
+const IgwFirewallConfigStateSchema = z.object({
+  DefaultSubnetConnectivity: z.string(),
+  SubnetConnectivityOverrides: z.array(SubnetConnectivityOverrideStateSchema),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -104,7 +148,7 @@ const GlobalArgsSchema = z.object({
   AssociatedTemplateAndRuleList: z.array(AssociatedTemplateAndRuleSchema)
     .describe("List of templates and rules associated with this policy.")
     .optional(),
-  FirewallType: z.enum(["WAF", "SHIELD_ADVANCED"]).describe(
+  FirewallType: z.enum(["WAF", "SHIELD_ADVANCED", "IGW_FIREWALL"]).describe(
     "The type of firewall.",
   ).optional(),
   PolicyConfiguration: z.object({
@@ -116,6 +160,9 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     WafConfig: WafConfigSchema.describe(
       "WAF-specific policy settings. Populated only for WAF firewall type policies.",
+    ).optional(),
+    IgwFirewallConfig: IgwFirewallConfigSchema.describe(
+      "Internet gateway firewall policy settings. Populated only for IGW_FIREWALL firewall type policies.",
     ).optional(),
   }).describe("Configuration settings for policy behavior.").optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the policy.")
@@ -137,6 +184,7 @@ const StateSchema = z.object({
     RemediationEnabled: z.boolean(),
     ResourcesCleanUp: z.boolean(),
     WafConfig: WafConfigStateSchema,
+    IgwFirewallConfig: IgwFirewallConfigStateSchema,
   }).partial().optional(),
   UpdatedAt: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
@@ -161,7 +209,7 @@ const InputsSchema = z.object({
   AssociatedTemplateAndRuleList: z.array(AssociatedTemplateAndRuleSchema)
     .describe("List of templates and rules associated with this policy.")
     .optional(),
-  FirewallType: z.enum(["WAF", "SHIELD_ADVANCED"]).describe(
+  FirewallType: z.enum(["WAF", "SHIELD_ADVANCED", "IGW_FIREWALL"]).describe(
     "The type of firewall.",
   ).optional(),
   PolicyConfiguration: z.object({
@@ -173,6 +221,9 @@ const InputsSchema = z.object({
     ).optional(),
     WafConfig: WafConfigSchema.describe(
       "WAF-specific policy settings. Populated only for WAF firewall type policies.",
+    ).optional(),
+    IgwFirewallConfig: IgwFirewallConfigSchema.describe(
+      "Internet gateway firewall policy settings. Populated only for IGW_FIREWALL firewall type policies.",
     ).optional(),
   }).describe("Configuration settings for policy behavior.").optional(),
   Tags: z.array(TagSchema).describe("The tags associated with the policy.")
@@ -198,7 +249,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkSecurityManager Policy. Registered at `@swamp/aws/networksecuritymanager/policy`. */
 export const model = {
   type: "@swamp/aws/networksecuritymanager/policy",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -217,6 +268,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

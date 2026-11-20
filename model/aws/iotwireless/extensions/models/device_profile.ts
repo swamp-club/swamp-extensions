@@ -81,7 +81,7 @@ const GlobalArgsSchema = z.object({
     RxDataRate2: z.number().int().min(0).max(15).optional(),
     FactoryPresetFreqsList: z.array(z.number().int().min(1000000).max(16700000))
       .optional(),
-    MaxEirp: z.number().int().min(0).max(15).optional(),
+    MaxEirp: z.number().int().min(0).max(36).optional(),
     MaxDutyCycle: z.number().int().min(0).max(100).optional(),
     SupportsJoin: z.boolean().optional(),
     RfRegion: z.string().max(64).optional(),
@@ -147,7 +147,7 @@ const InputsSchema = z.object({
     RxDataRate2: z.number().int().min(0).max(15).optional(),
     FactoryPresetFreqsList: z.array(z.number().int().min(1000000).max(16700000))
       .optional(),
-    MaxEirp: z.number().int().min(0).max(15).optional(),
+    MaxEirp: z.number().int().min(0).max(36).optional(),
     MaxDutyCycle: z.number().int().min(0).max(100).optional(),
     SupportsJoin: z.boolean().optional(),
     RfRegion: z.string().max(64).optional(),
@@ -179,7 +179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IoTWireless DeviceProfile. Registered at `@swamp/aws/iotwireless/device-profile`. */
 export const model = {
   type: "@swamp/aws/iotwireless/device-profile",
-  version: "2026.11.17.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -248,6 +248,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

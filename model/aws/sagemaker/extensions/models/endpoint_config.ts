@@ -572,6 +572,17 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Specifies configuration for how an endpoint performs asynchronous inference.",
   ).optional(),
+  CrossRegionTrafficConfig: z.object({
+    MaxCrossRegionPercentPerEndpoint: z.number().int().min(1).max(100).describe(
+      "The percentage of the endpoint's capacity (MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances) that requests from other Regions can use. Valid values are 1 to 100.",
+    ),
+    MaxInvocationsPerSecondPerInstance: z.number().int().min(1).max(10000)
+      .describe(
+        "The number of invocations per second that one InService instance can serve, used to size the limit on requests from other Regions. One value applies to every production variant, whatever its instance type. Valid values are 1 to 10000.",
+      ),
+  }).describe(
+    "Limits the requests per second that the endpoint accepts from other AWS Regions. The limit is MaxCrossRegionPercentPerEndpoint percent of MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances, shared by all production variants and inference components of the endpoint. Requests from the endpoint's own Region are not counted. Not supported with serverless variants or AsyncInferenceConfig. If you don't specify it, requests from other Regions are not limited.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "A list of key-value pairs to apply to this resource.",
   ).optional(),
@@ -608,6 +619,10 @@ const StateSchema = z.object({
   AsyncInferenceConfig: z.object({
     OutputConfig: AsyncInferenceOutputConfigStateSchema,
     ClientConfig: AsyncInferenceClientConfigStateSchema,
+  }).partial().optional(),
+  CrossRegionTrafficConfig: z.object({
+    MaxCrossRegionPercentPerEndpoint: z.number(),
+    MaxInvocationsPerSecondPerInstance: z.number(),
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -705,6 +720,17 @@ const InputsSchema = z.object({
   }).describe(
     "Specifies configuration for how an endpoint performs asynchronous inference.",
   ).optional(),
+  CrossRegionTrafficConfig: z.object({
+    MaxCrossRegionPercentPerEndpoint: z.number().int().min(1).max(100).describe(
+      "The percentage of the endpoint's capacity (MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances) that requests from other Regions can use. Valid values are 1 to 100.",
+    ).optional(),
+    MaxInvocationsPerSecondPerInstance: z.number().int().min(1).max(10000)
+      .describe(
+        "The number of invocations per second that one InService instance can serve, used to size the limit on requests from other Regions. One value applies to every production variant, whatever its instance type. Valid values are 1 to 10000.",
+      ).optional(),
+  }).describe(
+    "Limits the requests per second that the endpoint accepts from other AWS Regions. The limit is MaxCrossRegionPercentPerEndpoint percent of MaxInvocationsPerSecondPerInstance multiplied by the number of InService instances, shared by all production variants and inference components of the endpoint. Requests from the endpoint's own Region are not counted. Not supported with serverless variants or AsyncInferenceConfig. If you don't specify it, requests from other Regions are not limited.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "A list of key-value pairs to apply to this resource.",
   ).optional(),
@@ -729,7 +755,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SageMaker EndpointConfig. Registered at `@swamp/aws/sagemaker/endpoint-config`. */
 export const model = {
   type: "@swamp/aws/sagemaker/endpoint-config",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -749,6 +775,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: CrossRegionTrafficConfig",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -876,6 +907,7 @@ export const model = {
             "DataCaptureConfig",
             "ExplainerConfig",
             "MetricsConfig",
+            "CrossRegionTrafficConfig",
             "EndpointConfigName",
             "VpcConfig",
           ],

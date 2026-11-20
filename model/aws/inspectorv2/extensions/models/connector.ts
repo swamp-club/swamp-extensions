@@ -39,28 +39,28 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const ScopeConfigurationSchema = z.object({
-  ScopeType: z.enum(["TENANT", "SUBSCRIPTION"]),
+  ScopeType: z.enum(["TENANT", "SUBSCRIPTION", "ORGANIZATION", "PROJECT"]),
   ScopeValues: z.array(z.string()).describe(
-    "List of subscription IDs. Empty for TENANT scope.",
+    "List of scope identifiers. For Azure, subscription IDs (empty for TENANT scope). For GCP, project IDs or organization ID (empty for ORGANIZATION scope).",
   ).optional(),
 });
 
 const AzureScopeConfigurationMapSchema = z.object({
   VmScanning: ScopeConfigurationSchema.describe(
-    "Defines the scope of Azure resources to monitor for a specific resource type.",
+    "Defines the scope of cloud resources to monitor for a specific resource type.",
   ).optional(),
   ContainerImageScanning: ScopeConfigurationSchema.describe(
-    "Defines the scope of Azure resources to monitor for a specific resource type.",
+    "Defines the scope of cloud resources to monitor for a specific resource type.",
   ).optional(),
   ServerlessScanning: ScopeConfigurationSchema.describe(
-    "Defines the scope of Azure resources to monitor for a specific resource type.",
+    "Defines the scope of cloud resources to monitor for a specific resource type.",
   ).optional(),
 });
 
 const AzureProviderConfigurationSchema = z.object({
   AwsConfigConnectorArn: z.string().min(1).max(512).regex(
     new RegExp(
-      "arn:([^:]+):config:([^:]+):([^:]+):connector/([^/]+)/([^/]+)/([^/:\\s]+)",
+      "^arn:([^:]+):config:([^:]+):([^:]+):connector/([^/]+)/([^/]+)/([^/:\\s]+)$",
     ),
   ).describe(
     "The ARN of the AWS Config connector used for Azure resource discovery.",
@@ -68,6 +68,37 @@ const AzureProviderConfigurationSchema = z.object({
   AzureRegions: z.array(z.string()).describe("List of Azure regions to scan."),
   ScopeConfiguration: AzureScopeConfigurationMapSchema.describe(
     "Defines which resource types to scan and at what scope level.",
+  ),
+  AutoInstallVMScanner: z.boolean().describe(
+    "Whether to automatically install the VM scanner. Defaults to true.",
+  ).optional(),
+});
+
+const GcpScopeConfigurationMapSchema = z.object({
+  VmScanning: ScopeConfigurationSchema.describe(
+    "Defines the scope of cloud resources to monitor for a specific resource type.",
+  ).optional(),
+  ContainerImageScanning: ScopeConfigurationSchema.describe(
+    "Defines the scope of cloud resources to monitor for a specific resource type.",
+  ).optional(),
+  ServerlessScanning: ScopeConfigurationSchema.describe(
+    "Defines the scope of cloud resources to monitor for a specific resource type.",
+  ).optional(),
+});
+
+const GcpProviderConfigurationSchema = z.object({
+  AwsConfigConnectorArn: z.string().min(1).max(512).regex(
+    new RegExp(
+      "^arn:([^:]+):config:([^:]+):([^:]+):connector/([^/]+)/([^/]+)/([^/:\\s]+)$",
+    ),
+  ).describe(
+    "The ARN of the AWS Config connector used for GCP resource discovery.",
+  ),
+  GcpRegions: z.array(z.string()).describe(
+    "List of GCP regions to scan (e.g. us-central1).",
+  ),
+  ScopeConfiguration: GcpScopeConfigurationMapSchema.describe(
+    "Defines which GCP resource types to scan and at what scope level. GCP supports multiple capabilities per connector.",
   ),
   AutoInstallVMScanner: z.boolean().describe(
     "Whether to automatically install the VM scanner. Defaults to true.",
@@ -103,6 +134,19 @@ const AzureProviderConfigurationStateSchema = z.object({
   AutoInstallVMScanner: z.boolean(),
 }).partial();
 
+const GcpScopeConfigurationMapStateSchema = z.object({
+  VmScanning: ScopeConfigurationStateSchema,
+  ContainerImageScanning: ScopeConfigurationStateSchema,
+  ServerlessScanning: ScopeConfigurationStateSchema,
+}).partial();
+
+const GcpProviderConfigurationStateSchema = z.object({
+  AwsConfigConnectorArn: z.string(),
+  GcpRegions: z.array(z.string()),
+  ScopeConfiguration: GcpScopeConfigurationMapStateSchema,
+  AutoInstallVMScanner: z.boolean(),
+}).partial();
+
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
@@ -129,10 +173,12 @@ const GlobalArgsSchema = z.object({
   Description: z.string().min(0).max(200).describe(
     "Optional description of the connector.",
   ).optional(),
-  Provider: z.enum(["AZURE"]).describe("The cloud provider for this connector.")
-    .optional(),
+  Provider: z.enum(["AZURE", "GCP"]).describe(
+    "The cloud provider for this connector.",
+  ).optional(),
   ProviderConfiguration: z.object({
-    Azure: AzureProviderConfigurationSchema,
+    Azure: AzureProviderConfigurationSchema.optional(),
+    Gcp: GcpProviderConfigurationSchema.optional(),
   }).describe("Provider-specific configuration including regions and scope.")
     .optional(),
   Health: z.object({
@@ -158,6 +204,7 @@ const StateSchema = z.object({
   Provider: z.string().optional(),
   ProviderConfiguration: z.object({
     Azure: AzureProviderConfigurationStateSchema,
+    Gcp: GcpProviderConfigurationStateSchema,
   }).partial().optional(),
   Health: z.object({
     ConnectorStatus: z.string(),
@@ -184,10 +231,12 @@ const InputsSchema = z.object({
   Description: z.string().min(0).max(200).describe(
     "Optional description of the connector.",
   ).optional(),
-  Provider: z.enum(["AZURE"]).describe("The cloud provider for this connector.")
-    .optional(),
+  Provider: z.enum(["AZURE", "GCP"]).describe(
+    "The cloud provider for this connector.",
+  ).optional(),
   ProviderConfiguration: z.object({
     Azure: AzureProviderConfigurationSchema.optional(),
+    Gcp: GcpProviderConfigurationSchema.optional(),
   }).describe("Provider-specific configuration including regions and scope.")
     .optional(),
   Health: z.object({
@@ -225,7 +274,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for InspectorV2 Connector. Registered at `@swamp/aws/inspectorv2/connector`. */
 export const model = {
   type: "@swamp/aws/inspectorv2/connector",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -259,6 +308,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -381,6 +435,7 @@ export const model = {
             "Provider",
             "Name",
             "ProviderConfiguration/Azure/AwsConfigConnectorArn",
+            "ProviderConfiguration/Gcp/AwsConfigConnectorArn",
           ],
           credentials,
         );

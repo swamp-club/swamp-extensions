@@ -58,6 +58,9 @@ const Phase2DHGroupNumbersRequestListValueSchema = z.object({
     z.literal(22),
     z.literal(23),
     z.literal(24),
+    z.literal(35),
+    z.literal(36),
+    z.literal(37),
   ]).describe("The Diffie-Hellmann group number.").optional(),
 });
 
@@ -106,6 +109,7 @@ const Phase1DHGroupNumbersRequestListValueSchema = z.object({
     z.literal(22),
     z.literal(23),
     z.literal(24),
+    z.literal(35),
   ]).describe("The Diffie-Hellmann group number.").optional(),
 });
 
@@ -142,6 +146,7 @@ const VpnTunnelOptionsSpecificationSchema = z.object({
   StartupAction: z.enum(["add", "start"]).describe(
     "The action to take when the establishing the tunnel for the VPN connection. By default, your customer gateway device must initiate the IKE negotiation and bring up the tunnel. Specify start for AWS to initiate the IKE negotiation. Valid Values: add | start Default: add",
   ).optional(),
+  Phase2AdditionalKeyExchanges: z.array(z.unknown()).optional(),
   TunnelInsideCidr: z.string().describe(
     "The range of inside IP addresses for the tunnel. Any specified CIDR blocks must be unique across all VPN connections that use the same virtual private gateway. Constraints: A size /30 CIDR block from the 169.254.0.0/16 range. The following CIDR blocks are reserved and cannot be used: 169.254.0.0/30 169.254.1.0/30 169.254.2.0/30 169.254.3.0/30 169.254.4.0/30 169.254.5.0/30 169.254.169.252/30",
   ).optional(),
@@ -167,6 +172,7 @@ const VpnTunnelOptionsSpecificationSchema = z.object({
   DPDTimeoutAction: z.enum(["clear", "none", "restart"]).describe(
     "The action to take after DPD timeout occurs. Specify restart to restart the IKE initiation. Specify clear to end the IKE session. Valid Values: clear | none | restart Default: clear",
   ).optional(),
+  Phase1AdditionalKeyExchanges: z.array(z.unknown()).optional(),
   Phase2LifetimeSeconds: z.number().int().min(900).max(3600).describe(
     "The lifetime for phase 2 of the IKE negotiation, in seconds. Constraints: A value between 900 and 3,600. The value must be less than the value for Phase1LifetimeSeconds. Default: 3600",
   ).optional(),
@@ -254,6 +260,7 @@ const VpnTunnelOptionsSpecificationStateSchema = z.object({
   ),
   TunnelInsideIpv6Cidr: z.string(),
   StartupAction: z.string(),
+  Phase2AdditionalKeyExchanges: z.array(z.unknown()),
   TunnelInsideCidr: z.string(),
   IKEVersions: z.array(IKEVersionsRequestListValueStateSchema),
   LogOptions: VpnTunnelLogOptionsSpecificationStateSchema,
@@ -264,6 +271,7 @@ const VpnTunnelOptionsSpecificationStateSchema = z.object({
   EnableTunnelLifecycleControl: z.boolean(),
   RekeyMarginTimeSeconds: z.number(),
   DPDTimeoutAction: z.string(),
+  Phase1AdditionalKeyExchanges: z.array(z.unknown()),
   Phase2LifetimeSeconds: z.number(),
   Phase2IntegrityAlgorithms: z.array(
     Phase2IntegrityAlgorithmsRequestListValueStateSchema,
@@ -456,7 +464,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 VPNConnection. Registered at `@swamp/aws/ec2/vpnconnection`. */
 export const model = {
   type: "@swamp/aws/ec2/vpnconnection",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -535,6 +543,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

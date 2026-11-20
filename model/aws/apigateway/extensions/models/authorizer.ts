@@ -38,6 +38,46 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const JwtAdditionalClaimSchema = z.object({
+  ClaimName: z.string().describe(
+    "The claim name. Can't be iss, aud, exp, nbf, iat, scope or scp.",
+  ),
+  Format: z.string().describe(
+    "The claim's format. SINGLE_STRING is the only format.",
+  ),
+  Required: z.boolean().describe(
+    "Whether the token must carry the claim. Defaults to false.",
+  ).optional(),
+  ExpectedValues: z.array(z.string()).describe(
+    "The value the claim must have. Leave it out to check only that the claim is present.",
+  ).optional(),
+});
+
+const JwtIssuerSchema = z.object({
+  Issuer: z.string().describe(
+    "The HTTPS URL that the token's iss claim must match.",
+  ),
+  Audiences: z.array(z.string()).describe(
+    "The values that the token's aud claim must contain at least one of.",
+  ),
+  AdditionalClaims: z.array(JwtAdditionalClaimSchema).describe(
+    "Other claims the token must carry.",
+  ).optional(),
+});
+
+const JwtAdditionalClaimStateSchema = z.object({
+  ClaimName: z.string(),
+  Format: z.string(),
+  Required: z.boolean(),
+  ExpectedValues: z.array(z.string()),
+}).partial();
+
+const JwtIssuerStateSchema = z.object({
+  Issuer: z.string(),
+  Audiences: z.array(z.string()),
+  AdditionalClaims: z.array(JwtAdditionalClaimStateSchema),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
@@ -54,30 +94,42 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  ProviderARNs: z.array(z.string()).optional(),
-  AuthorizerCredentials: z.string().optional(),
-  IdentityValidationExpression: z.string().optional(),
-  Type: z.string().optional(),
-  AuthorizerUri: z.string().optional(),
-  AuthorizerResultTtlInSeconds: z.number().int().optional(),
   RestApiId: z.string().optional(),
-  IdentitySource: z.string().optional(),
   AuthType: z.string().optional(),
+  AuthorizerCredentials: z.string().optional(),
+  AuthorizerResultTtlInSeconds: z.number().int().optional(),
+  AuthorizerUri: z.string().optional(),
+  IdentitySource: z.string().optional(),
+  IdentityValidationExpression: z.string().optional(),
   Name: z.string().optional(),
+  ProviderARNs: z.array(z.string()).optional(),
+  Type: z.string().optional(),
+  JwtConfiguration: z.object({
+    Issuers: z.array(JwtIssuerSchema).describe(
+      "The token issuers the authorizer accepts.",
+    ),
+    DefaultAlgorithms: z.array(z.string()).describe(
+      "The signing algorithms the authorizer accepts: RS256, RS384, RS512, ES256, ES384 or ES512.",
+    ),
+  }).optional(),
 });
 
 const StateSchema = z.object({
-  ProviderARNs: z.array(z.string()).optional(),
-  AuthorizerCredentials: z.string().optional(),
-  IdentityValidationExpression: z.string().optional(),
-  Type: z.string().optional(),
-  AuthorizerUri: z.string().optional(),
-  AuthorizerId: z.string(),
-  AuthorizerResultTtlInSeconds: z.number().optional(),
   RestApiId: z.string(),
-  IdentitySource: z.string().optional(),
+  AuthorizerId: z.string(),
   AuthType: z.string().optional(),
+  AuthorizerCredentials: z.string().optional(),
+  AuthorizerResultTtlInSeconds: z.number().optional(),
+  AuthorizerUri: z.string().optional(),
+  IdentitySource: z.string().optional(),
+  IdentityValidationExpression: z.string().optional(),
   Name: z.string().optional(),
+  ProviderARNs: z.array(z.string()).optional(),
+  Type: z.string().optional(),
+  JwtConfiguration: z.object({
+    Issuers: z.array(JwtIssuerStateSchema),
+    DefaultAlgorithms: z.array(z.string()),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -88,16 +140,24 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  ProviderARNs: z.array(z.string()).optional(),
-  AuthorizerCredentials: z.string().optional(),
-  IdentityValidationExpression: z.string().optional(),
-  Type: z.string().optional(),
-  AuthorizerUri: z.string().optional(),
-  AuthorizerResultTtlInSeconds: z.number().int().optional(),
   RestApiId: z.string().optional(),
-  IdentitySource: z.string().optional(),
   AuthType: z.string().optional(),
+  AuthorizerCredentials: z.string().optional(),
+  AuthorizerResultTtlInSeconds: z.number().int().optional(),
+  AuthorizerUri: z.string().optional(),
+  IdentitySource: z.string().optional(),
+  IdentityValidationExpression: z.string().optional(),
   Name: z.string().optional(),
+  ProviderARNs: z.array(z.string()).optional(),
+  Type: z.string().optional(),
+  JwtConfiguration: z.object({
+    Issuers: z.array(JwtIssuerSchema).describe(
+      "The token issuers the authorizer accepts.",
+    ).optional(),
+    DefaultAlgorithms: z.array(z.string()).describe(
+      "The signing algorithms the authorizer accepts: RS256, RS384, RS512, ES256, ES384 or ES512.",
+    ).optional(),
+  }).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -119,7 +179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ApiGateway Authorizer. Registered at `@swamp/aws/apigateway/authorizer`. */
 export const model = {
   type: "@swamp/aws/apigateway/authorizer",
-  version: "2026.11.11.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -194,6 +254,11 @@ export const model = {
     {
       toVersion: "2026.11.11.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: JwtConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

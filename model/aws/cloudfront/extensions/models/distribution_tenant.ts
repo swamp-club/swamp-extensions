@@ -75,9 +75,21 @@ const ParameterSchema = z.object({
   Value: z.string().describe("The parameter value.").optional(),
 });
 
+const DomainMappingSchema = z.object({
+  Domain: z.string().describe(
+    "The domain to serve only on the Anycast IP list. Must be lowercase and must also be listed in `Domains`.",
+  ),
+  ServeOn: z.enum(["anycast-ip-list-only"]).describe(
+    "Set to `anycast-ip-list-only` to serve the domain only on the Anycast IP list of the tenant's connection group. To serve a domain normally, on all CloudFront IP addresses, omit it from `DomainMappings`.",
+  ),
+});
+
 const DomainResultStateSchema = z.object({
   Domain: z.string(),
   Status: z.string(),
+  StatusReasonCode: z.string(),
+  StatusReason: z.string(),
+  ServeOn: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -102,6 +114,11 @@ const GeoRestrictionCustomizationStateSchema = z.object({
 const ParameterStateSchema = z.object({
   Name: z.string(),
   Value: z.string(),
+}).partial();
+
+const DomainMappingStateSchema = z.object({
+  Domain: z.string(),
+  ServeOn: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -149,6 +166,7 @@ const GlobalArgsSchema = z.object({
   Domains: z.array(z.string()).describe(
     "The domains associated with the distribution tenant.",
   ).optional(),
+  DomainMappings: z.array(DomainMappingSchema).optional(),
   ManagedCertificateRequest: z.object({
     ValidationTokenHost: z.enum(["cloudfront", "self-hosted"]).describe(
       "Specify how the HTTP validation token will be served when requesting the CloudFront managed ACM certificate. For cloudfront, CloudFront will automatically serve the validation token. Choose this mode if you can point the domain's DNS to CloudFront immediately. For self-hosted, you serve the validation token from your existing infrastructure. Choose this mode when you need to maintain current traffic flow while your certificate is being issued. You can place the validation token at the well-known path on your existing web server, wait for ACM to validate and issue the certificate, and then update your DNS to point to CloudFront.",
@@ -163,6 +181,7 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "An object that represents the request for the Amazon CloudFront managed ACM certificate.",
   ).optional(),
+  OnDomainTakeover: z.enum(["allow", "reject"]).optional(),
 });
 
 const StateSchema = z.object({
@@ -185,11 +204,13 @@ const StateSchema = z.object({
   Status: z.string().optional(),
   ETag: z.string().optional(),
   Domains: z.array(z.string()).optional(),
+  DomainMappings: z.array(DomainMappingStateSchema).optional(),
   ManagedCertificateRequest: z.object({
     ValidationTokenHost: z.string(),
     PrimaryDomainName: z.string(),
     CertificateTransparencyLoggingPreference: z.string(),
   }).partial().optional(),
+  OnDomainTakeover: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -229,6 +250,7 @@ const InputsSchema = z.object({
   Domains: z.array(z.string()).describe(
     "The domains associated with the distribution tenant.",
   ).optional(),
+  DomainMappings: z.array(DomainMappingSchema).optional(),
   ManagedCertificateRequest: z.object({
     ValidationTokenHost: z.enum(["cloudfront", "self-hosted"]).describe(
       "Specify how the HTTP validation token will be served when requesting the CloudFront managed ACM certificate. For cloudfront, CloudFront will automatically serve the validation token. Choose this mode if you can point the domain's DNS to CloudFront immediately. For self-hosted, you serve the validation token from your existing infrastructure. Choose this mode when you need to maintain current traffic flow while your certificate is being issued. You can place the validation token at the well-known path on your existing web server, wait for ACM to validate and issue the certificate, and then update your DNS to point to CloudFront.",
@@ -243,6 +265,7 @@ const InputsSchema = z.object({
   }).describe(
     "An object that represents the request for the Amazon CloudFront managed ACM certificate.",
   ).optional(),
+  OnDomainTakeover: z.enum(["allow", "reject"]).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -264,7 +287,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudFront DistributionTenant. Registered at `@swamp/aws/cloudfront/distribution-tenant`. */
 export const model = {
   type: "@swamp/aws/cloudfront/distribution-tenant",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -339,6 +362,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: DomainMappings, OnDomainTakeover",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

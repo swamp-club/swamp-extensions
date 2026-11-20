@@ -57,6 +57,13 @@ const GlobalArgsSchema = z.object({
   GeneratedTemplateName: z.string().min(1).max(128).describe(
     "The name assigned to the generated template.",
   ).optional(),
+  StackId: z.string().regex(
+    new RegExp(
+      "^arn:aws[a-zA-Z-]*:cloudformation:[a-z0-9-]+:[0-9]{12}:stack/[a-zA-Z][-a-zA-Z0-9]*/[-a-zA-Z0-9]+$",
+    ),
+  ).describe(
+    "The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.",
+  ).optional(),
   TemplateConfiguration: z.object({
     DeletionPolicy: z.enum(["DELETE", "RETAIN"]).describe(
       "The DeletionPolicy assigned to resources in the generated template.",
@@ -86,6 +93,7 @@ const GlobalArgsSchema = z.object({
 const StateSchema = z.object({
   GeneratedTemplateId: z.string(),
   GeneratedTemplateName: z.string().optional(),
+  StackId: z.string().optional(),
   TemplateConfiguration: z.object({
     DeletionPolicy: z.string(),
     UpdateReplacePolicy: z.string(),
@@ -112,6 +120,13 @@ const InputsSchema = z.object({
   region: z.string().optional(),
   GeneratedTemplateName: z.string().min(1).max(128).describe(
     "The name assigned to the generated template.",
+  ).optional(),
+  StackId: z.string().regex(
+    new RegExp(
+      "^arn:aws[a-zA-Z-]*:cloudformation:[a-z0-9-]+:[0-9]{12}:stack/[a-zA-Z][-a-zA-Z0-9]*/[-a-zA-Z0-9]+$",
+    ),
+  ).describe(
+    "The Amazon Resource Name (ARN) of the stack to use as the base stack for the generated template.",
   ).optional(),
   TemplateConfiguration: z.object({
     DeletionPolicy: z.enum(["DELETE", "RETAIN"]).describe(
@@ -158,7 +173,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudFormation GeneratedTemplate. Registered at `@swamp/aws/cloudformation/generated-template`. */
 export const model = {
   type: "@swamp/aws/cloudformation/generated-template",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -178,6 +193,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: StackId",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -295,7 +315,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          undefined,
+          ["StackId"],
           credentials,
         );
         const handle = await context.writeResource(

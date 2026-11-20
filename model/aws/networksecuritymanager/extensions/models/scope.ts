@@ -64,9 +64,11 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  ScopeName: z.string().describe("The name of the scope.").optional(),
-  ScopeDescription: z.string().describe("A description of the scope.")
-    .optional(),
+  ScopeName: z.string().regex(
+    new RegExp("^[a-zA-Z0-9][a-zA-Z0-9 _.:/=+\\-@]*$"),
+  ).describe("The name of the scope.").optional(),
+  ScopeDescription: z.string().regex(new RegExp("^[a-zA-Z0-9 _.:/=+\\-@]*$"))
+    .describe("A description of the scope.").optional(),
   ScopeConfiguration: z.string().describe(
     "The scope configuration as a JSON string.",
   ).optional(),
@@ -99,9 +101,11 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  ScopeName: z.string().describe("The name of the scope.").optional(),
-  ScopeDescription: z.string().describe("A description of the scope.")
-    .optional(),
+  ScopeName: z.string().regex(
+    new RegExp("^[a-zA-Z0-9][a-zA-Z0-9 _.:/=+\\-@]*$"),
+  ).describe("The name of the scope.").optional(),
+  ScopeDescription: z.string().regex(new RegExp("^[a-zA-Z0-9 _.:/=+\\-@]*$"))
+    .describe("A description of the scope.").optional(),
   ScopeConfiguration: z.string().describe(
     "The scope configuration as a JSON string.",
   ).optional(),
@@ -132,7 +136,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkSecurityManager Scope. Registered at `@swamp/aws/networksecuritymanager/scope`. */
 export const model = {
   type: "@swamp/aws/networksecuritymanager/scope",
-  version: "2026.11.19.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.10.03.1",
@@ -162,6 +166,11 @@ export const model = {
     {
       toVersion: "2026.11.19.1",
       description: "Added: SpecializedScopeType",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

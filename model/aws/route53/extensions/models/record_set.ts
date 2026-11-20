@@ -85,6 +85,22 @@ const GlobalArgsSchema = z.object({
   SetIdentifier: z.string().min(0).max(128).describe(
     "An identifier that differentiates among multiple resource record sets that have the same combination of name and type.",
   ).optional(),
+  AZAffinity: z.object({
+    LocationId: z.string().min(1).max(64).describe(
+      "The ID of the location, for example an Availability Zone ID such as use1-az1, or a Region such as us-east-1.",
+    ),
+    LocationType: z.enum([
+      "AvailabilityZone",
+      "AvailabilityZoneGroup",
+      "Region",
+      "Partition",
+      "Global",
+    ]).describe(
+      "The type of the source location that the record set's answers apply to.",
+    ),
+  }).describe(
+    "AZ affinity resource record sets only: the source location (Availability Zone, Availability Zone group, Region, partition, or global) of the DNS queries that this record set's answers apply to.",
+  ).optional(),
   TTL: z.string().describe(
     "The resource record cache time to live (TTL), in seconds.",
   ).optional(),
@@ -141,6 +157,10 @@ const StateSchema = z.object({
   ResourceRecords: z.array(z.string()).optional(),
   HostedZoneId: z.string(),
   SetIdentifier: z.string(),
+  AZAffinity: z.object({
+    LocationId: z.string(),
+    LocationType: z.string(),
+  }).partial().optional(),
   TTL: z.string().optional(),
   Weight: z.number().optional(),
   Name: z.string(),
@@ -197,6 +217,22 @@ const InputsSchema = z.object({
   ).optional(),
   SetIdentifier: z.string().min(0).max(128).describe(
     "An identifier that differentiates among multiple resource record sets that have the same combination of name and type.",
+  ).optional(),
+  AZAffinity: z.object({
+    LocationId: z.string().min(1).max(64).describe(
+      "The ID of the location, for example an Availability Zone ID such as use1-az1, or a Region such as us-east-1.",
+    ).optional(),
+    LocationType: z.enum([
+      "AvailabilityZone",
+      "AvailabilityZoneGroup",
+      "Region",
+      "Partition",
+      "Global",
+    ]).describe(
+      "The type of the source location that the record set's answers apply to.",
+    ).optional(),
+  }).describe(
+    "AZ affinity resource record sets only: the source location (Availability Zone, Availability Zone group, Region, partition, or global) of the DNS queries that this record set's answers apply to.",
   ).optional(),
   TTL: z.string().describe(
     "The resource record cache time to live (TTL), in seconds.",
@@ -261,7 +297,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53 RecordSet. Registered at `@swamp/aws/route53/record-set`. */
 export const model = {
   type: "@swamp/aws/route53/record-set",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -281,6 +317,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: AZAffinity",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

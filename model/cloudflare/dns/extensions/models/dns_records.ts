@@ -329,7 +329,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Dns Records. Registered at `@swamp/cloudflare/dns/dns-records`. */
 export const model = {
   type: "@swamp/cloudflare/dns/dns-records",
-  version: "2026.11.05.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -403,6 +403,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.05.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -525,7 +530,7 @@ export const model = {
             "At least one global argument must be set to filter by",
           );
         }
-        const items = await listAll(endpoint, "page", undefined, {
+        const items = await listAll(endpoint, "cursor", undefined, {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,

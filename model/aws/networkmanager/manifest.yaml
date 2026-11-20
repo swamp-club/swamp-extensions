@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/networkmanager"
-version: "2026.11.15.1"
+version: "2026.11.20.1"
 license: "AGPL-3.0-or-later"
 description: "AWS NETWORKMANAGER infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,10 +11,11 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: context_store, context_store_association
+  - Added: connection
 models:
   - connect_attachment.ts
   - connect_peer.ts
+  - connection.ts
   - context_store.ts
   - context_store_association.ts
   - core_network.ts

@@ -206,6 +206,38 @@ const FilesystemConfigurationSchema = z.object({
   ).optional(),
 });
 
+const HttpPostLifecycleHookActionSchema = z.object({
+  Path: z.string().min(1).max(32).regex(new RegExp("^/[A-Za-z0-9._~/-]*$"))
+    .describe("Path the platform sends the POST to. Must start with a slash."),
+  Port: z.number().int().min(8000).max(12000).describe(
+    "Port in the agent's container the platform sends the POST to. Defaults to the runtime's server port.",
+  ).optional(),
+});
+
+const LifecycleHookActionSchema = z.object({
+  HttpPost: HttpPostLifecycleHookActionSchema.describe(
+    "Sends an HTTP POST to the agent's container. Any 2xx response ends the hook; anything else fails it. The path and port must not be a route the platform already calls on the container, such as the protocol's invocation path or the default health check.",
+  ),
+});
+
+const LifecycleHookSchema = z.object({
+  Action: LifecycleHookActionSchema.describe(
+    "The action a lifecycle hook runs. HttpPost is the only action.",
+  ),
+});
+
+const BuildLifecycleHooksSchema = z.object({
+  Warmup: LifecycleHookSchema.describe(
+    "A lifecycle hook and the action it runs",
+  ).optional(),
+});
+
+const ResourceConfigurationSchema = z.object({
+  MinimumMemoryInMiB: z.number().int().describe(
+    "The minimum amount of memory in MiB to allocate to the agent runtime",
+  ),
+});
+
 const ContainerConfigurationStateSchema = z.object({
   ContainerUri: z.string(),
 }).partial();
@@ -298,6 +330,27 @@ const FilesystemConfigurationStateSchema = z.object({
   CapacityProviderVolume: CapacityProviderVolumeConfigurationStateSchema,
 }).partial();
 
+const HttpPostLifecycleHookActionStateSchema = z.object({
+  Path: z.string(),
+  Port: z.number(),
+}).partial();
+
+const LifecycleHookActionStateSchema = z.object({
+  HttpPost: HttpPostLifecycleHookActionStateSchema,
+}).partial();
+
+const LifecycleHookStateSchema = z.object({
+  Action: LifecycleHookActionStateSchema,
+}).partial();
+
+const BuildLifecycleHooksStateSchema = z.object({
+  Warmup: LifecycleHookStateSchema,
+}).partial();
+
+const ResourceConfigurationStateSchema = z.object({
+  MinimumMemoryInMiB: z.number(),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
@@ -377,6 +430,14 @@ const GlobalArgsSchema = z.object({
     ).describe("ARN of the capacity provider"),
   }).describe("Capacity provider configuration for the agent runtime")
     .optional(),
+  HooksConfiguration: z.object({
+    Build: BuildLifecycleHooksSchema.describe(
+      "Hooks that run while the platform builds a runtime version, before any session exists",
+    ).optional(),
+  }).describe("Lifecycle hooks for the agent runtime").optional(),
+  ResourceConfigurations: z.array(ResourceConfigurationSchema).describe(
+    "Resource configurations for the agent runtime",
+  ).optional(),
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string().min(1).max(1024).describe(
       "ARN of the workload identity",
@@ -420,6 +481,10 @@ const StateSchema = z.object({
   CapacityProviderConfiguration: z.object({
     CapacityProviderArn: z.string(),
   }).partial().optional(),
+  HooksConfiguration: z.object({
+    Build: BuildLifecycleHooksStateSchema,
+  }).partial().optional(),
+  ResourceConfigurations: z.array(ResourceConfigurationStateSchema).optional(),
   AgentRuntimeVersion: z.string().optional(),
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string(),
@@ -502,6 +567,14 @@ const InputsSchema = z.object({
     ).describe("ARN of the capacity provider").optional(),
   }).describe("Capacity provider configuration for the agent runtime")
     .optional(),
+  HooksConfiguration: z.object({
+    Build: BuildLifecycleHooksSchema.describe(
+      "Hooks that run while the platform builds a runtime version, before any session exists",
+    ).optional(),
+  }).describe("Lifecycle hooks for the agent runtime").optional(),
+  ResourceConfigurations: z.array(ResourceConfigurationSchema).describe(
+    "Resource configurations for the agent runtime",
+  ).optional(),
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string().min(1).max(1024).describe(
       "ARN of the workload identity",
@@ -532,7 +605,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Runtime. Registered at `@swamp/aws/bedrockagentcore/runtime`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/runtime",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -637,6 +710,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "Added: HooksConfiguration, ResourceConfigurations",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -121,6 +121,12 @@ const CapacityReservationSpecificationSchema = z.object({
   ).optional(),
 });
 
+const CpuOptionsSchema = z.object({
+  NestedVirtualization: z.enum(["ENABLED", "DISABLED"]).describe(
+    "Indicates whether nested virtualization is enabled on the instances, which exposes hardware virtualization (KVM) to agents. Default: DISABLED.",
+  ).optional(),
+});
+
 const LaunchParametersSchema = z.object({
   OperatingSystem: z.enum(["LINUX_X86_64", "LINUX_ARM64"]).describe(
     "The operating system and CPU architecture for the instances.",
@@ -154,6 +160,8 @@ const LaunchParametersSchema = z.object({
   PropagatedTags: z.record(z.string(), z.string()).describe(
     "Tags to apply to all EC2 resources (instances, volumes, and network interfaces) created by this capacity provider.",
   ).optional(),
+  CpuOptions: CpuOptionsSchema.describe("The CPU options for the instances.")
+    .optional(),
 });
 
 const LaunchTemplateSourceSchema = z.object({
@@ -301,6 +309,10 @@ const CapacityReservationSpecificationStateSchema = z.object({
   CapacityReservationTarget: CapacityReservationTargetStateSchema,
 }).partial();
 
+const CpuOptionsStateSchema = z.object({
+  NestedVirtualization: z.string(),
+}).partial();
+
 const LaunchParametersStateSchema = z.object({
   OperatingSystem: z.string(),
   InstanceRequirements: InstanceRequirementsStateSchema,
@@ -311,6 +323,7 @@ const LaunchParametersStateSchema = z.object({
   SshKeyName: z.string(),
   InstanceProfileArn: z.string(),
   PropagatedTags: z.record(z.string(), z.unknown()),
+  CpuOptions: CpuOptionsStateSchema,
 }).partial();
 
 const LaunchTemplateSourceStateSchema = z.object({
@@ -478,7 +491,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore CapacityProvider. Registered at `@swamp/aws/bedrockagentcore/capacity-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/capacity-provider",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -512,6 +525,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

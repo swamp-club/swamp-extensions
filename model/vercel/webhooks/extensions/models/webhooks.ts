@@ -86,6 +86,8 @@ const GlobalArgsSchema = z.object({
       "integration-configuration.transferred",
       "integration-resource.project-connected",
       "integration-resource.project-disconnected",
+      "sandbox.session.started",
+      "sandbox.session.stopped",
       "project.created",
       "project.removed",
       "project.renamed",
@@ -234,6 +236,8 @@ const InputsSchema = z.object({
       "integration-configuration.transferred",
       "integration-resource.project-connected",
       "integration-resource.project-disconnected",
+      "sandbox.session.started",
+      "sandbox.session.stopped",
       "project.created",
       "project.removed",
       "project.renamed",
@@ -317,7 +321,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Webhooks. Registered at `@swamp/vercel/webhooks/webhooks`. */
 export const model = {
   type: "@swamp/vercel/webhooks/webhooks",
-  version: "2026.11.19.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -391,6 +395,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.19.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

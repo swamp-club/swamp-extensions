@@ -56,6 +56,27 @@ const VPCSchema = z.object({
   ),
 });
 
+const ChangeHistorySchema = z.object({
+  Status: z.enum(["ENABLED", "DISABLED"]).describe(
+    "Whether change history is enabled for the hosted zone.",
+  ).optional(),
+  RetentionStartsAt: z.string().describe(
+    "The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp. Present only when Status is ENABLED.",
+  ).optional(),
+});
+
+const ChangeGuardrailSchema = z.object({
+  Status: z.enum(["ENABLED", "DISABLED"]).describe(
+    "The status of the Change Guardrail. ENABLED makes Route 53 block the corresponding destructive change; DISABLED turns the guardrail off.",
+  ),
+  Name: z.enum([
+    "NS_OCCLUSION_CHECK",
+    "ALIAS_TARGET_CHECK",
+    "ACTIVE_RECORD_CHECK",
+    "ACTIVE_DELEGATION_CHECK",
+  ]).describe("The name of the Change Guardrail."),
+});
+
 const HostedZoneTagStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
@@ -64,6 +85,16 @@ const HostedZoneTagStateSchema = z.object({
 const VPCStateSchema = z.object({
   VPCRegion: z.string(),
   VPCId: z.string(),
+}).partial();
+
+const ChangeHistoryStateSchema = z.object({
+  Status: z.string(),
+  RetentionStartsAt: z.string(),
+}).partial();
+
+const ChangeGuardrailStateSchema = z.object({
+  Status: z.string(),
+  Name: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -90,7 +121,10 @@ const GlobalArgsSchema = z.object({
     "*Private hosted zones:* A complex type that contains information about the VPCs that are associated with the specified hosted zone. For public hosted zones, omit VPCs, VPCId, and VPCRegion.",
   ).optional(),
   HostedZoneFeatures: z.object({
+    ChangeHistory: ChangeHistorySchema.optional(),
     EnableAcceleratedRecovery: z.boolean().optional(),
+    EnablePublicDNSFallback: z.boolean().optional(),
+    ChangeGuardrails: z.array(ChangeGuardrailSchema).optional(),
   }).describe(
     "The features configuration for the hosted zone, including accelerated recovery settings and status information.",
   ).optional(),
@@ -98,6 +132,7 @@ const GlobalArgsSchema = z.object({
     Comment: z.string().max(256).describe(
       "Any comments that you want to include about the hosted zone.",
     ).optional(),
+    HostedZoneTier: z.enum(["STANDARD", "ADVANCED"]).optional(),
   }).describe(
     "A complex type that contains an optional comment. If you don't want to specify a comment, omit the HostedZoneConfig and Comment elements.",
   ).optional(),
@@ -118,10 +153,14 @@ const StateSchema = z.object({
   HostedZoneTags: z.array(HostedZoneTagStateSchema).optional(),
   VPCs: z.array(VPCStateSchema).optional(),
   HostedZoneFeatures: z.object({
+    ChangeHistory: ChangeHistoryStateSchema,
     EnableAcceleratedRecovery: z.boolean(),
+    EnablePublicDNSFallback: z.boolean(),
+    ChangeGuardrails: z.array(ChangeGuardrailStateSchema),
   }).partial().optional(),
   HostedZoneConfig: z.object({
     Comment: z.string(),
+    HostedZoneTier: z.string(),
   }).partial().optional(),
   Id: z.string(),
   NameServers: z.array(z.string()).optional(),
@@ -147,7 +186,10 @@ const InputsSchema = z.object({
     "*Private hosted zones:* A complex type that contains information about the VPCs that are associated with the specified hosted zone. For public hosted zones, omit VPCs, VPCId, and VPCRegion.",
   ).optional(),
   HostedZoneFeatures: z.object({
+    ChangeHistory: ChangeHistorySchema.optional(),
     EnableAcceleratedRecovery: z.boolean().optional(),
+    EnablePublicDNSFallback: z.boolean().optional(),
+    ChangeGuardrails: z.array(ChangeGuardrailSchema).optional(),
   }).describe(
     "The features configuration for the hosted zone, including accelerated recovery settings and status information.",
   ).optional(),
@@ -155,6 +197,7 @@ const InputsSchema = z.object({
     Comment: z.string().max(256).describe(
       "Any comments that you want to include about the hosted zone.",
     ).optional(),
+    HostedZoneTier: z.enum(["STANDARD", "ADVANCED"]).optional(),
   }).describe(
     "A complex type that contains an optional comment. If you don't want to specify a comment, omit the HostedZoneConfig and Comment elements.",
   ).optional(),
@@ -189,7 +232,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53 HostedZone. Registered at `@swamp/aws/route53/hosted-zone`. */
 export const model = {
   type: "@swamp/aws/route53/hosted-zone",
-  version: "2026.11.08.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -258,6 +301,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

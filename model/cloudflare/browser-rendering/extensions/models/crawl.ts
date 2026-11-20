@@ -233,7 +233,17 @@ const ResourceSchema = z.object({
   id: z.string(),
   records: z.array(z.object({
     html: z.string().optional(),
-    json: z.record(z.string(), z.unknown()).optional(),
+    json: z.union([
+      z.record(z.string(), z.unknown()),
+      z.array(z.union([
+        z.record(z.string(), z.unknown()),
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.array(z.string()),
+      ])),
+      z.string(),
+    ]).optional(),
     markdown: z.string().optional(),
     metadata: z.object({
       lastModified: z.string().optional(),
@@ -408,7 +418,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Crawl. Registered at `@swamp/cloudflare/browser-rendering/crawl`. */
 export const model = {
   type: "@swamp/cloudflare/browser-rendering/crawl",
-  version: "2026.11.16.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.08.15.1",
@@ -464,6 +474,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: authenticate.password. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

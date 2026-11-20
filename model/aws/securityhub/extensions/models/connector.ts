@@ -38,38 +38,6 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const AzureScopeConfigurationSchema = z.object({
-  ScopeType: z.enum(["TENANT", "SUBSCRIPTION"]).describe(
-    "The type of scope. Valid values are tenant and subscription.",
-  ),
-  ScopeValues: z.array(z.string()).describe(
-    "The list of scope values, such as subscription IDs, when the scope type is subscription.",
-  ).optional(),
-});
-
-const AzureProviderConfigurationSchema = z.object({
-  AWSConfigConnectorArn: z.string().describe(
-    "The ARN of the multi-cloud configuration connector used to establish the connection to Azure.",
-  ),
-  ScopeConfiguration: AzureScopeConfigurationSchema.describe(
-    "The scope configuration that defines which Azure resources are monitored.",
-  ),
-  AzureRegions: z.array(z.string()).describe(
-    "The list of Azure regions to monitor.",
-  ),
-});
-
-const AzureScopeConfigurationStateSchema = z.object({
-  ScopeType: z.string(),
-  ScopeValues: z.array(z.string()),
-}).partial();
-
-const AzureProviderConfigurationStateSchema = z.object({
-  AWSConfigConnectorArn: z.string(),
-  ScopeConfiguration: AzureScopeConfigurationStateSchema,
-  AzureRegions: z.array(z.string()),
-}).partial();
-
 const HealthIssueStateSchema = z.object({
   Code: z.string(),
   Message: z.string(),
@@ -94,18 +62,14 @@ const GlobalArgsSchema = z.object({
   Name: z.string().describe("The name of the connector.").optional(),
   Description: z.string().describe("The description of the connector.")
     .optional(),
-  Provider: z.object({
-    Azure: AzureProviderConfigurationSchema,
-  }).optional(),
+  Provider: z.record(z.string(), z.unknown()).optional(),
   Tags: z.record(z.string(), z.string().min(0).max(256)).optional(),
 });
 
 const StateSchema = z.object({
   Name: z.string().optional(),
   Description: z.string().optional(),
-  Provider: z.object({
-    Azure: AzureProviderConfigurationStateSchema,
-  }).partial().optional(),
+  Provider: z.record(z.string(), z.unknown()).optional(),
   Tags: z.record(z.string(), z.unknown()).optional(),
   ConnectorArn: z.string(),
   ConnectorId: z.string().optional(),
@@ -130,9 +94,7 @@ const InputsSchema = z.object({
   Name: z.string().describe("The name of the connector.").optional(),
   Description: z.string().describe("The description of the connector.")
     .optional(),
-  Provider: z.object({
-    Azure: AzureProviderConfigurationSchema.optional(),
-  }).optional(),
+  Provider: z.record(z.string(), z.unknown()).optional(),
   Tags: z.record(z.string(), z.string().min(0).max(256)).optional(),
 });
 
@@ -155,7 +117,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SecurityHub Connector. Registered at `@swamp/aws/securityhub/connector`. */
 export const model = {
   type: "@swamp/aws/securityhub/connector",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -194,6 +156,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -310,7 +277,11 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["Name", "Provider/Azure/AWSConfigConnectorArn"],
+          [
+            "Name",
+            "Provider/Azure/AWSConfigConnectorArn",
+            "Provider/GCP/AWSConfigConnectorArn",
+          ],
           credentials,
         );
         const handle = await context.writeResource(

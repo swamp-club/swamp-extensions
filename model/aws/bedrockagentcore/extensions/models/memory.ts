@@ -830,7 +830,7 @@ const GlobalArgsSchema = z.object({
       "^arn:(aws(?:-cn|-us-gov|-iso(?:-[bef])?)?):[a-z0-9-\\.]{0,63}:[a-z0-9-\\.]{0,63}:[a-z0-9-\\.]{0,63}:[^/].{0,1023}$",
     ),
   ).describe("ARN format").optional(),
-  EventExpiryDuration: z.number().int().min(3).max(365).describe(
+  EventExpiryDuration: z.number().int().min(3).max(3650).describe(
     "Duration in days until memory events expire",
   ).optional(),
   MemoryStrategies: z.array(MemoryStrategySchema).describe(
@@ -895,7 +895,7 @@ const InputsSchema = z.object({
       "^arn:(aws(?:-cn|-us-gov|-iso(?:-[bef])?)?):[a-z0-9-\\.]{0,63}:[a-z0-9-\\.]{0,63}:[a-z0-9-\\.]{0,63}:[^/].{0,1023}$",
     ),
   ).describe("ARN format").optional(),
-  EventExpiryDuration: z.number().int().min(3).max(365).describe(
+  EventExpiryDuration: z.number().int().min(3).max(3650).describe(
     "Duration in days until memory events expire",
   ).optional(),
   MemoryStrategies: z.array(MemoryStrategySchema).describe(
@@ -935,7 +935,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Memory. Registered at `@swamp/aws/bedrockagentcore/memory`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/memory",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1029,6 +1029,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -145,6 +145,26 @@ const GlobalArgsSchema = z.object({
     authority: z.string().describe(
       "Optional. The `:authority` header in the request sent to the extension service.",
     ).optional(),
+    extensionBehavior: z.object({
+      requestBodyAction: z.enum([
+        "ACTION_UNSPECIFIED",
+        "OBSERVER",
+        "READONLY",
+        "MUTATOR",
+      ]).describe(
+        "Optional. Specifies how the `ProducerExtension` acts on the request body event. This can be used to determine whether the `ProducerExtension` can run in parallel with other extensions in the request direction.",
+      ).optional(),
+      responseBodyAction: z.enum([
+        "ACTION_UNSPECIFIED",
+        "OBSERVER",
+        "READONLY",
+        "MUTATOR",
+      ]).describe(
+        "Optional. Specifies how the `ProducerExtension` acts on the response body event. This can be used to determine whether the `ProducerExtension` can run in parallel with other extensions in the response direction.",
+      ).optional(),
+    }).describe(
+      "Optional. Specifies how the extension is expected to act on events.",
+    ).optional(),
     observabilityMode: z.boolean().describe(
       "Optional. This field is not supported.",
     ).optional(),
@@ -189,6 +209,10 @@ const StateSchema = z.object({
   etag: z.string().optional(),
   extensionSettings: z.object({
     authority: z.string(),
+    extensionBehavior: z.object({
+      requestBodyAction: z.string(),
+      responseBodyAction: z.string(),
+    }).partial(),
     observabilityMode: z.boolean(),
     service: z.string(),
     supportedEvents: z.array(z.string()),
@@ -214,6 +238,26 @@ const InputsSchema = z.object({
   extensionSettings: z.object({
     authority: z.string().describe(
       "Optional. The `:authority` header in the request sent to the extension service.",
+    ).optional(),
+    extensionBehavior: z.object({
+      requestBodyAction: z.enum([
+        "ACTION_UNSPECIFIED",
+        "OBSERVER",
+        "READONLY",
+        "MUTATOR",
+      ]).describe(
+        "Optional. Specifies how the `ProducerExtension` acts on the request body event. This can be used to determine whether the `ProducerExtension` can run in parallel with other extensions in the request direction.",
+      ).optional(),
+      responseBodyAction: z.enum([
+        "ACTION_UNSPECIFIED",
+        "OBSERVER",
+        "READONLY",
+        "MUTATOR",
+      ]).describe(
+        "Optional. Specifies how the `ProducerExtension` acts on the response body event. This can be used to determine whether the `ProducerExtension` can run in parallel with other extensions in the response direction.",
+      ).optional(),
+    }).describe(
+      "Optional. Specifies how the extension is expected to act on events.",
     ).optional(),
     observabilityMode: z.boolean().describe(
       "Optional. This field is not supported.",
@@ -279,7 +323,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Services ProducerExtensions. Registered at `@swamp/gcp/networkservices/producerextensions`. */
 export const model = {
   type: "@swamp/gcp/networkservices/producerextensions",
-  version: "2026.11.13.1",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.08.22.1",
@@ -313,6 +357,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

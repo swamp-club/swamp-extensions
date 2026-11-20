@@ -14,8 +14,8 @@ methods:
 - **delete** — remove the resource from AWS
 - **sync** — refresh all resource properties from AWS
 
-Use `swamp model type describe @swamp/aws/agentregistry/registry_record` to see
-the full list of configurable properties and available methods for this model.
+Use `swamp model type describe @swamp/aws/agentregistry/publisher` to see the
+full list of configurable properties and available methods for this model.
 
 ## Authentication
 
@@ -47,17 +47,17 @@ export AWS_SECRET_ACCESS_KEY=wJal...
 ## Usage
 
 ```bash
-# Create a new registry_record model
-swamp model create @swamp/aws/agentregistry/registry_record my-registry_record
+# Create a new publisher model
+swamp model create @swamp/aws/agentregistry/publisher my-publisher
 
 # Edit the model to configure its properties
-swamp model edit my-registry_record
+swamp model edit my-publisher
 
 # Create the resource in AWS
-swamp model method run my-registry_record create
+swamp model method run my-publisher create
 
 # Sync current state from AWS
-swamp model method run my-registry_record sync
+swamp model method run my-publisher sync
 ```
 
 ## License

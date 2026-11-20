@@ -150,6 +150,12 @@ const BucketsAndRegionsSchema = z.object({
   Buckets: z.array(z.string()).optional(),
 });
 
+const IntAccessTiersSchema = z.object({
+  IsEnabled: z.boolean().describe(
+    "Specifies whether metric breakdown per Intelligent-Tiering access tiers is enabled or disabled.",
+  ).optional(),
+});
+
 const AwsOrgSchema = z.object({
   Arn: z.string().describe(
     "The Amazon Resource Name (ARN) of the specified resource.",
@@ -210,6 +216,30 @@ const StorageLensExpandedPrefixesDataExportSchema = z.object({
   ).optional(),
   S3BucketDestination: S3BucketDestinationSchema.describe(
     "S3 bucket destination settings for the Amazon S3 Storage Lens metrics export.",
+  ).optional(),
+});
+
+const CostAndUsageReportsSelectionCriteriaSchema = z.object({
+  MaxDepth: z.number().int().min(1).max(15).describe(
+    "The maximum prefix depth to publish to AWS Cost and Usage Reports. You must specify MinDepth and MaxDepth together, or neither. If you specify neither, MaxDepth defaults to 3.",
+  ).optional(),
+  MinDepth: z.number().int().min(1).max(15).describe(
+    "The minimum prefix depth to publish to AWS Cost and Usage Reports. You must specify MinDepth and MaxDepth together, or neither. If you specify neither, MinDepth defaults to 1.",
+  ).optional(),
+});
+
+const CostAndUsageReportsPrefixLevelSchema = z.object({
+  IsEnabled: z.boolean().describe(
+    "Specifies whether publishing prefix-level metrics to AWS Cost and Usage Reports is enabled or disabled.",
+  ),
+  SelectionCriteria: CostAndUsageReportsSelectionCriteriaSchema.describe(
+    "Selection criteria for the data that Amazon S3 Storage Lens publishes to AWS Cost and Usage Reports.",
+  ).optional(),
+});
+
+const CostAndUsageReportsPublishSchema = z.object({
+  PrefixLevel: CostAndUsageReportsPrefixLevelSchema.describe(
+    "Prefix-level settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.",
   ).optional(),
 });
 
@@ -291,6 +321,10 @@ const BucketsAndRegionsStateSchema = z.object({
   Buckets: z.array(z.string()),
 }).partial();
 
+const IntAccessTiersStateSchema = z.object({
+  IsEnabled: z.boolean(),
+}).partial();
+
 const AwsOrgStateSchema = z.object({
   Arn: z.string(),
 }).partial();
@@ -324,6 +358,20 @@ const StorageLensExpandedPrefixesDataExportStateSchema = z.object({
   S3BucketDestination: S3BucketDestinationStateSchema,
 }).partial();
 
+const CostAndUsageReportsSelectionCriteriaStateSchema = z.object({
+  MaxDepth: z.number(),
+  MinDepth: z.number(),
+}).partial();
+
+const CostAndUsageReportsPrefixLevelStateSchema = z.object({
+  IsEnabled: z.boolean(),
+  SelectionCriteria: CostAndUsageReportsSelectionCriteriaStateSchema,
+}).partial();
+
+const CostAndUsageReportsPublishStateSchema = z.object({
+  PrefixLevel: CostAndUsageReportsPrefixLevelStateSchema,
+}).partial();
+
 const TagStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
@@ -352,6 +400,9 @@ const GlobalArgsSchema = z.object({
     Exclude: BucketsAndRegionsSchema.describe(
       "S3 buckets and Regions to include/exclude in the Amazon S3 Storage Lens configuration.",
     ).optional(),
+    IntAccessTiers: IntAccessTiersSchema.describe(
+      "Metric breakdown per Intelligent-Tiering access tiers.",
+    ).optional(),
     IsEnabled: z.boolean().describe(
       "Specifies whether the Amazon S3 Storage Lens configuration is enabled or disabled.",
     ),
@@ -373,6 +424,9 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     ExpandedPrefixesDataExport: StorageLensExpandedPrefixesDataExportSchema
       .describe("Expanded Prefixes Data Export.").optional(),
+    CostAndUsageReportsPublish: CostAndUsageReportsPublishSchema.describe(
+      "Settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.",
+    ).optional(),
   }).describe("Specifies the details of Amazon S3 Storage Lens configuration.")
     .optional(),
   Tags: z.array(TagSchema).describe(
@@ -384,6 +438,7 @@ const StateSchema = z.object({
   StorageLensConfiguration: z.object({
     AccountLevel: AccountLevelStateSchema,
     Exclude: BucketsAndRegionsStateSchema,
+    IntAccessTiers: IntAccessTiersStateSchema,
     IsEnabled: z.boolean(),
     Include: BucketsAndRegionsStateSchema,
     PrefixDelimiter: z.string(),
@@ -393,6 +448,7 @@ const StateSchema = z.object({
     DataExport: DataExportStateSchema,
     ExpandedPrefixesDataExport:
       StorageLensExpandedPrefixesDataExportStateSchema,
+    CostAndUsageReportsPublish: CostAndUsageReportsPublishStateSchema,
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -411,6 +467,9 @@ const InputsSchema = z.object({
     ).optional(),
     Exclude: BucketsAndRegionsSchema.describe(
       "S3 buckets and Regions to include/exclude in the Amazon S3 Storage Lens configuration.",
+    ).optional(),
+    IntAccessTiers: IntAccessTiersSchema.describe(
+      "Metric breakdown per Intelligent-Tiering access tiers.",
     ).optional(),
     IsEnabled: z.boolean().describe(
       "Specifies whether the Amazon S3 Storage Lens configuration is enabled or disabled.",
@@ -433,6 +492,9 @@ const InputsSchema = z.object({
     ).optional(),
     ExpandedPrefixesDataExport: StorageLensExpandedPrefixesDataExportSchema
       .describe("Expanded Prefixes Data Export.").optional(),
+    CostAndUsageReportsPublish: CostAndUsageReportsPublishSchema.describe(
+      "Settings for publishing Amazon S3 Storage Lens metrics to AWS Cost and Usage Reports.",
+    ).optional(),
   }).describe("Specifies the details of Amazon S3 Storage Lens configuration.")
     .optional(),
   Tags: z.array(TagSchema).describe(
@@ -459,7 +521,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for S3 StorageLens. Registered at `@swamp/aws/s3/storage-lens`. */
 export const model = {
   type: "@swamp/aws/s3/storage-lens",
-  version: "2026.11.08.2",
+  version: "2026.11.20.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -538,6 +600,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.20.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
