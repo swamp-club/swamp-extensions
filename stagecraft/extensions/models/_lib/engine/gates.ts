@@ -20,6 +20,7 @@ import {
   evaluateCel,
 } from "./cel_context.ts";
 import {
+  DEFAULT_MIN_APPROVALS,
   type FactoryDefinition,
   findStage,
   type GateSpec,
@@ -339,7 +340,13 @@ function evaluateGate(gate: GateSpec, inputs: GateInputs): GateCheck {
         if (!condition.value) return { ...pass, gateId: id, required: false };
       }
       return {
-        ...humanApproval(id, gate.config.minApprovals ?? 1, run, fail, pass),
+        ...humanApproval(
+          id,
+          gate.config.minApprovals ?? DEFAULT_MIN_APPROVALS,
+          run,
+          fail,
+          pass,
+        ),
         gateId: id,
         required: true,
       };

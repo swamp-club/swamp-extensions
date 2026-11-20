@@ -24,6 +24,8 @@ export interface PathKind {
   isFile: boolean;
   isDirectory: boolean;
   isSymlink: boolean;
+  /** Its size in bytes. */
+  size: number;
 }
 
 /** The file-system operations the studio needs. */
@@ -32,6 +34,8 @@ export interface RepoFiles {
   realPath(path: string): Promise<string>;
   lstat(path: string): Promise<PathKind | null>;
   readTextFile(path: string): Promise<string>;
+  /** The names of the folders in path (and links, which may be folders). */
+  readDir(path: string): Promise<string[]>;
 }
 
 export const denoRepoFiles: RepoFiles = {
@@ -43,6 +47,7 @@ export const denoRepoFiles: RepoFiles = {
         isFile: info.isFile,
         isDirectory: info.isDirectory,
         isSymlink: info.isSymlink,
+        size: info.size,
       };
     } catch (error) {
       // A regular file on the way (a/b.yaml where a is a file) means nothing
@@ -55,4 +60,11 @@ export const denoRepoFiles: RepoFiles = {
     }
   },
   readTextFile: (path) => Deno.readTextFile(path),
+  async readDir(path) {
+    const names: string[] = [];
+    for await (const entry of Deno.readDir(path)) {
+      if (entry.isDirectory || entry.isSymlink) names.push(entry.name);
+    }
+    return names;
+  },
 };

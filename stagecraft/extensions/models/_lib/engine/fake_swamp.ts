@@ -109,6 +109,9 @@ export function memoryRepo(dir = "/repo"): MemoryRepo {
         isFile: found[1].kind === "file",
         isDirectory: found[1].kind === "dir",
         isSymlink: found[1].kind === "link",
+        size: found[1].kind === "file"
+          ? new TextEncoder().encode(found[1].text).length
+          : 0,
       };
       return Promise.resolve(kind);
     },
@@ -117,6 +120,17 @@ export function memoryRepo(dir = "/repo"): MemoryRepo {
         const entry = entries.get(real(path));
         if (entry?.kind !== "file") throw notFound(path);
         return Promise.resolve(entry.text);
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+    readDir: (path) => {
+      try {
+        const at = real(path);
+        const names = [...entries].filter(([p, e]) =>
+          p !== at && posix.dirname(p) === at && e.kind !== "file"
+        ).map(([p]) => posix.basename(p));
+        return Promise.resolve(names);
       } catch (error) {
         return Promise.reject(error);
       }

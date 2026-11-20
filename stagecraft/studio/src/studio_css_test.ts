@@ -170,3 +170,38 @@ Deno.test("studio.css: text takes a hue's ink, never its brighter line colour", 
   const text = new RegExp(`^\\s*color: var\\(--(${hues})\\)`, "m");
   assert(!text.test(CSS), "color: uses the -ink token");
 });
+
+Deno.test("studio.css: nothing changes on hover; descriptions show only when asked (swamp-club #4938)", () => {
+  assertHas(".fdesc", { "display": "none" });
+  assertHas(".describe-all .fdesc", { "display": "block" });
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  assert(!/:hover[^{]*\.fdesc/.test(css), "no description shows on hover");
+  assert(!/:focus-within[^{]*\.fdesc/.test(css), "nor on focus within");
+  // A field name wraps after its path's dots first (field_explorer.tsx puts
+  // <wbr> there), and inside a name only when one is wider than the column.
+  assertHas(".fname", SHRINKS);
+  assertHas(".fval", { "min-width": "0", "overflow-wrap": "anywhere" });
+});
+
+Deno.test("studio.css: the field box floats over the graph, scrolls inside, and wraps its text (swamp-club #4938)", () => {
+  assertHas(".fbox", {
+    "position": "fixed",
+    "z-index": "20",
+    "overflow": "auto",
+    "background": "var(--panel)",
+  });
+  assertHas(".fbox-pre", {
+    "white-space": "pre-wrap",
+    "overflow-wrap": "anywhere",
+  });
+  assertHas(".sn-head", { "min-width": "0", "overflow-wrap": "anywhere" });
+});
+
+Deno.test("studio.css: in a narrow panel a field's name sits over its value (swamp-club #4938)", () => {
+  assertHas(".explorer, .exit-card", { "container": "insp / inline-size" });
+  const css = CSS.replace(/\/\*[\s\S]*?\*\//g, "");
+  assertMatch(
+    css,
+    /@container insp \(max-width: 340px\) \{\s*\.frow \{\s*grid-template-columns: minmax\(0, 1fr\);/,
+  );
+});

@@ -1662,6 +1662,8 @@ read commands against it (below).
 | `GET /`, `/assets/<file>`, `/favicon.ico`              | the page; `/favicon.ico` answers with its icon                                                                           |
 | `GET /api/factories`                                   | every factory, with its model definition file                                                                            |
 | `GET /api/factories/<factory>`                         | that file: path, text, digest                                                                                            |
+| `GET /api/factories/<factory>/refs/<stage>/<field>`    | the repo file that stage's prompt field names (systemPrompt, command or constraints): path, text                         |
+| `GET /api/factories/<factory>/skills/<name>`           | a skill the factory lists, from the repo: path, text, and any other places it is                                         |
 | `GET /api/events`                                      | server-sent events when a watched file changes, or a watched set of work items                                           |
 | `GET /api/work-items?factory=<factory>`                | the Board's card for each work item of the factory, and what could not be read; `&parks=later` leaves cycle-limit parks  |
 | `GET /api/work-items/<key>`                            | one work item: its run, pinned definition, status and readiness, and its ticket; `?payloads=1` adds its product payloads |
@@ -1674,6 +1676,22 @@ read commands against it (below).
 The page reads the definition at `globalArguments.definition` in that text and
 the saved scenarios at `globalArguments.scenarios`; there is no scenario route
 or scenario event.
+
+**Files a definition names** (swamp-club #4938, `studio_refs.ts`,
+`file_refs.ts`). A request still names a factory, never a path. The server
+reads the factory's model definition file as it is now and serves a file only
+when the definition names it: a prompt field whose whole value is one
+repo-relative path with an extension (`constraints:
+agent-constraints/planning-conventions.md`), or a skill a stage lists. A skill
+is only a name, which the agent's harness resolves wherever its skills are
+installed, so the studio looks in the repo only, for any agent: the Agent Skills
+layout `skills/<name>/SKILL.md` at the root and under each top-level dot folder
+(`.agents`, `.claude`, `.codex` and so on), first match shown and the others
+named (Seth, 2026-11-20: not Claude-specific, repo only). Every symlink is
+followed, and the file must land in the repo outside any `.git` or `.swamp`
+folder (at any depth, in any case), be a file, be at most 256 KB (checked
+before it is read), and be text; otherwise the route says why. A studio
+reading a remote serve reads no files, so these routes say so there.
 
 **Work items are read through swamp's data query** (`ctx.queryData`,
 `_lib/engine/work_item_reads.ts`), never from files, so the Board works
@@ -2068,6 +2086,65 @@ STAGE, has a fingerprint of its parsed spec. The browser keeps, per factory in
 is selected, or on Mark all seen; the first visit records a baseline and marks
 nothing. Storage that throws (private windows) only means the marks last as long
 as the page.
+
+**The field explorer** (swamp-club #4938; `field_explorer.tsx`,
+`field_rows.ts`, `schema_outline.ts`). Inspect shows a stage as every field the
+definition schema allows for its work mode, in groups (identity, work, prompts,
+products, exits, limits, on the ticket). Each field shows its value, or its
+default marked as the default, and says whether it is required. Fields the
+stage's mode refuses are left out and named in one line; fields left out with
+no default are folded behind one line per group, so a stage reads as what it
+sets. Exits stay cards, with their gates' config as rows.
+
+Clicking a field's name opens a box saying what the field does, its default,
+its allowed values and the modes it belongs to. Clicking a long value (a
+prompt, a JSON Schema) opens the same box with the whole value: a schema as a
+list of its fields, with types, required marks, descriptions and constraints,
+nested for objects and arrays, rather than its source. A product's schema row
+shows what its payload is checked against: a findings artifact with no schema
+shows the built-in findings contract, marked built-in, and the evidence entry
+that restates the stage's resultEvidence the built-in outcome contract. A
+prompt field that names a repo file, and each skill, opens the file itself in
+a wider box that scrolls (see "Files a definition names"). Prompts, skills and
+markdown files are drawn as markdown by the page's safe renderer
+(`markdown.tsx`, now with tables): elements, never an HTML string, a skill's
+front matter shown as its fields, with a switch to the exact source.
+
+**Flow and findings** (`flow.ts`). A stage's injected products and the
+products its let values read say which stages record them, and each product
+card lists what reads it: an inject, a gate (on which exit), a let value, a cel
+gate or an approval's `when`, a review link, a ticket entry. Each stage or exit
+named is a link that selects it, so a person can follow a product through the
+factory. Uses are grouped by stage, each stage named once, and one kind of
+gate on several exits is one use naming each exit. A stage's resultEvidence
+is drawn among its products, marked as recorded through
+`work.resultEvidence`, though no evidence entry lists it: the stage records it
+all the same, against the built-in outcome contract (Seth, 2026-11-20: a
+stage's products are its artifacts and evidence, wherever they are declared). The graph analysis's findings judged from the stage head its explorer,
+each opening its trace. The field box carries **Copy reference**, which names
+the field's path in the file (`globalArguments.definition.stages.0.work.constraints`),
+and **Show in source**, which opens the Source tab on its lines. The box sits left of the
+panel, over the graph, level with the row that opened it; on a page too narrow
+for that it goes across the page. Nothing changes on hover (Seth, 2026-11-20:
+descriptions shown on hover and focus made exploring noisy and unstable); the
+**Describe every field** toggle shows every description under its field at
+once. A prompt's row has a slot for the file it came from (swamp-club #4937
+fills it). Keyboard: the field names are one tab stop, Up, Down, Home and End
+move between them, Right and Left move along a row's buttons (a value that
+opens, each skill, each stage an input comes from), Enter opens the box and
+moves focus into it, and Escape closes it and returns focus. A busy stage had 28
+field names, and 46 tab stops in all before they became one.
+
+**Field descriptions live on the schema.** Each field in
+`definition_schema.ts` carries zod metadata (`doc()`): its description, its
+default (the engine's own constant, such as `DEFAULT_MAX_CYCLES`), the work
+modes that accept it and its explorer group. It is metadata only and never
+changes what the schema accepts. `field_docs.ts` reads it for the studio and for
+REFERENCE.md's "Stage fields" tables, which `deno task build:reference` writes
+between markers. Tests fail when a field has no description, when a default or
+a modes list disagrees with what the engine applies or accepts, or when
+REFERENCE.md differs from what the task writes, so the studio and the docs
+cannot drift.
 
 **A file that fails the schema** shows its problems in Findings and underlines
 them in the source; the graph keeps the last version that passed, dimmed and
@@ -3478,6 +3555,36 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-20: Inspect shows each stage as a field explorer (swamp-club #4938)
+
+**Decision.** Inspect shows every stage field the schema allows for the
+stage's work mode, with its value or default, required or optional, and a
+description; see "The field explorer" under Design mode. The descriptions are
+written once, as zod metadata on the definition schema, and REFERENCE.md's
+"Stage fields" tables are generated from them.
+
+**Why.** Understanding a stage meant reading the YAML, and nothing said what a
+field does or what it defaults to. Decided with Seth: metadata on the schema
+rather than a separate table, so a new field without a description fails a
+test; generated REFERENCE tables with a drift test, since REFERENCE.md had no
+field tables to check against; fields a mode refuses left out and named; the
+explorer replaces the old handoff list, limit chips, products and ticket
+lists, and exit cards stay. Found in the work: one focusable name per field put
+46 tab stops on a busy stage, so the names became one roving tab stop; Seth
+found descriptions shown on hover and focus noisy, so a click on a field's name
+or a long value opens a box beside the panel instead, with a JSON Schema
+outlined as fields; a gate's type row repeated its own line, so the type on the
+gate's line opens the box instead;
+the human-approval default of 1 was written twice in the engine and is now
+`DEFAULT_MIN_APPROVALS`; a findings artifact with no schema showed its schema
+as not set, so schema rows show the built-in contract that applies. Seth asked
+for a prompt's file and a skill to open on a click: two read-only routes serve
+only files the definition names, skills looked for in the repo for any agent.
+Then, at his ask: the stage's findings in Inspect (kept on trial: he was not
+sure warnings belong there), each product's uses and each input's source, and
+Copy reference and Show in source on a field. The page stays read-only, and the stagecraft version
+is bumped.
 
 ### 2026-11-19: a write publishes to its tracker; publish with no work item (swamp-club #4916)
 

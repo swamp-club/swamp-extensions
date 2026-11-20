@@ -19,9 +19,12 @@
 // text, a link is drawn only to an http(s) address (webLink), and an image
 // is drawn as a link to it (the CSP would not load it anyway). It covers what
 // tickets use: paragraphs, headings, emphasis, inline and fenced code,
-// lists, quotes, rules and links. Headings start at h5, under the Ticket tab's own.
+// lists, quotes, rules, links and GitHub-style tables. Headings start at h5,
+// under the Ticket tab's own. The field box draws a prompt or a skill with it
+// too (field_explorer.tsx).
 
 import type { ComponentChildren, JSX } from "preact";
+import { parse as parseYaml } from "@std/yaml";
 import { webLink } from "./work_item.ts";
 
 type Node = JSX.Element | string;
@@ -96,6 +99,22 @@ const HEADING = /^\s{0,3}(#{1,6})\s+(.*?)(?:\s+#+)?\s*$/;
 const RULE = /^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^\s{0,3}>\s?/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+/;
+/** A table's header separator: | --- | :---: |. */
+const TABLE_RULE = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
+
+/** A table row's cells, without its outer pipes; \| is a literal pipe. */
+function cells(line: string): string[] {
+  const inner = line.trim().replace(/^\|/, "").replace(/(?<!\\)\|$/, "");
+  return inner.split(/(?<!\\)\|/).map((c) => c.trim().replace(/\\\|/g, "|"));
+}
+
+/** A table starts where a row with a pipe is followed by its separator: a
+ * line of dashes with a pipe in it and as many cells as the row (GitHub's
+ * rule), so a paragraph with a pipe above a `---` rule stays a paragraph. */
+const startsTable = (line: string, next: string | undefined) =>
+  line.includes("|") && next !== undefined && next.includes("|") &&
+  next.includes("-") && TABLE_RULE.test(next) &&
+  cells(line).length === cells(next).length;
 
 const startsBlock = (line: string) =>
   FENCE.test(line) || HEADING.test(line) || RULE.test(line) ||
@@ -125,6 +144,48 @@ export function renderMarkdown(text: string): JSX.Element[] {
         <pre key={key}>
           <code>{body.join("\n")}</code>
         </pre>,
+      );
+      continue;
+    }
+    if (startsTable(line, lines[i + 1])) {
+      const head = cells(line);
+      const align = cells(lines[i + 1]).map((c) =>
+        c.startsWith(":") && c.endsWith(":")
+          ? "center"
+          : c.endsWith(":")
+          ? "right"
+          : undefined
+      );
+      i += 2;
+      const rows: string[][] = [];
+      while (
+        i < lines.length && lines[i].trim() !== "" && lines[i].includes("|")
+      ) {
+        rows.push(cells(lines[i++]));
+      }
+      const style = (n: number) =>
+        align[n] !== undefined ? { textAlign: align[n] } : undefined;
+      out.push(
+        <div key={key} class="md-table">
+          <table>
+            <thead>
+              <tr>
+                {head.map((c, n) => (
+                  <th key={n} style={style(n)}>{inline(c)}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, m) => (
+                <tr key={m}>
+                  {head.map((_, n) => (
+                    <td key={n} style={style(n)}>{inline(r[n] ?? "")}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>,
       );
       continue;
     }
@@ -206,7 +267,8 @@ export function renderMarkdown(text: string): JSX.Element[] {
     const para: string[] = [];
     while (
       i < lines.length && lines[i].trim() !== "" &&
-      (para.length === 0 || !startsBlock(lines[i]))
+      (para.length === 0 ||
+        (!startsBlock(lines[i]) && !startsTable(lines[i], lines[i + 1])))
     ) {
       para.push(lines[i++].trim());
     }
@@ -218,4 +280,30 @@ export function renderMarkdown(text: string): JSX.Element[] {
 /** A tracker's markdown, drawn safely. */
 export function Markdown({ text }: { text: string }) {
   return <div class="md">{renderMarkdown(text)}</div>;
+}
+
+/**
+ * A document's YAML front matter (a skill's name and description) as label
+ * and text pairs, and the markdown after it. A document with none, or whose
+ * front matter is not a YAML mapping, is all body.
+ */
+export function splitFrontMatter(
+  text: string,
+): { fields: [string, string][]; body: string } {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (m === null) return { fields: [], body: text };
+  let doc: unknown;
+  try {
+    doc = parseYaml(m[1]);
+  } catch {
+    return { fields: [], body: text };
+  }
+  if (typeof doc !== "object" || doc === null || Array.isArray(doc)) {
+    return { fields: [], body: text };
+  }
+  const fields = Object.entries(doc).map(([k, v]): [string, string] => [
+    k,
+    typeof v === "string" ? v : JSON.stringify(v),
+  ]);
+  return { fields, body: text.slice(m[0].length) };
 }

@@ -79,6 +79,8 @@ export const ENGINE_INPUTS = [
   "definition_upgrade.ts",
   "design_view.ts",
   "dispatch.ts",
+  "field_docs.ts",
+  "file_refs.ts",
   "entry_summary.ts",
   "gate_clauses.ts",
   "gates.ts",

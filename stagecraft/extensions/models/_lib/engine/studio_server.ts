@@ -16,6 +16,7 @@
 import { isAbsolute, relative, SEPARATOR } from "jsr:@std/path@1.1.4";
 import { type Env, systemEnv } from "./run_ops.ts";
 import type { RepoFiles } from "./studio_files.ts";
+import { promptFile, RefError, skillFile } from "./studio_refs.ts";
 import { FACTORY_VIEWS } from "./studio_cards.ts";
 import type { WorkItemWatch } from "./studio_work_items.ts";
 import {
@@ -44,9 +45,11 @@ import { RUN_NAME } from "./run_store.ts";
 
 // ---------------------------------------------------------------------------
 // The studio's HTTP handler (DESIGN.md, "The studio server"). The studio
-// only views; it never writes. Every route is GET, and the only file it
-// reads is a factory's model definition file, at the path swamp's definition
-// repository gives: a request names a factory, never a path. The model
+// only views; it never writes. Every route is GET, and the files it reads
+// are a factory's model definition file, at the path swamp's definition
+// repository gives, and the repo files that definition names (a prompt
+// field's file, a listed skill: studio_refs.ts): a request names a factory,
+// never a path. The model
 // definition holds the factory definition and its saved scenarios, so one
 // file and one change event cover both. Work items are read through swamp's
 // data query (work_item_reads.ts), never from files. A studio reading a
@@ -523,6 +526,37 @@ async function definitionFile(
   });
 }
 
+/**
+ * GET /api/factories/<factory>/refs/<stage>/<field> and
+ * /api/factories/<factory>/skills/<name>: a file the factory definition
+ * names, read from its model definition file as it is now (studio_refs.ts).
+ */
+async function referencedFile(
+  deps: StudioDeps,
+  file: string | undefined,
+  parts: string[],
+): Promise<Response> {
+  if (file === undefined) return error(422, "no model definition file");
+  try {
+    const modelText = await deps.files.readTextFile(
+      await deps.files.realPath(file),
+    );
+    const found = parts[3] === "refs"
+      ? await promptFile(
+        deps.files,
+        deps.repoDir,
+        modelText,
+        parts[4],
+        parts[5],
+      )
+      : await skillFile(deps.files, deps.repoDir, modelText, parts[4]);
+    return json(found);
+  } catch (e) {
+    if (e instanceof RefError) return error(e.status, e.message);
+    throw e;
+  }
+}
+
 /** The factory routes on a remote serve's factories. */
 async function remoteFactory(
   remote: FactorySource,
@@ -913,7 +947,15 @@ export async function handleStudioRequest(
     return await ticket(deps, parts[2], parts[3]);
   }
   if (parts[1] !== "factories") return error(404, "not found");
+  const refRoute = (parts.length === 6 && parts[3] === "refs") ||
+    (parts.length === 5 && parts[3] === "skills");
   if (deps.remote !== undefined) {
+    if (refRoute) {
+      return error(
+        404,
+        "files a definition names are not read from a remote serve",
+      );
+    }
     return await remoteFactory(deps.remote, parts);
   }
 
@@ -930,6 +972,9 @@ export async function handleStudioRequest(
     const entry = entries.find((f) => f.name === parts[2]);
     if (entry === undefined) {
       return error(404, `no factory named '${parts[2]}'`);
+    }
+    if (refRoute) {
+      return await referencedFile(deps, files.get(entry.name), parts);
     }
     if (parts.length > 3) return error(404, "not found");
     return await definitionFile(deps, entry, files.get(entry.name));

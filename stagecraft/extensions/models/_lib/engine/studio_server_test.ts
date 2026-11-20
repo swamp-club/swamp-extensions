@@ -1551,3 +1551,168 @@ Deno.test("studio: under basePath a page opened from a link in another site is s
   assertEquals(api.status, 403);
   await api.body?.cancel();
 });
+
+// --- files a definition names (swamp-club #4938) ---------------------------------
+
+const REF_TEXT = "type: '@swamp/stagecraft/factory'\nname: team\n" +
+  "globalArguments:\n  tracker: board\n  definition:\n" +
+  `    schemaVersion: ${DEFINITION_SCHEMA_VERSION}\n` +
+  "    stages:\n" +
+  "      - id: plan\n        initial: true\n        work:\n" +
+  "          mode: interactive\n          skills: [planning, absent]\n" +
+  "          constraints: agent-constraints/plan.md\n" +
+  "          command: Write the plan.\n" +
+  "          systemPrompt: outside.md\n" +
+  "      - id: review\n        work:\n          mode: dispatch\n" +
+  "          constraints: missing.md\n" +
+  "          command: big.md\n          systemPrompt: binary.md\n";
+
+function refSetup() {
+  const s = setup();
+  s.repo.write(TEAM_FILE, REF_TEXT);
+  s.repo.write("agent-constraints/plan.md", "# Planning\n\nKeep it short.\n");
+  s.repo.write(".agents/skills/planning/SKILL.md", "# planning skill\n");
+  s.repo.write(".claude/skills/planning/SKILL.md", "# planning (claude)\n");
+  s.repo.write("/elsewhere/secret.md", "secret");
+  s.repo.symlink("outside.md", "/elsewhere/secret.md");
+  s.repo.write("big.md", "x".repeat(256 * 1024 + 1));
+  s.repo.write("binary.md", "a\u0000b");
+  return s;
+}
+
+Deno.test("studio: a prompt field that names a repo file serves that file", async () => {
+  const { deps } = refSetup();
+  const res = await handleStudioRequest(
+    get("/api/factories/team/refs/plan/constraints"),
+    deps,
+  );
+  assertEquals(res.status, 200);
+  assertSecurityHeaders(res);
+  assertEquals(await body(res), {
+    path: "agent-constraints/plan.md",
+    text: "# Planning\n\nKeep it short.\n",
+  });
+});
+
+Deno.test("studio: a skill the factory lists is found in the repo for any agent", async () => {
+  const { deps } = refSetup();
+  const res = await handleStudioRequest(
+    get("/api/factories/team/skills/planning"),
+    deps,
+  );
+  assertEquals(res.status, 200);
+  assertEquals(await body(res), {
+    path: ".agents/skills/planning/SKILL.md",
+    text: "# planning skill\n",
+    also: [".claude/skills/planning/SKILL.md"],
+  });
+});
+
+Deno.test("studio: a request names a factory's reference, never a path, and only repo text is served", async () => {
+  const { deps } = refSetup();
+  const cases: [string, number, RegExp][] = [
+    ["/api/factories/team/refs/plan/command", 404, /does not name a file/],
+    ["/api/factories/team/refs/plan/description", 404, /not a prompt field/],
+    ["/api/factories/team/refs/nope/constraints", 404, /no stage named/],
+    [
+      "/api/factories/team/refs/plan/systemPrompt",
+      403,
+      /not a file in this repo/,
+    ],
+    [
+      "/api/factories/team/refs/review/constraints",
+      404,
+      /no file at missing.md/,
+    ],
+    ["/api/factories/team/refs/review/command", 413, /larger than 256 KB/],
+    ["/api/factories/team/refs/review/systemPrompt", 415, /not a text file/],
+    ["/api/factories/team/skills/absent", 404, /no skills\/absent\/SKILL.md/],
+    ["/api/factories/team/skills/unlisted", 404, /lists no skill/],
+    ["/api/factories/team/skills/..%2F..%2Fetc", 404, /lists no skill/],
+    ["/api/factories/nope/skills/planning", 404, /no factory named/],
+  ];
+  for (const [path, status, message] of cases) {
+    const res = await handleStudioRequest(get(path), deps);
+    assertEquals(res.status, status, path);
+    assertMatch(String((await body(res)).error), message, path);
+  }
+});
+
+Deno.test("studio: a symlink into .swamp is refused, though it sits in the repo", async () => {
+  const { deps, repo } = refSetup();
+  repo.write(".swamp/secrets/key.md", "secret");
+  repo.symlink("prompts/key.md", "../.swamp/secrets/key.md");
+  repo.write(
+    TEAM_FILE,
+    REF_TEXT.replace("agent-constraints/plan.md", "prompts/key.md"),
+  );
+  const res = await handleStudioRequest(
+    get("/api/factories/team/refs/plan/constraints"),
+    deps,
+  );
+  assertEquals(res.status, 403);
+});
+
+Deno.test("studio: with a remote source, files a definition names are not read", async () => {
+  const { deps } = refSetup();
+  const remote = remoteSource();
+  deps.remote = remote;
+  for (
+    const path of [
+      "/api/factories/team/refs/plan/constraints",
+      "/api/factories/team/skills/planning",
+    ]
+  ) {
+    const res = await handleStudioRequest(get(path), deps);
+    assertEquals(res.status, 404);
+    assertMatch(String((await body(res)).error), /not read from a remote/);
+  }
+  assertEquals(remote.read, []);
+});
+
+Deno.test("studio: a referenced file over the size cap is refused before it is read", async () => {
+  const { deps } = refSetup();
+  const read: string[] = [];
+  const files = deps.files;
+  deps.files = {
+    ...files,
+    readTextFile: (path) => {
+      read.push(path);
+      return files.readTextFile(path);
+    },
+  };
+  const res = await handleStudioRequest(
+    get("/api/factories/team/refs/review/command"),
+    deps,
+  );
+  assertEquals(res.status, 413);
+  assert(!read.some((p) => p.endsWith("/big.md")), "big.md was read");
+});
+
+Deno.test("studio: a nested .git folder is refused, and a repo listing failure says so", async () => {
+  const { deps, repo } = refSetup();
+  repo.write("vendor/.git/notes.md", "secret");
+  repo.symlink("prompts/notes.md", "../vendor/.git/notes.md");
+  repo.write(
+    TEAM_FILE,
+    REF_TEXT.replace("agent-constraints/plan.md", "prompts/notes.md"),
+  );
+  const nested = await handleStudioRequest(
+    get("/api/factories/team/refs/plan/constraints"),
+    deps,
+  );
+  assertEquals(nested.status, 403);
+  deps.files = {
+    ...deps.files,
+    readDir: () => Promise.reject(new Error("permission denied")),
+  };
+  const res = await handleStudioRequest(
+    get("/api/factories/team/skills/planning"),
+    deps,
+  );
+  assertEquals(res.status, 500);
+  assertMatch(
+    String((await body(res)).error),
+    /could not list the repo's folders/,
+  );
+});

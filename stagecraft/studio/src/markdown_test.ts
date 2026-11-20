@@ -15,7 +15,7 @@
 
 import { assert, assertEquals } from "@std/assert";
 import type { JSX } from "preact";
-import { renderMarkdown } from "./markdown.tsx";
+import { renderMarkdown, splitFrontMatter } from "./markdown.tsx";
 
 // The Ticket tab's markdown: a tracker's text drawn as elements, never as
 // markup. These walk the element tree renderMarkdown returns, as the page
@@ -137,4 +137,56 @@ Deno.test("markdown: an image is a link to it, never an image", () => {
   );
   assertEquals(elements.map((e) => e.type), ["p", "a"]);
   assertEquals(text, "image: diagram");
+});
+
+Deno.test("markdown: a GitHub-style table is a table, its cells inline text (swamp-club #4938)", () => {
+  const { elements, text } = walk(renderMarkdown(
+    "Intro\n\n| Scope | Path |\n| ----- | ---: |\n| Vault `x` | `vault/<name>/` |\n| A \\| B | |\n\nAfter",
+  ));
+  const types = elements.map((e) => e.type);
+  assert(types.includes("table"));
+  assertEquals(types.filter((t) => t === "th").length, 2);
+  assertEquals(types.filter((t) => t === "td").length, 4);
+  assert(text.includes("A | B"), "an escaped pipe is a character");
+  assert(text.includes("vault/<name>/"), "markup in a cell stays text");
+  const right = elements.find((e) =>
+    e.type === "th" &&
+    (e.props.style as { textAlign?: string } | undefined)?.textAlign === "right"
+  );
+  assert(right !== undefined, "the separator's colon aligns the column");
+  assertEquals(elements.filter((e) => e.type === "p").length, 2);
+});
+
+Deno.test("markdown: a line with a pipe and no separator under it stays a paragraph", () => {
+  const { elements } = walk(renderMarkdown("a | b\nc | d"));
+  assertEquals(elements.map((e) => e.type), ["p"]);
+});
+
+Deno.test("markdown: a skill's front matter is split off as fields", () => {
+  assertEquals(
+    splitFrontMatter(
+      "---\nname: planning\ndescription: Plan a change.\nallowed: [a, b]\n---\n\n# Planning\n",
+    ),
+    {
+      fields: [
+        ["name", "planning"],
+        ["description", "Plan a change."],
+        ["allowed", '["a","b"]'],
+      ],
+      body: "\n# Planning\n",
+    },
+  );
+  assertEquals(splitFrontMatter("# No front matter\n").fields, []);
+  assertEquals(splitFrontMatter("---\n- a list\n---\nbody").fields, []);
+  assertEquals(splitFrontMatter("---\n: bad: yaml\n---\nbody").fields, []);
+});
+
+Deno.test("markdown: a line with a pipe above a --- rule is a paragraph and a rule, not a table", () => {
+  assertEquals(
+    walk(renderMarkdown("a | b\n---")).elements.map((e) => e.type),
+    ["p", "hr"],
+  );
+  // A separator whose cell count differs from the header row is no table.
+  const odd = walk(renderMarkdown("| a | b |\n| --- |\n| 1 | 2 |"));
+  assert(!odd.elements.some((e) => e.type === "table"));
 });

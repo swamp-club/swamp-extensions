@@ -20,7 +20,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import type { SourceRange } from "./model.ts";
 import { findFinding, pathOf, targetKey } from "./selection.ts";
-import { good, loaded, selection, sourceScope } from "./state.ts";
+import { good, loaded, selection, sourceField, sourceScope } from "./state.ts";
 import { reveal } from "./ui.tsx";
 
 interface Mark {
@@ -37,7 +37,7 @@ export function Source() {
   useEffect(() => {
     const el = pre.current?.querySelector(".mark.selected, .line.selected");
     reveal(pre.current, el, true);
-  }, [targetKey(sel), l]);
+  }, [targetKey(sel), l, sourceField.value]);
 
   if (l === null) return null;
   const g = good.value;
@@ -70,6 +70,10 @@ export function Source() {
     if (sel !== null && sel.kind !== "finding") {
       const path = pathOf(l.definition, sel, l.findings);
       if (path !== null) selectedRange = l.rangeOf(path);
+    }
+    // A field shown from the field box marks its own lines.
+    if (sourceField.value !== null) {
+      selectedRange = l.rangeOf(sourceField.value) ?? selectedRange;
     }
   }
 

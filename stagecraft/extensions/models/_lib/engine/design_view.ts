@@ -18,6 +18,7 @@ import {
   DEFAULT_MAX_CYCLES,
   DEFAULT_MAX_DISPATCHES,
   DEFAULT_MAX_INTERRUPTIONS,
+  DEFAULT_MIN_APPROVALS,
   type FactoryDefinition,
   type GateSpec,
   type TransitionSpec,
@@ -152,7 +153,7 @@ export function describeGate(gate: GateSpec): GateView {
         } finding`,
       );
     case "human-approval": {
-      const n = gate.config.minApprovals ?? 1;
+      const n = gate.config.minApprovals ?? DEFAULT_MIN_APPROVALS;
       const result = view(
         `${n} human approval${n === 1 ? "" : "s"} ('${gate.config.id}')`,
         true,

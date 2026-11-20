@@ -39,7 +39,7 @@ import {
   sameRoute,
   served,
 } from "./route.ts";
-import { itemReferenceLine, referenceLine } from "./reference.ts";
+import { inFile, itemReferenceLine, referenceLine } from "./reference.ts";
 import { follow, type Target, targetKey } from "./selection.ts";
 import {
   branch,
@@ -189,6 +189,9 @@ export const openedCols = signal<ReadonlySet<string>>(new Set());
 export const clock = signal(Date.now());
 export const panelTab = signal<PanelTab>("inspect");
 export const sourceScope = signal<"stage" | "file">("stage");
+/** A field the Source tab marks, from the field box's Show in source; any
+ * selection clears it. */
+export const sourceField = signal<string | null>(null);
 
 /** The file as last read, checked or not. */
 export const loaded = signal<Loaded | null>(null);
@@ -516,6 +519,7 @@ function tileOf(target: Target | null): string | null {
 export function select(target: Target | null) {
   batch(() => {
     selection.value = target;
+    sourceField.value = null;
     // A stage, exit or gate picked on the graph is explained by the inspector.
     if (
       target !== null && target.kind !== "finding" &&
@@ -530,6 +534,23 @@ export function select(target: Target | null) {
 }
 
 /** Put a line on the clipboard, and say so. */
+/** Copy reference for one field: the file, the field's path in it, and what
+ * it is, as `referenceLine` gives a stage or an exit. */
+export async function copyFieldReference(path: string, what: string) {
+  const g = good.value;
+  if (g === null) return;
+  await copyLine(`${g.file} ${inFile(path)} (${what})`);
+}
+
+/** Opens the Source tab on one field's lines. */
+export function showInSource(path: string) {
+  batch(() => {
+    sourceField.value = path;
+    sourceScope.value = "file";
+    panelTab.value = "source";
+  });
+}
+
 export async function copyLine(line: string) {
   try {
     await navigator.clipboard.writeText(line);

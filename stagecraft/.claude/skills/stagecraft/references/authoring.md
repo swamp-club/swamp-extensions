@@ -334,6 +334,9 @@ publisher in front of a test instance of it (the writing-a-tracker guide,
 These carry the lessons of the 2026-09-29 trial, where a one-character change
 went through five rounds of plan review.
 
+Every stage field, its default and what it does is in REFERENCE.md's "Stage
+fields" tables; the studio's Inspect panel shows the same descriptions.
+
 1. **Every loop has a reason and a bound.** A way back is either gated on data
    (a `findings-open` gate on a blocking finding, a failed check) or `manual`,
    so a person chooses it. Give each one a `description` saying why it goes

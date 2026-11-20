@@ -79,6 +79,61 @@ export const DEFAULT_MAX_DISPATCHES = 2;
  */
 export const DEFAULT_MAX_INTERRUPTIONS = 3;
 
+/** Approvals a human-approval gate needs when it names no minApprovals. */
+export const DEFAULT_MIN_APPROVALS = 1;
+
+// ---------------------------------------------------------------------------
+// Field documentation
+// ---------------------------------------------------------------------------
+
+/** Where the studio's field explorer puts a stage or work field. */
+export const FIELD_GROUPS = [
+  "identity",
+  "work",
+  "prompts",
+  "products",
+  "exits",
+  "limits",
+  "ticket",
+] as const;
+
+export type FieldGroup = typeof FIELD_GROUPS[number];
+
+/**
+ * How a field's value reads, where its zod type alone does not say: prose
+ * (long text for people or agents), a CEL expression, a JSON Schema document,
+ * or text with `{{name}}` placeholders.
+ */
+export type FieldKind = "prose" | "cel" | "schema" | "template";
+
+/**
+ * What a field means, written once here: field_docs.ts reads it for the
+ * studio's field explorer and for REFERENCE.md's generated field tables, and
+ * field_docs_test fails when a field has none. It is metadata only; it never
+ * changes what the schema accepts.
+ */
+export interface FieldDoc {
+  /** What the field does, and what leaving it out means. */
+  description: string;
+  /** The value the engine uses when the field is left out. */
+  default?: string | number | boolean;
+  /** A default that is not a literal, in words ("the stage's status"). */
+  defaultText?: string;
+  group?: FieldGroup;
+  kind?: FieldKind;
+  /** The work modes that accept the field; absent: every mode. */
+  modes?: readonly WorkMode[];
+  /** The field is required in its modes (it is optional in the others only
+   * because they refuse it). */
+  requiredInModes?: true;
+}
+
+/** Attaches a field's documentation. zod's meta returns a copy, so a shared
+ * base schema (NameSchema) is never labelled by one of its uses. */
+function doc<T extends z.ZodType>(schema: T, fieldDoc: FieldDoc): T {
+  return schema.meta({ ...fieldDoc }) as T;
+}
+
 export const SeveritySchema = z.enum(SEVERITIES);
 
 // ---------------------------------------------------------------------------
@@ -214,30 +269,77 @@ export const CelExpressionSchema = z.string().min(1).superRefine(
  * Prose for the factory definition's authors: why the gate is there. Shown in
  * the studio; no engine path sends it to an agent.
  */
-const GateDescriptionSchema = z.string().optional();
+const GateDescriptionSchema = doc(z.string().optional(), {
+  description: "Why the gate is there, for the definition's authors. Shown " +
+    "in the studio; never sent to whoever does the work.",
+  kind: "prose",
+});
+
+/** The gate's type, which decides what its config holds. */
+const gateType = <T extends string>(type: T) =>
+  doc(z.literal(type), {
+    description: "The kind of gate, which decides what its config holds.",
+  });
+
+const gateConfig = <T extends z.ZodType>(schema: T) =>
+  doc(schema, {
+    description: "The gate's settings, which depend on its type.",
+  });
 
 export const ArtifactExistsGateSchema = z.strictObject({
-  type: z.literal("artifact-exists"),
+  type: gateType("artifact-exists"),
   description: GateDescriptionSchema,
-  config: z.strictObject({ artifact: NameSchema }),
+  config: gateConfig(z.strictObject({
+    artifact: doc(NameSchema, {
+      description: "The artifact that must have been recorded, in any stage " +
+        "or cycle.",
+    }),
+  })),
+}).meta({
+  description: "Passes once the artifact has been recorded at least once.",
 });
 
 export const ArtifactFreshGateSchema = z.strictObject({
-  type: z.literal("artifact-fresh"),
+  type: gateType("artifact-fresh"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    artifact: NameSchema,
-    recordedThisCycle: z.boolean().optional(),
-  }),
+  config: gateConfig(z.strictObject({
+    artifact: doc(NameSchema, {
+      description: "The review artifact that must be current. It declares " +
+        "reviews, and must have been recorded against the latest version of " +
+        "the artifact it reviews.",
+    }),
+    recordedThisCycle: doc(z.boolean().optional(), {
+      description: "Also require the artifact to have been recorded in this " +
+        "entry into the stage, not an earlier one.",
+      default: false,
+    }),
+  })),
+}).meta({
+  description: "Passes when a review artifact was recorded against the " +
+    "current version of the artifact it reviews.",
+});
+
+/** The severities that block, shared by findings-clear and findings-open. */
+const blockingSeverities = (verb: string) =>
+  doc(z.array(SeveritySchema).min(1), {
+    description: `The severities that ${verb}. An unresolved finding at ` +
+      "any other severity is ignored.",
+  });
+
+const findingsArtifact = doc(NameSchema, {
+  description: "The findings artifact (kind: findings) to read.",
 });
 
 export const FindingsClearGateSchema = z.strictObject({
-  type: z.literal("findings-clear"),
+  type: gateType("findings-clear"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    artifact: NameSchema,
-    blocking: z.array(SeveritySchema).min(1),
-  }),
+  config: gateConfig(z.strictObject({
+    artifact: findingsArtifact,
+    blocking: blockingSeverities("keep the gate closed"),
+  })),
+}).meta({
+  description: "Passes when the findings artifact has no unresolved finding " +
+    "at a blocking severity.",
 });
 
 /**
@@ -247,12 +349,16 @@ export const FindingsClearGateSchema = z.strictObject({
  * never pass together.
  */
 export const FindingsOpenGateSchema = z.strictObject({
-  type: z.literal("findings-open"),
+  type: gateType("findings-open"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    artifact: NameSchema,
-    blocking: z.array(SeveritySchema).min(1),
-  }),
+  config: gateConfig(z.strictObject({
+    artifact: findingsArtifact,
+    blocking: blockingSeverities("open the gate"),
+  })),
+}).meta({
+  description: "The mirror of findings-clear: passes while the findings " +
+    "artifact has an unresolved finding at a blocking severity, for a " +
+    "rework exit.",
 });
 
 /**
@@ -261,13 +367,25 @@ export const FindingsOpenGateSchema = z.strictObject({
  * one is asked.
  */
 export const HumanApprovalGateSchema = z.strictObject({
-  type: z.literal("human-approval"),
+  type: gateType("human-approval"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    id: NameSchema,
-    minApprovals: z.number().int().positive().optional(),
-    when: CelExpressionSchema.optional(),
-  }),
+  config: gateConfig(z.strictObject({
+    id: doc(NameSchema, {
+      description: "The approval's name: a person approves it by this id, " +
+        "and tracker entries and duplicates refer to it.",
+    }),
+    minApprovals: doc(z.number().int().positive().optional(), {
+      description: "How many people must approve before the gate passes.",
+      default: DEFAULT_MIN_APPROVALS,
+    }),
+    when: doc(CelExpressionSchema.optional(), {
+      description: "A CEL condition over run data. While it is false the " +
+        "gate passes and no one is asked. Absent: a person is always asked.",
+      kind: "cel",
+    }),
+  })),
+}).meta({
+  description: "A person's decision: passes once enough people approve.",
 });
 
 /**
@@ -315,47 +433,97 @@ const MatchSchema = z.unknown().superRefine((raw, ctx) => {
 );
 
 export const EvidenceRecordedGateSchema = z.strictObject({
-  type: z.literal("evidence-recorded"),
+  type: gateType("evidence-recorded"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    name: NameSchema,
-    requireField: RequireFieldSchema.optional(),
-    match: MatchSchema.optional(),
+  config: gateConfig(z.strictObject({
+    name: doc(NameSchema, {
+      description: "The evidence that must have been recorded.",
+    }),
+    requireField: doc(RequireFieldSchema.optional(), {
+      description: "Field paths to the exact values the evidence payload " +
+        "must hold, such as status: succeeded. Absent: any payload passes.",
+    }),
+    match: doc(MatchSchema.optional(), {
+      description: "Field paths to JSON Schema fragments the payload's " +
+        "value there must satisfy, for checks an exact value can't express.",
+    }),
     /** Shown, with the detail, when a field's value does not qualify. */
-    message: z.string().optional(),
-  }),
+    message: doc(z.string().optional(), {
+      description: "Shown, with the detail, when a field's value does not " +
+        "qualify.",
+    }),
+  })),
+}).meta({
+  description: "Passes once the evidence is recorded and its payload holds " +
+    "the required values.",
 });
 
 export const CooldownGateSchema = z.strictObject({
-  type: z.literal("cooldown"),
+  type: gateType("cooldown"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    afterEvidence: NameSchema.optional(),
-    afterArtifact: NameSchema.optional(),
-    seconds: z.number().positive(),
-  }).refine(
-    (c) => (c.afterEvidence === undefined) !== (c.afterArtifact === undefined),
-    "exactly one of afterEvidence or afterArtifact is required",
+  config: gateConfig(
+    z.strictObject({
+      afterEvidence: doc(NameSchema.optional(), {
+        description: "The evidence whose latest record starts the wait. " +
+          "Give this or afterArtifact, not both.",
+      }),
+      afterArtifact: doc(NameSchema.optional(), {
+        description: "The artifact whose latest record starts the wait. " +
+          "Give this or afterEvidence, not both.",
+      }),
+      seconds: doc(z.number().positive(), {
+        description: "How long to wait after that record before the gate " +
+          "passes.",
+      }),
+    }).refine(
+      (c) =>
+        (c.afterEvidence === undefined) !== (c.afterArtifact === undefined),
+      "exactly one of afterEvidence or afterArtifact is required",
+    ),
   ),
+}).meta({
+  description: "Passes once enough time has gone by since a product was " +
+    "recorded.",
 });
 
 export const MaxCyclesGateSchema = z.strictObject({
-  type: z.literal("max-cycles"),
+  type: gateType("max-cycles"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    stage: NameSchema,
-    limit: z.number().int().positive(),
-    invert: z.boolean().optional(),
-  }),
+  config: gateConfig(z.strictObject({
+    stage: doc(NameSchema, {
+      description: "The stage whose entries are counted.",
+    }),
+    limit: doc(z.number().int().positive(), {
+      description: "The gate passes while that stage has been entered fewer " +
+        "times than this.",
+    }),
+    invert: doc(z.boolean().optional(), {
+      description: "Pass at the limit or past it instead, for the route " +
+        "taken once the loop has run out.",
+      default: false,
+    }),
+  })),
+}).meta({
+  description: "Passes while a stage has been entered fewer times than a " +
+    "limit, or, inverted, once it has reached it.",
 });
 
 export const CelGateSchema = z.strictObject({
-  type: z.literal("cel"),
+  type: gateType("cel"),
   description: GateDescriptionSchema,
-  config: z.strictObject({
-    expr: CelExpressionSchema,
-    message: z.string().optional(),
-  }),
+  config: gateConfig(z.strictObject({
+    expr: doc(CelExpressionSchema, {
+      description: "A CEL condition over run data; the gate passes while it " +
+        "is true.",
+      kind: "cel",
+    }),
+    message: doc(z.string().optional(), {
+      description: "Shown when the condition is false. Absent: the " +
+        "expression itself is shown.",
+    }),
+  })),
+}).meta({
+  description: "Passes while a CEL condition over run data is true.",
 });
 
 /**
@@ -387,23 +555,44 @@ export type GateSpec = z.infer<typeof GateSchema>;
  * kept. A let value not listed is never sent: swamp refuses a method
  * input the method does not declare.
  */
-const PassAsInputsSchema = z.array(z.string().min(1)).refine(
-  (names) => new Set(names).size === names.length,
-  "each name may appear once",
-).optional();
+const PassAsInputsSchema = doc(
+  z.array(z.string().min(1)).refine(
+    (names) => new Set(names).size === names.length,
+    "each name may appear once",
+  ).optional(),
+  {
+    description: "The let values sent as inputs, under their own names and " +
+      "with their types kept. A let value not listed is never sent.",
+  },
+);
+
+const CallInputsSchema = doc(z.record(z.string(), z.unknown()).optional(), {
+  description: "Literal inputs sent with the call, beside the let values " +
+    "passAsInputs lists. A name may not be both.",
+});
 
 export const WorkflowCallSchema = z.strictObject({
   /** The workflow to run; may use `{{name}}` placeholders. */
-  name: z.string().min(1),
-  inputs: z.record(z.string(), z.unknown()).optional(),
+  name: doc(z.string().min(1), {
+    description: "The swamp workflow to run. May use {{name}} placeholders " +
+      "for let values.",
+    kind: "template",
+  }),
+  inputs: CallInputsSchema,
   passAsInputs: PassAsInputsSchema,
 });
 
 export const BehaviorCallSchema = z.strictObject({
   /** The swamp behavior to call; may use `{{name}}` placeholders. */
-  behaviorIdOrName: z.string().min(1),
-  methodName: z.string().min(1),
-  inputs: z.record(z.string(), z.unknown()).optional(),
+  behaviorIdOrName: doc(z.string().min(1), {
+    description: "The swamp behavior to call, by id or name. May use " +
+      "{{name}} placeholders for let values.",
+    kind: "template",
+  }),
+  methodName: doc(z.string().min(1), {
+    description: "The behavior's method to run.",
+  }),
+  inputs: CallInputsSchema,
   passAsInputs: PassAsInputsSchema,
 }, {
   // schemaVersion 4's name is upgraded on read (definition_upgrade.ts), so one
@@ -416,10 +605,17 @@ export const BehaviorCallSchema = z.strictObject({
 
 export const WorkContextSchema = z.strictObject({
   /** Artifacts and evidence handed to whoever does the work. */
-  inject: z.array(NameSchema).optional(),
+  inject: doc(z.array(NameSchema).optional(), {
+    description: "Artifacts and evidence handed to whoever does the work. " +
+      "A required one that is missing stops the work.",
+  }),
   /** The injected products a route to this stage may leave unrecorded. The
    * work is told which are absent, rather than failing to read them. */
-  optional: z.array(NameSchema).optional(),
+  optional: doc(z.array(NameSchema).optional(), {
+    description: "The injected products a route to this stage may leave " +
+      "unrecorded. The work is told which are absent instead of failing. " +
+      "Only names inject lists.",
+  }),
 });
 
 export const WORK_MODES = [
@@ -429,23 +625,68 @@ export const WORK_MODES = [
   "behavior",
 ] as const;
 
+export type WorkMode = typeof WORK_MODES[number];
+
 export const WorkSchema = z.strictObject({
-  mode: z.enum(WORK_MODES),
+  mode: doc(z.enum(WORK_MODES), {
+    description: "Who does the work. interactive: an agent with a person in " +
+      "the session. dispatch: a fresh agent with a packet, alone. workflow: " +
+      "a swamp workflow runs. behavior: a swamp behavior's method runs.",
+    group: "work",
+  }),
   /**
    * Prose for the factory definition's authors: what the work is and why. Shown
    * in the studio; never sent to whoever does the work (that is systemPrompt
    * and command).
    */
-  description: z.string().optional(),
-  skills: z.array(z.string().min(1)).optional(),
+  description: doc(z.string().optional(), {
+    description: "What the work is and why, for the definition's authors. " +
+      "Shown in the studio; never sent to whoever does the work.",
+    group: "work",
+    kind: "prose",
+  }),
+  skills: doc(z.array(z.string().min(1)).optional(), {
+    description: "Skills whoever does the work follows. A dispatch stage " +
+      "runs one subagent per skill, or one reviewer when none are listed.",
+    group: "work",
+  }),
   /** Prose for whoever does the work; may use `{{name}}` placeholders. */
-  systemPrompt: z.string().optional(),
+  systemPrompt: doc(z.string().optional(), {
+    description: "Prose for whoever does the work: the role and how to " +
+      "approach it. May use {{name}} placeholders for let values.",
+    group: "prompts",
+    kind: "prose",
+  }),
   /** Command for whoever does the work; may use `{{name}}` placeholders. */
-  command: z.string().optional(),
-  constraints: z.string().optional(),
-  context: WorkContextSchema.optional(),
-  workflow: WorkflowCallSchema.optional(),
-  behavior: BehaviorCallSchema.optional(),
+  command: doc(z.string().optional(), {
+    description: "What to do now, for whoever does the work. May use " +
+      "{{name}} placeholders for let values.",
+    group: "prompts",
+    kind: "prose",
+  }),
+  constraints: doc(z.string().optional(), {
+    description: "Rules whoever does the work must keep to, sent with the " +
+      "prompt and command.",
+    group: "prompts",
+    kind: "prose",
+  }),
+  context: doc(WorkContextSchema.optional(), {
+    description: "The products handed to whoever does the work. Absent: " +
+      "none are injected.",
+    group: "work",
+  }),
+  workflow: doc(WorkflowCallSchema.optional(), {
+    description: "The swamp workflow a workflow stage runs.",
+    group: "work",
+    modes: ["workflow"],
+    requiredInModes: true,
+  }),
+  behavior: doc(BehaviorCallSchema.optional(), {
+    description: "The swamp behavior method a behavior stage runs.",
+    group: "work",
+    modes: ["behavior"],
+    requiredInModes: true,
+  }),
   /**
    * Named values resolved from run data when the stage is dispatched, each a
    * bare CEL expression. They fill `{{name}}` placeholders in systemPrompt,
@@ -454,11 +695,29 @@ export const WorkSchema = z.strictObject({
    * no others; `interactive` and `dispatch` stages hand them all to the agent
    * as data. The resolved values are recorded on the dispatch.
    */
-  let: z.record(z.string(), CelExpressionSchema).optional(),
+  let: doc(z.record(z.string(), CelExpressionSchema).optional(), {
+    description: "Named values resolved from run data at dispatch, each a " +
+      "CEL expression. They fill {{name}} placeholders; interactive and " +
+      "dispatch stages hand them all to the agent, and a call sends the " +
+      "ones passAsInputs lists.",
+    group: "work",
+    kind: "cel",
+  }),
   /** Schema the merged inputs of a workflow or behavior call must satisfy. */
-  inputsSchema: ObjectPayloadSchemaSchema.optional(),
+  inputsSchema: doc(ObjectPayloadSchemaSchema.optional(), {
+    description: "A JSON Schema the call's merged inputs must satisfy " +
+      "before it runs. Absent: the inputs are not checked here.",
+    group: "work",
+    kind: "schema",
+    modes: ["workflow", "behavior"],
+  }),
   /** Evidence that records the stage's run outcome. */
-  resultEvidence: NameSchema.optional(),
+  resultEvidence: doc(NameSchema.optional(), {
+    description: "The evidence that records the stage's run outcome: its " +
+      "status and run id, unless an evidence entry of the same name gives " +
+      "another schema. Exits usually gate on it.",
+    group: "work",
+  }),
 }, {
   // schemaVersion 1's bindings are upgraded on read (definition_upgrade.ts),
   // so one here was written at version 2.
@@ -561,14 +820,33 @@ export type WorkSpec = z.infer<typeof WorkSchema>;
 // Artifacts, evidence, transitions, stages
 // ---------------------------------------------------------------------------
 
+const productDescription = doc(z.string().optional(), {
+  description: "What the product is, for the definition's authors. Shown " +
+    "in the studio.",
+  kind: "prose",
+});
+
 export const ArtifactSpecSchema = z.strictObject({
-  name: NameSchema,
-  description: z.string().optional(),
+  name: doc(NameSchema, {
+    description: "The artifact's name, unique among the definition's " +
+      "artifacts and evidence.",
+  }),
+  description: productDescription,
   /** Built-in findings contract (payload_schema.ts FINDINGS_SCHEMA). */
-  kind: z.literal("findings").optional(),
+  kind: doc(z.literal("findings").optional(), {
+    description: "findings: the artifact is a list of review findings, " +
+      "with the built-in findings contract, which findings gates read.",
+  }),
   /** The artifact this one reviews, for freshness checks. */
-  reviews: NameSchema.optional(),
-  schema: ObjectPayloadSchemaSchema.optional(),
+  reviews: doc(NameSchema.optional(), {
+    description: "The artifact this one reviews. Recording it pins that " +
+      "artifact's version, for artifact-fresh gates.",
+  }),
+  schema: doc(ObjectPayloadSchemaSchema.optional(), {
+    description: "The JSON Schema its payload must satisfy. Required unless " +
+      "kind is findings.",
+    kind: "schema",
+  }),
 }).superRefine((spec, ctx) => {
   if (spec.kind !== "findings" && spec.schema === undefined) {
     ctx.addIssue({
@@ -598,27 +876,52 @@ export const ArtifactSpecSchema = z.strictObject({
 export type ArtifactSpec = z.infer<typeof ArtifactSpecSchema>;
 
 export const EvidenceSpecSchema = z.strictObject({
-  name: NameSchema,
-  description: z.string().optional(),
+  name: doc(NameSchema, {
+    description: "The evidence's name, unique among the definition's " +
+      "artifacts and evidence.",
+  }),
+  description: productDescription,
   /** Required, except on the entry that restates the stage's resultEvidence
    * (which otherwise uses the built-in outcome contract). */
-  schema: ObjectPayloadSchemaSchema.optional(),
+  schema: doc(ObjectPayloadSchemaSchema.optional(), {
+    description: "The JSON Schema its payload must satisfy. Required, " +
+      "except on the entry that restates the stage's resultEvidence, which " +
+      "otherwise uses the built-in outcome contract.",
+    kind: "schema",
+  }),
   /** Who records it. `person`: a person gives it (a person's feedback, say),
    * so it is not part of the stage's work: the dispatch packet leaves it out
    * and status names it. Absent: the stage's work records it. */
-  recordedBy: z.literal("person").optional(),
+  recordedBy: doc(z.literal("person").optional(), {
+    description: "person: a person records it, such as their feedback, so " +
+      "the work is not asked for it. Absent: the stage's work records it.",
+    defaultText: "the stage's work",
+  }),
 });
 
 export type EvidenceSpec = z.infer<typeof EvidenceSpecSchema>;
 
 export const TransitionSchema = z.strictObject({
-  name: NameSchema,
+  name: doc(NameSchema, {
+    description: "The exit's name, which advance takes and tracker entries " +
+      "refer to.",
+  }),
   /** Target stage. */
-  to: NameSchema,
-  description: z.string().optional(),
+  to: doc(NameSchema, { description: "The stage the exit leads to." }),
+  description: doc(z.string().optional(), {
+    description: "When and why to take the exit, for the definition's " +
+      "authors. Shown in the studio.",
+    kind: "prose",
+  }),
   /** Require an explicit human "go" even when every gate passes. */
-  manual: z.boolean().optional(),
-  gates: z.array(GateSchema).optional(),
+  manual: doc(z.boolean().optional(), {
+    description: "Wait for a person to say go even when every gate passes.",
+    default: false,
+  }),
+  gates: doc(z.array(GateSchema).optional(), {
+    description: "Conditions that must all pass before the exit opens. " +
+      "Absent: the exit is open as soon as it is tried.",
+  }),
 });
 
 export type TransitionSpec = z.infer<typeof TransitionSchema>;
@@ -633,9 +936,24 @@ export type TransitionSpec = z.infer<typeof TransitionSchema>;
 export const EntryTriggerSchema = z.union([
   z.literal("enter"),
   z.literal("dispatch"),
-  z.strictObject({ record: NameSchema }),
-  z.strictObject({ approve: NameSchema }),
-  z.strictObject({ transition: NameSchema }),
+  z.strictObject({
+    record: doc(NameSchema, {
+      description: "A product the stage declares: the entry is written " +
+        "when it is recorded.",
+    }),
+  }),
+  z.strictObject({
+    approve: doc(NameSchema, {
+      description: "A human-approval gate id on the stage's exits: the " +
+        "entry is written when a person approves it.",
+    }),
+  }),
+  z.strictObject({
+    transition: doc(NameSchema, {
+      description: "An exit: the entry is written when the work item " +
+        "leaves the stage by it.",
+    }),
+  }),
 ]);
 
 export type EntryTrigger = z.infer<typeof EntryTriggerSchema>;
@@ -645,30 +963,66 @@ export type EntryTrigger = z.infer<typeof EntryTriggerSchema>;
  * Lab's lifecycle entry). DESIGN.md, "The publisher".
  */
 export const TrackerEntrySchema = z.strictObject({
-  on: EntryTriggerSchema,
+  on: doc(EntryTriggerSchema, {
+    description: "The event that writes the entry: enter (entering the " +
+      "stage, including starting in it), dispatch (the stage's first " +
+      "dispatch in a cycle), or record, approve or transition with a name.",
+  }),
   /** Top-level payload fields the recorded product must hold, by equality. */
-  match: z.record(
-    z.string().regex(IDENTIFIER_PATTERN),
-    z.union([z.string(), z.number(), z.boolean()]),
-  ).optional(),
+  match: doc(
+    z.record(
+      z.string().regex(IDENTIFIER_PATTERN),
+      z.union([z.string(), z.number(), z.boolean()]),
+    ).optional(),
+    {
+      description: "Top-level payload fields the recorded product must " +
+        "hold, by equality, for the entry to be written.",
+    },
+  ),
   /** first: only the stage's first cycle; later: only a cycle after it. */
-  cycle: z.enum(["first", "later"]).optional(),
+  cycle: doc(z.enum(["first", "later"]).optional(), {
+    description: "first: only in the stage's first cycle. later: only in a " +
+      "cycle after it.",
+    defaultText: "every cycle",
+  }),
   /** The entry's step, e.g. issue-lifecycle's classified. */
-  step: z.string().regex(/^[a-z][a-z0-9_]*$/).max(100),
-  emoji: z.string().min(1).max(32),
+  step: doc(z.string().regex(/^[a-z][a-z0-9_]*$/).max(100), {
+    description: "The entry's step in the ticket's history, such as " +
+      "classified.",
+  }),
+  emoji: doc(z.string().min(1).max(32), {
+    description: "The emoji shown beside the entry.",
+  }),
   /** The entry's summary: `{{field}}` is a top-level field of the recorded
    * product's payload, and `{{$cycle}}`, `{{$version}}`,
    * `{{$version.<product>}}`, `{{$input.<name>}}` and `{{count ...}}` come
    * from the event (entry_summary.ts). */
-  summary: z.string().min(1).max(2000),
+  summary: doc(z.string().min(1).max(2000), {
+    description: "The entry's text. {{field}} is a field of the recorded " +
+      "payload; {{$cycle}}, {{$version}} and {{$input.<name>}} come from " +
+      "the event, and {{count ...}} counts a list's items.",
+    kind: "template",
+  }),
   /** The status key that labels the entry; defaults to the stage's. */
-  status: NameSchema.optional(),
+  status: doc(NameSchema.optional(), {
+    description: "The status key that labels the entry.",
+    defaultText: "the stage's status",
+  }),
   /** Shown only in the ticket's verbose history. */
-  verbose: z.boolean().optional(),
+  verbose: doc(z.boolean().optional(), {
+    description: "Show the entry only in the ticket's verbose history.",
+    default: false,
+  }),
   /** A payload field holding the ticket type to set before the entry. */
-  setsType: z.string().regex(IDENTIFIER_PATTERN).optional(),
+  setsType: doc(z.string().regex(IDENTIFIER_PATTERN).optional(), {
+    description: "A payload field holding the ticket type to set before " +
+      "the entry is written.",
+  }),
   /** A payload field holding a pull request url to link before the entry. */
-  linkPr: z.string().regex(IDENTIFIER_PATTERN).optional(),
+  linkPr: doc(z.string().regex(IDENTIFIER_PATTERN).optional(), {
+    description: "A payload field holding a pull request url to link on the " +
+      "ticket before the entry, where the tracker links pull requests.",
+  }),
 });
 
 export type TrackerEntry = z.infer<typeof TrackerEntrySchema>;
@@ -681,11 +1035,24 @@ export type TrackerEntry = z.infer<typeof TrackerEntrySchema>;
  */
 export const TrackerDuplicateSchema = z.strictObject({
   /** The human-approval gate whose approval marks the duplicate. */
-  on: z.strictObject({ approve: NameSchema }),
+  on: doc(
+    z.strictObject({
+      approve: doc(NameSchema, {
+        description: "The human-approval gate id whose approval marks the " +
+          "duplicate.",
+      }),
+    }),
+    { description: "The approval that marks the ticket a duplicate." },
+  ),
   /** The product that names the primary. */
-  record: NameSchema,
+  record: doc(NameSchema, {
+    description: "The product that names the primary ticket.",
+  }),
   /** Its top-level payload field holding the primary's stable id. */
-  field: z.string().regex(IDENTIFIER_PATTERN),
+  field: doc(z.string().regex(IDENTIFIER_PATTERN), {
+    description: "The product's top-level payload field holding the " +
+      "primary's stable id.",
+  }),
 });
 
 export type TrackerDuplicate = z.infer<typeof TrackerDuplicateSchema>;
@@ -699,30 +1066,98 @@ export function triggerKey(on: EntryTrigger): string {
 }
 
 export const StageSchema = z.strictObject({
-  id: NameSchema,
-  description: z.string().optional(),
-  initial: z.boolean().optional(),
-  terminal: z.boolean().optional(),
-  maxCycles: z.number().int().positive().optional(),
-  maxDispatchesPerCycle: z.number().int().positive().optional(),
-  maxInterruptionsPerCycle: z.number().int().positive().optional(),
-  work: WorkSchema.optional(),
-  artifacts: z.array(ArtifactSpecSchema).optional(),
-  evidence: z.array(EvidenceSpecSchema).optional(),
-  transitions: z.array(TransitionSchema).optional(),
+  id: doc(NameSchema, {
+    description: "The stage's name, unique in the definition. Exits and " +
+      "max-cycles gates refer to it.",
+    group: "identity",
+  }),
+  description: doc(z.string().optional(), {
+    description: "What the stage is for, for the definition's authors. " +
+      "Shown in the studio; never sent to whoever does the work.",
+    group: "identity",
+    kind: "prose",
+  }),
+  initial: doc(z.boolean().optional(), {
+    description: "Work items start here. Exactly one stage is initial.",
+    group: "identity",
+    default: false,
+  }),
+  terminal: doc(z.boolean().optional(), {
+    description: "The work item ends here: the stage has no exits, and " +
+      "global transitions don't apply. At least one stage is terminal.",
+    group: "identity",
+    default: false,
+  }),
+  maxCycles: doc(z.number().int().positive().optional(), {
+    description: "How many times a work item may enter the stage before the " +
+      "next entry parks it for a person. Never unlimited.",
+    group: "limits",
+    default: DEFAULT_MAX_CYCLES,
+  }),
+  maxDispatchesPerCycle: doc(z.number().int().positive().optional(), {
+    description: "Dispatches allowed per entry into the stage: one run and " +
+      "one retry by default. The next one parks the work item for a person.",
+    group: "limits",
+    default: DEFAULT_MAX_DISPATCHES,
+  }),
+  maxInterruptionsPerCycle: doc(z.number().int().positive().optional(), {
+    description: "Interrupted dispatches allowed per entry. They don't " +
+      "count as dispatches, but past this many the next dispatch parks the " +
+      "work item for a person too.",
+    group: "limits",
+    default: DEFAULT_MAX_INTERRUPTIONS,
+  }),
+  work: doc(WorkSchema.optional(), {
+    description: "What is done in the stage and who does it. Absent: " +
+      "nothing is done; a person or an exit moves the work item on.",
+    group: "work",
+  }),
+  artifacts: doc(z.array(ArtifactSpecSchema).optional(), {
+    description: "Documents the stage records, such as a plan or a review, " +
+      "each with a payload schema.",
+    group: "products",
+  }),
+  evidence: doc(z.array(EvidenceSpecSchema).optional(), {
+    description: "Facts the stage records, such as a run's outcome or a " +
+      "person's feedback, that exits gate on.",
+    group: "products",
+  }),
+  transitions: doc(z.array(TransitionSchema).optional(), {
+    description: "The stage's exits: where a work item can go next, and " +
+      "the gates that must pass first.",
+    group: "exits",
+  }),
   /** How a tracker ticket shows this stage (DESIGN.md, "The publisher"). */
-  tracker: z.strictObject({
-    /** A stagecraft status key, which a tracker adapter's statuses argument
-     * maps to its own status name. Absent: entering the stage leaves the
-     * ticket's status alone. */
-    status: NameSchema.optional(),
-    /** Journal events this stage turns into ticket history entries. A
-     * factory definition that declares any is published as entries, not
-     * comments, to a tracker that keeps them. */
-    entries: z.array(TrackerEntrySchema).optional(),
-    /** The approval that marks the ticket a duplicate of a primary. */
-    duplicate: TrackerDuplicateSchema.optional(),
-  }).optional(),
+  tracker: doc(
+    z.strictObject({
+      /** A stagecraft status key, which a tracker adapter's statuses argument
+       * maps to its own status name. Absent: entering the stage leaves the
+       * ticket's status alone. */
+      status: doc(NameSchema.optional(), {
+        description: "The status key the ticket moves to when a work item " +
+          "enters the stage; the tracker maps it to its own status. " +
+          "Absent: the ticket's status is left alone.",
+      }),
+      /** Journal events this stage turns into ticket history entries. A
+       * factory definition that declares any is published as entries, not
+       * comments, to a tracker that keeps them. */
+      entries: doc(z.array(TrackerEntrySchema).optional(), {
+        description: "The stage's events that become entries in the " +
+          "ticket's history. A definition that declares any is published as " +
+          "entries, not comments.",
+      }),
+      /** The approval that marks the ticket a duplicate of a primary. */
+      duplicate: doc(TrackerDuplicateSchema.optional(), {
+        description: "The approval that marks the ticket a duplicate of a " +
+          "primary ticket, and closes it.",
+      }),
+    }).optional(),
+    {
+      description: "How the work item's ticket shows the stage. Absent: " +
+        "the stage doesn't change the ticket.",
+      group: "ticket",
+    },
+  ),
 });
 
 export type StageSpec = z.infer<typeof StageSchema>;

@@ -12,20 +12,41 @@
 //
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
-// The inspector: select a stage, an exit or a gate to understand it. It
-// shows the stage's handoff (mode, call, skills, injects, let values,
-// prompts), its products, its exits with their gates and conditions, what
-// the ticket shows, and every description the file gives. With nothing
-// selected it shows the factory definition as a whole.
+// The inspector: select a stage, an exit or a gate to understand it. A
+// stage shows every field the definition schema allows it, in the field
+// explorer (field_explorer.tsx), with its exits as cards whose gates can be
+// selected. With nothing selected it shows the factory definition as a
+// whole.
 
-import type {
-  StageView,
-  TransitionView,
-} from "../../extensions/models/_lib/engine/design_view.ts";
+import type { TransitionView } from "../../extensions/models/_lib/engine/design_view.ts";
+import { useLayoutEffect, useRef } from "preact/hooks";
+import {
+  FieldBoxView,
+  FieldExplorer,
+  FieldName,
+  FieldRows,
+  keepFieldStop,
+  moveFieldStop,
+  onFieldKey,
+} from "./field_explorer.tsx";
+import { gateRows, gateTypeRow, transitionRows } from "./field_rows.ts";
+import { type ProductFlow, productFlow } from "./flow.ts";
+import type { FactoryDefinition } from "../../extensions/models/_lib/engine/definition_schema.ts";
 import { ANY_ID } from "./layout.ts";
 import { gateIdentity, type Target, targetAt, targetKey } from "./selection.ts";
 import { changed, good, graph, select, selection } from "./state.ts";
 import { CopyButton, modeMeta, MODES, onCopyKey, TARGET_ATTR } from "./ui.tsx";
+
+/** Each definition's product flows, worked out once. */
+const flowCache = new WeakMap<FactoryDefinition, Map<string, ProductFlow>>();
+function flowsOf(definition: FactoryDefinition): Map<string, ProductFlow> {
+  let flows = flowCache.get(definition);
+  if (flows === undefined) {
+    flows = productFlow(definition);
+    flowCache.set(definition, flows);
+  }
+  return flows;
+}
 
 /** The stage (or ANY_ID) whose details to show for a selection. */
 function focusStage(sel: Target | null): string | null {
@@ -41,6 +62,18 @@ function focusStage(sel: Target | null): string | null {
 }
 
 export function Inspector() {
+  const root = useRef<HTMLDivElement>(null);
+  // The field names are one tab stop; keep it on a shown one as rows change.
+  useLayoutEffect(() => {
+    const el = root.current;
+    keepFieldStop(el);
+    if (el === null) return;
+    // Opening or closing a details shows or hides field names; toggle does
+    // not bubble, so it is caught on the way down.
+    const toggled = () => keepFieldStop(el);
+    el.addEventListener("toggle", toggled, true);
+    return () => el.removeEventListener("toggle", toggled, true);
+  });
   const g = good.value;
   if (g === null) {
     return (
@@ -49,12 +82,24 @@ export function Inspector() {
   }
   const stage = focusStage(selection.value);
   return (
-    <div class="insp" onKeyDown={(e) => onCopyKey(e)}>
+    <div
+      class="insp"
+      ref={root}
+      onKeyDown={(e) => {
+        onFieldKey(e, root.current);
+        onCopyKey(e);
+      }}
+      onFocusIn={(e) => {
+        const t = e.target as HTMLElement;
+        if (t.matches?.(".fname")) moveFieldStop(root.current, t);
+      }}
+    >
       {stage === null
         ? <Overview />
         : stage === ANY_ID
         ? <AnyStage />
         : <StageDetails id={stage} />}
+      <FieldBoxView />
     </div>
   );
 }
@@ -182,7 +227,6 @@ function StageDetails({ id }: { id: string }) {
   const tile = graph.value?.tiles.get(id);
   const lane = tile === undefined ? undefined : graph.value!.lanes[tile.lane];
   const target: Target = { kind: "stage", stage: id };
-  const entries = spec.tracker?.entries ?? [];
   return (
     <>
       <p class="eyebrow">
@@ -192,152 +236,24 @@ function StageDetails({ id }: { id: string }) {
       </p>
       <h2 class="insp-title">{s.id}</h2>
       <div class="chips">
-        <span class={`mchip ${meta.cls}`}>{meta.glyph} {meta.label}</span>
+        <span class={`mchip ${meta.cls}`} title={meta.blurb}>
+          {meta.glyph} {meta.label}
+        </span>
         {lane !== undefined && <span class="lchip">{lane.label}</span>}
-        {!s.terminal && (
-          <>
-            <span class="lchip">⟳ {s.maxCycles} cycles</span>
-            <span class="lchip">⇉ {s.maxDispatchesPerCycle} dispatches</span>
-            <span class="lchip">
-              ↯ {s.maxInterruptionsPerCycle} interruptions
-            </span>
-          </>
-        )}
       </div>
       <div class="insp-actions">
         <CopyButton target={target} label={`stage ${id}`} />
       </div>
-      {s.description
-        ? <p class="desc">{s.description}</p>
-        : <p class="desc muted">No description.</p>}
-      <Handoff s={s} />
-      {s.products.length > 0 && (
-        <>
-          <h3>Produces</h3>
-          <ul class="products">
-            {s.products.map((p) => (
-              <li key={`${p.kind}:${p.name}`}>
-                <span class={`pk ${p.kind}`}>
-                  {p.kind === "artifact" ? "ARTIFACT" : "EVIDENCE"}
-                </span>
-                <code>{p.name}</code>
-                {p.findings && <span class="lchip">findings</span>}
-                {p.reviews && <span class="lchip">reviews {p.reviews}</span>}
-                {p.description && <p>{p.description}</p>}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-      {s.transitions.length > 0 && (
-        <>
-          <h3>Exits</h3>
-          {s.transitions.map((t) => <ExitCard key={t.path} t={t} stage={id} />)}
-        </>
-      )}
-      {(s.trackerStatus !== undefined || entries.length > 0) && (
-        <>
-          <h3>On the ticket</h3>
-          <ul class="entries">
-            {s.trackerStatus !== undefined && (
-              <li>
-                <span class="em" aria-hidden="true">▣</span>
-                <span>status → {s.trackerStatus}</span>
-              </li>
-            )}
-            {entries.map((e, i) => (
-              <li key={i}>
-                <span class="em" aria-hidden="true">{e.emoji}</span>
-                <span>{e.summary}</span>
-                <small>
-                  on {typeof e.on === "string"
-                    ? e.on
-                    : Object.entries(e.on).map(([k, v]) => `${k} ${v}`).join(
-                      "",
-                    )}
-                  {e.cycle ? ` · ${e.cycle} cycle` : ""}
-                  {e.status ? ` · status ${e.status}` : ""}
-                </small>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <FieldExplorer
+        spec={spec}
+        at={["stages", g.definition.stages.indexOf(spec)]}
+        flows={flowsOf(g.definition)}
+        findings={g.view.findings.filter((f) => f.stage === id)}
+        exits={s.transitions.map((t) => (
+          <ExitCard key={t.path} t={t} stage={id} />
+        ))}
+      />
     </>
-  );
-}
-
-function Handoff({ s }: { s: StageView }) {
-  const w = s.work;
-  if (w === undefined) return null;
-  const meta = modeMeta(w.mode);
-  return (
-    <>
-      <h3>Handoff</h3>
-      {w.description && <p class="desc">{w.description}</p>}
-      <dl class="kv">
-        <dt>Mode</dt>
-        <dd>{meta.label}: {meta.blurb}</dd>
-        {w.call && (
-          <>
-            <dt>Calls</dt>
-            <dd>
-              <code>{w.call}</code>
-            </dd>
-          </>
-        )}
-        {w.skills.length > 0 && (
-          <>
-            <dt>Skills</dt>
-            <dd>{w.skills.map((k) => <code key={k}>{k}</code>)}</dd>
-          </>
-        )}
-        {w.inject.length > 0 && (
-          <>
-            <dt>Injects</dt>
-            <dd>
-              {w.inject.map((k) => (
-                <code key={k}>
-                  {w.optional.includes(k) ? `${k} (optional)` : k}
-                </code>
-              ))}
-            </dd>
-          </>
-        )}
-        {w.let.length > 0 && (
-          <>
-            <dt>Let</dt>
-            <dd>{w.let.map((k) => <code key={k}>{`{{${k}}}`}</code>)}</dd>
-          </>
-        )}
-        {w.passAsInputs.length > 0 && (
-          <>
-            <dt>Passed as inputs</dt>
-            <dd>{w.passAsInputs.map((k) => <code key={k}>{k}</code>)}</dd>
-          </>
-        )}
-        {w.resultEvidence && (
-          <>
-            <dt>Result</dt>
-            <dd>
-              <code>{w.resultEvidence}</code>
-            </dd>
-          </>
-        )}
-      </dl>
-      {w.systemPrompt && <Prompt title="System prompt" text={w.systemPrompt} />}
-      {w.command && <Prompt title="Command" text={w.command} />}
-      {w.constraints && <Prompt title="Constraints" text={w.constraints} />}
-    </>
-  );
-}
-
-function Prompt({ title, text }: { title: string; text: string }) {
-  return (
-    <details class="prompt">
-      <summary>{title}</summary>
-      <pre>{text}</pre>
-    </details>
   );
 }
 
@@ -346,11 +262,17 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
   const sel = selection.value;
   const target: Target = { kind: "exit", stage, exit: t.name };
   const selected = targetKey(sel) === targetKey(target);
-  const spec =
-    (stage === null
-      ? g.definition.globalTransitions ?? []
-      : g.definition.stages.find((s) => s.id === stage)?.transitions ?? [])
-      .find((x) => x.name === t.name);
+  const stageIndex = stage === null
+    ? -1
+    : g.definition.stages.findIndex((s) => s.id === stage);
+  const list = stage === null
+    ? g.definition.globalTransitions ?? []
+    : g.definition.stages[stageIndex]?.transitions ?? [];
+  const exitIndex = list.findIndex((x) => x.name === t.name);
+  const spec = list[exitIndex];
+  const exitAt = stage === null
+    ? ["globalTransitions", exitIndex]
+    : ["stages", stageIndex, "transitions", exitIndex];
   const gates = spec?.gates ?? [];
   const from = stage ?? "any stage";
   return (
@@ -376,7 +298,9 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
           : null}
         {t.manual && <span class="lchip">✋ manual</span>}
       </header>
-      {t.description && <p class="desc">{t.description}</p>}
+      {spec !== undefined && (
+        <FieldRows rows={transitionRows(spec, stage, exitAt)} />
+      )}
       {t.gates.length > 0
         ? (
           <ul class="gates">
@@ -388,6 +312,8 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
                 gate: gateIdentity(gates, k),
               };
               const gateSel = targetKey(sel) === targetKey(gateTarget);
+              const gateKey = `f-${stage ?? "any"}-x-${t.name}-g${k}`
+                .replace(/[^A-Za-z0-9_-]+/g, "-");
               return (
                 <li
                   key={k}
@@ -395,18 +321,31 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
                     gateSel ? " sel" : ""
                   }`}
                 >
-                  <button
-                    type="button"
-                    class="gate-pick"
-                    aria-pressed={gateSel}
-                    {...{ [TARGET_ATTR]: JSON.stringify(gateTarget) }}
-                    onClick={() => select(gateTarget)}
-                  >
-                    <span class="gt">{gv.type}</span>
-                    <span>{gv.text}</span>
-                  </button>
-                  {gv.when && <code class="when">when {gv.when}</code>}
+                  <div class="gate-line">
+                    <FieldName
+                      row={gateTypeRow(gv.type, gateKey)}
+                      class="gt"
+                    />
+                    <button
+                      type="button"
+                      class="gate-pick"
+                      aria-pressed={gateSel}
+                      {...{ [TARGET_ATTR]: JSON.stringify(gateTarget) }}
+                      onClick={() => select(gateTarget)}
+                    >
+                      <span>{gv.text}</span>
+                    </button>
+                  </div>
                   {gv.description && <p class="gdesc">{gv.description}</p>}
+                  {gates[k] !== undefined && (
+                    <FieldRows
+                      rows={gateRows(gates[k], gateKey, [
+                        ...exitAt,
+                        "gates",
+                        k,
+                      ])}
+                    />
+                  )}
                   {gateSel && (
                     <CopyButton
                       target={gateTarget}
