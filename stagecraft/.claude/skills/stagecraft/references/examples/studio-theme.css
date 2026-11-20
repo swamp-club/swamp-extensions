@@ -76,12 +76,12 @@
   --default-tag: var(--mode-behavior);
   --default-tag-ink: var(--mode-behavior-ink);
 
-  /* The journal's ticks: 3:1 on the panel in both modes. */
-  --tick: light-dark(#868d95, #6b7683);
+  /* The journal's ticks: 3:1 on the dock they sit on, in both modes. */
+  --tick: light-dark(#5c636c, #6b7683);
   --tick-record: light-dark(#2a8798, #2f9fb3);
   --tick-override: light-dark(#9c7310, #b8901f);
   --tick-move: light-dark(#36813f, #3f9a4a);
-  --tick-wait: light-dark(#8a8f96, #66707c);
+  --tick-wait: light-dark(#80868e, #66707c);
   --tick-refused: light-dark(#c24848, #d06060);
 
   /* No glow: a flat look. */

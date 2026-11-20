@@ -14,9 +14,11 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 // Small pieces the views share: how a work mode is shown (by colour, and
 // always with a glyph and a label, never colour alone), tab lists, Copy
-// reference buttons, and the 'c' shortcut.
+// reference buttons, the 'c' shortcut, and scrolling regions a keyboard can
+// reach.
 
-import type { JSX } from "preact";
+import type { JSX, RefObject } from "preact";
+import { useEffect } from "preact/hooks";
 import { copyReference } from "./state.ts";
 import type { Target } from "./selection.ts";
 
@@ -184,4 +186,51 @@ export function reveal(
   };
   pane.scrollTop += axis(r.top, r.height, p.top, pane.clientHeight);
   pane.scrollLeft += axis(r.left, r.width, p.left, pane.clientWidth);
+}
+
+/**
+ * A scrolling region a keyboard can reach (WCAG 2.1.1): a tab stop while its
+ * content overflows, so arrow keys scroll it, and no stop when it fits. It
+ * stays a stop while it has focus, so focus is never stranded. Its content
+ * changes without the region resizing (a tab, an opened section), so the
+ * content is watched too; the check runs once a frame at most.
+ */
+export function useScrollStop(ref: RefObject<HTMLElement>): void {
+  useEffect(() => {
+    const el = ref.current;
+    if (el === null) return;
+    let frame = 0;
+    const check = () => {
+      frame = 0;
+      const stop = el.scrollHeight > el.clientHeight + 1 ||
+        el.scrollWidth > el.clientWidth + 1 ||
+        document.activeElement === el;
+      const want = stop ? "0" : null;
+      // Written only on a change: the attribute is watched too.
+      if (el.getAttribute("tabindex") === want) return;
+      if (want === null) el.removeAttribute("tabindex");
+      else el.setAttribute("tabindex", want);
+    };
+    const soon = () => {
+      if (frame === 0) frame = requestAnimationFrame(check);
+    };
+    const size = new ResizeObserver(soon);
+    size.observe(el);
+    const content = new MutationObserver(soon);
+    content.observe(el, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+      attributes: true,
+    });
+    el.addEventListener("blur", soon);
+    document.fonts?.ready.then(soon);
+    check();
+    return () => {
+      size.disconnect();
+      content.disconnect();
+      el.removeEventListener("blur", soon);
+      cancelAnimationFrame(frame);
+    };
+  }, []);
 }

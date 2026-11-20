@@ -582,120 +582,144 @@ function TileView(props: {
         y1={y + HEADER_H - 3}
         y2={y + HEADER_H - 3}
       />
-      {tile.exits.map((slot, i) => {
-        const tr = slot.t;
-        const exitTarget: Target = {
-          kind: "exit",
-          stage: isAny ? null : tile.id,
-          exit: tr.name,
-        };
-        const ry = y + HEADER_H + i * EXIT_H;
-        const exitSel = targetKey(exitTarget) === selKey;
-        // The exits the work item has now: its own stage's, and the global
-        // ones, which are open from every stage but a terminal one.
-        const live = sim !== null && (current || (isAny && slot.global))
-          ? sim.exits.get(tr.name)
-          : undefined;
-        const taken = sim === null
-          ? 0
-          : takenCount(sim, tile.id, tr.name, slot.global);
-        const refused = sim?.refused !== null && sim?.refused !== undefined &&
-          sim.refused.transition === tr.name &&
-          (slot.global || sim.refused.from === tile.id);
-        const ecls = [
-          "exit",
-          tr.humanStop ? "human" : "",
-          tr.conditionalHumanStop ? "cond" : "",
-          tr.loop ? "loop" : "",
-          slot.global ? "global" : "",
-          exitSel ? "sel" : "",
-          live !== undefined ? `st-${live.state}` : "",
-          refused ? "refused" : "",
-        ].filter(Boolean).join(" ");
-        const aria = `Exit ${tr.name} to ${tr.to}${
-          tr.humanStop ? ", a person decides" : ""
-        }${
-          tr.conditionalHumanStop
-            ? ", a person decides when a condition holds"
-            : ""
-        }${tr.manual ? ", manual" : ""}${
-          tr.loop ? ", loops back" : ""
-        }, ${tr.gates.length} gate${tr.gates.length === 1 ? "" : "s"}${
-          live !== undefined ? `, ${EXIT_LABELS[live.state]}` : ""
-        }${taken > 0 ? `, taken ${taken} time${taken === 1 ? "" : "s"}` : ""}${
-          refused ? ", refused just now" : ""
-        }`;
-        const lead = tr.manual ? "✋" : tr.loop ? "↺" : slot.global ? "⚠" : "→";
-        const specGates = exits.find((e) => e.name === tr.name)?.gates ?? [];
-        // Every gate is drawn, since each is a target; many share the room.
-        const step = Math.min(8, 80 / Math.max(1, tr.gates.length));
-        // The name gets the room left of the first pip.
-        const pipsLeft = x + w - 16 - step * tr.gates.length;
-        const nameRoom = Math.floor((pipsLeft - 4 - (x + 28)) / CHAR_W);
-        const pips = tr.gates.map((gate, k) => ({
-          gate,
-          k,
-          at: x + w - 16 - step * (tr.gates.length - k),
-        }));
-        return (
-          <g
-            key={tr.path}
-            class={ecls}
-            id={ids.get(targetKey(exitTarget))}
-            role="treeitem"
-            aria-level={2}
-            aria-selected={exitSel}
-            aria-label={aria}
-            onClick={pick(exitTarget)}
-          >
-            <title>
-              {`${tr.name} → ${tr.to}${
-                live !== undefined
-                  ? `\n${EXIT_LABELS[live.state]}${
-                    live.failures.map((f) => `\n· ${f}`).join("")
-                  }`
-                  : ""
-              }`}
-            </title>
-            <rect
-              class="row"
-              x={x + 4}
-              y={ry + 1}
-              width={w - 8}
-              height={EXIT_H - 2}
-            />
-            <text class="e-lead" x={x + 14} y={ry + 16}>{lead}</text>
-            <text class="e-name" x={x + 28} y={ry + 16}>
-              {short(tr.name, nameRoom)}
-            </text>
-            {taken > 0 && (
-              <text class="e-taken" x={x + w + 8} y={ry + 16}>
-                {`×${taken}`}
-              </text>
-            )}
-            {pips.map(({ gate, k, at }) => {
-              const gateTarget: Target = {
-                kind: "gate",
-                stage: exitTarget.stage,
-                exit: tr.name,
-                gate: gateIdentity(specGates, k),
-              };
-              return (
-                <Pip
-                  key={k}
-                  gate={gate}
-                  x={at}
-                  y={ry}
-                  id={ids.get(targetKey(gateTarget))}
-                  selected={targetKey(gateTarget) === selKey}
-                  onClick={pick(gateTarget)}
+      {
+        /* The exits are the stage's children in the tree, owned through a
+          group. */
+      }
+      {tile.exits.length > 0 && (
+        <g role="group">
+          {tile.exits.map((slot, i) => {
+            const tr = slot.t;
+            const exitTarget: Target = {
+              kind: "exit",
+              stage: isAny ? null : tile.id,
+              exit: tr.name,
+            };
+            const ry = y + HEADER_H + i * EXIT_H;
+            const exitSel = targetKey(exitTarget) === selKey;
+            // The exits the work item has now: its own stage's, and the global
+            // ones, which are open from every stage but a terminal one.
+            const live = sim !== null && (current || (isAny && slot.global))
+              ? sim.exits.get(tr.name)
+              : undefined;
+            const taken = sim === null
+              ? 0
+              : takenCount(sim, tile.id, tr.name, slot.global);
+            const refused = sim?.refused !== null &&
+              sim?.refused !== undefined &&
+              sim.refused.transition === tr.name &&
+              (slot.global || sim.refused.from === tile.id);
+            const ecls = [
+              "exit",
+              tr.humanStop ? "human" : "",
+              tr.conditionalHumanStop ? "cond" : "",
+              tr.loop ? "loop" : "",
+              slot.global ? "global" : "",
+              exitSel ? "sel" : "",
+              live !== undefined ? `st-${live.state}` : "",
+              refused ? "refused" : "",
+            ].filter(Boolean).join(" ");
+            const aria = `Exit ${tr.name} to ${tr.to}${
+              tr.humanStop ? ", a person decides" : ""
+            }${
+              tr.conditionalHumanStop
+                ? ", a person decides when a condition holds"
+                : ""
+            }${tr.manual ? ", manual" : ""}${
+              tr.loop ? ", loops back" : ""
+            }, ${tr.gates.length} gate${tr.gates.length === 1 ? "" : "s"}${
+              live !== undefined ? `, ${EXIT_LABELS[live.state]}` : ""
+            }${
+              taken > 0 ? `, taken ${taken} time${taken === 1 ? "" : "s"}` : ""
+            }${refused ? ", refused just now" : ""}`;
+            const lead = tr.manual
+              ? "✋"
+              : tr.loop
+              ? "↺"
+              : slot.global
+              ? "⚠"
+              : "→";
+            const specGates = exits.find((e) => e.name === tr.name)?.gates ??
+              [];
+            // Every gate is drawn, since each is a target; many share the room.
+            const step = Math.min(8, 80 / Math.max(1, tr.gates.length));
+            // The name gets the room left of the first pip.
+            const pipsLeft = x + w - 16 - step * tr.gates.length;
+            const nameRoom = Math.floor((pipsLeft - 4 - (x + 28)) / CHAR_W);
+            const pips = tr.gates.map((gate, k) => ({
+              gate,
+              k,
+              at: x + w - 16 - step * (tr.gates.length - k),
+            }));
+            return (
+              <g
+                key={tr.path}
+                class={ecls}
+                id={ids.get(targetKey(exitTarget))}
+                role="treeitem"
+                aria-level={2}
+                aria-selected={exitSel}
+                aria-label={aria}
+                onClick={pick(exitTarget)}
+              >
+                <title>
+                  {`${tr.name} → ${tr.to}${
+                    live !== undefined
+                      ? `\n${EXIT_LABELS[live.state]}${
+                        live.failures.map((f) => `\n· ${f}`).join("")
+                      }`
+                      : ""
+                  }`}
+                </title>
+                <rect
+                  class="row"
+                  x={x + 4}
+                  y={ry + 1}
+                  width={w - 8}
+                  height={EXIT_H - 2}
                 />
-              );
-            })}
-            <circle class="port" cx={slot.x} cy={slot.y} r="4.5" />
-          </g>
-        );
-      })}
+                <text class="e-lead" x={x + 14} y={ry + 16}>{lead}</text>
+                <text class="e-name" x={x + 28} y={ry + 16}>
+                  {short(tr.name, nameRoom)}
+                </text>
+                {taken > 0 && (
+                  <text class="e-taken" x={x + w + 8} y={ry + 16}>
+                    {`×${taken}`}
+                  </text>
+                )}
+                {
+                  /* The gates are the exit's children in the tree, owned
+                through a group. */
+                }
+                {pips.length > 0 && (
+                  <g role="group">
+                    {pips.map(({ gate, k, at }) => {
+                      const gateTarget: Target = {
+                        kind: "gate",
+                        stage: exitTarget.stage,
+                        exit: tr.name,
+                        gate: gateIdentity(specGates, k),
+                      };
+                      return (
+                        <Pip
+                          key={k}
+                          gate={gate}
+                          x={at}
+                          y={ry}
+                          id={ids.get(targetKey(gateTarget))}
+                          selected={targetKey(gateTarget) === selKey}
+                          onClick={pick(gateTarget)}
+                        />
+                      );
+                    })}
+                  </g>
+                )}
+                <circle class="port" cx={slot.x} cy={slot.y} r="4.5" />
+              </g>
+            );
+          })}
+        </g>
+      )}
     </g>
   );
 }

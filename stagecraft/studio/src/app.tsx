@@ -40,7 +40,7 @@ import {
   titleFor,
   VIEW_NAMES,
 } from "./route.ts";
-import { reveal, Tabs } from "./ui.tsx";
+import { reveal, Tabs, useScrollStop } from "./ui.tsx";
 import { TicketMode } from "./ticket_view.tsx";
 import { GoToItem, ItemHead, ItemPanel } from "./work_item_view.tsx";
 import {
@@ -406,6 +406,7 @@ function DesignMode() {
       ),
     );
   }, [sel, panelTab.value]);
+  useScrollStop(body);
   return (
     <div class="main" id="mode-panel" aria-label="Design">
       <section class="canvas-wrap" aria-label="Graph" ref={wrap}>

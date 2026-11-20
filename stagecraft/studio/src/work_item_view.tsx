@@ -48,7 +48,7 @@ import {
 } from "./state.ts";
 import { Markdown } from "./markdown.tsx";
 import { routeHref } from "./route.ts";
-import { Tabs } from "./ui.tsx";
+import { Tabs, useScrollStop } from "./ui.tsx";
 import {
   activityLabel,
   copyIsCurrent,
@@ -644,6 +644,8 @@ function PanelBody() {
 /** The page's panel: where it is now, its timeline, metrics, ticket and the
  * run as a scenario. */
 export function ItemPanel() {
+  const body = useRef<HTMLDivElement>(null);
+  useScrollStop(body);
   return (
     <aside class="panel" aria-label="Work item">
       <Tabs<ItemTab>
@@ -664,6 +666,7 @@ export function ItemPanel() {
         id="item-body"
         role="tabpanel"
         aria-labelledby={`tab-${itemTab.value}`}
+        ref={body}
       >
         <PanelBody />
       </div>

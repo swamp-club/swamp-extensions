@@ -1317,9 +1317,16 @@ export const CONTRAST_PAIRS: readonly Pair[] = [
   { fg: "--tab-on-text", bg: "--tab-on-fill", under: "--panel", needs: 4.5 },
   { fg: "--input-text", bg: "--input-fill", under: "--panel", needs: 4.5 },
   { fg: "--input-border", bg: "--panel", needs: 3 },
-  // Graphics, not text (WCAG 1.4.11). The built-in ticks are below this
-  // (REFERENCE.md says so), so they are checked only when a theme sets one.
-  ...TICKS.map((fg) => ({ fg, bg: "--panel", needs: 3 })),
+  // Graphics, not text (WCAG 1.4.11), on the Simulate dock they sit on: a
+  // gradient from --dock-1 to --dock-2, drawn over the canvas pane.
+  ...TICKS.flatMap((fg) =>
+    ["--dock-1", "--dock-2"].map((bg) => ({
+      fg,
+      bg,
+      under: "--canvas",
+      needs: 3,
+    }))
+  ),
 ];
 
 /**

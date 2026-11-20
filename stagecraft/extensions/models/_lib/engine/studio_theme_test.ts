@@ -16,6 +16,7 @@
 import { assert, assertEquals, assertMatch } from "@std/assert";
 import {
   CONTRAST_PAIRS,
+  contrastRatio,
   contrastWarnings,
   loadTheme,
   MAX_FONT_BYTES,
@@ -332,24 +333,60 @@ Deno.test("theme: at most MAX_FONT_FACES faces are read", () => {
   assertMatch(parsed.problems[0].message, /more than 16 @font-face rules/);
 });
 
-Deno.test("contrast: the built-in palette meets every pair but the journal ticks", () => {
+Deno.test("contrast: the built-in palette meets every pair", () => {
   const failing = contrastWarnings(null, builtins, false);
-  assert(failing.length > 0);
-  for (const w of failing) {
-    assert(TICKS.includes(w.foreground), w.message);
+  assertEquals(failing.map((w) => w.message), []);
+});
+
+Deno.test("contrast: every built-in tick is 3:1 on every surface it could sit on", () => {
+  const rgba = (hex: string) => {
+    assertMatch(hex, /^#[0-9a-f]{6}$/);
+    const n = (i: number) => parseInt(hex.slice(i, i + 2), 16) / 255;
+    return { r: n(1), g: n(3), b: n(5), a: 1 };
+  };
+  const surfaces = ["--panel", "--panel-2", "--canvas", "--dock-1", "--dock-2"];
+  for (const mode of ["light", "dark"] as const) {
+    const value = (name: string) => {
+      const both = builtins.text.get(name)?.match(
+        /^light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\)$/,
+      );
+      assert(both, `${name} is a light-dark() pair of hex colours`);
+      return rgba(mode === "light" ? both[1] : both[2]);
+    };
+    for (const tick of TICKS) {
+      for (const surface of surfaces) {
+        const ratio = contrastRatio(value(tick), value(surface));
+        assert(
+          ratio >= 3,
+          `${mode}: ${tick} on ${surface} is ${ratio.toFixed(2)}:1`,
+        );
+      }
+    }
+  }
+  // The pairs check_theme measures put the ticks on the dock.
+  for (const tick of TICKS) {
+    for (const bg of ["--dock-1", "--dock-2"]) {
+      assert(CONTRAST_PAIRS.some((p) => p.fg === tick && p.bg === bg));
+    }
   }
 });
 
 Deno.test("contrast: a theme is warned only about pairs it changed, never refused", async () => {
-  const theme = await load(`:root { --panel: #000000; --text: #111111; }`);
+  const theme = await load(
+    `:root { --panel: #000000; --text: #111111; --dock-2: #6a6a6a; }`,
+  );
   assert(theme.report.applied);
   const pairs = theme.report.warnings.map((w) =>
     `${w.mode} ${w.foreground} ${w.background}`
   );
   assert(pairs.includes("light --text --panel"), pairs.join("\n"));
   assert(pairs.includes("dark --text --panel"));
-  // The ticks are measured on the panel the theme changed, too.
-  assert(theme.report.warnings.some((w) => TICKS.includes(w.foreground)));
+  // The ticks are measured on the dock the theme changed, not the panel.
+  const ticks = theme.report.warnings.filter((w) =>
+    TICKS.includes(w.foreground)
+  );
+  assert(ticks.length > 0);
+  assert(ticks.every((w) => w.background === "--dock-2"));
   assertMatch(theme.report.warnings[0].message, /WCAG AA asks/);
   // A pair with neither side changed is not measured.
   assert(!pairs.some((p) => p.includes("--person-text --person-wash")));

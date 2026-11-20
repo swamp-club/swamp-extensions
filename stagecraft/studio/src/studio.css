@@ -134,13 +134,14 @@
   /* The DEFAULT tag on a field in the Inspect panel. */
   --default-tag: light-dark(#61920c, #bef264);
   --default-tag-ink: light-dark(#4a7310, #bef264);
-  /* The journal's timeline ticks. */
-  --tick: light-dark(#b7c4bb, #3d5447);
-  --tick-record: light-dark(#5fb3c2, #1c6b7a);
-  --tick-override: light-dark(#d9a93a, #8a6a14);
-  --tick-move: light-dark(#5cb865, #1f7a2a);
-  --tick-wait: light-dark(#d3ddd5, #2a3a31);
-  --tick-refused: light-dark(#d66a6a, #8b2b2b);
+  /* The journal's timeline ticks: 3:1 on every surface, the dock they sit
+     on included. */
+  --tick: light-dark(#56695d, #7d9487);
+  --tick-record: light-dark(#3d91a0, #1d7180);
+  --tick-override: light-dark(#a97f21, #8a6a14);
+  --tick-move: light-dark(#42974a, #1f7a2a);
+  --tick-wait: light-dark(#7a8880, #5a6a62);
+  --tick-refused: light-dark(#d46262, #b93939);
   /* How far glows spread: full in dark, softer on light. */
   --glow: 1;
   /* Fonts: headings and labels, body text, code and data. */
@@ -1041,6 +1042,10 @@ kbd {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+/* A tab stop only while it overflows; the ring sits inside the panel's edge. */
+.panel-body:focus-visible {
+  outline-offset: -2px;
 }
 .pane-head {
   display: flex;

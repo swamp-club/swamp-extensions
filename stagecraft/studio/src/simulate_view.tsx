@@ -21,7 +21,7 @@
 // Positions on the timeline are set as style properties, through the CSSOM,
 // which the page's CSP allows; nothing writes a style attribute.
 
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import type { JSX } from "preact";
 import { currentCycle } from "../../extensions/models/_lib/engine/run_record.ts";
 import {
@@ -64,7 +64,7 @@ import {
   walkError,
   walkPending,
 } from "./state.ts";
-import { modeMeta, Tabs } from "./ui.tsx";
+import { modeMeta, Tabs, useScrollStop } from "./ui.tsx";
 
 const SPEEDS = [0.5, 1, 2, 4];
 
@@ -556,6 +556,8 @@ function PanelBody() {
 export function SimPanel() {
   const list = runs.value;
   const failing = list?.filter((s) => !s.ok || !s.played.passed).length ?? 0;
+  const body = useRef<HTMLDivElement>(null);
+  useScrollStop(body);
   return (
     <aside class="panel" aria-label="Simulation">
       <Tabs<SimTab>
@@ -575,6 +577,7 @@ export function SimPanel() {
         id="sim-body"
         role="tabpanel"
         aria-labelledby={`tab-${simTab.value}`}
+        ref={body}
       >
         <PanelBody />
       </div>

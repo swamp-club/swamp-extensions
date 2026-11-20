@@ -1243,15 +1243,15 @@ on open pages without restarting `serve`.
 
 **Contrast.** Colours that carry meaning are measured against what they sit on
 (WCAG 2 AA) in both modes: text and each role's ink on the panel, raised panel
-and canvas at 4.5:1; each role's line colour, control borders and the journal's
-ticks at 3:1; button, tab and input text on their fills, plain and picked, at
-4.5:1, with a translucent fill measured over what is behind it. A pair is
-measured only when the theme changes one of its colours, and a pair below its
-ratio is a warning, never a refusal. A selected tab with no underline and no
-fill of its own (`--tab-indicator: 0`, `--tab-on-fill: transparent`) is
-reported too, since it would differ by colour alone. The built-in palette meets
-every pair except the journal's ticks, which are lighter than 3:1 on the panel;
-a theme that sets the ticks or the panel is warned about them.
+and canvas at 4.5:1; each role's line colour and control borders at 3:1, and
+the journal's ticks at 3:1 on the Simulate dock they sit on; button, tab and
+input text on their fills, plain and picked, at 4.5:1, with a translucent fill
+measured over what is behind it. A pair is measured only when the theme changes
+one of its colours, and a pair below its ratio is a warning, never a refusal. A
+selected tab with no underline and no fill of its own (`--tab-indicator: 0`,
+`--tab-on-fill: transparent`) is reported too, since it would differ by colour
+alone. The built-in palette meets every pair; a theme that sets the ticks or the
+dock is warned about them.
 
 **Through a proxy or a remote serve.** The theme's stylesheet and fonts are
 served beside the page, so they work at `publicOrigin` and under `basePath`. A
@@ -1333,12 +1333,12 @@ The tokens, with their built-in light and dark values:
 
 | Token | Kind | Light | Dark | What it styles |
 | --- | --- | --- | --- | --- |
-| `--tick` | colour | `#b7c4bb` | `#3d5447` | A plain journal tick |
-| `--tick-record` | colour | `#5fb3c2` | `#1c6b7a` | A recorded product |
-| `--tick-override` | colour | `#d9a93a` | `#8a6a14` | An override |
-| `--tick-move` | colour | `#5cb865` | `#1f7a2a` | A move between stages |
-| `--tick-wait` | colour | `#d3ddd5` | `#2a3a31` | A wait |
-| `--tick-refused` | colour | `#d66a6a` | `#8b2b2b` | A refused move |
+| `--tick` | colour | `#56695d` | `#7d9487` | A plain journal tick |
+| `--tick-record` | colour | `#3d91a0` | `#1d7180` | A recorded product |
+| `--tick-override` | colour | `#a97f21` | `#8a6a14` | An override |
+| `--tick-move` | colour | `#42974a` | `#1f7a2a` | A move between stages |
+| `--tick-wait` | colour | `#7a8880` | `#5a6a62` | A wait |
+| `--tick-refused` | colour | `#d46262` | `#b93939` | A refused move |
 
 #### Effects
 
