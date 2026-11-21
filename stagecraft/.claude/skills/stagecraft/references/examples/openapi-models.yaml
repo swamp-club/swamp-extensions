@@ -603,6 +603,8 @@ definition:
           swamp extension push and record release with the version it
           published and its URL, or record release with via local when the
           extension stays in this repository.
+          Record {{commit}}, the reviewed head, as commit; if the commit that
+          landed differs (a rebase before the push), it goes in mergeCommit.
         let:
           commit: artifacts["change-summary"].payload.commit
       evidence:
@@ -612,7 +614,18 @@ definition:
             required: [via, commit]
             properties:
               via: { enum: [registry-push, local] }
-              commit: { type: string, pattern: "^[0-9a-f]{40}$" }
+              commit:
+                type: string
+                pattern: "^[0-9a-f]{40}$"
+                description: >-
+                  The reviewed head: change-summary's commit, even when the
+                  change landed by rebase or squash.
+              mergeCommit:
+                type: string
+                pattern: "^[0-9a-f]{40}$"
+                description: >-
+                  The commit that landed, when it differs from the reviewed
+                  one: a merge, squash or rebased commit.
               url: { type: string, format: uri }
               version:
                 type: string
@@ -632,7 +645,9 @@ definition:
                 expr: >-
                   evidence["release"].payload.commit ==
                   artifacts["change-summary"].payload.commit
-                message: the release must ship the reviewed commit
+                message: >-
+                  release.commit must be the reviewed head (change-summary's
+                  commit); record the commit that landed in mergeCommit
             - type: cel
               config:
                 expr: >-
@@ -763,9 +778,20 @@ scenarios:
       - approve: release-approval
       - move: skipped
       - record: { evidence: release }
+        note: The change was rebased, and its landed commit went in commit
+        payload: {
+          via: local,
+          commit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f,
+        }
+      - move: released
+        expect: {
+          refused: "release.commit must be the reviewed head (change-summary's commit)",
+        }
+      - record: { evidence: release }
         payload: {
           via: local,
           commit: d6bbbe43ad0dfc5fce1615b09ff6e6f6639bd9ae,
+          mergeCommit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f,
         }
       - move: released
       - expect: { stage: done }

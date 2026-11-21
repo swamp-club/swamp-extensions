@@ -569,7 +569,9 @@ definition:
           Release commit {{commit}}. Either run swamp extension push and record
           the version it published, or open a pull request (after posting the
           verification attestation, where the repository requires one) and
-          record the release with its merge commit once it merges.
+          record the release with its merge commit once it merges. Record
+          {{commit}}, the reviewed head, as commit even when the change landed
+          by rebase or squash; the commit that landed goes in mergeCommit.
         let:
           commit: artifacts["change-summary"].payload.commit
       evidence:
@@ -579,8 +581,18 @@ definition:
             required: [via, commit, url]
             properties:
               via: { enum: [registry-push, pull-request] }
-              commit: { type: string, pattern: "^[0-9a-f]{40}$" }
-              mergeCommit: { type: string, pattern: "^[0-9a-f]{40}$" }
+              commit:
+                type: string
+                pattern: "^[0-9a-f]{40}$"
+                description: >-
+                  The reviewed head: change-summary's commit, even when the
+                  change landed by rebase or squash.
+              mergeCommit:
+                type: string
+                pattern: "^[0-9a-f]{40}$"
+                description: >-
+                  The commit that landed: the merge, squash or rebased commit.
+                  A pull-request release must record it.
               url: { type: string, format: uri }
               version:
                 type: string
@@ -607,7 +619,9 @@ definition:
                 expr: >-
                   evidence["release"].payload.commit ==
                   artifacts["change-summary"].payload.commit
-                message: the release must ship the reviewed commit
+                message: >-
+                  release.commit must be the reviewed head (change-summary's
+                  commit); record the commit that landed in mergeCommit
             - type: cel
               config:
                 expr: >-
@@ -731,9 +745,21 @@ scenarios:
       - approve: release-approval
       - move: accept
       - record: { evidence: release }
+        note: Rebased before the push, with the landed commit in commit
+        payload:
+          via: registry-push
+          commit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f
+          url: https://registry.example.com/extensions/@me/thing
+          version: 2026.09.28.1
+      - move: released
+        expect: {
+          refused: "release.commit must be the reviewed head (change-summary's commit)",
+        }
+      - record: { evidence: release }
         payload:
           via: registry-push
           commit: c5aaad329c9ceb4edc0504a98ff5d6e5528ac8fd
+          mergeCommit: 9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f
           url: https://registry.example.com/extensions/@me/thing
           version: 2026.09.28.1
       - expect: { stage: release }

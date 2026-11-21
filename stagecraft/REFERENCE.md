@@ -514,8 +514,10 @@ plan → plan-review → implement → check → code-review → release → don
   attestation id and its merge commit. A registry push must publish the version
   recorded in `change-summary`.
 - **Commit binding:** the checks and the release must name the commit recorded
-  in `change-summary`, which is the commit that was reviewed. A squash merge's
-  own commit is recorded separately, as `mergeCommit`.
+  in `change-summary`, which is the commit that was reviewed. The commit that
+  landed, after a merge, squash or rebase, is recorded separately, as
+  `mergeCommit`. `starter.yaml` and `openapi-models.yaml` bind their release
+  the same way, with an optional `mergeCommit`.
 
 This is the tier 1 factory definition and stagecraft's own process.
 

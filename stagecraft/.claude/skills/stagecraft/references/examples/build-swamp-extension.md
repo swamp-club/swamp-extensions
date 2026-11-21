@@ -558,7 +558,11 @@ swamp behavior run @swamp/stagecraft/work-item advance <key> \
 ## release
 
 Open the pull request, post the verification attestation, and once it merges
-record the release with the merge commit:
+record the release. `commit` is the reviewed head, change-summary's commit, even
+when the change landed by rebase or squash; the commit that landed goes in
+`mergeCommit`. A landed SHA in `commit` is refused with "release.commit must be
+the reviewed head (change-summary's commit); record the commit that landed in
+mergeCommit". It does not mean the change needs another review.
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \

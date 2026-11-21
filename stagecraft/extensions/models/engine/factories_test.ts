@@ -673,6 +673,67 @@ Deno.test("build-swamp-extension: release evidence, by route", async () => {
   assert(noVersion !== null && noVersion.some((e) => e.includes('"version"')));
 });
 
+// --- which SHA goes where at release (swamp-club #4988) ---------------------
+
+const RELEASES: [string, Record<string, string>][] = [
+  [BUILD, {
+    via: "registry-push",
+    url: "https://swamp-club.com/extensions/@me/thing",
+    version: "2026.09.28.1",
+  }],
+  ["openapi-models.yaml", { via: "local" }],
+  [STARTER, { url: "https://example.com/pr/1" }],
+];
+
+const LANDED = "9e1f0c7b3a5d2e4f6a8b0c1d3e5f7a9b1c3d5e7f";
+
+Deno.test("release: every example takes the reviewed head in commit and the landed commit in mergeCommit, and says so", async () => {
+  for (const [file, route] of RELEASES) {
+    const schema = evidenceSchema(await load(file), "release");
+    assertEquals(
+      validatePayload(schema, { ...route, commit: SHA, mergeCommit: LANDED }),
+      null,
+      file,
+    );
+    const unbound = validatePayload(schema, { ...route, mergeCommit: LANDED });
+    assert(
+      unbound !== null && unbound.some((e) => e.includes('"commit"')),
+      `${file}: commit is required`,
+    );
+    const fields = (schema as {
+      properties: Record<string, { description?: string }>;
+    }).properties;
+    assert(
+      fields.commit.description?.includes("reviewed head"),
+      `${file}: commit's description names the reviewed head`,
+    );
+    assert(
+      fields.mergeCommit.description?.includes("landed"),
+      `${file}: mergeCommit's description names the landed commit`,
+    );
+  }
+});
+
+Deno.test("release: every example binds the release to change-summary's commit, with one message naming both fields", async () => {
+  const message =
+    "release.commit must be the reviewed head (change-summary's commit); " +
+    "record the commit that landed in mergeCommit";
+  for (const [file] of RELEASES) {
+    const released = (stage(await load(file), "release").transitions ?? [])
+      .find((t) => t.name === "released");
+    const binding = (released?.gates ?? []).filter((g) =>
+      g.type === "cel" &&
+      g.config.expr.includes('evidence["release"].payload.commit')
+    );
+    assertEquals(binding.length, 1, file);
+    assertEquals(
+      binding[0].type === "cel" ? binding[0].config.message : undefined,
+      message,
+      file,
+    );
+  }
+});
+
 Deno.test("build-swamp-extension: a run walks plan to release through the real gates, and every CEL expression evaluates on it", async () => {
   // The schema only syntax-checks CEL. The plan-to-release scenario drives a
   // real run through the runtime and the real gate evaluator, recording each
