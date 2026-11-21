@@ -38,28 +38,6 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const AccountingSchema = z.object({
-  DefaultPurgeTimeInDays: z.number().int().min(-1).max(10000).describe(
-    "The default value for all purge settings for `slurmdbd.conf`. For more information, see the [slurmdbd.conf documentation at SchedMD](https://slurm.schedmd.com/slurmdbd.conf.html). The default value is `-1`. A value of `-1` means there is no purge time and records persist as long as the cluster exists.",
-  ).optional(),
-  Mode: z.enum(["STANDARD", "NONE"]).describe(
-    "The default value is `NONE`. A value of `STANDARD` means that Slurm accounting is enabled.",
-  ),
-});
-
-const SlurmRestSchema = z.object({
-  Mode: z.enum(["STANDARD", "NONE"]).describe(
-    "The default value is `NONE`. A value of `STANDARD` means that Slurm Rest is enabled.",
-  ),
-});
-
-const AuthKeySchema = z.object({
-  SecretArn: z.string().describe(
-    "The Amazon Resource Name (ARN) of the the shared Slurm key.",
-  ),
-  SecretVersion: z.string().describe("The version of the shared Slurm key."),
-});
-
 const JwtKeySchema = z.object({
   SecretArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the JWT key secret.",
@@ -71,54 +49,62 @@ const JwtAuthSchema = z.object({
   JwtKey: JwtKeySchema.describe("JWT key configuration.").optional(),
 });
 
-const SlurmCustomSettingSchema = z.object({
-  ParameterName: z.string().describe(
-    "AWS PCS supports configuration of the following Slurm parameters for clusters: Prolog, Epilog, and SelectTypeParameters.",
-  ),
+const SlurmdbdCustomSettingSchema = z.object({
   ParameterValue: z.string().describe(
-    "The value for the configured Slurm setting.",
+    "The value for the slurmdbd.conf parameter.",
   ),
+  ParameterName: z.string().describe("The slurmdbd.conf parameter name."),
 });
 
 const CgroupCustomSettingSchema = z.object({
-  ParameterName: z.string().describe("The cgroup.conf parameter name."),
   ParameterValue: z.string().describe(
     "The value for the cgroup.conf parameter.",
   ),
+  ParameterName: z.string().describe("The cgroup.conf parameter name."),
 });
 
-const SlurmdbdCustomSettingSchema = z.object({
-  ParameterName: z.string().describe("The slurmdbd.conf parameter name."),
+const AccountingSchema = z.object({
+  DefaultPurgeTimeInDays: z.number().int().min(-1).max(10000).describe(
+    "The default value for all purge settings for `slurmdbd.conf`. For more information, see the [slurmdbd.conf documentation at SchedMD](https://slurm.schedmd.com/slurmdbd.conf.html). The default value is `-1`. A value of `-1` means there is no purge time and records persist as long as the cluster exists.",
+  ).optional(),
+  Mode: z.enum(["STANDARD", "NONE"]).describe(
+    "The default value is `NONE`. A value of `STANDARD` means that Slurm accounting is enabled.",
+  ),
+});
+
+const AuthKeySchema = z.object({
+  SecretArn: z.string().describe(
+    "The Amazon Resource Name (ARN) of the the shared Slurm key.",
+  ),
+  SecretVersion: z.string().describe("The version of the shared Slurm key."),
+});
+
+const SlurmCustomSettingSchema = z.object({
   ParameterValue: z.string().describe(
-    "The value for the slurmdbd.conf parameter.",
+    "The value for the configured Slurm setting.",
+  ),
+  ParameterName: z.string().describe(
+    "AWS PCS supports configuration of the following Slurm parameters for clusters: Prolog, Epilog, and SelectTypeParameters.",
+  ),
+});
+
+const SlurmRestSchema = z.object({
+  Mode: z.enum(["STANDARD", "NONE"]).describe(
+    "The default value is `NONE`. A value of `STANDARD` means that Slurm Rest is enabled.",
   ),
 });
 
 const EndpointStateSchema = z.object({
-  Port: z.string(),
-  PrivateIpAddress: z.string(),
-  Ipv6Address: z.string(),
-  Type: z.string(),
   PublicIpAddress: z.string(),
+  Type: z.string(),
+  PrivateIpAddress: z.string(),
+  Port: z.string(),
+  Ipv6Address: z.string(),
 }).partial();
 
 const ErrorInfoStateSchema = z.object({
-  Code: z.string(),
   Message: z.string(),
-}).partial();
-
-const AccountingStateSchema = z.object({
-  DefaultPurgeTimeInDays: z.number(),
-  Mode: z.string(),
-}).partial();
-
-const SlurmRestStateSchema = z.object({
-  Mode: z.string(),
-}).partial();
-
-const AuthKeyStateSchema = z.object({
-  SecretArn: z.string(),
-  SecretVersion: z.string(),
+  Code: z.string(),
 }).partial();
 
 const JwtKeyStateSchema = z.object({
@@ -130,19 +116,33 @@ const JwtAuthStateSchema = z.object({
   JwtKey: JwtKeyStateSchema,
 }).partial();
 
-const SlurmCustomSettingStateSchema = z.object({
-  ParameterName: z.string(),
+const SlurmdbdCustomSettingStateSchema = z.object({
   ParameterValue: z.string(),
+  ParameterName: z.string(),
 }).partial();
 
 const CgroupCustomSettingStateSchema = z.object({
-  ParameterName: z.string(),
   ParameterValue: z.string(),
+  ParameterName: z.string(),
 }).partial();
 
-const SlurmdbdCustomSettingStateSchema = z.object({
-  ParameterName: z.string(),
+const AccountingStateSchema = z.object({
+  DefaultPurgeTimeInDays: z.number(),
+  Mode: z.string(),
+}).partial();
+
+const AuthKeyStateSchema = z.object({
+  SecretArn: z.string(),
+  SecretVersion: z.string(),
+}).partial();
+
+const SlurmCustomSettingStateSchema = z.object({
   ParameterValue: z.string(),
+  ParameterName: z.string(),
+}).partial();
+
+const SlurmRestStateSchema = z.object({
+  Mode: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -161,16 +161,15 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  Name: z.string().describe("The name that identifies the cluster.").optional(),
   Networking: z.object({
+    NetworkType: z.enum(["IPV4", "IPV6"]).describe(
+      "The IP of the cluster (IPV4 or IPV6)",
+    ).optional(),
     SecurityGroupIds: z.array(z.string()).describe(
       "The list of security group IDs associated with the Elastic Network Interface (ENI) created in subnets.",
     ).optional(),
     SubnetIds: z.array(z.string()).describe(
       "The list of subnet IDs where AWS PCS creates an Elastic Network Interface (ENI) to enable communication between managed controllers and AWS PCS resources. The subnet must have an available IP address, cannot reside in AWS Outposts, AWS Wavelength, or an AWS Local Zone. AWS PCS currently supports only 1 subnet in this list.",
-    ).optional(),
-    NetworkType: z.enum(["IPV4", "IPV6"]).describe(
-      "The IP of the cluster (IPV4 or IPV6)",
     ).optional(),
   }).describe("The networking configuration for the cluster's control plane.")
     .optional(),
@@ -188,17 +187,20 @@ const GlobalArgsSchema = z.object({
     "The size of the cluster.",
   ).optional(),
   SlurmConfiguration: z.object({
+    JwtAuth: JwtAuthSchema.describe(
+      "JWT authentication configuration for Slurm.",
+    ).optional(),
+    SlurmdbdCustomSettings: z.array(SlurmdbdCustomSettingSchema).describe(
+      "Additional slurmdbd-specific configuration that directly maps to slurmdbd.conf settings.",
+    ).optional(),
+    CgroupCustomSettings: z.array(CgroupCustomSettingSchema).describe(
+      "Additional cgroup-specific configuration that directly maps to cgroup.conf settings.",
+    ).optional(),
     Accounting: AccountingSchema.describe(
       "The accounting configuration includes configurable settings for Slurm accounting.",
     ).optional(),
-    SlurmRest: SlurmRestSchema.describe(
-      "The SlurmRest configuration includes configurable settings for Slurm Rest.",
-    ).optional(),
     AuthKey: AuthKeySchema.describe(
       "The shared Slurm key for authentication, also known as the cluster secret.",
-    ).optional(),
-    JwtAuth: JwtAuthSchema.describe(
-      "JWT authentication configuration for Slurm.",
     ).optional(),
     ScaleDownIdleTimeInSeconds: z.number().int().min(1).describe(
       "The time before an idle node is scaled down.",
@@ -206,46 +208,44 @@ const GlobalArgsSchema = z.object({
     SlurmCustomSettings: z.array(SlurmCustomSettingSchema).describe(
       "Additional Slurm-specific configuration that directly maps to Slurm settings.",
     ).optional(),
-    CgroupCustomSettings: z.array(CgroupCustomSettingSchema).describe(
-      "Additional cgroup-specific configuration that directly maps to cgroup.conf settings.",
-    ).optional(),
-    SlurmdbdCustomSettings: z.array(SlurmdbdCustomSettingSchema).describe(
-      "Additional slurmdbd-specific configuration that directly maps to slurmdbd.conf settings.",
+    SlurmRest: SlurmRestSchema.describe(
+      "The SlurmRest configuration includes configurable settings for Slurm Rest.",
     ).optional(),
   }).describe("Additional options related to the Slurm scheduler.").optional(),
   Tags: z.record(z.string(), z.string()).describe(
     "1 or more tags added to the resource. Each tag consists of a tag key and tag value. The tag value is optional and can be an empty string.",
   ).optional(),
+  Name: z.string().describe("The name that identifies the cluster.").optional(),
 });
 
 const StateSchema = z.object({
-  Arn: z.string(),
   Endpoints: z.array(EndpointStateSchema).optional(),
-  ErrorInfo: z.array(ErrorInfoStateSchema).optional(),
-  Id: z.string().optional(),
-  Name: z.string().optional(),
+  Status: z.string().optional(),
   Networking: z.object({
+    NetworkType: z.string(),
     SecurityGroupIds: z.array(z.string()),
     SubnetIds: z.array(z.string()),
-    NetworkType: z.string(),
   }).partial().optional(),
   Scheduler: z.object({
     Type: z.string(),
     Version: z.string(),
   }).partial().optional(),
   Size: z.string().optional(),
+  ErrorInfo: z.array(ErrorInfoStateSchema).optional(),
   SlurmConfiguration: z.object({
-    Accounting: AccountingStateSchema,
-    SlurmRest: SlurmRestStateSchema,
-    AuthKey: AuthKeyStateSchema,
     JwtAuth: JwtAuthStateSchema,
+    SlurmdbdCustomSettings: z.array(SlurmdbdCustomSettingStateSchema),
+    CgroupCustomSettings: z.array(CgroupCustomSettingStateSchema),
+    Accounting: AccountingStateSchema,
+    AuthKey: AuthKeyStateSchema,
     ScaleDownIdleTimeInSeconds: z.number(),
     SlurmCustomSettings: z.array(SlurmCustomSettingStateSchema),
-    CgroupCustomSettings: z.array(CgroupCustomSettingStateSchema),
-    SlurmdbdCustomSettings: z.array(SlurmdbdCustomSettingStateSchema),
+    SlurmRest: SlurmRestStateSchema,
   }).partial().optional(),
-  Status: z.string().optional(),
+  Id: z.string().optional(),
+  Arn: z.string(),
   Tags: z.record(z.string(), z.unknown()).optional(),
+  Name: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -256,16 +256,15 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  Name: z.string().describe("The name that identifies the cluster.").optional(),
   Networking: z.object({
+    NetworkType: z.enum(["IPV4", "IPV6"]).describe(
+      "The IP of the cluster (IPV4 or IPV6)",
+    ).optional(),
     SecurityGroupIds: z.array(z.string()).describe(
       "The list of security group IDs associated with the Elastic Network Interface (ENI) created in subnets.",
     ).optional(),
     SubnetIds: z.array(z.string()).describe(
       "The list of subnet IDs where AWS PCS creates an Elastic Network Interface (ENI) to enable communication between managed controllers and AWS PCS resources. The subnet must have an available IP address, cannot reside in AWS Outposts, AWS Wavelength, or an AWS Local Zone. AWS PCS currently supports only 1 subnet in this list.",
-    ).optional(),
-    NetworkType: z.enum(["IPV4", "IPV6"]).describe(
-      "The IP of the cluster (IPV4 or IPV6)",
     ).optional(),
   }).describe("The networking configuration for the cluster's control plane.")
     .optional(),
@@ -283,17 +282,20 @@ const InputsSchema = z.object({
     "The size of the cluster.",
   ).optional(),
   SlurmConfiguration: z.object({
+    JwtAuth: JwtAuthSchema.describe(
+      "JWT authentication configuration for Slurm.",
+    ).optional(),
+    SlurmdbdCustomSettings: z.array(SlurmdbdCustomSettingSchema).describe(
+      "Additional slurmdbd-specific configuration that directly maps to slurmdbd.conf settings.",
+    ).optional(),
+    CgroupCustomSettings: z.array(CgroupCustomSettingSchema).describe(
+      "Additional cgroup-specific configuration that directly maps to cgroup.conf settings.",
+    ).optional(),
     Accounting: AccountingSchema.describe(
       "The accounting configuration includes configurable settings for Slurm accounting.",
     ).optional(),
-    SlurmRest: SlurmRestSchema.describe(
-      "The SlurmRest configuration includes configurable settings for Slurm Rest.",
-    ).optional(),
     AuthKey: AuthKeySchema.describe(
       "The shared Slurm key for authentication, also known as the cluster secret.",
-    ).optional(),
-    JwtAuth: JwtAuthSchema.describe(
-      "JWT authentication configuration for Slurm.",
     ).optional(),
     ScaleDownIdleTimeInSeconds: z.number().int().min(1).describe(
       "The time before an idle node is scaled down.",
@@ -301,16 +303,14 @@ const InputsSchema = z.object({
     SlurmCustomSettings: z.array(SlurmCustomSettingSchema).describe(
       "Additional Slurm-specific configuration that directly maps to Slurm settings.",
     ).optional(),
-    CgroupCustomSettings: z.array(CgroupCustomSettingSchema).describe(
-      "Additional cgroup-specific configuration that directly maps to cgroup.conf settings.",
-    ).optional(),
-    SlurmdbdCustomSettings: z.array(SlurmdbdCustomSettingSchema).describe(
-      "Additional slurmdbd-specific configuration that directly maps to slurmdbd.conf settings.",
+    SlurmRest: SlurmRestSchema.describe(
+      "The SlurmRest configuration includes configurable settings for Slurm Rest.",
     ).optional(),
   }).describe("Additional options related to the Slurm scheduler.").optional(),
   Tags: z.record(z.string(), z.string()).describe(
     "1 or more tags added to the resource. Each tag consists of a tag key and tag value. The tag value is optional and can be an empty string.",
   ).optional(),
+  Name: z.string().describe("The name that identifies the cluster.").optional(),
 });
 
 const _credentialKeys = new Set([
@@ -332,7 +332,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for PCS Cluster. Registered at `@swamp/aws/pcs/cluster`. */
 export const model = {
   type: "@swamp/aws/pcs/cluster",
-  version: "2026.11.08.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -411,6 +411,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

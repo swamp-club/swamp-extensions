@@ -182,7 +182,7 @@ const GlobalArgsSchema = z.object({
     "User-defined location of Cloud Build logs and artifacts in Google Cloud Storage. Format: `gs://{bucket}/{folder}` A default bucket will be bootstrapped if the field is not set or empty. Default bucket format: `gs://--blueprint-config` Constraints: - The bucket needs to be in the same project as the deployment - The path cannot be within the path of `gcs_source` - The field cannot be updated, including changing its presence",
   ).optional(),
   importExistingResources: z.boolean().describe(
-    "By default, Infra Manager will return a failure when Terraform encounters a 409 code (resource conflict error) during actuation. If this flag is set to true, Infra Manager will instead attempt to automatically import the resource into the Terraform state (for supported resource types) and continue actuation. Not all resource types are supported, refer to documentation.",
+    "By default, Infra Manager will return a failure when the actuation engine encounters a 409 code (resource conflict error) during actuation. If this flag is set to true, Infra Manager will instead attempt to automatically import the resource into the state (for supported resource types) and continue actuation. Not all resource types are supported, refer to documentation.",
   ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. User-defined metadata for the deployment.",
@@ -202,7 +202,7 @@ const GlobalArgsSchema = z.object({
     "ENABLED",
     "ENFORCED",
   ]).describe(
-    "Optional. Input to control quota checks for resources in terraform configuration files. There are limited resources on which quota validation applies.",
+    "Optional. Input to control quota checks for resources in configuration files. There are limited resources on which quota validation applies.",
   ).optional(),
   serviceAccount: z.string().describe(
     "Required. User-specified Service Account (SA) credentials to be used when actuating resources. Format: `projects/{projectID}/serviceAccounts/{serviceAccount}`",
@@ -331,7 +331,7 @@ const InputsSchema = z.object({
     "User-defined location of Cloud Build logs and artifacts in Google Cloud Storage. Format: `gs://{bucket}/{folder}` A default bucket will be bootstrapped if the field is not set or empty. Default bucket format: `gs://--blueprint-config` Constraints: - The bucket needs to be in the same project as the deployment - The path cannot be within the path of `gcs_source` - The field cannot be updated, including changing its presence",
   ).optional(),
   importExistingResources: z.boolean().describe(
-    "By default, Infra Manager will return a failure when Terraform encounters a 409 code (resource conflict error) during actuation. If this flag is set to true, Infra Manager will instead attempt to automatically import the resource into the Terraform state (for supported resource types) and continue actuation. Not all resource types are supported, refer to documentation.",
+    "By default, Infra Manager will return a failure when the actuation engine encounters a 409 code (resource conflict error) during actuation. If this flag is set to true, Infra Manager will instead attempt to automatically import the resource into the state (for supported resource types) and continue actuation. Not all resource types are supported, refer to documentation.",
   ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. User-defined metadata for the deployment.",
@@ -351,7 +351,7 @@ const InputsSchema = z.object({
     "ENABLED",
     "ENFORCED",
   ]).describe(
-    "Optional. Input to control quota checks for resources in terraform configuration files. There are limited resources on which quota validation applies.",
+    "Optional. Input to control quota checks for resources in configuration files. There are limited resources on which quota validation applies.",
   ).optional(),
   serviceAccount: z.string().describe(
     "Required. User-specified Service Account (SA) credentials to be used when actuating resources. Format: `projects/{projectID}/serviceAccounts/{serviceAccount}`",
@@ -437,7 +437,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Infrastructure Manager Deployments. Registered at `@swamp/gcp/config/deployments`. */
 export const model = {
   type: "@swamp/gcp/config/deployments",
-  version: "2026.11.13.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -642,6 +642,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

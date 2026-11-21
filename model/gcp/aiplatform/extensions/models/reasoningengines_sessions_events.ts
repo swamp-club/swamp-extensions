@@ -159,6 +159,16 @@ const StateSchema = z.object({
         text: z.string(),
         thought: z.boolean(),
         thoughtSignature: z.string(),
+        toolCall: z.object({
+          args: z.record(z.string(), z.unknown()),
+          id: z.string(),
+          toolType: z.string(),
+        }).partial(),
+        toolResponse: z.object({
+          id: z.string(),
+          response: z.record(z.string(), z.unknown()),
+          toolType: z.string(),
+        }).partial(),
         videoMetadata: z.object({
           endOffset: z.string(),
           fps: z.number(),
@@ -298,7 +308,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform ReasoningEngines.Sessions.Events. Registered at `@swamp/gcp/aiplatform/reasoningengines-sessions-events`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/reasoningengines-sessions-events",
-  version: "2026.11.13.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -487,6 +497,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -38,6 +38,12 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const TextSearchConfigurationSchema = z.object({
+  MetadataKey: z.string().min(1).max(63),
+  Language: z.enum(["en", "fr", "es", "pt", "it", "de", "nl", "zh", "ja", "ko"])
+    .optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128).describe(
     "Tag key must be between 1 to 128 characters in length. Tag key cannot start with 'aws:' and can only contain alphanumeric characters, spaces, _,., /, =, +, -, and @.",
@@ -46,6 +52,11 @@ const TagSchema = z.object({
     "Tag value must be between 0 to 256 characters in length. Tag value can only contain alphanumeric characters, spaces, _,., /, =, +, -, and @.",
   ),
 });
+
+const TextSearchConfigurationStateSchema = z.object({
+  MetadataKey: z.string(),
+  Language: z.string(),
+}).partial();
 
 const TagStateSchema = z.object({
   Key: z.string(),
@@ -94,6 +105,7 @@ const GlobalArgsSchema = z.object({
     NonFilterableMetadataKeys: z.array(z.string().min(1).max(63)).describe(
       "Non-filterable metadata keys allow you to enrich vectors with additional context during storage and retrieval. Unlike default metadata keys, these keys cannot be used as query filters. Non-filterable metadata keys can be retrieved but cannot be searched, queried, or filtered. You can access non-filterable metadata keys of your vectors after finding the vectors.",
     ).optional(),
+    TextSearchConfigurations: z.array(TextSearchConfigurationSchema).optional(),
   }).describe("The metadata configuration for the vector index.").optional(),
   VectorBucketArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the vector bucket.",
@@ -119,6 +131,7 @@ const StateSchema = z.object({
   IndexName: z.string().optional(),
   MetadataConfiguration: z.object({
     NonFilterableMetadataKeys: z.array(z.string()),
+    TextSearchConfigurations: z.array(TextSearchConfigurationStateSchema),
   }).partial().optional(),
   VectorBucketArn: z.string().optional(),
   VectorBucketName: z.string().optional(),
@@ -159,6 +172,7 @@ const InputsSchema = z.object({
     NonFilterableMetadataKeys: z.array(z.string().min(1).max(63)).describe(
       "Non-filterable metadata keys allow you to enrich vectors with additional context during storage and retrieval. Unlike default metadata keys, these keys cannot be used as query filters. Non-filterable metadata keys can be retrieved but cannot be searched, queried, or filtered. You can access non-filterable metadata keys of your vectors after finding the vectors.",
     ).optional(),
+    TextSearchConfigurations: z.array(TextSearchConfigurationSchema).optional(),
   }).describe("The metadata configuration for the vector index.").optional(),
   VectorBucketArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the vector bucket.",
@@ -190,7 +204,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for S3Vectors Index. Registered at `@swamp/aws/s3vectors/index`. */
 export const model = {
   type: "@swamp/aws/s3vectors/index",
-  version: "2026.11.08.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -259,6 +273,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -383,7 +402,7 @@ export const model = {
             "DistanceMetric",
             "EncryptionConfiguration",
             "IndexName",
-            "MetadataConfiguration",
+            "MetadataConfiguration/NonFilterableMetadataKeys",
             "VectorBucketArn",
             "VectorBucketName",
           ],

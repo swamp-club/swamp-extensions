@@ -51,7 +51,7 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   ResourceArn: z.string().min(1).max(2048).regex(
-    new RegExp("arn:aws.*:kinesis:.*:\\d{12}:stream/\\S+"),
+    new RegExp("arn:aws.*:kinesis:.*:\\d{12}:(stream|queue)/\\S+"),
   ).describe(
     "The ARN of the AWS Kinesis resource to which the policy applies.",
   ),
@@ -73,7 +73,7 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   ResourceArn: z.string().min(1).max(2048).regex(
-    new RegExp("arn:aws.*:kinesis:.*:\\d{12}:stream/\\S+"),
+    new RegExp("arn:aws.*:kinesis:.*:\\d{12}:(stream|queue)/\\S+"),
   ).describe("The ARN of the AWS Kinesis resource to which the policy applies.")
     .optional(),
   ResourcePolicy: z.record(z.string(), z.unknown()).describe(
@@ -100,7 +100,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Kinesis ResourcePolicy. Registered at `@swamp/aws/kinesis/resource-policy`. */
 export const model = {
   type: "@swamp/aws/kinesis/resource-policy",
-  version: "2026.11.08.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -169,6 +169,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

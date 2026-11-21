@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/sagemaker"
-version: "2026.11.20.1"
+version: "2026.11.21.1"
 license: "AGPL-3.0-or-later"
 description: "AWS SAGEMAKER infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: endpoint_config
+  - Added: endpoint_policy, inference_router
 models:
   - action.ts
   - aiworkload_config.ts
@@ -30,6 +30,7 @@ models:
   - domain.ts
   - endpoint.ts
   - endpoint_config.ts
+  - endpoint_policy.ts
   - experiment.ts
   - extension.ts
   - feature_group.ts
@@ -39,6 +40,7 @@ models:
   - image_version.ts
   - inference_component.ts
   - inference_experiment.ts
+  - inference_router.ts
   - mlflow_app.ts
   - mlflow_tracking_server.ts
   - model.ts

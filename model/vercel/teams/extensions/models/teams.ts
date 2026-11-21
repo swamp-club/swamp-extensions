@@ -381,6 +381,7 @@ const ResourceSchema = z.object({
       repoId: z.string().optional(),
       repoPath: z.string().optional(),
       ssoConnectedAt: z.number().optional(),
+      ssoIdFingerprint: z.string().optional(),
       ssoUserId: z.string().optional(),
     }).optional(),
     organizationId: z.string().optional(),
@@ -644,7 +645,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Teams. Registered at `@swamp/vercel/teams/teams`. */
 export const model = {
   type: "@swamp/vercel/teams/teams",
-  version: "2026.11.14.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -793,6 +794,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.14.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

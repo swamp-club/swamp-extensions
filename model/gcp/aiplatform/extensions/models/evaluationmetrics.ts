@@ -402,6 +402,9 @@ const GlobalArgsSchema = z.object({
             multiSpeakerVoiceConfig: z.unknown().describe(
               "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
             ).optional(),
+            textNormalization: z.unknown().describe(
+              "Optional. Controls text normalization before speech synthesis.",
+            ).optional(),
             voiceConfig: z.unknown().describe(
               "The configuration for the voice to use.",
             ).optional(),
@@ -772,6 +775,7 @@ const StateSchema = z.object({
           speechConfig: z.object({
             languageCode: z.unknown(),
             multiSpeakerVoiceConfig: z.unknown(),
+            textNormalization: z.unknown(),
             voiceConfig: z.unknown(),
           }).partial(),
           stopSequences: z.array(z.unknown()),
@@ -1150,6 +1154,9 @@ const InputsSchema = z.object({
             multiSpeakerVoiceConfig: z.unknown().describe(
               "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
             ).optional(),
+            textNormalization: z.unknown().describe(
+              "Optional. Controls text normalization before speech synthesis.",
+            ).optional(),
             voiceConfig: z.unknown().describe(
               "The configuration for the voice to use.",
             ).optional(),
@@ -1452,7 +1459,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform EvaluationMetrics. Registered at `@swamp/gcp/aiplatform/evaluationmetrics`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/evaluationmetrics",
-  version: "2026.11.13.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -1521,6 +1528,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

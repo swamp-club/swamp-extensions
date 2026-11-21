@@ -586,7 +586,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform Agents. Registered at `@swamp/gcp/aiplatform/agents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/agents",
-  version: "2026.11.13.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -702,6 +702,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1138,6 +1143,61 @@ export const model = {
           },
           params,
           {},
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    search: {
+      description: "search",
+      arguments: z.object({
+        filter: z.any().optional(),
+        orderBy: z.any().optional(),
+        pageSize: z.any().optional(),
+        pageToken: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        params["parent"] = `projects/${projectId}/locations/${
+          String(g["location"] ?? "")
+        }`;
+        if (args["filter"] !== undefined) {
+          params["filter"] = String(args["filter"]);
+        }
+        if (args["orderBy"] !== undefined) {
+          params["orderBy"] = String(args["orderBy"]);
+        }
+        if (args["pageSize"] !== undefined) {
+          params["pageSize"] = String(args["pageSize"]);
+        }
+        if (args["pageToken"] !== undefined) {
+          params["pageToken"] = String(args["pageToken"]);
+        }
+        const result = await createResource(
+          baseUrl,
+          {
+            "id": "aiplatform.projects.locations.agents.search",
+            "path": "v1/{+parent}/agents:search",
+            "httpMethod": "GET",
+            "parameterOrder": ["parent"],
+            "parameters": {
+              "filter": { "location": "query" },
+              "orderBy": { "location": "query" },
+              "pageSize": { "location": "query" },
+              "pageToken": { "location": "query" },
+              "parent": { "location": "path", "required": true },
+            },
+          },
+          params,
+          undefined,
           undefined,
           undefined,
           undefined,

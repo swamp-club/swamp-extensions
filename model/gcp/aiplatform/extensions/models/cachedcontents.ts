@@ -279,6 +279,31 @@ const GlobalArgsSchema = z.object({
       thoughtSignature: z.string().describe(
         "Optional. An opaque signature for the thought so it can be reused in subsequent requests.",
       ).optional(),
+      toolCall: z.object({
+        args: z.unknown().describe(
+          'Optional. The tool call arguments. Example: {"arg1": "value1", "arg2": "value2",...}',
+        ).optional(),
+        id: z.unknown().describe(
+          "Optional. Unique identifier of the tool call. The server returns the tool response with the matching `id`.",
+        ).optional(),
+        toolType: z.unknown().describe(
+          "Optional. The type of tool that was called.",
+        ).optional(),
+      }).describe(
+        "Optional. Server-side tool call. This field is populated when the model predicts a tool invocation that should be executed on the server. The client is expected to echo this message back to the API.",
+      ).optional(),
+      toolResponse: z.object({
+        id: z.unknown().describe(
+          "Optional. The identifier of the tool call this response is for.",
+        ).optional(),
+        response: z.unknown().describe("Optional. The tool response.")
+          .optional(),
+        toolType: z.unknown().describe(
+          "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
+        ).optional(),
+      }).describe(
+        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+      ).optional(),
       videoMetadata: z.object({
         endOffset: z.unknown().describe(
           "Optional. The end offset of the video.",
@@ -460,6 +485,44 @@ const GlobalArgsSchema = z.object({
       thoughtSignature: z.string().describe(
         "Optional. An opaque signature for the thought so it can be reused in subsequent requests.",
       ).optional(),
+      toolCall: z.object({
+        args: z.record(z.string(), z.unknown()).describe(
+          'Optional. The tool call arguments. Example: {"arg1": "value1", "arg2": "value2",...}',
+        ).optional(),
+        id: z.string().describe(
+          "Optional. Unique identifier of the tool call. The server returns the tool response with the matching `id`.",
+        ).optional(),
+        toolType: z.enum([
+          "TOOL_TYPE_UNSPECIFIED",
+          "GOOGLE_SEARCH_WEB",
+          "GOOGLE_SEARCH_IMAGE",
+          "URL_CONTEXT",
+          "GOOGLE_MAPS",
+          "MEDIA_PROCESSING",
+        ]).describe("Optional. The type of tool that was called.").optional(),
+      }).describe(
+        "Optional. Server-side tool call. This field is populated when the model predicts a tool invocation that should be executed on the server. The client is expected to echo this message back to the API.",
+      ).optional(),
+      toolResponse: z.object({
+        id: z.string().describe(
+          "Optional. The identifier of the tool call this response is for.",
+        ).optional(),
+        response: z.record(z.string(), z.unknown()).describe(
+          "Optional. The tool response.",
+        ).optional(),
+        toolType: z.enum([
+          "TOOL_TYPE_UNSPECIFIED",
+          "GOOGLE_SEARCH_WEB",
+          "GOOGLE_SEARCH_IMAGE",
+          "URL_CONTEXT",
+          "GOOGLE_MAPS",
+          "MEDIA_PROCESSING",
+        ]).describe(
+          "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
+        ).optional(),
+      }).describe(
+        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+      ).optional(),
       videoMetadata: z.object({
         endOffset: z.string().describe("Optional. The end offset of the video.")
           .optional(),
@@ -492,6 +555,9 @@ const GlobalArgsSchema = z.object({
         "Optional. When set to true, arguments of a single function call will be streamed out in multiple parts/contents/responses. Partial parameter results will be returned in the `FunctionCall.partial_args` field.",
       ).optional(),
     }).describe("Optional. Function calling config.").optional(),
+    includeServerSideToolInvocations: z.boolean().describe(
+      "Optional. If true, the API response will include the server-side tool calls and responses within the `Content` message. This allows clients to observe the server's tool interactions.",
+    ).optional(),
     retrievalConfig: z.object({
       languageCode: z.string().describe("The language code of the user.")
         .optional(),
@@ -980,6 +1046,16 @@ const StateSchema = z.object({
           text: z.string(),
           thought: z.boolean(),
           thoughtSignature: z.string(),
+          toolCall: z.object({
+            args: z.unknown(),
+            id: z.unknown(),
+            toolType: z.unknown(),
+          }).partial(),
+          toolResponse: z.object({
+            id: z.unknown(),
+            response: z.unknown(),
+            toolType: z.unknown(),
+          }).partial(),
           videoMetadata: z.object({
             endOffset: z.unknown(),
             fps: z.unknown(),
@@ -1050,6 +1126,16 @@ const StateSchema = z.object({
         text: z.string(),
         thought: z.boolean(),
         thoughtSignature: z.string(),
+        toolCall: z.object({
+          args: z.record(z.string(), z.unknown()),
+          id: z.string(),
+          toolType: z.string(),
+        }).partial(),
+        toolResponse: z.object({
+          id: z.string(),
+          response: z.record(z.string(), z.unknown()),
+          toolType: z.string(),
+        }).partial(),
         videoMetadata: z.object({
           endOffset: z.string(),
           fps: z.number(),
@@ -1065,6 +1151,7 @@ const StateSchema = z.object({
       mode: z.string(),
       streamFunctionCallArguments: z.boolean(),
     }).partial(),
+    includeServerSideToolInvocations: z.boolean(),
     retrievalConfig: z.object({
       languageCode: z.string(),
       latLng: z.object({
@@ -1372,6 +1459,31 @@ const InputsSchema = z.object({
       thoughtSignature: z.string().describe(
         "Optional. An opaque signature for the thought so it can be reused in subsequent requests.",
       ).optional(),
+      toolCall: z.object({
+        args: z.unknown().describe(
+          'Optional. The tool call arguments. Example: {"arg1": "value1", "arg2": "value2",...}',
+        ).optional(),
+        id: z.unknown().describe(
+          "Optional. Unique identifier of the tool call. The server returns the tool response with the matching `id`.",
+        ).optional(),
+        toolType: z.unknown().describe(
+          "Optional. The type of tool that was called.",
+        ).optional(),
+      }).describe(
+        "Optional. Server-side tool call. This field is populated when the model predicts a tool invocation that should be executed on the server. The client is expected to echo this message back to the API.",
+      ).optional(),
+      toolResponse: z.object({
+        id: z.unknown().describe(
+          "Optional. The identifier of the tool call this response is for.",
+        ).optional(),
+        response: z.unknown().describe("Optional. The tool response.")
+          .optional(),
+        toolType: z.unknown().describe(
+          "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
+        ).optional(),
+      }).describe(
+        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+      ).optional(),
       videoMetadata: z.object({
         endOffset: z.unknown().describe(
           "Optional. The end offset of the video.",
@@ -1553,6 +1665,44 @@ const InputsSchema = z.object({
       thoughtSignature: z.string().describe(
         "Optional. An opaque signature for the thought so it can be reused in subsequent requests.",
       ).optional(),
+      toolCall: z.object({
+        args: z.record(z.string(), z.unknown()).describe(
+          'Optional. The tool call arguments. Example: {"arg1": "value1", "arg2": "value2",...}',
+        ).optional(),
+        id: z.string().describe(
+          "Optional. Unique identifier of the tool call. The server returns the tool response with the matching `id`.",
+        ).optional(),
+        toolType: z.enum([
+          "TOOL_TYPE_UNSPECIFIED",
+          "GOOGLE_SEARCH_WEB",
+          "GOOGLE_SEARCH_IMAGE",
+          "URL_CONTEXT",
+          "GOOGLE_MAPS",
+          "MEDIA_PROCESSING",
+        ]).describe("Optional. The type of tool that was called.").optional(),
+      }).describe(
+        "Optional. Server-side tool call. This field is populated when the model predicts a tool invocation that should be executed on the server. The client is expected to echo this message back to the API.",
+      ).optional(),
+      toolResponse: z.object({
+        id: z.string().describe(
+          "Optional. The identifier of the tool call this response is for.",
+        ).optional(),
+        response: z.record(z.string(), z.unknown()).describe(
+          "Optional. The tool response.",
+        ).optional(),
+        toolType: z.enum([
+          "TOOL_TYPE_UNSPECIFIED",
+          "GOOGLE_SEARCH_WEB",
+          "GOOGLE_SEARCH_IMAGE",
+          "URL_CONTEXT",
+          "GOOGLE_MAPS",
+          "MEDIA_PROCESSING",
+        ]).describe(
+          "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
+        ).optional(),
+      }).describe(
+        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+      ).optional(),
       videoMetadata: z.object({
         endOffset: z.string().describe("Optional. The end offset of the video.")
           .optional(),
@@ -1585,6 +1735,9 @@ const InputsSchema = z.object({
         "Optional. When set to true, arguments of a single function call will be streamed out in multiple parts/contents/responses. Partial parameter results will be returned in the `FunctionCall.partial_args` field.",
       ).optional(),
     }).describe("Optional. Function calling config.").optional(),
+    includeServerSideToolInvocations: z.boolean().describe(
+      "Optional. If true, the API response will include the server-side tool calls and responses within the `Content` message. This allows clients to observe the server's tool interactions.",
+    ).optional(),
     retrievalConfig: z.object({
       languageCode: z.string().describe("The language code of the user.")
         .optional(),
@@ -2045,7 +2198,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform CachedContents. Registered at `@swamp/gcp/aiplatform/cachedcontents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/cachedcontents",
-  version: "2026.11.13.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2282,6 +2435,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

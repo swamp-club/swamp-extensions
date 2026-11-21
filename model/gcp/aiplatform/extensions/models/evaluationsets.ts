@@ -301,6 +301,9 @@ const GlobalArgsSchema = z.object({
   evaluationItems: z.array(z.string()).describe(
     "Required. The EvaluationItems that are part of this dataset.",
   ).optional(),
+  labels: z.record(z.string(), z.string()).describe(
+    "Optional. The labels with user-defined metadata to organize your EvaluationSets. An EvaluationSet can have at most 64 labels. Label keys must be 1 to 63 characters (Unicode code points) long and must start with a lowercase letter. Label values can be empty and can be at most 63 characters long. Keys and values can each be at most 128 bytes when encoded in UTF-8, and can only contain lowercase letters, numeric characters, underscores and dashes. International characters are allowed.",
+  ).optional(),
   metadata: z.string().describe("Optional. Metadata for the EvaluationSet.")
     .optional(),
   name: z.string().describe(
@@ -319,6 +322,7 @@ const StateSchema = z.object({
     kmsKeyName: z.string(),
   }).partial().optional(),
   evaluationItems: z.array(z.string()).optional(),
+  labels: z.record(z.string(), z.unknown()).optional(),
   metadata: z.string().optional(),
   name: z.string(),
   updateTime: z.string().optional(),
@@ -477,6 +481,9 @@ const InputsSchema = z.object({
   evaluationItems: z.array(z.string()).describe(
     "Required. The EvaluationItems that are part of this dataset.",
   ).optional(),
+  labels: z.record(z.string(), z.string()).describe(
+    "Optional. The labels with user-defined metadata to organize your EvaluationSets. An EvaluationSet can have at most 64 labels. Label keys must be 1 to 63 characters (Unicode code points) long and must start with a lowercase letter. Label values can be empty and can be at most 63 characters long. Keys and values can each be at most 128 bytes when encoded in UTF-8, and can only contain lowercase letters, numeric characters, underscores and dashes. International characters are allowed.",
+  ).optional(),
   metadata: z.string().describe("Optional. Metadata for the EvaluationSet.")
     .optional(),
   name: z.string().describe(
@@ -513,7 +520,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform EvaluationSets. Registered at `@swamp/gcp/aiplatform/evaluationsets`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/evaluationsets",
-  version: "2026.11.13.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -720,6 +727,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.21.1",
+      description: "Added: labels",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -759,6 +771,7 @@ export const model = {
         if (g["evaluationItems"] !== undefined) {
           body["evaluationItems"] = g["evaluationItems"];
         }
+        if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["metadata"] !== undefined) body["metadata"] = g["metadata"];
         if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["name"] !== undefined) {
@@ -883,6 +896,7 @@ export const model = {
         if (g["evaluationItems"] !== undefined) {
           body["evaluationItems"] = g["evaluationItems"];
         }
+        if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["metadata"] !== undefined) body["metadata"] = g["metadata"];
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {

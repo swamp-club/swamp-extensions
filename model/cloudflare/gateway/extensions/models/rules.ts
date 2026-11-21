@@ -75,7 +75,7 @@ const GlobalArgsSchema = z.object({
     expired: z.boolean().optional(),
     expires_at: z.string(),
   }).describe(
-    "Defines the expiration time stamp and default duration of a DNS policy. Takes precedence over the policy's `schedule` configuration, if any. This  does not apply to HTTP or network policies. Settable only for `dns` rules.",
+    "Defines the expiration time stamp and default duration of a DNS policy. Takes precedence over the policy's `schedule` configuration, if any. This does not apply to HTTP or network policies. Settable only for `dns` rules.",
   ).optional(),
   filters: z.array(z.enum(["http", "dns", "l4", "egress", "dns_resolver"]))
     .describe(
@@ -513,7 +513,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Rules. Registered at `@swamp/cloudflare/gateway/rules`. */
 export const model = {
   type: "@swamp/cloudflare/gateway/rules",
-  version: "2026.10.31.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -577,6 +577,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.31.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

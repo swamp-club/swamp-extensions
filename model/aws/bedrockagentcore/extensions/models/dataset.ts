@@ -40,7 +40,7 @@ import type { AwsCredentials } from "./_lib/aws.ts";
 
 const InlineExamplesSourceSchema = z.object({
   Examples: z.array(z.record(z.string(), z.unknown())).describe(
-    "Examples to add. Each example is a free-form JSON document validated against the declared schemaType.",
+    "Examples to add. Each example is a free-form JSON document validated against the scenario rules.",
   ),
 });
 
@@ -98,7 +98,7 @@ const GlobalArgsSchema = z.object({
     "GENERIC_EVALUATION_PREDEFINED_V1",
     "THIRD_PARTY_EVALUATION_V1",
   ]).describe(
-    "Versioned schema type governing the structure of examples. Immutable after creation.",
+    "Deprecated. This property is ignored by the service; whether an example is predefined or simulated is inferred from its fields. Versioned schema type governing the structure of examples.",
   ).optional(),
   Source: z.object({
     InlineExamples: InlineExamplesSourceSchema.describe(
@@ -158,7 +158,7 @@ const InputsSchema = z.object({
     "GENERIC_EVALUATION_PREDEFINED_V1",
     "THIRD_PARTY_EVALUATION_V1",
   ]).describe(
-    "Versioned schema type governing the structure of examples. Immutable after creation.",
+    "Deprecated. This property is ignored by the service; whether an example is predefined or simulated is inferred from its fields. Versioned schema type governing the structure of examples.",
   ).optional(),
   Source: z.object({
     InlineExamples: InlineExamplesSourceSchema.describe(
@@ -199,7 +199,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Dataset. Registered at `@swamp/aws/bedrockagentcore/dataset`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/dataset",
-  version: "2026.11.08.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.05.27.1",
@@ -261,6 +261,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -278,9 +283,7 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
-        const missing = ["DatasetName", "SchemaType"].filter((k) =>
-          g[k] === undefined
-        );
+        const missing = ["DatasetName"].filter((k) => g[k] === undefined);
         if (missing.length > 0) {
           throw new Error(
             "create requires global arguments: " + missing.join(", "),
@@ -376,7 +379,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["DatasetName", "SchemaType", "KmsKeyArn", "Source"],
+          ["DatasetName", "KmsKeyArn", "Source"],
           credentials,
         );
         const handle = await context.writeResource(

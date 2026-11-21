@@ -121,7 +121,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Widgets. Registered at `@swamp/cloudflare/challenges/widgets`. */
 export const model = {
   type: "@swamp/cloudflare/challenges/widgets",
-  version: "2026.11.16.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -202,6 +202,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: secret. Stored values are written to a vault, so writing state needs one",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -325,7 +330,7 @@ export const model = {
             "At least one global argument must be set to filter by",
           );
         }
-        const items = await listAll(endpoint, "none", undefined, {
+        const items = await listAll(endpoint, "page", undefined, {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,
@@ -451,7 +456,6 @@ export const model = {
         if (g.mode !== undefined) body.mode = g.mode;
         if (g.name !== undefined) body.name = g.name;
         if (g.offlabel !== undefined) body.offlabel = g.offlabel;
-        if (g.region !== undefined) body.region = g.region;
         const unset = [
           "bot_fight_mode",
           "clearance_level",
@@ -460,7 +464,6 @@ export const model = {
           "mode",
           "name",
           "offlabel",
-          "region",
         ].filter((k) => body[k] === undefined);
         if (unset.length > 0) {
           const live = await read(endpoint, existing.id, {

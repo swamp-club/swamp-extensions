@@ -180,7 +180,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   evaluationConfig: z.object({
     allowCrossRegionModel: z.boolean().describe(
-      "Optional. Allows the evaluation run to use cross region models. When this flag is set, the service may route traffic to other regions if a model is unavailable in the current region (e.g., to a `global` endpoint). If a fully-qualified model endpoint resource name with a different region than the run location is provided elsewhere in the run config, this flag must be set to true or the request will fail.",
+      "Optional. Allows judge model calls to be made in a region other than the run location. The service picks the region for each judge model call as follows: 1. If this flag is true and the model is a fully-qualified publisher model name (`projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`), the call is made in `{location}`. 2. If this flag is true and the model is given by ID only, or is chosen by the service (for example, for predefined metrics), the call is made in the model family's default location: `global` for Gemini models, or a fixed regional endpoint for supported partner models. 3. Otherwise, the call is made in the run location. Without this flag, the location in a fully-qualified model name is ignored.",
     ).optional(),
     autoraterConfig: z.object({
       autoraterModel: z.string().describe(
@@ -416,10 +416,18 @@ const GlobalArgsSchema = z.object({
           ).optional(),
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown().describe(
-              "Required. A list of configurations for the voices of the speakers. Exactly two speaker voice configurations must be provided.",
+              "Required. A list of configurations for the voices of the speakers. Between two and ten speaker voice configurations must be provided.",
             ).optional(),
           }).describe(
             "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
+          ).optional(),
+          textNormalization: z.enum([
+            "TEXT_NORMALIZATION_UNSPECIFIED",
+            "AUTO",
+            "ENABLED",
+            "DISABLED",
+          ]).describe(
+            "Optional. Controls text normalization before speech synthesis.",
           ).optional(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown().describe(
@@ -452,6 +460,7 @@ const GlobalArgsSchema = z.object({
             "MEDIUM",
             "HIGH",
             "MINIMAL",
+            "XHIGH",
           ]).describe(
             "Optional. The number of thoughts tokens that the model should generate.",
           ).optional(),
@@ -1213,10 +1222,18 @@ const GlobalArgsSchema = z.object({
           ).optional(),
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown().describe(
-              "Required. A list of configurations for the voices of the speakers. Exactly two speaker voice configurations must be provided.",
+              "Required. A list of configurations for the voices of the speakers. Between two and ten speaker voice configurations must be provided.",
             ).optional(),
           }).describe(
             "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
+          ).optional(),
+          textNormalization: z.enum([
+            "TEXT_NORMALIZATION_UNSPECIFIED",
+            "AUTO",
+            "ENABLED",
+            "DISABLED",
+          ]).describe(
+            "Optional. Controls text normalization before speech synthesis.",
           ).optional(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown().describe(
@@ -1249,6 +1266,7 @@ const GlobalArgsSchema = z.object({
             "MEDIUM",
             "HIGH",
             "MINIMAL",
+            "XHIGH",
           ]).describe(
             "Optional. The number of thoughts tokens that the model should generate.",
           ).optional(),
@@ -1422,6 +1440,7 @@ const StateSchema = z.object({
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown(),
           }).partial(),
+          textNormalization: z.string(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown(),
             replicatedVoiceConfig: z.unknown(),
@@ -1672,7 +1691,7 @@ const InputsSchema = z.object({
   ).optional(),
   evaluationConfig: z.object({
     allowCrossRegionModel: z.boolean().describe(
-      "Optional. Allows the evaluation run to use cross region models. When this flag is set, the service may route traffic to other regions if a model is unavailable in the current region (e.g., to a `global` endpoint). If a fully-qualified model endpoint resource name with a different region than the run location is provided elsewhere in the run config, this flag must be set to true or the request will fail.",
+      "Optional. Allows judge model calls to be made in a region other than the run location. The service picks the region for each judge model call as follows: 1. If this flag is true and the model is a fully-qualified publisher model name (`projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`), the call is made in `{location}`. 2. If this flag is true and the model is given by ID only, or is chosen by the service (for example, for predefined metrics), the call is made in the model family's default location: `global` for Gemini models, or a fixed regional endpoint for supported partner models. 3. Otherwise, the call is made in the run location. Without this flag, the location in a fully-qualified model name is ignored.",
     ).optional(),
     autoraterConfig: z.object({
       autoraterModel: z.string().describe(
@@ -1908,10 +1927,18 @@ const InputsSchema = z.object({
           ).optional(),
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown().describe(
-              "Required. A list of configurations for the voices of the speakers. Exactly two speaker voice configurations must be provided.",
+              "Required. A list of configurations for the voices of the speakers. Between two and ten speaker voice configurations must be provided.",
             ).optional(),
           }).describe(
             "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
+          ).optional(),
+          textNormalization: z.enum([
+            "TEXT_NORMALIZATION_UNSPECIFIED",
+            "AUTO",
+            "ENABLED",
+            "DISABLED",
+          ]).describe(
+            "Optional. Controls text normalization before speech synthesis.",
           ).optional(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown().describe(
@@ -1944,6 +1971,7 @@ const InputsSchema = z.object({
             "MEDIUM",
             "HIGH",
             "MINIMAL",
+            "XHIGH",
           ]).describe(
             "Optional. The number of thoughts tokens that the model should generate.",
           ).optional(),
@@ -2705,10 +2733,18 @@ const InputsSchema = z.object({
           ).optional(),
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown().describe(
-              "Required. A list of configurations for the voices of the speakers. Exactly two speaker voice configurations must be provided.",
+              "Required. A list of configurations for the voices of the speakers. Between two and ten speaker voice configurations must be provided.",
             ).optional(),
           }).describe(
             "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
+          ).optional(),
+          textNormalization: z.enum([
+            "TEXT_NORMALIZATION_UNSPECIFIED",
+            "AUTO",
+            "ENABLED",
+            "DISABLED",
+          ]).describe(
+            "Optional. Controls text normalization before speech synthesis.",
           ).optional(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown().describe(
@@ -2741,6 +2777,7 @@ const InputsSchema = z.object({
             "MEDIUM",
             "HIGH",
             "MINIMAL",
+            "XHIGH",
           ]).describe(
             "Optional. The number of thoughts tokens that the model should generate.",
           ).optional(),
@@ -2825,7 +2862,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform EvaluationRuns. Registered at `@swamp/gcp/aiplatform/evaluationruns`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/evaluationruns",
-  version: "2026.11.13.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3091,6 +3128,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

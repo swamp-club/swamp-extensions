@@ -126,9 +126,13 @@ const GlobalArgsSchema = z.object({
   }).describe("The service configuration for the revision.").optional(),
   BuildConfig: z.object({
     RuntimeConfig: z.object({
-      Runtime: z.string().min(1).max(30).regex(
-        new RegExp("^[a-z][a-z0-9]*[0-9]+(\\.[a-z0-9]+)*$"),
-      ).describe("The runtime identifier."),
+      Runtime: z.string().min(1).max(2048).regex(
+        new RegExp(
+          "^([a-z][a-z0-9]*(\\.[a-z0-9]+)*|arn:(aws[a-z-]*):lambda:[a-z0-9-]+:[0-9]{12}:.+)$",
+        ),
+      ).describe(
+        "The runtime identifier. Either a short runtime name (for example, nodejs24.x) or a Lambda runtime ARN.",
+      ),
     }).describe("The runtime configuration for the revision."),
     CodeConfig: z.object({
       S3Object: S3ObjectSchema.describe(
@@ -212,9 +216,13 @@ const InputsSchema = z.object({
   }).describe("The service configuration for the revision.").optional(),
   BuildConfig: z.object({
     RuntimeConfig: z.object({
-      Runtime: z.string().min(1).max(30).regex(
-        new RegExp("^[a-z][a-z0-9]*[0-9]+(\\.[a-z0-9]+)*$"),
-      ).describe("The runtime identifier.").optional(),
+      Runtime: z.string().min(1).max(2048).regex(
+        new RegExp(
+          "^([a-z][a-z0-9]*(\\.[a-z0-9]+)*|arn:(aws[a-z-]*):lambda:[a-z0-9-]+:[0-9]{12}:.+)$",
+        ),
+      ).describe(
+        "The runtime identifier. Either a short runtime name (for example, nodejs24.x) or a Lambda runtime ARN.",
+      ).optional(),
     }).describe("The runtime configuration for the revision.").optional(),
     CodeConfig: z.object({
       S3Object: S3ObjectSchema.describe(
@@ -243,7 +251,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda WebFunctionRevision. Registered at `@swamp/aws/lambda/web-function-revision`. */
 export const model = {
   type: "@swamp/aws/lambda/web-function-revision",
-  version: "2026.11.18.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.10.09.1",
@@ -272,6 +280,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -108,6 +108,14 @@ const GlobalArgsSchema = z.object({
   CertificateExport: z.enum(["ENABLED", "DISABLED"]).describe(
     "Specifies whether the certificate can be exported. ENABLED allows the certificate to be exported, DISABLED prevents export.",
   ).optional(),
+  RootHierarchyType: z.enum(["N2_AMAZON_MANAGED", "N2_SFG2_AMAZON_MANAGED"])
+    .describe(
+      "The Amazon N2 root hierarchy that issues the certificate. Omit for a public TLS certificate. Amazon N2 roots are not trusted by browsers.",
+    ).optional(),
+  CertificateUsage: z.enum(["CLIENT_AND_SERVER_AUTH", "CLIENT_AUTH_ONLY"])
+    .describe(
+      "The extended key usage of an Amazon N2 certificate. Valid only with RootHierarchyType. Defaults to CLIENT_AND_SERVER_AUTH. CLIENT_AUTH_ONLY requires N2_AMAZON_MANAGED.",
+    ).optional(),
 });
 
 const AcmDomainValidationSchema = z.object({
@@ -221,6 +229,8 @@ const StateSchema = z.object({
   SubjectAlternativeNames: z.array(z.string()).optional(),
   ValidationMethod: z.string().optional(),
   CertificateExport: z.string().optional(),
+  RootHierarchyType: z.string().optional(),
+  CertificateUsage: z.string().optional(),
   NotAfter: z.string().optional(),
   NotBefore: z.string().optional(),
   Type: z.string().optional(),
@@ -266,6 +276,14 @@ const InputsSchema = z.object({
   CertificateExport: z.enum(["ENABLED", "DISABLED"]).describe(
     "Specifies whether the certificate can be exported. ENABLED allows the certificate to be exported, DISABLED prevents export.",
   ).optional(),
+  RootHierarchyType: z.enum(["N2_AMAZON_MANAGED", "N2_SFG2_AMAZON_MANAGED"])
+    .describe(
+      "The Amazon N2 root hierarchy that issues the certificate. Omit for a public TLS certificate. Amazon N2 roots are not trusted by browsers.",
+    ).optional(),
+  CertificateUsage: z.enum(["CLIENT_AND_SERVER_AUTH", "CLIENT_AUTH_ONLY"])
+    .describe(
+      "The extended key usage of an Amazon N2 certificate. Valid only with RootHierarchyType. Defaults to CLIENT_AND_SERVER_AUTH. CLIENT_AUTH_ONLY requires N2_AMAZON_MANAGED.",
+    ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -287,7 +305,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CertificateManager Certificate. Registered at `@swamp/aws/certificatemanager/certificate`. */
 export const model = {
   type: "@swamp/aws/certificatemanager/certificate",
-  version: "2026.11.08.2",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.08.14.1",
@@ -337,6 +355,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
+      description: "Added: RootHierarchyType, CertificateUsage",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -462,6 +485,8 @@ export const model = {
             "DomainName",
             "CertificateAuthorityArn",
             "CertificateExport",
+            "RootHierarchyType",
+            "CertificateUsage",
           ],
           credentials,
         );

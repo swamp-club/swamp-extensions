@@ -385,6 +385,9 @@ const GlobalArgsSchema = z.object({
             multiSpeakerVoiceConfig: z.unknown().describe(
               "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
             ).optional(),
+            textNormalization: z.unknown().describe(
+              "Optional. Controls text normalization before speech synthesis.",
+            ).optional(),
             voiceConfig: z.unknown().describe(
               "The configuration for the voice to use.",
             ).optional(),
@@ -669,10 +672,18 @@ const GlobalArgsSchema = z.object({
           ).optional(),
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown().describe(
-              "Required. A list of configurations for the voices of the speakers. Exactly two speaker voice configurations must be provided.",
+              "Required. A list of configurations for the voices of the speakers. Between two and ten speaker voice configurations must be provided.",
             ).optional(),
           }).describe(
             "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
+          ).optional(),
+          textNormalization: z.enum([
+            "TEXT_NORMALIZATION_UNSPECIFIED",
+            "AUTO",
+            "ENABLED",
+            "DISABLED",
+          ]).describe(
+            "Optional. Controls text normalization before speech synthesis.",
           ).optional(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown().describe(
@@ -705,6 +716,7 @@ const GlobalArgsSchema = z.object({
             "MEDIUM",
             "HIGH",
             "MINIMAL",
+            "XHIGH",
           ]).describe(
             "Optional. The number of thoughts tokens that the model should generate.",
           ).optional(),
@@ -1015,6 +1027,7 @@ const StateSchema = z.object({
           speechConfig: z.object({
             languageCode: z.unknown(),
             multiSpeakerVoiceConfig: z.unknown(),
+            textNormalization: z.unknown(),
             voiceConfig: z.unknown(),
           }).partial(),
           stopSequences: z.array(z.unknown()),
@@ -1124,6 +1137,7 @@ const StateSchema = z.object({
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown(),
           }).partial(),
+          textNormalization: z.string(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown(),
             replicatedVoiceConfig: z.unknown(),
@@ -1646,6 +1660,9 @@ const InputsSchema = z.object({
             multiSpeakerVoiceConfig: z.unknown().describe(
               "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
             ).optional(),
+            textNormalization: z.unknown().describe(
+              "Optional. Controls text normalization before speech synthesis.",
+            ).optional(),
             voiceConfig: z.unknown().describe(
               "The configuration for the voice to use.",
             ).optional(),
@@ -1930,10 +1947,18 @@ const InputsSchema = z.object({
           ).optional(),
           multiSpeakerVoiceConfig: z.object({
             speakerVoiceConfigs: z.unknown().describe(
-              "Required. A list of configurations for the voices of the speakers. Exactly two speaker voice configurations must be provided.",
+              "Required. A list of configurations for the voices of the speakers. Between two and ten speaker voice configurations must be provided.",
             ).optional(),
           }).describe(
             "The configuration for a multi-speaker text-to-speech request. This field is mutually exclusive with `voice_config`.",
+          ).optional(),
+          textNormalization: z.enum([
+            "TEXT_NORMALIZATION_UNSPECIFIED",
+            "AUTO",
+            "ENABLED",
+            "DISABLED",
+          ]).describe(
+            "Optional. Controls text normalization before speech synthesis.",
           ).optional(),
           voiceConfig: z.object({
             prebuiltVoiceConfig: z.unknown().describe(
@@ -1966,6 +1991,7 @@ const InputsSchema = z.object({
             "MEDIUM",
             "HIGH",
             "MINIMAL",
+            "XHIGH",
           ]).describe(
             "Optional. The number of thoughts tokens that the model should generate.",
           ).optional(),
@@ -2170,7 +2196,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform TuningJobs. Registered at `@swamp/gcp/aiplatform/tuningjobs`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/tuningjobs",
-  version: "2026.11.13.1",
+  version: "2026.11.21.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2417,6 +2443,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.21.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
