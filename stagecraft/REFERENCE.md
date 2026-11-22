@@ -1745,9 +1745,15 @@ A work-item write that records journal events (every write but `status`,
 `summary`, `rebuild_metrics` and `open_dispatches`) publishes them before it
 prints its status, on each tracker instance with events waiting: the one the
 work item is bound to and any a rebind left that it still owes events. For a
-tracker stagecraft ships (the built-in tracker, Linear) it runs that instance's
-`publish` in its own process, through swamp's `runModel`, with `quiet`, so the
-tracker's own log lines stay out of the write's output. For a tracker written as
+tracker stagecraft ships (the built-in tracker, Linear) it runs that
+instance's `publish` in its own process, through swamp's `runModel`, with
+`quiet`, so the tracker's own log lines stay out of the write's output, and
+with `timeLimit: 30` and `requestTimeout: 10`: the publish takes at most 30 s,
+each request to the tracker at most 10 s. Every tracker stagecraft ships takes
+those two `publish` arguments, in seconds: past `timeLimit` the request in
+flight is cut off and publish fails, keeping what it delivered;
+`requestTimeout` replaces each request's own 30 s. The built-in tracker makes no
+request and ignores them. Run by hand, `publish` has neither. For a tracker written as
 a separate extension it runs `@swamp/stagecraft/publish-work-item` with the
 swamp binary running the method, on the method's repository. A write that records events and is then refused (a dispatch
 parked at the dispatch cap, a payload rejected and kept as retry feedback)
@@ -1757,11 +1763,14 @@ publish, after the write's own line:
 - `published to tracker '<instance>'`;
 - `publish to tracker '<instance>' failed: <reason>`, with the status's
   `behind by` or `could not move the ticket` line after it;
+- `publish to tracker '<instance>' did not finish in 30s; ...`: a publish
+  through `runModel` ran past its 30 s, and the request in flight was cut off;
+  the next publish carries on from what it delivered. A tracker that does not
+  answer at all costs one request's 10 s and prints the failed line instead;
 - `publish to tracker '<instance>' did not finish in 90s; ...`: the
-  publish-work-item run ran past its bound (above swamp's 60 s lock timeout) and
-  was stopped, and the next publish carries on from what it delivered. A
-  publish through `runModel` has no such bound: a slow tracker holds the write
-  as long as its requests wait (30 s each for Linear);
+  publish-work-item run (a tracker written as a separate extension, or a write
+  on a worker) ran past its bound (above swamp's 60 s lock timeout) and was
+  stopped, and the next publish carries on from what it delivered;
 - `not published to tracker '<instance>': <reason>`: it could not run.
 
 A publish that fails, runs past its bound or cannot run never fails the write,
@@ -1906,7 +1915,18 @@ swamp workflow run @swamp/stagecraft/publish --input tracker=board \
 on the instance: those bound to it, and those a rebind moved off it that still
 owe it events. It runs `publish-work-item` for each in turn; one that fails does
 not stop the rest, and a last step fails the run naming each work item still
-behind. With a `workItem`, it refuses one bound to another tracker or with no
+behind. The exception is a tracker that does not answer: once a work item's
+publish fails with an `upstream` failure (a timeout, a refused or dropped
+connection, a 5xx, a reply that cannot be read), `auth` or `rate_limited`, the
+sweep skips the work items after it rather than wait out the same timeout for
+each, and fails with `tracker '<instance>' did not answer (<reason>), so the
+sweep stopped after <key>. Not delivered: <keys>.` After an `auth` failure it
+says `refused its credentials` instead of `did not answer`, and after a
+`rate_limited` one `is rate limiting requests`. The skipped work items are
+untouched; run publish again once the cause is fixed. A ticket the tracker
+cannot find (`not_found`) or a request it refuses (`invalid`) fails only that
+work item. An `upstream` failure on a single ticket (a 500 for that issue)
+also stops the sweep; the rest stay behind for the next one. With a `workItem`, it refuses one bound to another tracker or with no
 ticket on this one, as the tracker's `publish` does. Each work item's run prints
 its own rounds, so a sweep over many work items prints a long log.
 

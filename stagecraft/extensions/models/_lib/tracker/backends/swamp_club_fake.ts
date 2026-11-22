@@ -80,6 +80,9 @@ export interface RawResponse {
   body: string;
   contentType?: string;
   headers?: Record<string, string>;
+  /** Send the headers and body, then never finish the body: a server that
+   * stalls mid-reply. */
+  stall?: boolean;
 }
 
 export interface SwampClubFake {
@@ -160,6 +163,14 @@ export function swampClubFake(): SwampClubFake {
   const relationships: FakeLabRelationship[] = [];
   const requests: FakeLabRequest[] = [];
   const queue: RawResponse[] = [];
+  const stalled = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  const stalling = (body: string) =>
+    new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(body));
+        stalled.add(controller);
+      },
+    });
 
   const json = (body: unknown, status = 200) =>
     new Response(JSON.stringify(body), {
@@ -413,13 +424,16 @@ export function swampClubFake(): SwampClubFake {
       requests.push(seen);
       const queued = queue.shift() ?? fake.respond?.(seen);
       if (queued !== undefined) {
-        return new Response(queued.body, {
-          status: queued.status,
-          headers: {
-            "Content-Type": queued.contentType ?? "text/plain",
-            ...queued.headers,
+        return new Response(
+          queued.stall === true ? stalling(queued.body) : queued.body,
+          {
+            status: queued.status,
+            headers: {
+              "Content-Type": queued.contentType ?? "text/plain",
+              ...queued.headers,
+            },
           },
-        });
+        );
       }
       const role = roleOf(authorization);
       const admin = role === "admin";
@@ -635,7 +649,17 @@ export function swampClubFake(): SwampClubFake {
     relationships,
     requests,
     queue,
-    close: () => server.shutdown(),
+    close: () => {
+      for (const controller of stalled) {
+        try {
+          controller.close();
+        } catch {
+          // Already cancelled when the client gave up.
+        }
+      }
+      stalled.clear();
+      return server.shutdown();
+    },
   };
   return fake;
 }

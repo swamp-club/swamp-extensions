@@ -102,6 +102,9 @@ function adapterOf(ctx: TrackerContext) {
     types: args.types === undefined
       ? undefined
       : stringMapFrom("types", args.types),
+    // A publish's time limit and request timeout (swamp-club #4983).
+    timeoutMs: ctx.limits?.timeoutMs,
+    signal: ctx.limits?.signal,
   });
 }
 

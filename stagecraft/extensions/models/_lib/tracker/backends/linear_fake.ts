@@ -104,6 +104,9 @@ export interface LinearFake {
   requests: FakeRequest[];
   /** Raw responses to send, in order, before answering normally again. */
   queue: RawResponse[];
+  /** Wait this long before answering each request: a Linear that answers,
+   * slowly. 0 by default. */
+  delayMs: number;
   close(): Promise<void>;
 }
 
@@ -198,6 +201,9 @@ export function linearFake(token = FAKE_TOKEN): LinearFake {
         query: raw.query,
         variables,
       });
+      if (fake.delayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, fake.delayMs));
+      }
       const queued = queue.shift();
       if (queued !== undefined) {
         const partial = queued.stall === true || queued.reset === true;
@@ -434,7 +440,8 @@ export function linearFake(token = FAKE_TOKEN): LinearFake {
     },
   );
   const { port } = server.addr as Deno.NetAddr;
-  return {
+  const fake: LinearFake = {
+    delayMs: 0,
     url: `http://127.0.0.1:${port}/graphql`,
     token,
     issues,
@@ -457,4 +464,5 @@ export function linearFake(token = FAKE_TOKEN): LinearFake {
       return server.shutdown();
     },
   };
+  return fake;
 }

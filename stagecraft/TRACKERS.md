@@ -175,6 +175,14 @@ ticket is (a workflow that only moves forward) also carries
 failing. An unknown status or type is plain `invalid`, and its `detail` names
 the valid ones.
 
+The kind also decides whether `@swamp/stagecraft/publish`, sweeping every work
+item with events waiting, goes on. An `upstream`, `auth` or `rate_limited`
+failure says your tracker is not answering this caller, so the sweep stops
+there and names the work items it did not reach, rather than wait out the same
+failure for each. A `not_found` or `invalid` failure is about one ticket or
+request, so only that work item fails. Report a timeout or a dropped connection
+as `upstream`, and a per-ticket refusal as `invalid`.
+
 ## The rules every tracker keeps
 
 - `fetch_issue` finds a ticket by its stable id and by its display id.

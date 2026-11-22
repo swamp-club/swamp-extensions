@@ -391,6 +391,38 @@ Deno.test("builtin model: publish assigns the ticket to the stored login's user 
   }
 });
 
+Deno.test("builtin model: publish takes a write's time limit and request timeout, and makes no network call to bound", async () => {
+  const swamp = withArgs({ prefix: "cue" });
+  const methods = builtinMethods({
+    sources: { readAuthFile: () => Promise.resolve(null) },
+  });
+  const run = async (
+    name: "create" | "publish",
+    raw: Record<string, unknown>,
+  ) => {
+    const method = methods[name];
+    const execute = method.execute as (
+      args: unknown,
+      ctx: ReturnType<FakeSwamp["context"]>,
+    ) => Promise<unknown>;
+    await execute(method.arguments.parse(raw), swamp.context(INSTANCE));
+  };
+  await run("create", { title: "x", body: "y", type: "bug" });
+  const id = createdId(swamp);
+  await trackedItem(swamp, { builtin: id }, undefined, { kind: "builtin" });
+  // A work-item write passes these (swamp-club #4983).
+  await run("publish", {
+    workItem: TRACKED_ITEM,
+    quiet: true,
+    timeLimit: 30,
+    requestTimeout: 10,
+  });
+  const cursor = record(swamp, `cursor-${TRACKED_ITEM}`)?.at(-1) as
+    | { journalVersion: number }
+    | undefined;
+  assert((cursor?.journalVersion ?? 0) > 0, JSON.stringify(cursor));
+});
+
 // ---------------------------------------------------------------------------
 // What a ticket's relations are known to be (#4376).
 // ---------------------------------------------------------------------------

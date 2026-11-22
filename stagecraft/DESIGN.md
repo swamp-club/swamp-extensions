@@ -2390,9 +2390,9 @@ The contract:
   process through swamp's `runModel` (a tracker stagecraft ships), or the
   shipped publish-work-item workflow in a separate swamp process (a tracker
   written as a separate extension, or on a worker), and either may reach the
-  tracker. A slow tracker holds the work item's lock while it runs: for as
-  long as its adapter waits through `runModel` (Linear and the Lab bound each
-  request at 30 s), or up to the child's 90 s bound. It never fails one of the work item's writes: the write is committed
+  tracker. A slow tracker holds the work item's lock while it runs: through
+  `runModel` for at most 30 s, each request at most 10 s (the publish bounds
+  itself: the 2026-11-21 entry for #4983), or up to the child's 90 s bound. It never fails one of the work item's writes: the write is committed
   before the publish starts, and a failed publish is reported, not thrown (see
   the 2026-11-19 entry for #4916).
 - **One writer per tracker field.** An adapter's `set_status` is the only code
@@ -3045,8 +3045,12 @@ publish.
   was, before a rebind) and has a journal event past its cursor on a segment
   with a ticket here, or a status move it could not make (`waitingOn`,
   `ticket_view.ts`); then a `forEach` of nested `publish-work-item` runs with
-  `allowFailure`, so one failing does not stop the rest; then the `pending`
-  check, which fails naming each listed work item still waiting. Given a
+  `allowFailure`, so one failing does not stop the rest, unless it found the
+  tracker unreachable (an `upstream`, `auth` or `rate_limited` failure): the
+  nested run's round then marks the sweep's `pending` record stopped, and the
+  `forEach`'s guard skips the work items after it (the 2026-11-21 entry for
+  #4983); then the `pending` check, which fails naming each listed work item
+  still waiting, and why the sweep stopped if it did. Given a
   `workItem`, `pending` refuses it as publish does (another tracker's, or no
   ticket here), so the run still says why. The listing is the publisher's, from
   its own records, so a tracker written as a separate extension needs nothing
@@ -3727,6 +3731,71 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-11-21: a publish stops waiting on a tracker that does not answer (swamp-club #4983)
+
+**Decision.** Two bounds on how long a publish holds its locks against a
+tracker that does not answer.
+
+- **A sweep stops on an unreachable tracker.** `@swamp/stagecraft/publish` with
+  no `workItem` passes its run id to each nested `publish-work-item` run
+  (`sweep`). When a work item's publish stops on a failure of kind `upstream`
+  (a timeout, a refused or dropped connection, a 5xx, a reply that cannot be
+  read), `auth` or `rate_limited`, its round records the reason in the sweep's
+  `pending` record (`stopped`, `stoppedAfter`, and `stoppedBy`, the failure
+  kind). The sweep's `forEach` guard then
+  skips the rest. A nested run that starts after the stop asks the tracker
+  nothing and stops as skipped, as a backstop. The skipped work items stay
+  behind, untouched, and the check fails naming them and the cause (the
+  tracker did not answer, refused its credentials, or is rate limiting); the next
+  sweep or write retries them. `not_found` and `invalid` are about one ticket,
+  so the sweep goes on past them. This covers trackers written as separate
+  extensions too, since the publisher runs the same round method.
+- **The publish after a write bounds itself.** A work-item write's in-process
+  publish (`runModel`, trackers stagecraft ships) passes the tracker's
+  `publish` `timeLimit: 30` and `requestTimeout: 10`, in seconds. Both reach
+  the Linear and Lab adapters through the method context: each request's own
+  timeout, joined to an abort signal for the whole publish, so the request in
+  flight is cut off at the limit and every later one fails at once. A publish
+  that fails past its limit throws with `PUBLISH_LIMIT_REACHED` in front, and
+  the write prints `publish to tracker '<i>' did not finish in 30s; ...`. One
+  that returns delivered everything, however late. The write is committed
+  first and exits 0 either way, and what was delivered is in the ledger. The
+  built-in tracker makes no network call and ignores the limits. A manual
+  `publish`, the sweep (30 s a request) and the child route (90 s) are
+  unchanged.
+
+**Why.** A user on an Azure-blob v3 datastore saw a stalled publish hold a
+tracker for 15+ minutes. Measured on 2026.11.20.8 against a loopback Linear
+that never answers: each request waited its full 30 s; a sweep of 4 work items
+took 123 s, one timeout per work item; and on a v3 datastore with no serve the
+publishing process holds the one writer lease all that time, so every other
+write in the repository waited and failed after swamp's 60 s. The orphaned-lock
+half of the report did not reproduce (a dead holder's lock was taken in
+milliseconds) and is swamp core's, with the v3 lease and `run doctor`. Seth's
+choices: stop on `upstream`, `auth` and `rate_limited` but not on `not_found`
+or `invalid`; leave skipped work items pending and name them; no sweep
+deadline; 30 s and 10 s for the write's publish; the sweep keeps 30 s a
+request; separate-extension trackers and workers unchanged on the write path.
+
+Alternatives not taken: a sweep deadline, which only cuts short a slow sweep
+that works, once the first failure stops a dead one; shorter request timeouts
+for the sweep, a catch-up job that can afford to wait; a `timeout` tracker
+error kind instead of the message marker, which would change the tracker
+contract every separate-extension tracker implements. A single upstream
+failure on one ticket (a 500 for that issue) also stops a sweep; the rest stay
+pending for the next. A write that owes events to two instances, after a
+rebind, gives each its own 30 s.
+
+Measured after the change, with the same stalled Linear on swamp 20261120, on
+v2 and v3 datastores, locally and through a serve: one stalled write 30.3 to
+30.5 s before, 10.3 to 10.5 s after; a sweep of 4 work items 123.2 to 123.7 s
+before, 31.5 to 31.6 s after, with one stalled request instead of four. The
+real-engine sweep test shows swamp's guard skipping the work items after the
+stop, so the backstop is not what ends them. On v3 with no serve, where the
+whole repository waits on the publishing process, a write queued behind two
+stalled writes took 18 s instead of 58 s, and a round queued behind a stalled
+sweep finished in 28 s where before it failed at swamp's 60 s.
+
 ### 2026-11-21: start from a ticket in one run; start takes a claimed key's ticket; a finished work item can be given its ticket (swamp-club #4987)
 
 **Decided.** `@swamp/stagecraft/start-from-ticket` claims a ticket and starts
@@ -3981,6 +4050,8 @@ publish through `runModel` on both formats, locally and in serve. Its limits:
   tracker holds the write, and its work item's lock, for as long as its adapter
   waits: Linear and the Lab bound each HTTP request at 30 s, and the built-in
   tracker is local. The child route's 90 s bound does not apply to it.
+  (Superseded on 2026-11-21 by #4983: the tracker's publish now bounds itself,
+  30 s in all and 10 s a request, when a write runs it.)
 - **Quiet.** The tracker's `publish` takes `quiet`, which drops its summaries
   and keeps its warnings, so the write's short status stays short.
 

@@ -486,3 +486,203 @@ Deno.test("publish after write: a Lab issue is current after each write", async 
     await fake.close();
   }
 });
+
+// --- bounded publishing (swamp-club #4983) ----------------------------------
+
+/** A Linear issue of its own for each work item, on the fake. */
+function issueFor(fake: ReturnType<typeof linearFake>, n: number): string {
+  const id = crypto.randomUUID();
+  fake.issues.push({
+    id,
+    identifier: `GW-${200 + n}`,
+    title: `bounded ${n}`,
+    stateId: "state-todo",
+  });
+  return id;
+}
+
+Deno.test("publish after write: a Linear that does not answer costs a write its 10 s request timeout, a slow one stops at 30 s, and the next write catches up", async () => {
+  const fake = linearFake();
+  try {
+    await withRepo(async (repo) => {
+      await linear(repo, fake.url);
+      await repo.factory(
+        "tracked",
+        { ...trackedDefinition(), tracker: { kind: "linear" } },
+        { tracker: "linear" },
+      );
+      const key = await repo.newKey("tracked");
+      await repo.workItem(key, "start", {
+        factory: "tracked",
+        externalRefs: JSON.stringify({ linear: ISSUE_UUID }),
+      });
+
+      // Every request stalls after its headers.
+      for (let n = 0; n < 40; n++) {
+        fake.queue.push({ status: 200, body: "{", stall: true });
+      }
+      let started = Date.now();
+      const stalled = await repo.workItem(key, "advance", {
+        transition: "submit",
+        ...await repo.expected(key),
+      });
+      let took = Date.now() - started;
+      assertEquals(stalled.code, 0);
+      assert(
+        stalled.output.includes("publish to tracker 'linear' failed:"),
+        stalled.output,
+      );
+      assert(took < 25_000, `a stalled write took ${took} ms`);
+
+      // Each request answers in 9 s: under the request timeout, and past the
+      // publish's 30 s within a few requests.
+      fake.queue.length = 0;
+      fake.delayMs = 9_000;
+      started = Date.now();
+      const slow = await repo.workItem(key, "advance", {
+        transition: "again",
+        confirm: "true",
+        ...await repo.expected(key),
+      });
+      took = Date.now() - started;
+      assertEquals(slow.code, 0);
+      assert(
+        slow.output.includes(
+          "publish to tracker 'linear' did not finish in 30s; the next " +
+            "publish carries on from what it delivered",
+        ),
+        slow.output,
+      );
+      assert(took < 45_000, `a slow write took ${took} ms`);
+
+      fake.delayMs = 0;
+      const caughtUp = await repo.workItem(key, "advance", {
+        transition: "submit",
+        ...await repo.expected(key),
+      });
+      assert(
+        caughtUp.output.includes("published to tracker 'linear'"),
+        caughtUp.output,
+      );
+      assertEquals(
+        await delivered(repo, "linear", key),
+        (await repo.run(key)).journal.length,
+      );
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
+Deno.test("publish sweep: a Linear that does not answer stops the sweep after one work item, naming the rest, and the next sweep delivers them all", async () => {
+  const fake = linearFake();
+  try {
+    await withRepo(async (repo) => {
+      await linear(repo, fake.url);
+      await repo.factory(
+        "tracked",
+        { ...trackedDefinition(), tracker: { kind: "linear" } },
+        { tracker: "linear", publish: "manual" },
+      );
+      const keys: string[] = [];
+      for (let n = 0; n < 3; n++) {
+        const key = await repo.newKey("tracked");
+        keys.push(key);
+        await repo.workItem(key, "start", {
+          factory: "tracked",
+          externalRefs: JSON.stringify({ linear: issueFor(fake, n) }),
+        });
+      }
+      keys.sort();
+
+      for (let n = 0; n < 40; n++) {
+        fake.queue.push({ status: 200, body: "{", stall: true });
+      }
+      const asked = fake.requests.length;
+      const started = Date.now();
+      const stopped = await workflow(repo, "publish", { tracker: "linear" }, {
+        allowFailure: true,
+      });
+      const took = Date.now() - started;
+      assert(stopped.code !== 0, stopped.output);
+      assert(
+        stopped.output.includes(
+          `so the sweep stopped after ${keys[0]}. Not delivered: ` +
+            keys.join(", "),
+        ),
+        stopped.output,
+      );
+      // One request waited out its timeout; the rest were never asked.
+      assertEquals(fake.requests.length - asked, 1);
+      assert(took < 60_000, `the stopped sweep took ${took} ms`);
+      // swamp's guard skipped the rest; the round's backstop would fail them
+      // instead, which would mean the guard stopped working.
+      for (const key of keys.slice(1)) {
+        assert(
+          new RegExp(
+            `"name":\\s*"publish-${key}"[^}]*"status":\\s*"skipped"`,
+          ).test(stopped.stdout),
+          `publish-${key} was not skipped by the guard`,
+        );
+      }
+
+      fake.queue.length = 0;
+      const healthy = await workflow(repo, "publish", { tracker: "linear" });
+      assertEquals(healthy.code, 0, healthy.output);
+      for (const key of keys) {
+        assertEquals(
+          await delivered(repo, "linear", key),
+          (await repo.run(key)).journal.length,
+          key,
+        );
+      }
+    });
+  } finally {
+    await fake.close();
+  }
+});
+
+Deno.test("publish sweep: a ticket Linear cannot find fails that work item only, and the sweep goes on", async () => {
+  const fake = linearFake();
+  try {
+    await withRepo(async (repo) => {
+      await linear(repo, fake.url);
+      await repo.factory(
+        "tracked",
+        { ...trackedDefinition(), tracker: { kind: "linear" } },
+        { tracker: "linear", publish: "manual" },
+      );
+      const keys: string[] = [];
+      for (let n = 0; n < 2; n++) {
+        const key = await repo.newKey("tracked");
+        keys.push(key);
+        await repo.workItem(key, "start", {
+          factory: "tracked",
+          externalRefs: JSON.stringify({ linear: issueFor(fake, n) }),
+        });
+      }
+      keys.sort();
+      fake.queue.push({
+        status: 200,
+        body: JSON.stringify({
+          data: null,
+          errors: [{ message: "Entity not found: Issue" }],
+        }),
+      });
+      const run = await workflow(repo, "publish", { tracker: "linear" }, {
+        allowFailure: true,
+      });
+      assert(run.code !== 0, run.output);
+      assert(
+        run.output.includes(`not delivered to tracker 'linear': ${keys[0]}.`),
+        run.output,
+      );
+      assertEquals(
+        await delivered(repo, "linear", keys[1]),
+        (await repo.run(keys[1])).journal.length,
+      );
+    });
+  } finally {
+    await fake.close();
+  }
+});

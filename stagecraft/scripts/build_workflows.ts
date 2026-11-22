@@ -82,6 +82,13 @@ export const KINDS: Kind[] = [
     inputs: [TRACKER, {
       name: "workItem",
       description: "The work item's key",
+    }, {
+      name: "sweep",
+      description:
+        "The run id of the @swamp/stagecraft/publish sweep running this " +
+        "(it passes its own); leave it out otherwise. A publish that finds " +
+        "the tracker unreachable stops that sweep",
+      default: "",
     }],
   },
   {
@@ -459,7 +466,8 @@ export function publishWorkflow(): Record<string, unknown> {
     }, {
       name: "publish",
       description:
-        "Publish each work item in turn; one that fails does not stop the rest",
+        "Publish each work item in turn; one that fails does not stop the " +
+        "rest, unless the tracker did not answer",
       dependsOn: [{ job: "pending", condition: { type: "succeeded" } }],
       steps: [{
         name: "publish-${{ self.key }}",
@@ -470,12 +478,18 @@ export function publishWorkflow(): Record<string, unknown> {
         },
         concurrency: 1,
         allowFailure: true,
+        // Once a work item's publish finds the tracker unreachable, the rest
+        // would each wait out the same timeout (swamp-club #4983): skip them.
+        // They stay behind, and the check names them.
+        guard: '${{ data.latest(inputs.tracker, "round-pending-" + run.id)' +
+          '.attributes.stopped != "" }}',
         task: {
           type: "workflow",
           workflowIdOrName: "@swamp/stagecraft/publish-work-item",
           inputs: {
             tracker: "${{ inputs.tracker }}",
             workItem: "${{ self.key }}",
+            sweep: "${{ run.id }}",
           },
         },
       }],

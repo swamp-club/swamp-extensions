@@ -25,6 +25,7 @@ import {
   VIEWER_ID,
 } from "../_lib/tracker/backends/linear_fake.ts";
 import { type FakeSwamp, fakeSwamp } from "../_lib/engine/tracker_testing.ts";
+import { PUBLISH_LIMIT_REACHED } from "../_lib/engine/tracker.ts";
 import {
   TRACKED_ITEM,
   trackedItem,
@@ -220,6 +221,114 @@ Deno.test("linear model: assign defaults to the API key's owner and names whom i
         `${ISSUE_UUID} is already assigned to pat; wrote nothing`,
         `assigned ${ISSUE_UUID} to sam; replaced pat`,
       ]);
+    },
+  );
+});
+
+// --- a publish's time limit and request timeout (swamp-club #4983) ----------
+
+Deno.test("linear model: publish with a time limit stops a stalled tracker at the limit, saying so", async () => {
+  await withLinear(
+    (fake) => ({
+      apiToken: FAKE_TOKEN,
+      apiUrl: fake.url,
+      statuses: JSON.stringify({ in_progress: "In Progress" }),
+    }),
+    async (swamp, fake) => {
+      await trackedItem(
+        swamp,
+        { linear: ISSUE_UUID },
+        undefined,
+        { tracker: INSTANCE, kind: "linear" },
+      );
+      // Every request stalls after its headers.
+      for (let n = 0; n < 20; n++) {
+        fake.queue.push({ status: 200, body: "{", stall: true });
+      }
+      const started = Date.now();
+      const error = await assertRejects(
+        () =>
+          call(swamp, "publish", {
+            workItem: TRACKED_ITEM,
+            timeLimit: 0.3,
+            requestTimeout: 5,
+          }),
+        Error,
+      );
+      const took = Date.now() - started;
+      assert(
+        error.message.startsWith(`${PUBLISH_LIMIT_REACHED} (0.3s): `),
+        error.message,
+      );
+      assert(took < 3_000, `took ${took} ms`);
+    },
+  );
+});
+
+Deno.test("linear model: publish with a request timeout fails a stalled request at that timeout, as a plain failure", async () => {
+  await withLinear(
+    (fake) => ({
+      apiToken: FAKE_TOKEN,
+      apiUrl: fake.url,
+      statuses: JSON.stringify({ in_progress: "In Progress" }),
+    }),
+    async (swamp, fake) => {
+      await trackedItem(
+        swamp,
+        { linear: ISSUE_UUID },
+        undefined,
+        { tracker: INSTANCE, kind: "linear" },
+      );
+      fake.queue.push({ status: 200, body: "{", stall: true });
+      const started = Date.now();
+      const error = await assertRejects(
+        () =>
+          call(swamp, "publish", {
+            workItem: TRACKED_ITEM,
+            timeLimit: 30,
+            requestTimeout: 0.2,
+          }),
+        Error,
+      );
+      const took = Date.now() - started;
+      assert(!error.message.includes(PUBLISH_LIMIT_REACHED), error.message);
+      assert(error.message.includes("timed out after 200 ms"), error.message);
+      assert(took < 3_000, `took ${took} ms`);
+      // The next publish, with the tracker answering, delivers it all.
+      await call(swamp, "publish", {
+        workItem: TRACKED_ITEM,
+        timeLimit: 30,
+        requestTimeout: 10,
+      });
+      assertEquals(fake.comments.length, 1);
+    },
+  );
+});
+
+Deno.test("linear model: a publish that finishes within its limits is unchanged by them", async () => {
+  await withLinear(
+    (fake) => ({
+      apiToken: FAKE_TOKEN,
+      apiUrl: fake.url,
+      statuses: JSON.stringify({ in_progress: "In Progress" }),
+    }),
+    async (swamp, fake) => {
+      await trackedItem(
+        swamp,
+        { linear: ISSUE_UUID },
+        undefined,
+        { tracker: INSTANCE, kind: "linear" },
+      );
+      await call(swamp, "publish", {
+        workItem: TRACKED_ITEM,
+        quiet: true,
+        timeLimit: 30,
+        requestTimeout: 10,
+      });
+      assertEquals(fake.comments.length, 1);
+      assertEquals(fake.issues[0].stateId, "state-progress");
+      // The assignee lookup went through the same adapter.
+      assertEquals(fake.issues[0].assigneeId, VIEWER_ID);
     },
   );
 });

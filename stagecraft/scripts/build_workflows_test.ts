@@ -128,6 +128,7 @@ Deno.test("workflows: publish lists with the round method, publishes each work i
     jobs: {
       steps: {
         allowFailure?: boolean;
+        guard?: string;
         task: {
           type: string;
           methodName?: string;
@@ -155,6 +156,15 @@ Deno.test("workflows: publish lists with the round method, publishes each work i
   assertEquals(
     Object.keys(each.task.inputs).sort(),
     (inputs ?? []).map((i) => i.name).sort(),
+  );
+  // A sweep stops once a work item's publish finds the tracker unreachable
+  // (swamp-club #4983): each nested run knows its sweep, and the rest are
+  // skipped once the sweep's pending record says it stopped.
+  assertEquals(each.task.inputs.sweep, "${{ run.id }}");
+  assertEquals(
+    each.guard,
+    '${{ data.latest(inputs.tracker, "round-pending-" + run.id)' +
+      '.attributes.stopped != "" }}',
   );
 });
 

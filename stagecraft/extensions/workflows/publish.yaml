@@ -29,7 +29,7 @@ jobs:
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
   - name: publish
-    description: Publish each work item in turn; one that fails does not stop the rest
+    description: Publish each work item in turn; one that fails does not stop the rest, unless the tracker did not answer
     dependsOn:
       - job: pending
         condition:
@@ -41,12 +41,14 @@ jobs:
           in: ${{ data.latest(inputs.tracker, "round-pending-" + run.id).attributes.keys }}
         concurrency: 1
         allowFailure: true
+        guard: ${{ data.latest(inputs.tracker, "round-pending-" + run.id).attributes.stopped != "" }}
         task:
           type: workflow
           workflowIdOrName: "@swamp/stagecraft/publish-work-item"
           inputs:
             tracker: ${{ inputs.tracker }}
             workItem: ${{ self.key }}
+            sweep: ${{ run.id }}
   - name: check
     description: Fail the run, naming each work item still behind
     dependsOn:

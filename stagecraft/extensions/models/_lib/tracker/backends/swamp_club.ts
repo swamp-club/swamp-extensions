@@ -25,6 +25,7 @@ import {
   RELATION_TYPES,
   type RelationChange,
   type RelationType,
+  requestSignal,
   type StatusChange,
   type TicketActivity,
   type TrackerAdapter,
@@ -267,6 +268,9 @@ export interface SwampClubAdapter extends TrackerAdapter {
 export interface SwampClubOptions {
   credentials(): Promise<LabCredentials>;
   timeoutMs?: number;
+  /** Aborted when the caller's time limit has passed (a publish's,
+   * swamp-club #4983): cuts off a request in flight, and fails the rest. */
+  signal?: AbortSignal;
 }
 
 /** The Lab's reply to a new issue: the issue as stored. */
@@ -415,7 +419,7 @@ export function swampClubAdapter(options: SwampClubOptions): SwampClubAdapter {
           ...(body === undefined ? {} : { "Content-Type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: requestSignal(timeoutMs, options.signal),
       });
       // Inside the try: the timeout covers the body too, and a server that
       // stalls or drops the connection after its headers is upstream.

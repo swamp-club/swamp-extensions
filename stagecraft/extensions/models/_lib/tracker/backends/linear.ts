@@ -19,6 +19,7 @@ import {
   type IssueDraft,
   type RelationChange,
   type RelationType,
+  requestSignal,
   type StatusChange,
   type TicketActivity,
   type TrackerAdapter,
@@ -86,6 +87,9 @@ export interface LinearOptions {
    */
   types?: Record<string, string>;
   timeoutMs?: number;
+  /** Aborted when the caller's time limit has passed (a publish's,
+   * swamp-club #4983): cuts off a request in flight, and fails the rest. */
+  signal?: AbortSignal;
 }
 
 interface GraphQLError {
@@ -266,7 +270,7 @@ export function linearAdapter(options: LinearOptions): LinearAdapter {
           "Authorization": options.apiToken,
         },
         body: JSON.stringify({ query, variables }),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: requestSignal(timeoutMs, options.signal),
       });
     } catch (error) {
       return fail(

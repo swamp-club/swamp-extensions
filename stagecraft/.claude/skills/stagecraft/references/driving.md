@@ -1027,12 +1027,15 @@ The write's output says one of:
 ```text
 published to tracker 'board'
 publish to tracker 'board' failed: <reason>
-publish to tracker 'board' did not finish in 90s; the next publish carries on from what it delivered
+publish to tracker 'board' did not finish in 30s; the next publish carries on from what it delivered
 not published to tracker 'board': <reason>
 ```
 
-or nothing, when there was nothing to deliver. A publish that fails never fails
-the write: the write is recorded either way, and the next write tries again.
+or nothing, when there was nothing to deliver. `did not finish` says 30s for a
+tracker stagecraft ships and 90s for one written as a separate extension; a
+tracker that does not answer at all usually shows as `failed` after 10 s. A
+publish that fails never fails the write: the write is recorded either way, and
+the next write tries again.
 
 `status` says when the ticket is behind. It reads the tracker's publish cursor,
 with no network call, and while events are waiting it prints a line such as:
@@ -1056,9 +1059,12 @@ other. Run it yourself also when the factory's `publish` argument is `manual`
 publish), and after a failed publish once its reason is fixed. Left without
 `--input workItem`, it publishes every work item with events waiting on that
 tracker, one after another; one that fails does not stop the rest, and the run
-fails naming each work item still behind. A run that stopped, or did not finish
-in its rounds, fails with the reason; run it again once the reason is fixed, and
-it carries on from what was delivered.
+fails naming each work item still behind. If the tracker does not answer,
+refuses its credentials or is rate limiting (the failure says which), the sweep
+stops after the first and names the rest: fix the cause or wait, then run
+publish again. A run that stopped, or did not finish in its rounds, fails with
+the reason; run it again once the reason is fixed, and it carries on from what
+was delivered.
 
 On a repository whose datastore is v3, which one process writes at a time, a
 write to a work item on a tracker written as a separate extension can publish

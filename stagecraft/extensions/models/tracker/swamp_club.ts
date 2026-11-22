@@ -40,6 +40,7 @@ import {
   DeliveryInputs,
   deliveryKeyOf,
   prefixArgument,
+  type RequestLimits,
   type TrackerContext,
   type TrackerModelOptions,
 } from "../_lib/tracker/core/tracker_methods.ts";
@@ -309,16 +310,20 @@ export function swampClubMethods(options: SwampClubMethodOptions = {}) {
   const adapterOf = (
     globalArgs: Record<string, unknown>,
     credentials?: () => Promise<LabCredentials>,
+    limits?: RequestLimits,
   ) => {
     const args = argumentsOf(globalArgs);
     return swampClubAdapter({
       credentials: credentials ?? (() => resolveLabCredentials(args, sources)),
+      // A publish's time limit and request timeout (swamp-club #4983).
+      timeoutMs: limits?.timeoutMs,
+      signal: limits?.signal,
     });
   };
   const argsOf = (ctx: TrackerContext) => ctx.globalArgs ?? {};
   const trackerOptions: TrackerModelOptions = {
     tracker: SWAMP_CLUB,
-    adapter: (ctx) => adapterOf(argsOf(ctx)),
+    adapter: (ctx) => adapterOf(argsOf(ctx), undefined, ctx.limits),
     statuses: (globalArgs) => labStatuses(argumentsOf(globalArgs).statuses),
     beforeClaim: refuseIssueLifecycle,
     assignee: (ctx) =>

@@ -1245,3 +1245,22 @@ Deno.test("swamp-club: a relationship the adapter cannot read is skipped, so the
     }]);
   });
 });
+
+Deno.test("swamp-club: a caller's signal cuts off a stalled request and fails the next at once (swamp-club #4983)", async () => {
+  await withFake(async (fake) => {
+    fake.queue.push({ status: 200, body: "{", stall: true });
+    const adapter = swampClubAdapter({
+      credentials: () => Promise.resolve({ url: fake.url, apiKey: ADMIN_KEY }),
+      timeoutMs: 30_000,
+      signal: AbortSignal.timeout(200),
+    });
+    let started = Date.now();
+    await failsWith("upstream", () => adapter.fetchIssue(ISSUE));
+    assert(Date.now() - started < 3_000);
+    const asked = fake.requests.length;
+    started = Date.now();
+    await failsWith("upstream", () => adapter.fetchIssue(ISSUE));
+    assert(Date.now() - started < 1_000);
+    assertEquals(fake.requests.length, asked, "the aborted call sends nothing");
+  });
+});

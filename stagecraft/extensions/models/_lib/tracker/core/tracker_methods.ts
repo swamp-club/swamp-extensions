@@ -31,6 +31,7 @@ import {
   payloadName,
   PREFIX_MAX_LENGTH,
   PREFIX_PATTERN,
+  PUBLISH_LIMIT_REACHED,
   recordObject,
   RUN_NAME,
   RUN_SPEC,
@@ -202,6 +203,18 @@ export interface TrackerContext extends ClaimContext {
   globalArgs?: Record<string, unknown>;
   /** A CEL query over all data; one that names `version` reaches history. */
   queryData?(predicate: string, select?: string): Promise<unknown[]>;
+  /** Bounds on the tracker's requests, for an adapter that makes them:
+   * set by publish when given a time limit (swamp-club #4983). */
+  limits?: RequestLimits;
+}
+
+/** Bounds an adapter puts on each request it makes. */
+export interface RequestLimits {
+  /** Aborted when the whole call has run past its time limit: a request in
+   * flight is cut off, and every later one fails at once. */
+  signal?: AbortSignal;
+  /** Each request's timeout, in place of the adapter's own. */
+  timeoutMs?: number;
 }
 
 /**
@@ -1165,7 +1178,46 @@ const publishArguments = z.object({
     "Log warnings only, not what was delivered: a work-item write that " +
       "publishes says that itself",
   ),
+  timeLimit: z.number().positive().optional().describe(
+    "Seconds the whole publish may take; past it, the request in flight " +
+      "is cut off and publish fails, keeping what it delivered. A " +
+      "work-item write passes 30",
+  ),
+  requestTimeout: z.number().positive().optional().describe(
+    "Seconds each request to the tracker may take, in place of the " +
+      "tracker's own (30 for Linear and the Lab). A work-item write passes 10",
+  ),
 });
+
+/**
+ * The context with request limits on it, for the adapter publish builds.
+ * The time limit's signal is created here, so it runs from the start of
+ * the publish.
+ */
+function limitedContext(
+  ctx: TrackerContext,
+  args: { timeLimit?: number; requestTimeout?: number },
+): { ctx: TrackerContext; deadline?: AbortSignal } {
+  if (args.timeLimit === undefined && args.requestTimeout === undefined) {
+    return { ctx };
+  }
+  const deadline = args.timeLimit === undefined
+    ? undefined
+    : AbortSignal.timeout(args.timeLimit * 1000);
+  const limits: RequestLimits = {
+    ...(deadline === undefined ? {} : { signal: deadline }),
+    ...(args.requestTimeout === undefined
+      ? {}
+      : { timeoutMs: args.requestTimeout * 1000 }),
+  };
+  return {
+    ctx: new Proxy(ctx, {
+      get: (target, key, receiver) =>
+        key === "limits" ? limits : Reflect.get(target, key, receiver),
+    }),
+    deadline,
+  };
+}
 
 /**
  * The context with its summaries left out of the log, its warnings kept: a
@@ -2604,14 +2656,33 @@ export function trackerMethods(options: TrackerModelOptions) {
         args: z.infer<typeof publishArguments>,
         ctx: TrackerContext,
       ): Promise<MethodOutput> => {
-        const used = args.quiet === true ? quietContext(ctx) : ctx;
-        return await publishWith(
-          used,
-          { workItem: args.workItem },
-          immediatePort(used),
-          options,
-          now,
-        );
+        const quiet = args.quiet === true ? quietContext(ctx) : ctx;
+        const { ctx: used, deadline } = limitedContext(quiet, args);
+        try {
+          return await publishWith(
+            used,
+            { workItem: args.workItem },
+            immediatePort(used),
+            options,
+            now,
+          );
+        } catch (error) {
+          // A publish that returned delivered everything, however late; one
+          // that failed upstream after its time limit was cut off by it (an
+          // aborted request is an upstream failure). A tracker's own answer
+          // that lands past the limit (auth, invalid, not_found) keeps its
+          // reason. What was delivered is in the ledger either way.
+          if (
+            deadline?.aborted === true &&
+            (!(error instanceof TrackerError) || error.kind === "upstream")
+          ) {
+            throw new Error(
+              `${PUBLISH_LIMIT_REACHED} (${args.timeLimit}s): ` +
+                (error instanceof Error ? error.message : String(error)),
+            );
+          }
+          throw error;
+        }
       },
     },
   };

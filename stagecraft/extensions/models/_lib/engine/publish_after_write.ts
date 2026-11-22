@@ -37,6 +37,22 @@ import {
  * so a publish waiting on a busy tracker instance reports that, not this. */
 export const PUBLISH_TIMEOUT_MS = 90_000;
 
+/** The in-process publish's bound, the whole publish (swamp-club #4983): a
+ * write holds its work item's lock (and, on a v3 datastore without serve,
+ * the repository's one writer lease) while it runs, so a tracker that
+ * answers slowly cannot hold them for longer than this. */
+export const PUBLISH_IN_PROCESS_LIMIT_MS = 30_000;
+
+/** Each request's timeout in an in-process publish (swamp-club #4983): a
+ * tracker that does not answer costs a write this, not the 30 s a sweep or
+ * a person's own call waits. */
+export const PUBLISH_REQUEST_TIMEOUT_MS = 10_000;
+
+/** The words that start a tracker's publish failure when it ran past its
+ * time limit, so the write says it did not finish rather than that it
+ * failed. The tracker side throws them (tracker_methods.ts, publish). */
+export const PUBLISH_LIMIT_REACHED = "publish ran past its time limit";
+
 /** swamp's runModel, as a method context gives it: it runs another model's
  * method in this process, and reports a failure as a value. */
 export type RunModel = (options: {
@@ -65,6 +81,9 @@ export interface PublishOutcome {
   outcome: "published" | "failed" | "timed_out" | "not_run";
   /** Why it failed or did not run. */
   reason?: string;
+  /** timed_out: the bound it ran past, in seconds (90 for the child swamp
+   * when left out). */
+  seconds?: number;
 }
 
 /** Runs one publish; the real one runs swamp, tests give their own. */
@@ -333,36 +352,47 @@ export function swampPublishRunner(
 
 /**
  * Publish through runModel: the tracker's own publish method, in this
- * process. It cannot be stopped part-way, so a slow tracker holds the write
- * as long as its adapter waits (Linear and the Lab bound each request at
- * 30 s); a failure comes back as a value, and the write is committed already.
+ * process. runModel cannot be stopped from here, so the publish bounds
+ * itself (swamp-club #4983): each request at PUBLISH_REQUEST_TIMEOUT_MS and
+ * the whole publish at PUBLISH_IN_PROCESS_LIMIT_MS, past which it cuts off
+ * the request in flight and fails with PUBLISH_LIMIT_REACHED. A failure
+ * comes back as a value, and the write is committed already.
  */
 async function publishInProcess(
   runModel: RunModel,
   call: PublishCall,
 ): Promise<Omit<PublishOutcome, "instance">> {
+  const failed = (message: string): Omit<PublishOutcome, "instance"> =>
+    message.includes(PUBLISH_LIMIT_REACHED)
+      ? {
+        outcome: "timed_out",
+        seconds: Math.round(PUBLISH_IN_PROCESS_LIMIT_MS / 1000),
+      }
+      : { outcome: "failed", reason: oneLine(message) };
   try {
     const result = await runModel({
       definition: call.instance,
       method: PUBLISH_METHOD,
-      arguments: { workItem: call.workItem, quiet: true },
+      arguments: {
+        workItem: call.workItem,
+        quiet: true,
+        timeLimit: PUBLISH_IN_PROCESS_LIMIT_MS / 1000,
+        requestTimeout: PUBLISH_REQUEST_TIMEOUT_MS / 1000,
+      },
     });
-    return result.ok ? { outcome: "published" } : {
-      outcome: "failed",
-      reason: oneLine(result.error?.message ?? "publish failed"),
-    };
+    return result.ok
+      ? { outcome: "published" }
+      : failed(result.error?.message ?? "publish failed");
   } catch (error) {
-    return {
-      outcome: "failed",
-      reason: oneLine(error instanceof Error ? error.message : String(error)),
-    };
+    return failed(error instanceof Error ? error.message : String(error));
   }
 }
 
 /** A write's line for each publish it ran. */
 export function publishLines(outcomes: PublishOutcome[]): string[] {
-  const seconds = Math.round(PUBLISH_TIMEOUT_MS / 1000);
+  const child = Math.round(PUBLISH_TIMEOUT_MS / 1000);
   return outcomes.map((o) => {
+    const seconds = o.seconds ?? child;
     switch (o.outcome) {
       case "published":
         return `published to tracker '${o.instance}'`;

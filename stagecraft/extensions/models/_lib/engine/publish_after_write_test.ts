@@ -18,6 +18,9 @@ import {
   datastoreIsV3,
   failureReason,
   ON_A_WORKER,
+  PUBLISH_IN_PROCESS_LIMIT_MS,
+  PUBLISH_LIMIT_REACHED,
+  PUBLISH_REQUEST_TIMEOUT_MS,
   publishLines,
   publishRoute,
   type PublishRunner,
@@ -133,7 +136,13 @@ Deno.test("runner: a tracker stagecraft ships publishes in the write's process t
     assertEquals(rm.calls, [{
       definition: "board",
       method: "publish",
-      arguments: { workItem: ITEM, quiet: true },
+      // Bounded (swamp-club #4983): 30 s for the publish, 10 s a request.
+      arguments: {
+        workItem: ITEM,
+        quiet: true,
+        timeLimit: 30,
+        requestTimeout: 10,
+      },
     }]);
     // No child process.
     assertEquals(s.calls, []);
@@ -161,6 +170,33 @@ Deno.test("runner: a runModel failure is the write's failure line, never a throw
       runModel: throwing,
     }),
     { outcome: "failed", reason: "boom" },
+  );
+});
+
+Deno.test("runner: a publish that ran past its time limit did not finish in 30s, returned or thrown", async () => {
+  assertEquals(PUBLISH_IN_PROCESS_LIMIT_MS, 30_000);
+  assertEquals(PUBLISH_REQUEST_TIMEOUT_MS, 10_000);
+  const message = `${PUBLISH_LIMIT_REACHED} (30s): linear upstream: ` +
+    "could not reach http://127.0.0.1:1/graphql";
+  const rm = runModelStub({ ok: false, error: { message } });
+  assertEquals(
+    await swampPublishRunner(seams())({
+      ...CALL,
+      kind: "linear",
+      runModel: rm.runModel,
+    }),
+    { outcome: "timed_out", seconds: 30 },
+  );
+  // swamp may wrap the method's message; the marker still finds it.
+  const throwing: RunModel = () =>
+    Promise.reject(new Error(`method publish failed: ${message}`));
+  assertEquals(
+    await swampPublishRunner(seams())({
+      ...CALL,
+      kind: "swamp-club",
+      runModel: throwing,
+    }),
+    { outcome: "timed_out", seconds: 30 },
   );
 });
 
@@ -335,12 +371,15 @@ Deno.test("publishLines: one line per publish, saying how it went", () => {
       { instance: "board", outcome: "published" },
       { instance: "lab", outcome: "failed", reason: "upstream: 500" },
       { instance: "old", outcome: "timed_out" },
+      { instance: "lin", outcome: "timed_out", seconds: 30 },
       { instance: "w", outcome: "not_run", reason: "no repository" },
     ]),
     [
       "published to tracker 'board'",
       "publish to tracker 'lab' failed: upstream: 500",
       "publish to tracker 'old' did not finish in 90s; the next publish " +
+      "carries on from what it delivered",
+      "publish to tracker 'lin' did not finish in 30s; the next publish " +
       "carries on from what it delivered",
       "not published to tracker 'w': no repository",
     ],

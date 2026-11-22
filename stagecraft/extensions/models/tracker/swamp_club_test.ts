@@ -44,6 +44,7 @@ import {
   trackedItem,
 } from "../_lib/tracker/core/test_support.ts";
 import { TrackerError } from "../_lib/tracker/core/adapter.ts";
+import { PUBLISH_LIMIT_REACHED } from "../_lib/engine/tracker.ts";
 
 const INSTANCE = "lab";
 const ISSUE = String(LAB_ISSUE);
@@ -1036,6 +1037,66 @@ Deno.test("swamp-club model: entries carry issue-lifecycle's versions, counts an
       const requests = fake.requests.length;
       await call(methods, swamp, "publish", { workItem: TRACKED_ITEM });
       assertEquals(fake.requests.length, requests);
+    },
+  );
+});
+
+// --- a publish's time limit and request timeout (swamp-club #4983) ----------
+
+Deno.test("swamp-club model: publish with a time limit stops a stalled Lab at the limit; a request timeout alone is a plain failure", async () => {
+  const methods = swampClubMethods({ sources: sources() });
+  await withLab(
+    (fake) => ({ apiKey: ADMIN_KEY, url: fake.url }),
+    async (swamp, fake) => {
+      await trackedItem(
+        swamp,
+        { "swamp-club": ISSUE },
+        undefined,
+        { tracker: INSTANCE, kind: "swamp-club" },
+      );
+      for (let n = 0; n < 20; n++) {
+        fake.queue.push({ status: 200, body: "{", stall: true });
+      }
+      let started = Date.now();
+      const limited = await assertRejects(
+        () =>
+          call(methods, swamp, "publish", {
+            workItem: TRACKED_ITEM,
+            timeLimit: 0.3,
+            requestTimeout: 5,
+          }),
+        Error,
+      );
+      assert(
+        limited.message.startsWith(`${PUBLISH_LIMIT_REACHED} (0.3s): `),
+        limited.message,
+      );
+      assert(Date.now() - started < 3_000);
+
+      started = Date.now();
+      const timedOut = await assertRejects(
+        () =>
+          call(methods, swamp, "publish", {
+            workItem: TRACKED_ITEM,
+            timeLimit: 30,
+            requestTimeout: 0.2,
+          }),
+        Error,
+      );
+      assert(
+        !timedOut.message.includes(PUBLISH_LIMIT_REACHED),
+        timedOut.message,
+      );
+      assert(Date.now() - started < 3_000);
+
+      // With the Lab answering, the next publish delivers the event.
+      fake.queue.length = 0;
+      await call(methods, swamp, "publish", {
+        workItem: TRACKED_ITEM,
+        timeLimit: 30,
+        requestTimeout: 10,
+      });
+      assertEquals(fake.comments.length, 1);
     },
   );
 });

@@ -531,3 +531,24 @@ Deno.test("linear: a malformed assign or viewer reply is an upstream error", asy
     assertEquals(fake.issues[0].assigneeId, undefined);
   });
 });
+
+Deno.test("linear: a caller's signal cuts off a stalled request and fails the next at once (swamp-club #4983)", async () => {
+  await withFake(async (fake) => {
+    fake.queue.push({ status: 200, body: "{", stall: true });
+    const signal = AbortSignal.timeout(200);
+    const adapter = linearAdapter({
+      apiToken: FAKE_TOKEN,
+      apiUrl: fake.url,
+      timeoutMs: 30_000,
+      signal,
+    });
+    let started = Date.now();
+    await failsWith("upstream", () => adapter.fetchIssue(ISSUE_UUID));
+    assert(Date.now() - started < 3_000);
+    const asked = fake.requests.length;
+    started = Date.now();
+    await failsWith("upstream", () => adapter.fetchIssue(ISSUE_UUID));
+    assert(Date.now() - started < 1_000);
+    assertEquals(fake.requests.length, asked, "the aborted call sends nothing");
+  });
+});

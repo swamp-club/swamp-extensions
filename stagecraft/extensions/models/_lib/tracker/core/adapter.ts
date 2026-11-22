@@ -273,6 +273,19 @@ export interface TrackerAdapter {
   ): Promise<RelationChange>;
 }
 
+/**
+ * A request's abort signal: its own timeout, joined to the caller's signal
+ * when there is one (a publish's time limit, swamp-club #4983), so whichever
+ * comes first cuts the request off. Both cover reading the body too.
+ */
+export function requestSignal(
+  timeoutMs: number,
+  caller?: AbortSignal,
+): AbortSignal {
+  const own = AbortSignal.timeout(timeoutMs);
+  return caller === undefined ? own : AbortSignal.any([own, caller]);
+}
+
 export const TRACKER_ERROR_KINDS = [
   "auth",
   "not_found",

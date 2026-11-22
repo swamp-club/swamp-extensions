@@ -12,6 +12,10 @@ inputs:
     workItem:
       type: string
       description: The work item's key
+    sweep:
+      type: string
+      description: The run id of the @swamp/stagecraft/publish sweep running this (it passes its own); leave it out otherwise. A publish that finds the tracker unreachable stops that sweep
+      default: ""
   required:
     - tracker
     - workItem
@@ -28,6 +32,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-1
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -89,6 +94,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-2
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -150,6 +156,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-3
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -211,6 +218,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-4
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -272,6 +280,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-5
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -333,6 +342,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-6
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -394,6 +404,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-7
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -455,6 +466,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-8
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -516,6 +528,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-9
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -577,6 +590,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-10
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -638,6 +652,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-11
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -699,6 +714,7 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
   - name: write-12
     description: Make the round's writes on the tracker, in order
     dependsOn:
@@ -759,4 +775,5 @@ jobs:
             kind: publish
             run: ${{ run.id }}
             workItem: ${{ inputs.workItem }}
+            sweep: ${{ inputs.sweep }}
             check: true

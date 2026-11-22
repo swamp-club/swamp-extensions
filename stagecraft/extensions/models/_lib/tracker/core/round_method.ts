@@ -221,6 +221,11 @@ export const roundArguments = z.object({
   check: z.boolean().optional().describe(
     "Only check that the run finished, and fail if it did not",
   ),
+  sweep: optionalText(
+    "publish: the run id of the publish sweep running it, if any. A " +
+      "publish that finds the tracker unreachable stops the sweep, and one " +
+      "started after that makes no call",
+  ),
 });
 export type RoundArguments = z.infer<typeof roundArguments>;
 
@@ -516,6 +521,21 @@ async function runDeliveryRound(
     // The run stopped: nothing more is asked, and the check reports why.
     return { dataHandles: [] };
   }
+  if (stored === null && args.kind === "publish" && args.sweep !== undefined) {
+    // The sweep stopped before this work item's turn (the workflow's guard
+    // skips it; this is for a run that starts anyway): ask nothing.
+    const sweep = await readSweep(ctx, args.sweep);
+    if (sweep !== null && (sweep.stopped ?? "") !== "") {
+      const handle = await ctx.writeResource(ROUND_SPEC, name, {
+        ...freshState(args.run),
+        error: `skipped: the sweep stopped after ` +
+          `${sweep.stoppedAfter ?? "an earlier work item"}, because ` +
+          stopCause(target.tracker.instance, sweep.stoppedBy).cause,
+        ...withCallIds({ ops: [], reads: [] }),
+      });
+      return { dataHandles: [handle] };
+    }
+  }
   const prior = stored === null
     ? freshState(args.run)
     : RoundStateSchema.parse(stored);
@@ -618,7 +638,22 @@ async function runDeliveryRound(
     ctx.logger.info("{warning}", {
       warning: `${args.kind} stopped: ${result.state.error}`,
     });
-    return { dataHandles: lastPerName([...result.handles, handle]) };
+    const stopped = args.kind === "publish" && args.sweep !== undefined &&
+        result.error instanceof TrackerError &&
+        stopsSweep(result.error.kind)
+      ? await stopSweep(
+        ctx,
+        args.sweep,
+        needs(args, "workItem"),
+        result.error.kind,
+        // "" reads as not stopped, so a failure with no message still names
+        // its kind.
+        result.state.error || `a ${result.error.kind} failure`,
+      )
+      : [];
+    return {
+      dataHandles: lastPerName([...result.handles, handle, ...stopped]),
+    };
   }
   ctx.logger.info("{summary}", {
     summary: record.done
@@ -644,7 +679,95 @@ export const PendingRecordSchema = z.object({
   pending: z.literal(true),
   keys: z.array(z.string()),
   done: z.literal(true),
+  /** Why the sweep stopped: "" until a work item's publish finds the
+   * tracker unreachable (swamp-club #4983). The publish workflow skips the
+   * rest once it is set. Optional: records before #4983 have none. */
+  stopped: z.string().optional(),
+  /** The work item whose publish stopped the sweep. */
+  stoppedAfter: z.string().optional(),
+  /** The failure kind that stopped it, so the skip and the check name the
+   * actual cause. */
+  stoppedBy: z.enum(["upstream", "auth", "rate_limited"]).optional(),
 });
+
+type SweepStoppingKind = NonNullable<
+  z.infer<typeof PendingRecordSchema>["stoppedBy"]
+>;
+
+/** What a stopped sweep says about the tracker, and when to run it again. */
+function stopCause(
+  instance: string,
+  kind: SweepStoppingKind | undefined,
+): { cause: string; again: string } {
+  switch (kind) {
+    case "auth":
+      return {
+        cause: `tracker '${instance}' refused its credentials`,
+        again: "once its credentials are fixed",
+      };
+    case "rate_limited":
+      return {
+        cause: `tracker '${instance}' is rate limiting requests`,
+        again: "once its rate limit resets",
+      };
+    default:
+      return {
+        cause: `tracker '${instance}' did not answer`,
+        again: "once it answers",
+      };
+  }
+}
+
+/**
+ * The failure kinds that say the tracker itself is not answering, or will
+ * not answer this caller, rather than that one ticket or request is wrong.
+ * A publish sweep stops on the first (swamp-club #4983): every later work
+ * item would wait out the same timeout. not_found and invalid are about one
+ * ticket, so the sweep goes on.
+ */
+export const SWEEP_STOPPING_KINDS: readonly SweepStoppingKind[] = [
+  "upstream",
+  "auth",
+  "rate_limited",
+];
+
+function stopsSweep(kind: TrackerErrorKind): kind is SweepStoppingKind {
+  return (SWEEP_STOPPING_KINDS as readonly string[]).includes(kind);
+}
+
+/** The pending record of the sweep with this run id. */
+function sweepRecordName(sweep: string): string {
+  return roundName({ kind: "pending", run: sweep } as RoundArguments);
+}
+
+/** The sweep's pending record, or null when it has none. */
+async function readSweep(
+  ctx: TrackerContext,
+  sweep: string,
+): Promise<z.infer<typeof PendingRecordSchema> | null> {
+  const raw = await ctx.readResource?.(sweepRecordName(sweep)) ?? null;
+  if (raw === null) return null;
+  const parsed = PendingRecordSchema.safeParse(raw);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Record that the sweep stopped, once: the first reason is kept. */
+async function stopSweep(
+  ctx: TrackerContext,
+  sweep: string,
+  workItem: string,
+  kind: SweepStoppingKind,
+  reason: string,
+): Promise<unknown[]> {
+  const stored = await readSweep(ctx, sweep);
+  if (stored === null || (stored.stopped ?? "") !== "") return [];
+  const handle = await ctx.writeResource?.(
+    ROUND_SPEC,
+    sweepRecordName(sweep),
+    { ...stored, stopped: reason, stoppedAfter: workItem, stoppedBy: kind },
+  );
+  return handle === undefined ? [] : [handle];
+}
 
 /** A work item's latest run record, or null when it has none. */
 async function readRunOf(
@@ -745,6 +868,15 @@ async function runPending(
         behind.push(key);
       }
     }
+    if (behind.length > 0 && (stored.stopped ?? "") !== "") {
+      const { cause, again } = stopCause(self, stored.stoppedBy);
+      throw new Error(
+        `${cause} (${stored.stopped}), so the ` +
+          `sweep stopped after ${stored.stoppedAfter ?? "one work item"}. ` +
+          `Not delivered: ${behind.join(", ")}. Run publish again ${again}; ` +
+          "it carries on from what was delivered",
+      );
+    }
     if (behind.length > 0) {
       throw new Error(
         `not delivered to tracker '${self}': ${behind.join(", ")}. Each ` +
@@ -786,6 +918,7 @@ async function runPending(
     pending: true,
     keys,
     done: true,
+    stopped: "",
   });
   ctx.logger.info("{summary}", {
     summary: keys.length === 0
