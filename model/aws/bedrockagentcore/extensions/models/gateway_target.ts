@@ -526,7 +526,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   Description: z.string().min(1).max(200).optional(),
   GatewayIdentifier: z.string().regex(
-    new RegExp("^([0-9a-z][-]?){1,100}-[0-9a-z]{10}$"),
+    new RegExp("^(([0-9a-z][-]?){1,100}-[0-9a-z]{10}|[0-9]{12}-default-v1)$"),
   ).optional(),
   MetadataConfiguration: z.object({
     AllowedRequestHeaders: z.array(z.string().min(1).max(100)).optional(),
@@ -652,7 +652,7 @@ const InputsSchema = z.object({
   ).optional(),
   Description: z.string().min(1).max(200).optional(),
   GatewayIdentifier: z.string().regex(
-    new RegExp("^([0-9a-z][-]?){1,100}-[0-9a-z]{10}$"),
+    new RegExp("^(([0-9a-z][-]?){1,100}-[0-9a-z]{10}|[0-9]{12}-default-v1)$"),
   ).optional(),
   MetadataConfiguration: z.object({
     AllowedRequestHeaders: z.array(z.string().min(1).max(100)).optional(),
@@ -716,7 +716,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore GatewayTarget. Registered at `@swamp/aws/bedrockagentcore/gateway-target`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/gateway-target",
-  version: "2026.11.08.2",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -825,6 +825,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

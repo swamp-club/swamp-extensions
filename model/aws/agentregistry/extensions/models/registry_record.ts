@@ -131,21 +131,42 @@ const A2aAgentCardDescriptorSchema = z.object({
   ).optional(),
 });
 
-const SkillMdSourceFromUrlSchema = z.object({
-  Url: z.string().min(1).max(2048).regex(new RegExp("^https://.*$")).describe(
-    "URL source for the SkillMd document.",
+const SkillSourceCredentialProviderUnionSchema = z.object({
+  IamCredentialProvider: RegistryRecordIamCredentialProviderSchema.describe(
+    "The IAM role that the registry assumes to read the source. For an Amazon S3 source, omit Service or set it to s3, and omit Region or set it to the registry's Region.",
+  ).optional(),
+});
+
+const SkillSourceCredentialProviderConfigurationSchema = z.object({
+  CredentialProviderType: z.enum(["IAM"]).describe(
+    "The type of the credential provider.",
   ),
+  CredentialProvider: SkillSourceCredentialProviderUnionSchema.describe(
+    "The credential provider details.",
+  ),
+});
+
+const SkillMdSourceFromUrlSchema = z.object({
+  Url: z.string().min(1).max(2048).regex(new RegExp("^(https|s3)://.*$"))
+    .describe(
+      "The URL of the source. For synchronization, specify an s3:/// URL that names one object in a bucket in the same AWS Region as the registry: a SKILL.md object for SkillMd, or a skill package ZIP object for SkillPackage.",
+    ),
+  CredentialProviderConfigurations: z.array(
+    SkillSourceCredentialProviderConfigurationSchema,
+  ).describe(
+    "The credential provider that the registry uses to read the source. For an Amazon S3 source, specify an IAM role in your account that the agent-registry.amazonaws.com service principal can assume and that can read the object. Omit it to read a public object, and set SourceConfiguration.S3.BucketOwnerAccountId instead.",
+  ).optional(),
 });
 
 const SkillMdSourceSchema = z.object({
   FromUrl: SkillMdSourceFromUrlSchema.describe(
-    "URL-based source for SkillMd content (sync is skipped; content is provided inline via Data).",
+    "URL-based source of agent skills content. With an s3:// URL, the registry reads the Amazon S3 object when the record is created, and again whenever the URL, the credential provider or the bucket owner changes. Each read replaces the SKILL.md Data and sets the record's Name and Description from the name and description in the SKILL.md frontmatter, so set Name and Description to the same values and don't set SkillMd Data. An https:// URL is a reference URL that the registry doesn't synchronize from: where Amazon S3 skill synchronization is available, the registry accepts an https:// URL only on a record that already stores it, with the content provided inline in SkillMd Data.",
   ).optional(),
 });
 
 const AgentSkillsMdDescriptorSchema = z.object({
   Source: SkillMdSourceSchema.describe(
-    "Source configuration for a SkillMd document. Unlike MCP/A2A sources, SkillMd does not support credential providers.",
+    "The source that the registry synchronizes agent skills content from: a SKILL.md document in SkillMd.Source, or a skill package in SkillPackage.Source.",
   ).optional(),
   Data: z.string().min(1).max(102400).describe("Descriptor payload data.")
     .optional(),
@@ -154,9 +175,35 @@ const AgentSkillsMdDescriptorSchema = z.object({
   ).optional(),
 });
 
+const AgentSkillsPackageDescriptorSchema = z.object({
+  Source: SkillMdSourceSchema.describe(
+    "The source of the skill package, as an s3:// URL of a ZIP object.",
+  ).optional(),
+});
+
+const S3SourceConfigurationSchema = z.object({
+  BucketOwnerAccountId: z.string().min(12).max(12).regex(
+    new RegExp("^[0-9]{12}$"),
+  ).describe(
+    "The ID of the AWS account that owns the source bucket. The registry checks that the bucket belongs to this account each time it reads the source. If you omit it for a source that uses an IAM role, the registry expects the bucket in the role's account. A source without a credential provider, which the registry reads as a public object, requires it.",
+  ).optional(),
+});
+
+const AgentSkillsSourceConfigurationSchema = z.object({
+  S3: S3SourceConfigurationSchema.describe(
+    "The settings of an Amazon S3 source.",
+  ),
+});
+
 const AgentSkillsAdditionalDataSchema = z.object({
   SkillMd: AgentSkillsMdDescriptorSchema.describe(
     "Markdown-format descriptor containing an agent skills document.",
+  ).optional(),
+  SkillPackage: AgentSkillsPackageDescriptorSchema.describe(
+    "The source that the registry synchronizes the full skill package from. You can't set it together with SkillMd.Source or SkillMd Data.",
+  ).optional(),
+  SourceConfiguration: AgentSkillsSourceConfigurationSchema.describe(
+    "The provider-specific settings of the record's skill source.",
   ).optional(),
 });
 
@@ -206,6 +253,18 @@ const TagSchema = z.object({
   Value: z.string().min(0).max(256).regex(
     new RegExp("^[a-zA-Z0-9\\s._:/=+@-]*$"),
   ).describe("The value of the tag."),
+});
+
+const S3SynchronizedSourceSchema = z.object({
+  VersionId: z.string().min(1).max(1024).describe(
+    "The version ID of the object that the registry read. Absent when the bucket isn't versioned.",
+  ).optional(),
+  ETag: z.string().min(1).max(1024).describe(
+    "The entity tag (ETag) of the object that the registry read, without quotes, when the object has no version ID. Not recorded for a SKILL.md source on a registry that is encrypted with a customer managed key.",
+  ).optional(),
+  SynchronizedAt: z.string().describe(
+    "The timestamp when the registry read the source.",
+  ),
 });
 
 const McpToolsDescriptorStateSchema = z.object({
@@ -264,8 +323,20 @@ const A2aAgentCardDescriptorStateSchema = z.object({
   Source: DescriptorSourceStateSchema,
 }).partial();
 
+const SkillSourceCredentialProviderUnionStateSchema = z.object({
+  IamCredentialProvider: RegistryRecordIamCredentialProviderStateSchema,
+}).partial();
+
+const SkillSourceCredentialProviderConfigurationStateSchema = z.object({
+  CredentialProviderType: z.string(),
+  CredentialProvider: SkillSourceCredentialProviderUnionStateSchema,
+}).partial();
+
 const SkillMdSourceFromUrlStateSchema = z.object({
   Url: z.string(),
+  CredentialProviderConfigurations: z.array(
+    SkillSourceCredentialProviderConfigurationStateSchema,
+  ),
 }).partial();
 
 const SkillMdSourceStateSchema = z.object({
@@ -278,8 +349,22 @@ const AgentSkillsMdDescriptorStateSchema = z.object({
   DataSchemaVersion: z.string(),
 }).partial();
 
+const AgentSkillsPackageDescriptorStateSchema = z.object({
+  Source: SkillMdSourceStateSchema,
+}).partial();
+
+const S3SourceConfigurationStateSchema = z.object({
+  BucketOwnerAccountId: z.string(),
+}).partial();
+
+const AgentSkillsSourceConfigurationStateSchema = z.object({
+  S3: S3SourceConfigurationStateSchema,
+}).partial();
+
 const AgentSkillsAdditionalDataStateSchema = z.object({
   SkillMd: AgentSkillsMdDescriptorStateSchema,
+  SkillPackage: AgentSkillsPackageDescriptorStateSchema,
+  SourceConfiguration: AgentSkillsSourceConfigurationStateSchema,
 }).partial();
 
 const AgentSkillsDefinitionDescriptorStateSchema = z.object({
@@ -311,6 +396,12 @@ const AgUiDescriptorStateSchema = z.object({
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
+}).partial();
+
+const S3SynchronizedSourceStateSchema = z.object({
+  VersionId: z.string(),
+  ETag: z.string(),
+  SynchronizedAt: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -378,6 +469,21 @@ const GlobalArgsSchema = z.object({
   CustomMetadata: z.record(z.string(), z.unknown()).describe(
     "The custom metadata to attach to the registry record. Each key must match a property defined in the registry's custom metadata schema. Values can be strings (maximum 128 characters) or native JSON booleans (true or false).",
   ).optional(),
+  Artifact: z.object({
+    Sha256: z.string().min(64).max(64).regex(new RegExp("^[0-9a-f]{64}$"))
+      .describe(
+        "The SHA-256 checksum of the skill package, as 64 lowercase hexadecimal characters.",
+      ).optional(),
+  }).describe(
+    "The skill package that the registry stores for a skill record that synchronizes a skill package. The package's download URL isn't returned.",
+  ).optional(),
+  SynchronizedSource: z.object({
+    S3: S3SynchronizedSourceSchema.describe(
+      "The Amazon S3 source that the registry read.",
+    ),
+  }).describe(
+    "The source that the registry last synchronized the record's skill content from, and the version that it read. Absent until the first successful synchronization.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -404,6 +510,12 @@ const StateSchema = z.object({
   Tags: z.array(TagStateSchema).optional(),
   CreatedBy: z.string().optional(),
   CustomMetadata: z.record(z.string(), z.unknown()).optional(),
+  Artifact: z.object({
+    Sha256: z.string(),
+  }).partial().optional(),
+  SynchronizedSource: z.object({
+    S3: S3SynchronizedSourceStateSchema,
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -463,6 +575,21 @@ const InputsSchema = z.object({
   CustomMetadata: z.record(z.string(), z.unknown()).describe(
     "The custom metadata to attach to the registry record. Each key must match a property defined in the registry's custom metadata schema. Values can be strings (maximum 128 characters) or native JSON booleans (true or false).",
   ).optional(),
+  Artifact: z.object({
+    Sha256: z.string().min(64).max(64).regex(new RegExp("^[0-9a-f]{64}$"))
+      .describe(
+        "The SHA-256 checksum of the skill package, as 64 lowercase hexadecimal characters.",
+      ).optional(),
+  }).describe(
+    "The skill package that the registry stores for a skill record that synchronizes a skill package. The package's download URL isn't returned.",
+  ).optional(),
+  SynchronizedSource: z.object({
+    S3: S3SynchronizedSourceSchema.describe(
+      "The Amazon S3 source that the registry read.",
+    ).optional(),
+  }).describe(
+    "The source that the registry last synchronized the record's skill content from, and the version that it read. Absent until the first successful synchronization.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -484,7 +611,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AgentRegistry RegistryRecord. Registered at `@swamp/aws/agentregistry/registry-record`. */
 export const model = {
   type: "@swamp/aws/agentregistry/registry-record",
-  version: "2026.11.08.2",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.08.28.1",
@@ -529,6 +656,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
+      description: "Added: Artifact, SynchronizedSource",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

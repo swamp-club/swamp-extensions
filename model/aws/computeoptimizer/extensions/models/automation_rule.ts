@@ -187,6 +187,24 @@ const GlobalArgsSchema = z.object({
     AccountIds: z.array(z.string().regex(new RegExp("^[0-9]{12}$"))).describe(
       "List of account IDs where the organization rule applies",
     ).optional(),
+    OrganizationalUnitIds: z.array(
+      z.string().regex(
+        new RegExp("^(r-[0-9a-z]{4,32}|ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})$"),
+      ),
+    ).describe(
+      "List of organizational unit or organization root IDs where the organization rule applies. The rule also applies to accounts in descendant organizational units.",
+    ).optional(),
+    ExcludedOrganizationalUnitIds: z.array(
+      z.string().regex(
+        new RegExp("^(r-[0-9a-z]{4,32}|ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})$"),
+      ),
+    ).describe(
+      "List of organizational unit or organization root IDs to exclude from the organization rule. Exclusions include accounts in descendant organizational units and take precedence over included organizational units and accounts.",
+    ).optional(),
+    ExcludedAccountIds: z.array(z.string().regex(new RegExp("^[0-9]{12}$")))
+      .describe(
+        "List of account IDs to exclude from the organization rule. Excluded accounts take precedence over included organizational units and accounts.",
+      ).optional(),
   }).describe(
     "Organization configuration for organization rules, including rule apply order and account scope.",
   ).optional(),
@@ -234,6 +252,9 @@ const StateSchema = z.object({
   OrganizationConfiguration: z.object({
     RuleApplyOrder: z.string(),
     AccountIds: z.array(z.string()),
+    OrganizationalUnitIds: z.array(z.string()),
+    ExcludedOrganizationalUnitIds: z.array(z.string()),
+    ExcludedAccountIds: z.array(z.string()),
   }).partial().optional(),
   RecommendedActionTypes: z.array(z.string()).optional(),
   AccountId: z.string().optional(),
@@ -282,6 +303,24 @@ const InputsSchema = z.object({
     AccountIds: z.array(z.string().regex(new RegExp("^[0-9]{12}$"))).describe(
       "List of account IDs where the organization rule applies",
     ).optional(),
+    OrganizationalUnitIds: z.array(
+      z.string().regex(
+        new RegExp("^(r-[0-9a-z]{4,32}|ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})$"),
+      ),
+    ).describe(
+      "List of organizational unit or organization root IDs where the organization rule applies. The rule also applies to accounts in descendant organizational units.",
+    ).optional(),
+    ExcludedOrganizationalUnitIds: z.array(
+      z.string().regex(
+        new RegExp("^(r-[0-9a-z]{4,32}|ou-[0-9a-z]{4,32}-[a-z0-9]{8,32})$"),
+      ),
+    ).describe(
+      "List of organizational unit or organization root IDs to exclude from the organization rule. Exclusions include accounts in descendant organizational units and take precedence over included organizational units and accounts.",
+    ).optional(),
+    ExcludedAccountIds: z.array(z.string().regex(new RegExp("^[0-9]{12}$")))
+      .describe(
+        "List of account IDs to exclude from the organization rule. Excluded accounts take precedence over included organizational units and accounts.",
+      ).optional(),
   }).describe(
     "Organization configuration for organization rules, including rule apply order and account scope.",
   ).optional(),
@@ -338,7 +377,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ComputeOptimizer AutomationRule. Registered at `@swamp/aws/computeoptimizer/automation-rule`. */
 export const model = {
   type: "@swamp/aws/computeoptimizer/automation-rule",
-  version: "2026.11.08.2",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -407,6 +446,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

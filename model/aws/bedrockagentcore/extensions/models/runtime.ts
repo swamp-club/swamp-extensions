@@ -131,8 +131,12 @@ const PrivateEndpointOverrideSchema = z.object({
 
 const CustomJWTAuthorizerConfigurationSchema = z.object({
   DiscoveryUrl: z.string().regex(
-    new RegExp("^.+/\\.well-known/openid-configuration$"),
-  ).describe("OpenID Connect discovery URL"),
+    new RegExp(
+      "^[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?$",
+    ),
+  ).describe(
+    "OpenID Connect discovery URL or OAuth 2.0 authorization server metadata URL",
+  ),
   AllowedAudience: z.array(z.string()).describe("List of allowed audiences")
     .optional(),
   AllowedClients: z.array(z.string()).describe("List of allowed clients")
@@ -605,7 +609,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Runtime. Registered at `@swamp/aws/bedrockagentcore/runtime`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/runtime",
-  version: "2026.11.20.1",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -715,6 +719,11 @@ export const model = {
     {
       toVersion: "2026.11.20.1",
       description: "Added: HooksConfiguration, ResourceConfigurations",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

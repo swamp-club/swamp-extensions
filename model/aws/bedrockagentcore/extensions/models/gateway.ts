@@ -76,6 +76,19 @@ const ManagedVpcResourceSchema = z.object({
   ).optional(),
 });
 
+const S3CertificateConfigurationSchema = z.object({
+  Uri: z.string().regex(new RegExp("^s3://.{1,2043}$")),
+  BucketOwnerAccountId: z.string().regex(new RegExp("^[0-9]{12}$")).optional(),
+});
+
+const SecretsManagerCertificateConfigurationSchema = z.object({
+  SecretArn: z.string().regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$",
+    ),
+  ),
+});
+
 const CustomJWTAuthorizerConfigurationSchema = z.object({
   DiscoveryUrl: z.string().regex(
     new RegExp("^.+/\\.well-known/openid-configuration$"),
@@ -106,6 +119,10 @@ const CustomJWTAuthorizerConfigurationSchema = z.object({
     }).optional(),
     ManagedVpcResource: ManagedVpcResourceSchema.optional(),
   }).optional(),
+  CertificateConfigurations: z.array(z.object({
+    S3: S3CertificateConfigurationSchema.optional(),
+    SecretsManager: SecretsManagerCertificateConfigurationSchema.optional(),
+  })).optional(),
 });
 
 const LambdaInterceptorConfigurationSchema = z.object({
@@ -127,12 +144,19 @@ const InterceptorInputConfigurationSchema = z.object({
   PayloadFilter: InterceptorPayloadFilterSchema.optional(),
 });
 
+const ResponseStreamingConfigurationSchema = z.object({
+  MaxEventsPerInvocation: z.number().int().min(1).max(8192).optional(),
+});
+
 const GatewayInterceptorConfigurationSchema = z.object({
   Interceptor: z.object({
     Lambda: LambdaInterceptorConfigurationSchema.optional(),
   }),
   InterceptionPoints: z.array(z.enum(["REQUEST", "RESPONSE"])),
   InputConfiguration: InterceptorInputConfigurationSchema.optional(),
+  ResponseInterceptionMode: z.enum(["BUFFERED", "STREAM"]).optional(),
+  ResponseStreamingConfiguration: ResponseStreamingConfigurationSchema
+    .optional(),
 });
 
 const SessionConfigurationSchema = z.object({
@@ -175,6 +199,15 @@ const ManagedVpcResourceStateSchema = z.object({
   Tags: z.record(z.string(), z.unknown()),
 }).partial();
 
+const S3CertificateConfigurationStateSchema = z.object({
+  Uri: z.string(),
+  BucketOwnerAccountId: z.string(),
+}).partial();
+
+const SecretsManagerCertificateConfigurationStateSchema = z.object({
+  SecretArn: z.string(),
+}).partial();
+
 const CustomJWTAuthorizerConfigurationStateSchema = z.object({
   DiscoveryUrl: z.string(),
   AllowedAudience: z.array(z.string()),
@@ -188,6 +221,12 @@ const CustomJWTAuthorizerConfigurationStateSchema = z.object({
     }).partial(),
     ManagedVpcResource: ManagedVpcResourceStateSchema,
   }).partial(),
+  CertificateConfigurations: z.array(
+    z.object({
+      S3: S3CertificateConfigurationStateSchema,
+      SecretsManager: SecretsManagerCertificateConfigurationStateSchema,
+    }).partial(),
+  ),
 }).partial();
 
 const LambdaInterceptorConfigurationStateSchema = z.object({
@@ -207,12 +246,18 @@ const InterceptorInputConfigurationStateSchema = z.object({
   PayloadFilter: InterceptorPayloadFilterStateSchema,
 }).partial();
 
+const ResponseStreamingConfigurationStateSchema = z.object({
+  MaxEventsPerInvocation: z.number(),
+}).partial();
+
 const GatewayInterceptorConfigurationStateSchema = z.object({
   Interceptor: z.object({
     Lambda: LambdaInterceptorConfigurationStateSchema,
   }).partial(),
   InterceptionPoints: z.array(z.string()),
   InputConfiguration: InterceptorInputConfigurationStateSchema,
+  ResponseInterceptionMode: z.string(),
+  ResponseStreamingConfiguration: ResponseStreamingConfigurationStateSchema,
 }).partial();
 
 const SessionConfigurationStateSchema = z.object({
@@ -254,6 +299,20 @@ const GlobalArgsSchema = z.object({
   AuthorizerType: z.enum(["CUSTOM_JWT", "AWS_IAM", "NONE", "AUTHENTICATE_ONLY"])
     .optional(),
   Description: z.string().min(1).max(200).optional(),
+  DomainOverride: z.object({
+    DefaultDomain: z.string().min(1).max(253).regex(
+      new RegExp(
+        "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))+$",
+      ),
+    ),
+    AlternateDomains: z.array(
+      z.string().min(1).max(253).regex(
+        new RegExp(
+          "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))+$",
+        ),
+      ),
+    ).optional(),
+  }).optional(),
   ExceptionLevel: z.enum(["DEBUG"]).optional(),
   InterceptorConfigurations: z.array(GatewayInterceptorConfigurationSchema)
     .optional(),
@@ -297,6 +356,10 @@ const StateSchema = z.object({
   AuthorizerType: z.string().optional(),
   CreatedAt: z.string().optional(),
   Description: z.string().optional(),
+  DomainOverride: z.object({
+    DefaultDomain: z.string(),
+    AlternateDomains: z.array(z.string()),
+  }).partial().optional(),
   ExceptionLevel: z.string().optional(),
   GatewayArn: z.string().optional(),
   GatewayIdentifier: z.string(),
@@ -341,6 +404,20 @@ const InputsSchema = z.object({
   AuthorizerType: z.enum(["CUSTOM_JWT", "AWS_IAM", "NONE", "AUTHENTICATE_ONLY"])
     .optional(),
   Description: z.string().min(1).max(200).optional(),
+  DomainOverride: z.object({
+    DefaultDomain: z.string().min(1).max(253).regex(
+      new RegExp(
+        "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))+$",
+      ),
+    ).optional(),
+    AlternateDomains: z.array(
+      z.string().min(1).max(253).regex(
+        new RegExp(
+          "^(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)(?:\\.(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?))+$",
+        ),
+      ),
+    ).optional(),
+  }).optional(),
   ExceptionLevel: z.enum(["DEBUG"]).optional(),
   InterceptorConfigurations: z.array(GatewayInterceptorConfigurationSchema)
     .optional(),
@@ -396,7 +473,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Gateway. Registered at `@swamp/aws/bedrockagentcore/gateway`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/gateway",
-  version: "2026.11.08.2",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -526,6 +603,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
+      description: "Added: DomainOverride",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

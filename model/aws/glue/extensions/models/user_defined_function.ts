@@ -48,11 +48,15 @@ const ResourceUriSchema = z.object({
       "u",
     ),
   ).describe("The URI for accessing the resource.").optional(),
+  LastModified: z.string().describe(
+    "The time at which Glue recorded the resource as last modified in Amazon S3 for a Lake Formation governed function.",
+  ).optional(),
 });
 
 const ResourceUriStateSchema = z.object({
   ResourceType: z.string(),
   Uri: z.string(),
+  LastModified: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -107,6 +111,17 @@ const GlobalArgsSchema = z.object({
   ResourceUris: z.array(ResourceUriSchema).describe(
     "The resource URIs for the function.",
   ).optional(),
+  ArtifactLocation: z.string().min(1).max(1024).regex(
+    new RegExp(
+      "^[\\u0020-\\uD7FF\\uE000-\\uFFFD\\uD800\\uDC00-\\uDBFF\\uDFFF\\r\\n\\t]*$",
+      "u",
+    ),
+  ).describe(
+    "The registered Amazon S3 location that contains the function artifacts. Required when GovernanceMode is LAKE_FORMATION.",
+  ).optional(),
+  GovernanceMode: z.enum(["IAM_ONLY", "LAKE_FORMATION"]).describe(
+    "How access to the function is governed. The mode cannot be changed after creation.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -118,6 +133,8 @@ const StateSchema = z.object({
   OwnerType: z.string().optional(),
   FunctionType: z.string().optional(),
   ResourceUris: z.array(ResourceUriStateSchema).optional(),
+  ArtifactLocation: z.string().optional(),
+  GovernanceMode: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -164,6 +181,17 @@ const InputsSchema = z.object({
   ResourceUris: z.array(ResourceUriSchema).describe(
     "The resource URIs for the function.",
   ).optional(),
+  ArtifactLocation: z.string().min(1).max(1024).regex(
+    new RegExp(
+      "^[\\u0020-\\uD7FF\\uE000-\\uFFFD\\uD800\\uDC00-\\uDBFF\\uDFFF\\r\\n\\t]*$",
+      "u",
+    ),
+  ).describe(
+    "The registered Amazon S3 location that contains the function artifacts. Required when GovernanceMode is LAKE_FORMATION.",
+  ).optional(),
+  GovernanceMode: z.enum(["IAM_ONLY", "LAKE_FORMATION"]).describe(
+    "How access to the function is governed. The mode cannot be changed after creation.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -185,7 +213,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Glue UserDefinedFunction. Registered at `@swamp/aws/glue/user-defined-function`. */
 export const model = {
   type: "@swamp/aws/glue/user-defined-function",
-  version: "2026.11.08.2",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -220,6 +248,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
+      description: "Added: ArtifactLocation, GovernanceMode",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -337,7 +370,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["DatabaseName", "FunctionName", "FunctionType"],
+          ["DatabaseName", "FunctionName", "FunctionType", "GovernanceMode"],
           credentials,
         );
         const handle = await context.writeResource(

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/fsx"
-version: "2026.11.20.1"
+version: "2026.11.22.1"
 license: "AGPL-3.0-or-later"
 description: "AWS FSX infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,13 +11,17 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: volume
+  - Added: cluster_peer, snapmirror_policy, snapmirror_relationship, snapshot_policy
 models:
   - backup.ts
+  - cluster_peer.ts
   - data_repository_association.ts
   - file_cache.ts
   - s3access_point_attachment.ts
+  - snapmirror_policy.ts
+  - snapmirror_relationship.ts
   - snapshot.ts
+  - snapshot_policy.ts
   - storage_virtual_machine.ts
   - volume.ts
 additionalFiles:

@@ -94,6 +94,48 @@ const StripePrivyConfigurationInputSchema = z.object({
   ),
 });
 
+const PayPalConfigurationInputSchema = z.object({
+  ClientId: z.string().min(1).max(128).regex(new RegExp("^[A-Za-z0-9_-]+$"))
+    .describe("The PayPal REST app client ID"),
+  ClientSecret: z.string().max(512).regex(new RegExp("^[A-Za-z0-9+/=\\-_]*$"))
+    .describe(
+      "The PayPal REST app client secret, supplied inline. Mutually exclusive with ClientSecretConfig.",
+    ).optional(),
+  ClientSecretSource: z.enum(["MANAGED", "EXTERNAL"]).describe(
+    "The source of the secret. Use MANAGED for service-managed secrets or EXTERNAL for customer-provided secrets.",
+  ).optional(),
+  ClientSecretConfig: SecretReferenceSchema.describe(
+    "A reference to a customer-provided secret stored in AWS Secrets Manager",
+  ).optional(),
+  Environment: z.enum(["LIVE", "SANDBOX"]).describe(
+    "The PayPal API environment",
+  ),
+});
+
+const AmazonPayConfigurationInputSchema = z.object({
+  MerchantId: z.string().min(1).max(64).regex(new RegExp("^[A-Z0-9]+$"))
+    .describe("The Amazon Pay merchant (seller) ID"),
+  StoreId: z.string().min(1).max(128).regex(new RegExp("^[a-zA-Z0-9._-]+$"))
+    .describe("The Amazon Pay store (client) ID"),
+  AuthorizationToken: z.string().max(8192).regex(
+    new RegExp("^[A-Za-z0-9+/=._\\-]*$"),
+  ).describe(
+    "The delegated authorization token, supplied inline. Mutually exclusive with AuthorizationTokenConfig.",
+  ).optional(),
+  AuthorizationTokenSource: z.enum(["MANAGED", "EXTERNAL"]).describe(
+    "The source of the secret. Use MANAGED for service-managed secrets or EXTERNAL for customer-provided secrets.",
+  ).optional(),
+  AuthorizationTokenConfig: SecretReferenceSchema.describe(
+    "A reference to a customer-provided secret stored in AWS Secrets Manager",
+  ).optional(),
+  Environment: z.enum(["LIVE", "SANDBOX"]).describe(
+    "The Amazon Pay API environment",
+  ),
+  AmazonPayRegion: z.enum(["NA", "EU", "JP"]).describe(
+    "The Amazon Pay region the merchant's authorization token belongs to. AgentCore uses it to pick the Amazon Pay API host.",
+  ),
+});
+
 const SecretInfoSchema = z.object({
   SecretArn: z.string().regex(
     new RegExp(
@@ -149,6 +191,45 @@ const StripePrivyConfigurationOutputSchema = z.object({
   ),
 });
 
+const PayPalConfigurationOutputSchema = z.object({
+  ClientId: z.string().min(1).max(128).regex(new RegExp("^[A-Za-z0-9_-]+$"))
+    .describe("The PayPal REST app client ID"),
+  ClientSecretArn: SecretInfoSchema.describe(
+    "Contains information about a secret in AWS Secrets Manager",
+  ),
+  ClientSecretJsonKey: z.string().min(1).max(128).describe(
+    "The JSON key within the secret that contains the client secret value",
+  ).optional(),
+  ClientSecretSource: z.enum(["MANAGED", "EXTERNAL"]).describe(
+    "The source of the secret. Use MANAGED for service-managed secrets or EXTERNAL for customer-provided secrets.",
+  ).optional(),
+  Environment: z.enum(["LIVE", "SANDBOX"]).describe(
+    "The PayPal API environment",
+  ),
+});
+
+const AmazonPayConfigurationOutputSchema = z.object({
+  MerchantId: z.string().min(1).max(64).regex(new RegExp("^[A-Z0-9]+$"))
+    .describe("The Amazon Pay merchant (seller) ID"),
+  StoreId: z.string().min(1).max(128).regex(new RegExp("^[a-zA-Z0-9._-]+$"))
+    .describe("The Amazon Pay store (client) ID"),
+  AuthorizationTokenArn: SecretInfoSchema.describe(
+    "Contains information about a secret in AWS Secrets Manager",
+  ),
+  AuthorizationTokenJsonKey: z.string().min(1).max(128).describe(
+    "The JSON key within the secret that contains the authorization token value",
+  ).optional(),
+  AuthorizationTokenSource: z.enum(["MANAGED", "EXTERNAL"]).describe(
+    "The source of the secret. Use MANAGED for service-managed secrets or EXTERNAL for customer-provided secrets.",
+  ).optional(),
+  Environment: z.enum(["LIVE", "SANDBOX"]).describe(
+    "The Amazon Pay API environment",
+  ),
+  AmazonPayRegion: z.enum(["NA", "EU", "JP"]).describe(
+    "The Amazon Pay region the merchant's authorization token belongs to. AgentCore uses it to pick the Amazon Pay API host.",
+  ).optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128).regex(
     new RegExp("^[a-zA-Z0-9\\s._:/=+@-]*$"),
@@ -184,6 +265,24 @@ const StripePrivyConfigurationInputStateSchema = z.object({
   AuthorizationId: z.string(),
 }).partial();
 
+const PayPalConfigurationInputStateSchema = z.object({
+  ClientId: z.string(),
+  ClientSecret: z.string(),
+  ClientSecretSource: z.string(),
+  ClientSecretConfig: SecretReferenceStateSchema,
+  Environment: z.string(),
+}).partial();
+
+const AmazonPayConfigurationInputStateSchema = z.object({
+  MerchantId: z.string(),
+  StoreId: z.string(),
+  AuthorizationToken: z.string(),
+  AuthorizationTokenSource: z.string(),
+  AuthorizationTokenConfig: SecretReferenceStateSchema,
+  Environment: z.string(),
+  AmazonPayRegion: z.string(),
+}).partial();
+
 const SecretInfoStateSchema = z.object({
   SecretArn: z.string(),
 }).partial();
@@ -209,6 +308,24 @@ const StripePrivyConfigurationOutputStateSchema = z.object({
   AuthorizationId: z.string(),
 }).partial();
 
+const PayPalConfigurationOutputStateSchema = z.object({
+  ClientId: z.string(),
+  ClientSecretArn: SecretInfoStateSchema,
+  ClientSecretJsonKey: z.string(),
+  ClientSecretSource: z.string(),
+  Environment: z.string(),
+}).partial();
+
+const AmazonPayConfigurationOutputStateSchema = z.object({
+  MerchantId: z.string(),
+  StoreId: z.string(),
+  AuthorizationTokenArn: SecretInfoStateSchema,
+  AuthorizationTokenJsonKey: z.string(),
+  AuthorizationTokenSource: z.string(),
+  Environment: z.string(),
+  AmazonPayRegion: z.string(),
+}).partial();
+
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
@@ -232,15 +349,24 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   Name: z.string().min(1).max(128).regex(new RegExp("^[a-zA-Z0-9\\-_]+$"))
     .describe("Unique name for the payment credential provider").optional(),
-  CredentialProviderVendor: z.enum(["CoinbaseCDP", "StripePrivy"]).describe(
-    "Supported vendor types for payment providers",
-  ).optional(),
+  CredentialProviderVendor: z.enum([
+    "CoinbaseCDP",
+    "StripePrivy",
+    "PayPal",
+    "AmazonPay",
+  ]).describe("Supported vendor types for payment providers").optional(),
   ProviderConfigurationInput: z.object({
     CoinbaseCdpConfiguration: CoinbaseCdpConfigurationInputSchema.describe(
       "Coinbase CDP configuration with API credentials",
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationInputSchema.describe(
       "Stripe Privy configuration with credentials",
+    ).optional(),
+    PayPalConfiguration: PayPalConfigurationInputSchema.describe(
+      "PayPal configuration with REST app credentials",
+    ).optional(),
+    AmazonPayConfiguration: AmazonPayConfigurationInputSchema.describe(
+      "Amazon Pay configuration with merchant identifiers and a delegated authorization token",
     ).optional(),
   }).describe(
     "Provider configuration input containing secrets for creation/update",
@@ -251,6 +377,12 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationOutputSchema.describe(
       "Stripe Privy configuration output with secret ARNs",
+    ).optional(),
+    PayPalConfiguration: PayPalConfigurationOutputSchema.describe(
+      "PayPal configuration output with the client secret ARN",
+    ).optional(),
+    AmazonPayConfiguration: AmazonPayConfigurationOutputSchema.describe(
+      "Amazon Pay configuration output with the authorization token secret ARN",
     ).optional(),
   }).describe(
     "Provider configuration output containing secret ARNs (no raw secrets)",
@@ -265,11 +397,15 @@ const StateSchema = z.object({
   ProviderConfigurationInput: z.object({
     CoinbaseCdpConfiguration: CoinbaseCdpConfigurationInputStateSchema,
     StripePrivyConfiguration: StripePrivyConfigurationInputStateSchema,
+    PayPalConfiguration: PayPalConfigurationInputStateSchema,
+    AmazonPayConfiguration: AmazonPayConfigurationInputStateSchema,
   }).partial().optional(),
   CredentialProviderArn: z.string(),
   ProviderConfigurationOutput: z.object({
     CoinbaseCdpConfiguration: CoinbaseCdpConfigurationOutputStateSchema,
     StripePrivyConfiguration: StripePrivyConfigurationOutputStateSchema,
+    PayPalConfiguration: PayPalConfigurationOutputStateSchema,
+    AmazonPayConfiguration: AmazonPayConfigurationOutputStateSchema,
   }).partial().optional(),
   CreatedTime: z.string().optional(),
   LastUpdatedTime: z.string().optional(),
@@ -286,15 +422,24 @@ const InputsSchema = z.object({
   region: z.string().optional(),
   Name: z.string().min(1).max(128).regex(new RegExp("^[a-zA-Z0-9\\-_]+$"))
     .describe("Unique name for the payment credential provider").optional(),
-  CredentialProviderVendor: z.enum(["CoinbaseCDP", "StripePrivy"]).describe(
-    "Supported vendor types for payment providers",
-  ).optional(),
+  CredentialProviderVendor: z.enum([
+    "CoinbaseCDP",
+    "StripePrivy",
+    "PayPal",
+    "AmazonPay",
+  ]).describe("Supported vendor types for payment providers").optional(),
   ProviderConfigurationInput: z.object({
     CoinbaseCdpConfiguration: CoinbaseCdpConfigurationInputSchema.describe(
       "Coinbase CDP configuration with API credentials",
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationInputSchema.describe(
       "Stripe Privy configuration with credentials",
+    ).optional(),
+    PayPalConfiguration: PayPalConfigurationInputSchema.describe(
+      "PayPal configuration with REST app credentials",
+    ).optional(),
+    AmazonPayConfiguration: AmazonPayConfigurationInputSchema.describe(
+      "Amazon Pay configuration with merchant identifiers and a delegated authorization token",
     ).optional(),
   }).describe(
     "Provider configuration input containing secrets for creation/update",
@@ -305,6 +450,12 @@ const InputsSchema = z.object({
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationOutputSchema.describe(
       "Stripe Privy configuration output with secret ARNs",
+    ).optional(),
+    PayPalConfiguration: PayPalConfigurationOutputSchema.describe(
+      "PayPal configuration output with the client secret ARN",
+    ).optional(),
+    AmazonPayConfiguration: AmazonPayConfigurationOutputSchema.describe(
+      "Amazon Pay configuration output with the authorization token secret ARN",
     ).optional(),
   }).describe(
     "Provider configuration output containing secret ARNs (no raw secrets)",
@@ -332,7 +483,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore PaymentCredentialProvider. Registered at `@swamp/aws/bedrockagentcore/payment-credential-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/payment-credential-provider",
-  version: "2026.11.08.2",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.06.03.1",
@@ -386,6 +537,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -504,7 +660,13 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["Name", "CredentialProviderVendor"],
+          [
+            "Name",
+            "CredentialProviderVendor",
+            "ProviderConfigurationInput/AmazonPayConfiguration/MerchantId",
+            "ProviderConfigurationInput/AmazonPayConfiguration/AmazonPayRegion",
+            "ProviderConfigurationInput/AmazonPayConfiguration/AuthorizationTokenSource",
+          ],
           credentials,
         );
         const handle = await context.writeResource(
