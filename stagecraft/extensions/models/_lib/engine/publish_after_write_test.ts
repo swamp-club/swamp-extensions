@@ -20,6 +20,7 @@ import {
   ON_A_WORKER,
   PUBLISH_IN_PROCESS_LIMIT_MS,
   PUBLISH_LIMIT_REACHED,
+  PUBLISH_NOT_RUN,
   PUBLISH_REQUEST_TIMEOUT_MS,
   publishLines,
   publishRoute,
@@ -280,9 +281,11 @@ Deno.test("runner: a v3 datastore, one writing process at a time, publishes thro
     repoKind: () => Promise.resolve("v3" as const),
     env: () => ({ HOME: "/home/me" }),
   });
+  // With no runModel either (the context gives none), nothing can publish.
   const outcome = await swampPublishRunner(alone)(CALL);
   assertEquals(outcome.outcome, "not_run");
   assert(outcome.reason?.includes("datastore is v3"), outcome.reason);
+  assert(outcome.reason?.includes("no runModel"), outcome.reason);
   assertEquals(alone.calls, []);
   // A v3 serve that fails the call is not a worker's: no worker hint.
   const failing = seams({
@@ -293,6 +296,87 @@ Deno.test("runner: a v3 datastore, one writing process at a time, publishes thro
     outcome: "failed",
     reason: "boom",
   });
+});
+
+Deno.test("runner: a separate-extension tracker on a v3 datastore with no serve publishes in the write's process through the publisher's publish, bounded as the shipped trackers are", async () => {
+  const alone = seams({
+    repoKind: () => Promise.resolve("v3" as const),
+    env: () => ({ HOME: "/home/me", SWAMP_SERVE_URL: "" }),
+  });
+  const rm = runModelStub({ ok: true });
+  assertEquals(
+    await swampPublishRunner(alone)({ ...CALL, runModel: rm.runModel }),
+    { outcome: "published" },
+  );
+  assertEquals(rm.calls, [{
+    definition: "notes-pub",
+    method: "publish",
+    arguments: {
+      workItem: ITEM,
+      quiet: true,
+      timeLimit: 30,
+      requestTimeout: 10,
+    },
+  }]);
+  assertEquals(alone.calls, []);
+
+  // With a serve to take it, and on v2, the child publishes as before.
+  for (const kind of ["v3", "repo"] as const) {
+    const s = seams({ repoKind: () => Promise.resolve(kind) });
+    const other = runModelStub({ ok: true });
+    await swampPublishRunner(s)({ ...CALL, runModel: other.runModel });
+    assertEquals(other.calls, [], kind);
+    assertEquals(s.calls.length, 1, kind);
+  }
+});
+
+Deno.test("runner: in the write's process, a tracker swamp will not run is not published, saying why; past the limit it did not finish", async () => {
+  const alone = () =>
+    seams({
+      repoKind: () => Promise.resolve("v3" as const),
+      env: () => ({ HOME: "/home/me" }),
+    });
+  const refused = runModelStub({
+    ok: false,
+    error: {
+      message: `${PUBLISH_NOT_RUN} swamp will not run tracker 'notes' from ` +
+        'stagecraft in this process (Extension "@swamp/stagecraft" cannot ' +
+        "invoke ...)",
+    },
+  });
+  const outcome = await swampPublishRunner(alone())({
+    ...CALL,
+    runModel: refused.runModel,
+  });
+  assertEquals(outcome.outcome, "not_run");
+  assert(
+    outcome.reason?.startsWith("swamp will not run tracker 'notes'"),
+    outcome.reason,
+  );
+  assert(outcome.reason?.includes("run publish after the write"));
+
+  // The marker only counts leading the message: quoted by a tracker's own
+  // failure, it is a failure.
+  const quoted = runModelStub({
+    ok: false,
+    error: {
+      message: `tracker 'notes' failed its comment: ${PUBLISH_NOT_RUN} x`,
+    },
+  });
+  assertEquals(
+    (await swampPublishRunner(alone())({ ...CALL, runModel: quoted.runModel }))
+      .outcome,
+    "failed",
+  );
+
+  const late = runModelStub({
+    ok: false,
+    error: { message: `${PUBLISH_LIMIT_REACHED} (30s): its comment` },
+  });
+  assertEquals(
+    await swampPublishRunner(alone())({ ...CALL, runModel: late.runModel }),
+    { outcome: "timed_out", seconds: 30 },
+  );
 });
 
 Deno.test("datastoreIsV3: format 3 inside the datastore block, and only there", () => {

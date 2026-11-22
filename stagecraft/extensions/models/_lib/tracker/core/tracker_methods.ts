@@ -1170,7 +1170,7 @@ function never(): never {
   throw new Error("the ledger already holds this write");
 }
 
-const publishArguments = z.object({
+export const publishArguments = z.object({
   workItem: z.string().min(1).describe(
     "The work item's name (its key); its externalRefs name the ticket",
   ),
@@ -1225,7 +1225,7 @@ function limitedContext(
  * how it went in one line, and the tracker's own lines would fill its short
  * output.
  */
-function quietContext(ctx: TrackerContext): TrackerContext {
+export function quietContext(ctx: TrackerContext): TrackerContext {
   const logger = {
     info(message: string, props?: Record<string, unknown>) {
       if (message !== "{summary}") ctx.logger.info(message, props);

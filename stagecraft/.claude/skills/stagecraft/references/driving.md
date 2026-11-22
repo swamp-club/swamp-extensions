@@ -1067,10 +1067,11 @@ the reason; run it again once the reason is fixed, and it carries on from what
 was delivered.
 
 On a repository whose datastore is v3, which one process writes at a time, a
-write to a work item on a tracker written as a separate extension can publish
-only through a serve (`SWAMP_SERVE_URL` set where the write runs). Otherwise it
-says `not published` and why: run publish after it. The trackers stagecraft
-ships publish inside the write, on any datastore.
+write publishes inside its own process, for the trackers stagecraft ships and
+for one written as a separate extension alike. The exception is a tracker
+installed from the registry in another collective, which swamp will not run from
+stagecraft (swamp #4997): the write says `not published` and why, and only then
+do you run publish after it.
 
 A write that runs on an enrolled worker (a workflow step placed there) has no
 repository to publish in, so it publishes through the serve `SWAMP_SERVE_URL`

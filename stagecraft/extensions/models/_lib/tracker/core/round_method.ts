@@ -309,7 +309,7 @@ async function definitionIdOf(
 }
 
 /** A record of another instance, by name, at its latest version. */
-async function readRecord(
+export async function readRecord(
   ctx: TrackerContext,
   instance: string,
   spec: string,
@@ -459,7 +459,7 @@ export async function runRound(
 }
 
 /** The record of a run a round could not plan: stopped, with no calls. */
-async function writeStopped(
+export async function writeStopped(
   ctx: TrackerContext,
   args: RoundArguments,
   error: unknown,

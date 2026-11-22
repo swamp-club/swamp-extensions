@@ -16,7 +16,12 @@
 import { z } from "npm:zod@4.6.7";
 import type { MethodOutput } from "../../engine/tracker.ts";
 import { describedOf } from "./publish_rounds.ts";
-import { roundArguments, roundResource, runRound } from "./round_method.ts";
+import {
+  roundArguments,
+  roundResource,
+  type RoundTarget,
+  runRound,
+} from "./round_method.ts";
 import { describeAdapter } from "./operations.ts";
 import {
   type TrackerContext,
@@ -50,17 +55,26 @@ export function trackerModelMethods(options: TrackerModelOptions) {
         args: z.infer<typeof roundArguments>,
         ctx: TrackerContext,
       ): Promise<MethodOutput> => {
-        const instance = ctx.definition?.name;
-        if (instance === undefined) {
-          throw new Error("this method context has no definition name");
-        }
-        return await runRound(args, ctx, () => ({
-          options,
-          described: describedOf(options, ctx),
-          tracker: { instance, name: options.tracker },
-          conformance: describeAdapter(options.adapter(ctx)),
-        }));
+        return await runRound(args, ctx, () => roundTarget(options, ctx));
       },
     },
+  };
+}
+
+/** The round target of a tracker stagecraft ships: it plays both parts,
+ * planning the rounds and making the calls. */
+export function roundTarget(
+  options: TrackerModelOptions,
+  ctx: TrackerContext,
+): RoundTarget {
+  const instance = ctx.definition?.name;
+  if (instance === undefined) {
+    throw new Error("this method context has no definition name");
+  }
+  return {
+    options,
+    described: describedOf(options, ctx),
+    tracker: { instance, name: options.tracker },
+    conformance: describeAdapter(options.adapter(ctx)),
   };
 }

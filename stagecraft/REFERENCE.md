@@ -1789,10 +1789,14 @@ swamp behavior create @swamp/stagecraft/factory team \
 A repository on a v3 datastore (`format: 3`) takes one writing process at a
 time, so nothing else can write while the write runs. A tracker stagecraft ships
 publishes in the write's own process there, as everywhere. A tracker written as
-a separate extension publishes through the serve `SWAMP_SERVE_URL` names, which
-works when writes go through that serve (the serve takes the publish itself);
-with no `SWAMP_SERVE_URL`, the write says it did not publish, and you run
-publish after it.
+a separate extension publishes through the serve `SWAMP_SERVE_URL` names, when
+it is set (the serve takes the publish itself); with no `SWAMP_SERVE_URL`, it
+publishes in the write's own process too, through the publisher's `publish`
+method, bounded the same way (30 s, 10 s a call). swamp refuses that for a
+tracker installed from the registry in another collective (swamp #4997): the
+write says it did not publish and why, and you run publish after it. A tracker
+in the repository's own extensions, or added with `swamp extension source add`,
+publishes.
 
 On an enrolled worker (a workflow step placed there) the method has no
 repository, so it publishes through the serve `SWAMP_SERVE_URL` names. A step
@@ -1939,6 +1943,9 @@ with the reason if it stopped (a tracker error, a refused work item) or did not
 finish; run it again and it carries on from what was delivered. Its writes are
 those of the method it stands for, in the same order. Every tracker model, and
 the publisher, has `round`; every tracker model has `describe` and `operate`.
+The publisher also has `publish`: the same run in its own process, calling the
+tracker's `operate` through `runModel`, which a write runs on a v3 datastore
+with no serve. To publish by hand, run the workflow.
 See [DESIGN.md](DESIGN.md), "Planned rounds".
 
 ## Moving work to another tracker

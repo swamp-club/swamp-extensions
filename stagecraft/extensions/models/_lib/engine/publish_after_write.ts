@@ -21,10 +21,11 @@ import {
 
 // ---------------------------------------------------------------------------
 // Publishing after a write (swamp-club #4916; DESIGN.md, "The publisher").
-// A work-item write that committed journal events runs the shipped
-// publish-work-item workflow on each tracker instance with events waiting,
-// in a separate swamp process: the swamp binary running the method, on the
-// same repository. The engine still calls no tracker and imports no tracker
+// A work-item write that committed journal events publishes to each tracker
+// instance with events waiting: in its own process through runModel (the
+// trackers stagecraft ships; a publisher on a v3 datastore with no serve,
+// #4996), or with the shipped publish-work-item workflow in a separate swamp
+// process: the swamp binary running the method, on the same repository. The engine still calls no tracker and imports no tracker
 // code; it names one workflow. swamp locks per instance, and publish only
 // reads the work item, so the write's own lock does not stand in its way.
 //
@@ -52,6 +53,13 @@ export const PUBLISH_REQUEST_TIMEOUT_MS = 10_000;
  * time limit, so the write says it did not finish rather than that it
  * failed. The tracker side throws them (tracker_methods.ts, publish). */
 export const PUBLISH_LIMIT_REACHED = "publish ran past its time limit";
+
+/** The words that start a publisher's publish failure when it cannot run in
+ * this process at all (swamp's runModel will not run the tracker from
+ * stagecraft: a tracker installed from another collective), so the write
+ * says it did not publish rather than that the publish failed. The tracker
+ * side throws them (publish_in_process.ts). */
+export const PUBLISH_NOT_RUN = "publish cannot run in this process:";
 
 /** swamp's runModel, as a method context gives it: it runs another model's
  * method in this process, and reports a failure as a value. */
@@ -168,9 +176,9 @@ export function publishRoute(
         "worker host, or run @swamp/stagecraft/publish in an unplaced step " +
         "after the write"
       : "this repository's datastore is v3, which one process writes at a " +
-        "time, so nothing can publish while the write runs: run publish " +
-        "after it, or run writes through a serve with SWAMP_SERVE_URL set " +
-        "in its environment",
+        "time, and this method has no runModel to publish in its own " +
+        "process: run publish after it, or run writes through a serve with " +
+        "SWAMP_SERVE_URL set in its environment",
   };
 }
 
@@ -276,10 +284,14 @@ export const realSeams: PublishSeams = {
 /** The runner a write publishes with. A tracker stagecraft ships, where the
  * method has its repository, publishes in the write's own process through
  * runModel: on a v3 datastore that is the one process that may write, and
- * it is quicker everywhere. A tracker written as a separate extension
- * (runModel refuses another extension's model) and a write on an enrolled
- * worker (runModel is not available there) run publish-work-item with the
- * swamp binary running this method instead. */
+ * it is quicker everywhere. A tracker written as a separate extension runs
+ * publish-work-item with the swamp binary running this method, on the
+ * repository or through SWAMP_SERVE_URL, and so does a write on an enrolled
+ * worker (runModel is not available there). On a v3 datastore with no
+ * SWAMP_SERVE_URL a child has nowhere to go, so the publisher's own publish
+ * runs in this process through runModel instead (swamp-club #4996); swamp
+ * refuses that for a tracker installed from another collective, and the
+ * write says it did not publish. */
 export function swampPublishRunner(
   seams: PublishSeams = realSeams,
 ): PublishRunner {
@@ -293,6 +305,16 @@ export function swampPublishRunner(
     ) {
       return await publishInProcess(call.runModel, call);
     }
+    const env = seams.env();
+    if (
+      call.runModel !== undefined && kind === "v3" &&
+      (env.SWAMP_SERVE_URL ?? "") === ""
+    ) {
+      // A tracker written as a separate extension, on a v3 datastore with no
+      // serve to take a child's publish: the publisher's own publish, in
+      // this process (swamp-club #4996).
+      return await publishInProcess(call.runModel, call);
+    }
     const binary = seams.execPath();
     const name = binary.split(/[\\/]/).at(-1) ?? "";
     if (/^deno(\.exe)?$/i.test(name)) {
@@ -302,7 +324,6 @@ export function swampPublishRunner(
           "swamp to publish with: run publish",
       };
     }
-    const env = seams.env();
     const route = publishRoute(call.repoDir, kind, env);
     if ("notRun" in route) return { outcome: "not_run", reason: route.notRun };
     const childEnv = Object.fromEntries(
@@ -362,13 +383,27 @@ async function publishInProcess(
   runModel: RunModel,
   call: PublishCall,
 ): Promise<Omit<PublishOutcome, "instance">> {
-  const failed = (message: string): Omit<PublishOutcome, "instance"> =>
-    message.includes(PUBLISH_LIMIT_REACHED)
-      ? {
+  const failed = (message: string): Omit<PublishOutcome, "instance"> => {
+    if (message.includes(PUBLISH_LIMIT_REACHED)) {
+      return {
         outcome: "timed_out",
         seconds: Math.round(PUBLISH_IN_PROCESS_LIMIT_MS / 1000),
-      }
-      : { outcome: "failed", reason: oneLine(message) };
+      };
+    }
+    // runModel gives the publisher's own message: the marker leads it, so a
+    // tracker failure that quotes the words stays a failure.
+    if (message.startsWith(PUBLISH_NOT_RUN)) {
+      return {
+        outcome: "not_run",
+        reason:
+          `${
+            oneLine(message.slice(PUBLISH_NOT_RUN.length))
+          }: run publish after the write, or run writes through a serve ` +
+          "with SWAMP_SERVE_URL set in its environment",
+      };
+    }
+    return { outcome: "failed", reason: oneLine(message) };
+  };
   try {
     const result = await runModel({
       definition: call.instance,

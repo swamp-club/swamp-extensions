@@ -23,10 +23,14 @@ two tickets are comments. Nor does publishing after each write: a work-item
 write runs `publish-work-item` on the publisher, in a child swamp process, and
 `publish` with no work item lists the work items with events waiting from the
 publisher's own records, so your tracker answers the same `operate` calls
-either way. One difference from the trackers stagecraft ships, which publish
-inside the write: on a repository whose datastore is v3 (one writing process at
-a time) and with no serve, a write cannot publish to yours, says so, and the
-driver runs publish after it.
+either way. On a repository whose datastore is v3 (one writing process at a
+time) with no serve, the write publishes inside its own process instead,
+calling your `operate` through swamp's `runModel`, with each call cut off after
+10 s and the whole publish after 30 s; bound your own requests well inside
+that. swamp runs your tracker that way only when it is in the repository's own
+extensions or added with `swamp extension source add`: one installed from the
+registry in another collective is refused (swamp #4997), and there a write says
+it did not publish, and the driver runs publish after it.
 
 A complete, working example is `examples/notes-tracker` in stagecraft's
 repository: a tracker that keeps its tickets in its own swamp data, so it runs

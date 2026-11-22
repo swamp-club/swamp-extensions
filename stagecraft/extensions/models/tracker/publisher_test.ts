@@ -34,6 +34,10 @@ import {
 } from "../_lib/tracker/core/tracker_methods.ts";
 import { RoundRecordSchema } from "../_lib/tracker/core/round_method.ts";
 import { model as publisher } from "./publisher.ts";
+import {
+  PUBLISH_LIMIT_REACHED,
+  PUBLISH_NOT_RUN,
+} from "../_lib/engine/tracker.ts";
 
 // The publisher against a tracker written as a separate extension: a model
 // with only describe and operate, here over an in-memory tracker. The
@@ -379,4 +383,251 @@ Deno.test("publisher: a tracker's answer that breaks the contract stops the run,
     ),
     (error as Error).message,
   );
+});
+
+// ---------------------------------------------------------------------------
+// The publisher's publish (swamp-club #4996): the same run in its own
+// process, the tracker's operate called through runModel, as a work-item
+// write runs it on a v3 datastore with no serve.
+// ---------------------------------------------------------------------------
+
+/** The publisher's context with a runModel that runs the tracker's operate,
+ * as swamp's does in the write's process; `answer` replaces what it does. */
+function withRunModel(
+  swamp: FakeSwamp,
+  tracker: ReturnType<typeof external>,
+  answer?: (
+    options: { definition: string; arguments?: Record<string, unknown> },
+  ) => Promise<{ ok: boolean; error?: { message: string } }> | undefined,
+) {
+  const calls: string[] = [];
+  const runModel = async (
+    options: {
+      definition: string;
+      method: string;
+      arguments?: Record<string, unknown>;
+    },
+  ) => {
+    calls.push(`${options.definition}.${options.method}`);
+    const own = answer?.(options);
+    if (own !== undefined) return await own;
+    await call(tracker.model.operate, swamp.context(EXTERNAL), {
+      ...options.arguments,
+    });
+    return { ok: true };
+  };
+  return {
+    calls,
+    ctx: Object.assign(swamp.context(PUBLISHER), { runModel }),
+  };
+}
+
+async function publishing(swamp: FakeSwamp) {
+  setup(swamp);
+  const tracker = external();
+  await tracker.model.describe.execute({}, swamp.context(EXTERNAL));
+  const item = await trackedItem(swamp, { acme: "a-1" });
+  await item.advance("submit");
+  return { tracker, item };
+}
+
+Deno.test("publisher publish: delivers in its own process what the workflow delivers, calling operate through runModel, and a re-run delivers only what is new", async () => {
+  const swamp = fakeSwamp();
+  const { tracker, item } = await publishing(swamp);
+  const { calls, ctx } = withRunModel(swamp, tracker);
+  await call(publisher.methods.publish, ctx, {
+    workItem: TRACKED_ITEM,
+    quiet: true,
+  });
+  assertEquals(tracker.writes, [
+    "comment a-1: **tracked-abcdefgh** started in factory `tracked-factory`, at stage **write**.",
+    "comment a-1: **tracked-abcdefgh** entered **review** (cycle 1) by `submit`.",
+    "comment a-1: **tracked-abcdefgh** is waiting on a person in **review**:",
+    "status a-1: Review",
+  ]);
+  assert(calls.length > 0 && calls.every((c) => c === `${EXTERNAL}.operate`));
+  assert(
+    swamp.resources.get(PUBLISHER)?.has(`cursor-${TRACKED_ITEM}`),
+    "the publisher keeps the cursor",
+  );
+
+  await item.approve("ship-approval");
+  await item.advance("ship");
+  await call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM });
+  assertEquals(tracker.writes.length, 7);
+  await call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM });
+  assertEquals(tracker.writes.length, 7, "nothing new");
+});
+
+Deno.test("publisher publish: a tracker swamp will not run from stagecraft fails with the not-run marker and writes nothing", async () => {
+  const swamp = fakeSwamp();
+  const { tracker } = await publishing(swamp);
+  const { ctx } = withRunModel(swamp, tracker, () =>
+    Promise.resolve({
+      ok: false,
+      error: {
+        message: 'Extension "@swamp/stagecraft" cannot invoke behavior ' +
+          'type "@acme/t/t" from extension "@acme/t" — add "@acme/t" to ' +
+          "dependencies in manifest.yaml.",
+      },
+    }));
+  const error = await assertRejects(() =>
+    call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM })
+  );
+  const message = (error as Error).message;
+  assert(message.startsWith(PUBLISH_NOT_RUN), message);
+  assert(message.includes("swamp #4997"), message);
+  assertEquals(tracker.writes, []);
+  // The run's round record says it stopped, as any early stop does.
+  const rounds = [...swamp.resources.get(PUBLISHER)?.entries() ?? []].filter((
+    [name],
+  ) => name.startsWith("round-publish-"));
+  assertEquals(rounds.length, 1);
+  const stopped = RoundRecordSchema.parse(rounds[0][1].at(-1));
+  assert(stopped.error?.includes("swamp #4997"), stopped.error);
+  assertEquals([stopped.ops, stopped.reads], [[], []]);
+});
+
+Deno.test("publisher publish: a tracker's own failure that uses swamp's words is a failure, not a refusal", async () => {
+  const swamp = fakeSwamp();
+  const { tracker } = await publishing(swamp);
+  const { ctx } = withRunModel(swamp, tracker, () =>
+    Promise.resolve({
+      ok: false,
+      error: {
+        message: 'upstream said: Extension "x" cannot invoke y from ' +
+          'extension "z"',
+      },
+    }));
+  const error = await assertRejects(() =>
+    call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM })
+  );
+  const message = (error as Error).message;
+  assert(!message.startsWith(PUBLISH_NOT_RUN), message);
+  assert(message.includes(`'${EXTERNAL}' failed its`), message);
+});
+
+Deno.test("publisher publish: a time limit too long for a timer is no limit, not an instant one", async () => {
+  const swamp = fakeSwamp();
+  const { tracker } = await publishing(swamp);
+  const { ctx } = withRunModel(swamp, tracker);
+  await call(publisher.methods.publish, ctx, {
+    workItem: TRACKED_ITEM,
+    timeLimit: 10 ** 9,
+    requestTimeout: 10 ** 9,
+  });
+  assertEquals(tracker.writes.length, 4, tracker.writes.join("\n"));
+});
+
+Deno.test("publisher publish: an operate that throws stops the run, and the check says why", async () => {
+  const swamp = fakeSwamp();
+  const { tracker } = await publishing(swamp);
+  const { ctx } = withRunModel(
+    swamp,
+    tracker,
+    () => Promise.resolve({ ok: false, error: { message: "boom" } }),
+  );
+  const error = await assertRejects(() =>
+    call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM })
+  );
+  assert(
+    (error as Error).message.includes(`'${EXTERNAL}' failed its`),
+    (error as Error).message,
+  );
+  assert((error as Error).message.includes("boom"));
+});
+
+Deno.test("publisher publish: an operate that does not answer stops at the request timeout; one past the time limit fails with the limit marker; the next publish carries on", async () => {
+  const swamp = fakeSwamp();
+  const { tracker } = await publishing(swamp);
+  // Never answers.
+  const stalled = withRunModel(swamp, tracker, () => new Promise(() => {}));
+  let started = Date.now();
+  const late = await assertRejects(() =>
+    call(publisher.methods.publish, stalled.ctx, {
+      workItem: TRACKED_ITEM,
+      timeLimit: 5,
+      requestTimeout: 0.05,
+    })
+  );
+  assert(Date.now() - started < 2_000, `took ${Date.now() - started} ms`);
+  assert(
+    /did not answer its fetch_issue in 0\.05s/.test((late as Error).message),
+    (late as Error).message,
+  );
+  assert(!(late as Error).message.startsWith(PUBLISH_LIMIT_REACHED));
+
+  started = Date.now();
+  const limit = await assertRejects(() =>
+    call(publisher.methods.publish, stalled.ctx, {
+      workItem: TRACKED_ITEM,
+      timeLimit: 0.05,
+      requestTimeout: 10,
+    })
+  );
+  assert(Date.now() - started < 2_000, `took ${Date.now() - started} ms`);
+  assert(
+    (limit as Error).message.startsWith(PUBLISH_LIMIT_REACHED),
+    (limit as Error).message,
+  );
+  assertEquals(tracker.writes, []);
+
+  // Each answer slow, but the whole publish past its limit after the first.
+  let first = true;
+  const slow = withRunModel(swamp, tracker, (options) => {
+    if (first) {
+      first = false;
+      return undefined;
+    }
+    return new Promise((resolve) =>
+      setTimeout(async () => {
+        await call(tracker.model.operate, swamp.context(EXTERNAL), {
+          ...options.arguments,
+        });
+        resolve({ ok: true });
+      }, 200)
+    );
+  });
+  const partly = await assertRejects(() =>
+    call(publisher.methods.publish, slow.ctx, {
+      workItem: TRACKED_ITEM,
+      timeLimit: 0.1,
+    })
+  );
+  assert((partly as Error).message.startsWith(PUBLISH_LIMIT_REACHED));
+  // Let the abandoned call finish, as swamp would not.
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  const { ctx } = withRunModel(swamp, tracker);
+  await call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM });
+  assertEquals(tracker.writes.length, 4, tracker.writes.join("\n"));
+});
+
+Deno.test("publisher publish: refuses with the not-run marker where the context has no runModel", async () => {
+  const swamp = fakeSwamp();
+  await publishing(swamp);
+  const error = await assertRejects(() =>
+    call(publisher.methods.publish, swamp.context(PUBLISHER), {
+      workItem: TRACKED_ITEM,
+    })
+  );
+  assert((error as Error).message.startsWith(PUBLISH_NOT_RUN));
+});
+
+Deno.test("publisher publish: a runModel that throws is the call failing: the run stops with its record stopped", async () => {
+  const swamp = fakeSwamp();
+  const { tracker } = await publishing(swamp);
+  const { ctx } = withRunModel(
+    swamp,
+    tracker,
+    () => Promise.reject(new Error("socket closed")),
+  );
+  const error = await assertRejects(() =>
+    call(publisher.methods.publish, ctx, { workItem: TRACKED_ITEM })
+  );
+  assert((error as Error).message.includes("socket closed"));
+  const rounds = [...swamp.resources.get(PUBLISHER)?.entries() ?? []].filter((
+    [name],
+  ) => name.startsWith("round-publish-"));
+  const stopped = RoundRecordSchema.parse(rounds[0][1].at(-1));
+  assert(stopped.error?.includes("socket closed"), stopped.error);
 });

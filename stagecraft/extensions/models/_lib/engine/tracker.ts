@@ -42,7 +42,10 @@ export {
   isShippedKind,
   TRACKER_CONTRACT_VERSION,
 } from "./tracker_binding.ts";
-export { PUBLISH_LIMIT_REACHED } from "./publish_after_write.ts";
+export {
+  PUBLISH_LIMIT_REACHED,
+  PUBLISH_NOT_RUN,
+} from "./publish_after_write.ts";
 export {
   checkPinned,
   type DataReadingContext,

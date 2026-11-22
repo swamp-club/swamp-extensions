@@ -34,7 +34,8 @@ import {
   type TrackerModelOptions,
 } from "./tracker_methods.ts";
 import { markDuplicateInRounds, publishInRounds } from "./publish_rounds.ts";
-import { trackerModelMethods } from "./tracker_model.ts";
+import { roundTarget, trackerModelMethods } from "./tracker_model.ts";
+import { publishInProcess, type RunModelFn } from "./publish_in_process.ts";
 import { type RoundArguments, RoundRecordSchema } from "./round_method.ts";
 
 // ---------------------------------------------------------------------------
@@ -261,10 +262,11 @@ type Tracker = ReturnType<typeof tracker>;
 
 /**
  * How a scenario publishes: through the method, in planned rounds
- * in-process, or as the shipped workflow drives it (round and operate
- * method calls).
+ * in-process, as the shipped workflow drives it (round and operate
+ * method calls), or as a publisher's publish drives them in its own process
+ * (operate through runModel, swamp-club #4996).
  */
-type Way = "method" | "rounds" | "workflow";
+type Way = "method" | "rounds" | "workflow" | "in-process";
 
 /**
  * What the shipped workflow does, as method calls: a round, then each of
@@ -335,6 +337,22 @@ async function publish(
         ctx,
         { kind: "publish", workItem: TRACKED_ITEM },
         `run-${runs}`,
+      );
+    } else if (way === "in-process") {
+      runs++;
+      const runModel: RunModelFn = async (options) => {
+        const method = t.model.operate;
+        await method.execute(
+          method.arguments.parse(options.arguments) as never,
+          ctx,
+        );
+        return { ok: true };
+      };
+      await publishInProcess(
+        ctx,
+        runModel,
+        { workItem: TRACKED_ITEM, run: `run-${runs}` },
+        () => roundTarget(t.options, ctx),
       );
     } else {
       await publishInRounds(ctx, { workItem: TRACKED_ITEM }, t.options);
@@ -472,7 +490,9 @@ const updating = Deno.permissions.querySync({
       variable: "UPDATE_TRACES",
     }).state === "granted" && Deno.env.get("UPDATE_TRACES") === "1";
 
-for (const way of ["method", "rounds", "workflow"] as const) {
+for (
+  const way of ["method", "rounds", "workflow", "in-process"] as const
+) {
   Deno.test(`publish traces (${way}): each scenario writes exactly what publish wrote before rounds`, async () => {
     const actual = await traces(way);
     if (updating && way === "method") {

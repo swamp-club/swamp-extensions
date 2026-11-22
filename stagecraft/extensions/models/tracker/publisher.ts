@@ -23,9 +23,15 @@ import {
 } from "../_lib/tracker/core/round_method.ts";
 import {
   prefixArgument,
+  publishArguments,
+  quietContext,
   type TrackerContext,
   trackerResources,
 } from "../_lib/tracker/core/tracker_methods.ts";
+import {
+  publishInProcess,
+  type RunModelFn,
+} from "../_lib/tracker/core/publish_in_process.ts";
 
 // ---------------------------------------------------------------------------
 // The publisher (swamp-club #3274): publishes work items to a tracker
@@ -83,12 +89,18 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it.
   type: "@swamp/stagecraft/publisher",
-  version: "2026.11.12.1",
+  version: "2026.11.22.1",
   upgrades: [
     {
       toVersion: "2026.11.12.1",
       description: "Rebind (#3292): an adopt round and the rebind resource " +
         "(no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.22.1",
+      description: "A publish method, which a work-item write runs on a v3 " +
+        "datastore with no serve (#4996) (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -115,6 +127,27 @@ export const model = {
           ctx,
           () => externalTarget(ctx, trackerOf(ctx), statuses),
         ),
+    },
+    publish: {
+      description:
+        "Publish a work item to the tracker in this process, as a work-item write does on a v3 datastore with no serve (swamp-club #4996): the publish-work-item workflow's rounds, calling the tracker's operate through runModel. To publish by hand, run @swamp/stagecraft/publish-work-item",
+      arguments: publishArguments,
+      execute: async (
+        args: z.infer<typeof publishArguments>,
+        ctx: TrackerContext,
+      ): Promise<MethodOutput> => {
+        const used = args.quiet === true ? quietContext(ctx) : ctx;
+        return await publishInProcess(
+          used,
+          (ctx as { runModel?: RunModelFn }).runModel,
+          {
+            workItem: args.workItem,
+            timeLimit: args.timeLimit,
+            requestTimeout: args.requestTimeout,
+          },
+          () => externalTarget(used, trackerOf(used), statuses),
+        );
+      },
     },
   },
 };

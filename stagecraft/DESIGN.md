@@ -2387,12 +2387,13 @@ The contract:
 - **The state piece makes no network calls.** Only adapters talk to a tracker.
   The work-item type and its runtime make no network call. Since #4916 a
   work-item write, after it commits, runs its tracker's `publish` in its own
-  process through swamp's `runModel` (a tracker stagecraft ships), or the
-  shipped publish-work-item workflow in a separate swamp process (a tracker
-  written as a separate extension, or on a worker), and either may reach the
-  tracker. A slow tracker holds the work item's lock while it runs: through
-  `runModel` for at most 30 s, each request at most 10 s (the publish bounds
-  itself: the 2026-11-21 entry for #4983), or up to the child's 90 s bound. It never fails one of the work item's writes: the write is committed
+  process through swamp's `runModel` (a tracker stagecraft ships, and since
+  #4996 a publisher on a v3 datastore with no serve), or the shipped
+  publish-work-item workflow in a separate swamp process (a tracker written as
+  a separate extension, or on a worker), and either may reach the tracker. A
+  slow tracker holds the work item's lock while it runs: through `runModel` for
+  at most 30 s, each request at most 10 s (the publish bounds itself: the
+  2026-11-21 entry for #4983), or up to the child's 90 s bound. It never fails one of the work item's writes: the write is committed
   before the publish starts, and a failed publish is reported, not thrown (see
   the 2026-11-19 entry for #4916).
 - **One writer per tracker field.** An adapter's `set_status` is the only code
@@ -3019,10 +3020,24 @@ publishes one of two ways:
   writing process at a time and the method's process holds it, so a child
   `--repo-dir` run would wait out the lock (measured: it blocked until
   stopped); there the child goes through `SWAMP_SERVE_URL` too, which the serve
-  running the method takes in its own process (measured: 0.4 s). With neither,
-  the write says it did not publish. The child is bounded at 90 s, above
-  swamp's 60 s lock timeout, and stopped with SIGTERM past it; the ledger makes
-  the next run safe.
+  running the method takes in its own process (measured: 0.4 s). The child is
+  bounded at 90 s, above swamp's 60 s lock timeout, and stopped with SIGTERM
+  past it; the ledger makes the next run safe.
+- **A tracker written as a separate extension, on a v3 datastore with no
+  `SWAMP_SERVE_URL`** (#4996), where a child has nowhere to go: the
+  publisher's own `publish` method, in the write's process through `runModel`,
+  with the shipped trackers' `quiet`, `timeLimit: 30` and `requestTimeout: 10`.
+  It makes the run publish-work-item makes as jobs (`publish_in_process.ts`):
+  a round, the tracker's `operate` through `runModel` for each planned write in
+  order, each only after the one before succeeded, the read, the next round,
+  to the workflow's 12, and the check. Each `operate` is raced against the
+  time it may take, since neither `runModel` nor a tracker's own code takes
+  stagecraft's signal; a call that loses stops the run with its round record
+  stopped, never another round. The limits bound the tracker's calls only: a
+  round past the limit still runs, to record what the last calls delivered,
+  and the run stops only if it plans more. swamp refuses `runModel` for a tracker
+  installed from another collective (swamp #4997), and the write says it did
+  not publish, naming the issue. With no `runModel` either, it says so too.
 
 The write prints one line per publish (published, failed with the reason, did
 not finish, or not run) and logs the same as `publish` in its structured status;
@@ -3734,6 +3749,77 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-11-22: a write publishes to a separate-extension tracker on a v3 datastore with no serve (swamp-club #4996)
+
+**Decision.** On a v3 datastore with no `SWAMP_SERVE_URL`, a work-item write
+bound to a tracker written as a separate extension publishes in its own
+process: it runs the publisher's new `publish` method through `runModel`,
+which drives publish-work-item's rounds and calls the tracker's `operate`
+through `runModel` ("Publishing after each write", above). It is bounded as the
+shipped trackers are (#4983): 30 s for the publish and 10 s an `operate`, each
+raced, a lost race stopping the run. v2, a v3 repository with
+`SWAMP_SERVE_URL`, and enrolled workers keep the child publish-work-item run.
+This narrows the gap 4916 accepted (its entry, below): the trackers it leaves
+out are those installed from the registry in another collective.
+
+**Why.** v3 becomes swamp's default datastore format, and the child cannot run
+on a local v3 repository while the write holds the one writer lease: a nested
+swamp joins a parent's per-model locks (`SWAMP_LOCK_HOLDER_TOKENS`), not its v3
+lease, so it waits 60 s and exits 75 (swamp #4998, beside #4993). `runModel`
+runs in the write's process under its lease. Its check (swamp core,
+`ModelInvocationService`) skips a caller that is not a pulled extension
+entirely, allows a target that is not one either, and otherwise needs the
+target in the caller's manifest `dependencies` or the same collective, reading
+only the caller's manifest (swamp #4997). Measured on swamp 7b758e05 with a
+pulled @swamp/stagecraft 2026.11.21.3 and probe extensions: a runModel to a
+model in the repository's own `extensions/` answered ok in about 10 ms on v2
+and v3; one to a model pulled under another collective was refused on both
+("Extension "@swamp/stagecraft" cannot invoke behavior type ... add ... to
+dependencies in manifest.yaml"). A tracker author can do nothing about the
+refusal: stagecraft would have to list every tracker.
+
+Measured, on the same build: a method that raced a `runModel` call stalled on
+a socket that never answers against a 2 s timer returned at 2.0 s, swamp exited
+at 2.4 s, the abandoned call wrote nothing, and the next writer took its lease
+in 0.38 s; a record a nested `runModel` wrote is read back at once in the same
+v3 process. With stagecraft installed as a user has it (the pulled layout,
+this change copied in), a `start` bound to the notes tracker on a local v3
+repository went from `not published to tracker 'notes-pub': this repository's
+datastore is v3 ...` in 467 ms to `published to tracker 'notes-pub'` in
+651 ms; with the notes tracker pulled under another collective it says `not
+published ...: swamp will not run tracker 'notes' from stagecraft in this
+process, since it is installed from another collective (swamp #4997): run
+publish after the write, or run writes through a serve with SWAMP_SERVE_URL
+set in its environment`, logging swamp's own words. The integration suite runs
+stagecraft as a source, which `runModel` never checks, so it covers the
+allowed path only.
+
+**Concurrent writes (swamp #4992: `runModel` takes no lock on its target).**
+On a local v3 repository one process writes at a time and a write's publishes
+run one after another, so nothing runs unlocked at once. A write that a serve
+with no `SWAMP_SERVE_URL` runs now takes this route too, and a serve runs
+methods at once. Every record the publish writes is keyed by the work item or
+its ticket: on the publisher `cursor-<key>`, `delivery-publish-*-<key>-<v>...`,
+`ticket-<id>` and the run's own `round-publish-<run>`, and on the tracker its
+`answer-...` records, named after those. The sweep's record is the only shared
+one, and a write's publish passes no sweep. So two writes on different work
+items share no record, and two on one work item are serialised by its own
+lock; this is the exposure the shipped trackers' `runModel` publish has had
+since #4916. What a tracker keeps in its own records is its author's. No guard
+is added. An `operate` that loses its race keeps running until the process
+exits; in a serve, a long-lived process, it may finish late. An answer that
+lands before the next publish is recorded, not repeated; a publish that starts
+before it lands may make that write again, as after a child stopped at its
+90 s (read from the code, not measured).
+
+Alternatives not taken: the in-process route on v2 and through a serve too
+(about 0.6 s a write against 1.2 to 1.4 s), which would widen the #4992
+exposure and give up the child's per-model locks for speed alone; a detached
+child that waits for the lease after the write exits, ruled out in 4916 since
+the write cannot say how it went; loading the tracker's module into the
+write's process, which shares code across extensions; and a target-side
+opt-in or a lease hand-off, which are swamp's (#4997, #4998).
+
 ### 2026-11-21: a publish stops waiting on a tracker that does not answer (swamp-club #4983)
 
 **Decision.** Two bounds on how long a publish holds its locks against a
@@ -4038,7 +4124,9 @@ publish through `runModel` on both formats, locally and in serve. Its limits:
   lists it or both share a collective, and the publisher's rounds call the
   tracker's own `operate`. On a local v3 repository with no serve they do not
   publish after a write; the write says so and the driver runs publish after
-  it. That gap is accepted (Seth).
+  it. That gap is accepted (Seth). Since closed (#4996, the 2026-11-22 entry)
+  for a tracker in the repository's own extensions or added with `extension
+  source add`; one installed from another collective keeps it (swamp #4997).
 - **Workers:** `runModel` answers `ok: false` there, so a worker write keeps the
   child route above.
 - **The v2 race.** `runModel` takes no lock on the tracker instance (swamp core
