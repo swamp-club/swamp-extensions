@@ -14,8 +14,9 @@ delivery ledger that makes every write happen once, the publish cursor, the
 ticket index that claims each ticket for one work item, and snapshots of the
 tickets. Those live on a **publisher** (`@swamp/stagecraft/publisher`), a
 stagecraft model that sits in front of your tracker. The shipped workflows
-(`@swamp/stagecraft/publish` and `publish-work-item`, `claim`, `create`,
-`fetch-issue`, `mark-duplicate`, and `rebind` with its first step `adopt`) plan
+(`@swamp/stagecraft/publish` and `publish-work-item`, `claim` and
+`start-from-ticket`, `create`, `fetch-issue`, `mark-duplicate`, and `rebind`
+with its first step `adopt`) plan
 each step on the publisher and call your `operate` for it. Moving work in flight
 to or from your tracker (`rebind`) needs nothing more from it: the notes on the
 two tickets are comments. Nor does publishing after each write: a work-item

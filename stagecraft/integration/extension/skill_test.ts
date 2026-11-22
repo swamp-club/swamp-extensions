@@ -536,8 +536,7 @@ Deno.test("skill: authoring runs as written, from no factory to a started work i
     "behavior create",
     "serve",
     "create",
-    "claim",
-    "start",
+    "start-from-ticket",
     "status",
   ]);
   await withRepo(async (repo) => {

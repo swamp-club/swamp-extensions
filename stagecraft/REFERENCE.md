@@ -609,19 +609,17 @@ swamp behavior run team validate       # that, the graph, scenarios
 # numbers it with its prefix: team-1.
 swamp behavior run board create --input 'title=Add a list method' \
   --input 'body=Add a list method to the extension.' --input type=feature
-# Reserves the key, the ticket's id, and prints the start command to run.
-swamp behavior run board claim --input issue=team-1 --input factory=team
-
-# A work item, named by that key. The title is kept in its run record:
-# status, the summary and the studio show it beside the key.
-swamp behavior run @swamp/stagecraft/work-item start team-1 \
-  --input factory=team --input 'title=Add a list method' \
-  --input 'externalRefs={"builtin":"team-1","builtin.display":"team-1"}'
+# Claims the ticket and starts its work item, named by the ticket's id
+# (team-1) and tied to the ticket, in one run. The title is kept in its run
+# record: status, the summary and the studio show it beside the key.
+swamp workflow run @swamp/stagecraft/start-from-ticket --input tracker=board \
+  --input issue=team-1 --input factory=team
 swamp behavior run @swamp/stagecraft/work-item status team-1
 ```
 
-`start` also takes any unused name chosen by hand, for work with no ticket.
-`title` is optional: a work item started without one shows its key where a title
+`start` also takes any unused name chosen by hand, for work with no ticket; it
+warns that nothing will be published to the factory's tracker until the work
+item is given a ticket. `title` is optional: a work item started without one shows its key where a title
 would be. A work item with no ticket shows in the studio like any other: its
 card is on the Board, with no ticket id, and its work-item page opens on
 **Now**, with a **Ticket** tab that says it names no ticket. To have a ticket
@@ -990,7 +988,7 @@ the page shows them as the agent saves.
   same tracker shows the same tickets. Opening a card goes to the ticket's page
   (`/f/<factory>/ticket/<id>`): the ticket as the **Ticket** tab shows it, with
   its related tickets linked, and the `swamp workflow run
-  @swamp/stagecraft/claim` command for this factory, with **Copy**. The columns
+  @swamp/stagecraft/start-from-ticket` command for this factory, with **Copy**. The columns
   read what the tracker recorded, never the tracker, and update as tickets are
   filed, claimed and started.
 - **Work item** (`/w/<key>`, from a Board card or the bar's **go to work item**
@@ -1811,8 +1809,32 @@ on workers publishes with an unplaced step after them, which runs on the serve:
 
 ## Start from a ticket
 
-Every tracker adapter has `claim`, which starts a work item from a ticket and
-makes sure the same ticket never starts two at once:
+`@swamp/stagecraft/start-from-ticket` starts a work item from a ticket in one
+run: it claims the ticket, then starts the key the claim reserved, tied to the
+ticket and with its title:
+
+```bash
+swamp workflow run @swamp/stagecraft/start-from-ticket --input tracker=board \
+  --input issue=ext-12 --input factory=team
+```
+
+Its claim is the claim workflow's, under the same run, and its last step runs
+the work item's `start` by type and key, so swamp creates the work item. When
+the ticket's work item is at work already, that step is skipped and the claim
+names the key and stage; a refused claim fails the run at its check and starts
+nothing. Run again after a failure, it starts the same reservation.
+
+A plain `start` of a key a ticket has claimed on the factory's tracker takes the
+ticket from the claim when given no `externalRefs`, and says so
+(`ticket ext-12 from its claim on tracker 'board'`). Refs that name another
+ticket on that tracker are refused, naming the claim, and so is a factory other
+than the one the key was claimed under. So the start command `claim` prints, and
+a start typed by hand, both tie the work item to its ticket. A start that would
+leave the work item with no ticket on the factory's tracker warns that nothing
+will be published there.
+
+Every tracker adapter has `claim`, which reserves the key and makes sure the
+same ticket never starts two work items at once:
 
 ```bash
 swamp behavior run board claim --input issue=ext-12 \
@@ -1847,6 +1869,15 @@ the index record, so read the key with
 `swamp data query 'modelName == "board" && name == "ticket-ext-12"' --select content --single --json`.
 See [DESIGN.md](DESIGN.md), "Start from a ticket".
 
+A work item started without its ticket is given it by `retarget`, finished or
+not: `externalRefs` naming the ticket on the factory's tracker, with its other
+refs kept. A finished work item takes only that, its first ticket on its
+tracker, never a move from one ticket to another. The retarget's publish sends
+the ticket the whole journal, as if the work item had started with it: a note
+that it was linked late, every event, and the status of the stage it is in. It
+also points the ticket's index record at the work item, so a later `claim` of
+the ticket sees it (and, once it has finished, reserves a new key).
+
 ## Tracker workflows
 
 stagecraft ships workflows that drive any tracker the same way, the trackers it
@@ -1857,6 +1888,7 @@ factory is bound to as `tracker` (a tracker stagecraft ships, or a publisher):
 | -------------------------------- | --------------------------------------------------------- | ---------------------------- |
 | `@swamp/stagecraft/publish`      | `workItem` (optional)                                     | `publish-work-item` for that work item, or for each with events waiting |
 | `@swamp/stagecraft/publish-work-item` | `workItem`                                           | the tracker's `publish`      |
+| `@swamp/stagecraft/start-from-ticket` | `issue`, `factory`                                   | `claim`, then the work item's `start` ([above](#start-from-a-ticket)) |
 | `@swamp/stagecraft/claim`        | `issue`, `factory` (optional), `dryRun` (optional)        | `claim`                      |
 | `@swamp/stagecraft/create`       | `title`, `body` (optional), `type`                        | `create`                     |
 | `@swamp/stagecraft/fetch-issue`  | `issue`                                                   | `fetch_issue`                |

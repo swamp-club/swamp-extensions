@@ -271,7 +271,15 @@ export function retarget(
   env: Env,
 ): OpResult<Record<string, string>> {
   const inactive = requireActive(run);
-  if (inactive !== null) return refuse(inactive);
+  if (inactive !== null && !attachesFirstTicket(run, input.externalRefs)) {
+    const kind = run.tracker.kind;
+    return refuse(
+      `${inactive}; a finished work item can only be given its first ` +
+        `ticket on tracker '${run.tracker.instance}': externalRefs that add ` +
+        `a ${kind} ticket where it has none and keep every other ref as it ` +
+        "is",
+    );
+  }
   const stale = checkExpected(run, expected);
   if (stale !== null) return refuse(stale);
   // A ticket is a non-empty stable id: a `<tracker>.display` key alone
@@ -309,6 +317,38 @@ export function retarget(
       ],
     },
   };
+}
+
+/**
+ * Whether new refs only give the work item its first ticket on its bound
+ * tracker: it has no stable id under the tracker's kind, the new refs add
+ * one, and every other ref (the kind's display key aside) stays as it is.
+ * The one retarget a finished work item takes (swamp-club #4987): a work
+ * item started without its ticket can still be published to it, while a
+ * finished work item never moves from one ticket to another.
+ */
+export function attachesFirstTicket(
+  run: RunRecord,
+  next: Record<string, string>,
+): boolean {
+  const kind = run.tracker.kind;
+  const display = `${kind}.display`;
+  const has = (refs: Record<string, string>) =>
+    refs[kind] !== undefined && refs[kind] !== "";
+  if (has(run.externalRefs) || !has(next)) return false;
+  // Never a ticket on this tracker before either: one a retarget removed, or
+  // a rebind, makes this a move, which a finished work item never takes.
+  const hadTicket = run.journal.some((e) =>
+    e.type === "rebound" ||
+    (e.type === "retargeted" && (has(e.from) || has(e.to)))
+  );
+  if (hadTicket) return false;
+  const rest = (refs: Record<string, string>) =>
+    Object.entries(refs).filter(([k]) => k !== kind && k !== display);
+  const before = rest(run.externalRefs);
+  const after = rest(next);
+  return before.length === after.length &&
+    before.every(([k, v]) => next[k] === v);
 }
 
 export interface RebindInput {

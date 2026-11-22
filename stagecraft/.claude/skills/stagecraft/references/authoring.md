@@ -232,25 +232,22 @@ loops in a short list instead.
 **Gate:** State 4 passed.
 
 **Action:** start the first work item, with a title the person gives: file a
-ticket for it on the factory's tracker, claim the ticket, and run the `start`
-command `claim` prints ([driving.md](driving.md#start-from-a-ticket)). On the
-built-in tracker:
+ticket for it on the factory's tracker, then start from the ticket, which claims
+it and starts its work item in one run
+([driving.md](driving.md#start-from-a-ticket)). On the built-in tracker:
 
 ```sh
 swamp workflow run @swamp/stagecraft/create --input tracker=<tracker> \
   --input 'title=<title>' --input 'body=<body>' --input 'type=<type>'
-swamp workflow run @swamp/stagecraft/claim --input tracker=<tracker> \
+swamp workflow run @swamp/stagecraft/start-from-ticket --input tracker=<tracker> \
   --input issue=<ticket> --input factory=<factory>
-swamp behavior run @swamp/stagecraft/work-item start <key> --literal-inputs \
-  --input factory=<factory> --input 'title=<title>' \
-  --input 'externalRefs=<external-refs>'
 swamp behavior run @swamp/stagecraft/work-item status <key>
 ```
 
-`create` prints the ticket's id, the prefix and a number (`docs-1`). `claim`
-names the work item after it (the first work item on `docs-1` is `docs-1`) and
-prints the `start` command, with the ticket's ids in `externalRefs`; run it as
-printed. Never start a ticket's work item under a key you chose.
+`create` prints the ticket's id, the prefix and a number (`docs-1`). The work
+item is named after it (the first work item on `docs-1` is `docs-1`), carries
+the ticket's ids in `externalRefs` and its title; read the key from the run's
+start line. Never start a ticket's work item under a key you chose.
 
 **Verify:** `status` prints the initial stage.
 
@@ -272,7 +269,7 @@ Create the tracker's adapter instance once per project, next to the factory. The
 factory names it (its `tracker` argument), and `validate` refuses the factory
 until an instance of that name exists with the type the definition's
 `tracker.kind` needs. A work item finds its ticket through its `externalRefs`,
-which `claim` sets.
+which `start` takes from the ticket's claim.
 
 **Built-in** (the default, when the definition names no `tracker.kind`): tickets
 kept in swamp data, with ids like `docs-12`: the prefix the person chose, then a

@@ -15,10 +15,10 @@
 
 // The ticket page, /f/<factory>/ticket/<id>: a ticket on the factory's
 // tracker that no work item has taken, as the tracker recorded it, and the
-// command that claims it for the factory. Opened from a Not started or
-// Claimed card on the Board.
+// command that claims it for the factory and starts its work item. Opened
+// from a Not started or Claimed card on the Board.
 
-import { claimCommand } from "./board.ts";
+import { startFromTicketCommand } from "./board.ts";
 import {
   copyLine,
   loadTicketPage,
@@ -29,7 +29,7 @@ import {
 } from "./state.ts";
 import { Crumbs, TicketBody } from "./work_item_view.tsx";
 
-/** What claim says it will do for this ticket, from the factory's tickets,
+/** What the command will do for this ticket, from the factory's tickets,
  * which the ticket page reads with the ticket. */
 function claimNote(factory: string, id: string): string {
   const read = tickets.value;
@@ -39,10 +39,10 @@ function claimNote(factory: string, id: string): string {
     : undefined;
   if (claimed !== undefined) {
     return `Claimed as ${claimed.key} for ${claimed.factory}, but not ` +
-      `started: running claim again prints the start command.`;
+      "started: this command starts it.";
   }
-  return "Claim reserves a work-item key for the ticket and prints the " +
-    "command that starts it.";
+  return "This command claims the ticket and starts its work item, tied " +
+    "to the ticket.";
 }
 
 export function TicketMode() {
@@ -55,7 +55,7 @@ export function TicketMode() {
     ? held.data
     : null;
   const ticket = read?.state === "ok" ? read.ticket : null;
-  const command = claimCommand(
+  const command = startFromTicketCommand(
     ticket?.tracker ?? "<tracker>",
     ticket?.display ?? at.id,
     at.factory,

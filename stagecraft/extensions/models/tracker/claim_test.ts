@@ -18,9 +18,11 @@ import { model as builtin } from "./builtin.ts";
 import { model as linear } from "./linear.ts";
 import { model as swampClub } from "./swamp_club.ts";
 import {
+  contextStore,
   describeStatus,
   type FakeSwamp,
   fakeSwamp,
+  loadRun,
   type MethodContextLike,
   parseExample,
   systemEnv,
@@ -28,6 +30,7 @@ import {
 } from "../_lib/engine/tracker_testing.ts";
 import { WORK_ITEM_TYPE } from "../_lib/engine/tracker.ts";
 import {
+  claimTicket,
   nextKey,
   startCommand,
   TICKET_SPEC,
@@ -156,6 +159,11 @@ async function start(
     factory: factory,
     externalRefs: JSON.stringify(refs),
   });
+}
+
+/** A work item's externalRefs, from its run record. */
+async function refsOf(swamp: FakeSwamp, key: string) {
+  return (await loadRun(contextStore(swamp.context(key))))?.externalRefs;
 }
 
 async function finish(swamp: FakeSwamp, key: string) {
@@ -900,4 +908,73 @@ Deno.test("publish: a retarget onto a ticket that has another active work item i
     String(error),
   );
   assertEquals(index(swamp).at(-1)?.key, key);
+});
+
+Deno.test("start, every shipped tracker kind: a claimed key takes the claim's ticket, and a finished one started without it can be given it (swamp-club #4987)", async () => {
+  const minimal = parseExample(await Deno.readTextFile(MINIMAL)).definition;
+  for (const kind of ["builtin", "linear", "swamp-club"]) {
+    const swamp = fakeSwamp();
+    const instance = `t-${kind}`;
+    swamp.factory("team", { ...minimal, tracker: { kind } }, {
+      tracker: instance,
+    });
+    await swamp.context(instance).writeResource?.(
+      TICKET_SPEC,
+      "ticket-I1",
+      {
+        tracker: kind,
+        issue: "I1",
+        display: "I-1",
+        key: "i-1",
+        factory: "team",
+        claimedAt: NOW.toISOString(),
+        previous: [],
+      } satisfies TicketClaim,
+    );
+    await workItemCall(swamp, "i-1", "start", { factory: "team" });
+    assertEquals(
+      await refsOf(swamp, "i-1"),
+      { [kind]: "I1", [`${kind}.display`]: "I-1" },
+      kind,
+    );
+
+    // Started by hand with no ticket, finished, then given one.
+    await workItemCall(swamp, "w-1", "start", { factory: "team" });
+    await finish(swamp, "w-1");
+    const done = await describeStatus(swamp.context("w-1"), systemEnv);
+    await workItemCall(swamp, "w-1", "retarget", {
+      externalRefs: JSON.stringify({ [kind]: "I2" }),
+      reason: "started without its ticket",
+      expectedStage: done.expected.expectedStage,
+      expectedCycle: String(done.expected.expectedCycle),
+      expectedEra: done.expected.expectedEra,
+    });
+    assertEquals(await refsOf(swamp, "w-1"), { [kind]: "I2" }, kind);
+  }
+});
+
+Deno.test("claim: from start-from-ticket, the answer says the run starts the key, with no command to run", async () => {
+  const swamp = await withFactories();
+  await claimTicket(swamp.context(TRACKER), {
+    tracker: "test",
+    issue: {
+      id: "T1",
+      display: "T-1",
+      title: "A ticket",
+      status: { id: "s1", name: "Todo" },
+      relations: [],
+    },
+    recordName: ticketName("T1"),
+    factory: "team",
+    base: "t-1",
+    qualifier: TRACKER,
+    now: NOW,
+    startsNext: true,
+  });
+  const summary = lastSummary(swamp);
+  assert(
+    summary.endsWith("is claimed as 't-1'; this run starts it next"),
+    summary,
+  );
+  assert(!summary.includes("Start it:"), summary);
 });

@@ -1,0 +1,243 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: c10a7a27-b203-4fbf-ab30-c5f02dd12fb0
+name: "@swamp/stagecraft/start-from-ticket"
+description: "Start from a ticket in one run: claim it, then start the work item under the key the claim reserved, tied to the ticket. A ticket whose work item is at work already is reported and nothing is started."
+version: 1
+inputs:
+  properties:
+    tracker:
+      type: string
+      description: "The tracker instance the factory is bound to: a tracker stagecraft ships, or a publisher for a tracker written as a separate extension"
+    issue:
+      type: string
+      description: "The ticket: its stable id, or its display identifier"
+    factory:
+      type: string
+      description: The factory to start the work item under, bound to this tracker
+  required:
+    - tracker
+    - issue
+    - factory
+jobs:
+  - name: round-1
+    description: Plan the first round
+    steps:
+      - name: round
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.tracker }}
+          methodName: round
+          inputs:
+            kind: claim
+            run: ${{ run.id }}
+            issue: ${{ inputs.issue }}
+            factory: ${{ inputs.factory }}
+            startsNext: true
+  - name: write-1
+    description: Make the round's writes on the tracker, in order
+    dependsOn:
+      - job: round-1
+        condition:
+          type: completed
+    steps:
+      - name: operate
+        forEach:
+          item: op
+          in: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.opIds }}
+        concurrency: 1
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev != "" && (data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev) == null || data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev).attributes.ok != true) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker }}
+          methodName: operate
+          inputs:
+            operation: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].operation }}
+            request: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].request }}
+            answer: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].answer }}
+            run: ${{ run.id }}
+  - name: read-1
+    description: Read the ticket the round needs
+    dependsOn:
+      - job: write-1
+        condition:
+          type: completed
+    steps:
+      - name: operate
+        forEach:
+          item: op
+          in: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.readIds }}
+        concurrency: 1
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev != "" && (data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev) == null || data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev).attributes.ok != true) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker }}
+          methodName: operate
+          inputs:
+            operation: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].operation }}
+            request: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].request }}
+            answer: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].answer }}
+            run: ${{ run.id }}
+  - name: round-2
+    description: Record the last round's answers and plan the next
+    dependsOn:
+      - job: read-1
+        condition:
+          type: completed
+    steps:
+      - name: round
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.done }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.tracker }}
+          methodName: round
+          inputs:
+            kind: claim
+            run: ${{ run.id }}
+            issue: ${{ inputs.issue }}
+            factory: ${{ inputs.factory }}
+            startsNext: true
+  - name: write-2
+    description: Make the round's writes on the tracker, in order
+    dependsOn:
+      - job: round-2
+        condition:
+          type: completed
+    steps:
+      - name: operate
+        forEach:
+          item: op
+          in: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.opIds }}
+        concurrency: 1
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev != "" && (data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev) == null || data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev).attributes.ok != true) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker }}
+          methodName: operate
+          inputs:
+            operation: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].operation }}
+            request: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].request }}
+            answer: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].answer }}
+            run: ${{ run.id }}
+  - name: read-2
+    description: Read the ticket the round needs
+    dependsOn:
+      - job: write-2
+        condition:
+          type: completed
+    steps:
+      - name: operate
+        forEach:
+          item: op
+          in: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.readIds }}
+        concurrency: 1
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev != "" && (data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev) == null || data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev).attributes.ok != true) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker }}
+          methodName: operate
+          inputs:
+            operation: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].operation }}
+            request: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].request }}
+            answer: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].answer }}
+            run: ${{ run.id }}
+  - name: round-3
+    description: Record the last round's answers and plan the next
+    dependsOn:
+      - job: read-2
+        condition:
+          type: completed
+    steps:
+      - name: round
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.done }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.tracker }}
+          methodName: round
+          inputs:
+            kind: claim
+            run: ${{ run.id }}
+            issue: ${{ inputs.issue }}
+            factory: ${{ inputs.factory }}
+            startsNext: true
+  - name: write-3
+    description: Make the round's writes on the tracker, in order
+    dependsOn:
+      - job: round-3
+        condition:
+          type: completed
+    steps:
+      - name: operate
+        forEach:
+          item: op
+          in: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.opIds }}
+        concurrency: 1
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev != "" && (data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev) == null || data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev).attributes.ok != true) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker }}
+          methodName: operate
+          inputs:
+            operation: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].operation }}
+            request: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].request }}
+            answer: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].answer }}
+            run: ${{ run.id }}
+  - name: read-3
+    description: Read the ticket the round needs
+    dependsOn:
+      - job: write-3
+        condition:
+          type: completed
+    steps:
+      - name: operate
+        forEach:
+          item: op
+          in: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.readIds }}
+        concurrency: 1
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev != "" && (data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev) == null || data.latest(data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker, data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].prev).attributes.ok != true) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].tracker }}
+          methodName: operate
+          inputs:
+            operation: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].operation }}
+            request: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].request }}
+            answer: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.byId[self.op].answer }}
+            run: ${{ run.id }}
+  - name: check
+    description: Fail the run if it stopped or did not finish
+    dependsOn:
+      - job: read-3
+        condition:
+          type: completed
+    steps:
+      - name: check
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.tracker }}
+          methodName: round
+          inputs:
+            kind: claim
+            run: ${{ run.id }}
+            issue: ${{ inputs.issue }}
+            factory: ${{ inputs.factory }}
+            startsNext: true
+            check: true
+  - name: start
+    description: Start the claimed key's work item; skipped when the ticket's work item is at work already
+    dependsOn:
+      - job: check
+        condition:
+          type: succeeded
+    steps:
+      - name: start
+        guard: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim.start != true }}
+        task:
+          type: model_method
+          modelType: "@swamp/stagecraft/work-item"
+          modelName: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim.key }}
+          methodName: start
+          inputs:
+            factory: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim.factory }}
+            title: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim.title }}
+            externalRefs: ${{ data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim.externalRefs }}

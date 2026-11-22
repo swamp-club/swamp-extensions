@@ -111,6 +111,20 @@ const CallIdsSchema = {
   byId: z.record(z.string(), OperateCallSchema).default({}),
 };
 
+/** What a claim run came to (claim.ts ClaimOutcome, with its ticket): what
+ * @swamp/stagecraft/start-from-ticket's start step reads. */
+export const ClaimedTicketSchema = z.object({
+  start: z.boolean(),
+  key: z.string().optional(),
+  factory: z.string().optional(),
+  stage: z.string().optional(),
+  issue: z.string(),
+  display: z.string(),
+  title: z.string(),
+  /** The ticket's ids, as a work item started from it records them. */
+  externalRefs: z.record(z.string(), z.string()),
+});
+
 /** A round's record: its state, and the calls for the workflow. */
 export const RoundRecordSchema = RoundStateSchema.extend({
   /** The writes to make, in order. */
@@ -118,6 +132,8 @@ export const RoundRecordSchema = RoundStateSchema.extend({
   /** The ticket to read, at most one. */
   reads: z.array(OperateCallSchema),
   ...CallIdsSchema,
+  /** A claim run, once its claim has answered. */
+  claim: ClaimedTicketSchema.optional(),
 });
 
 /** The calls' ids for the workflow: writes first, then the read. */
@@ -177,6 +193,10 @@ export const roundArguments = z.object({
   factory: optionalText("claim: the factory to start a new work item under"),
   dryRun: z.boolean().optional().describe(
     "claim: report the ticket's work item, and write nothing",
+  ),
+  startsNext: z.boolean().optional().describe(
+    "claim, from start-from-ticket: the run starts the reserved key itself, " +
+      "so claim says so instead of printing the start command",
   ),
   statusNames: optionalText(
     "conformance: two status names the tracker has, comma-separated; a new " +
@@ -501,6 +521,9 @@ async function runDeliveryRound(
     : RoundStateSchema.parse(stored);
   const now = target.options.now ?? (() => new Date());
   const { options } = target;
+  // A claim's answer, for the record; a round that only asks for a read
+  // has none yet.
+  let claimed: z.infer<typeof ClaimedTicketSchema> | undefined;
   const body = (port: TrackerPort): Promise<MethodOutput> => {
     switch (args.kind) {
       case "publish":
@@ -525,10 +548,14 @@ async function runDeliveryRound(
             issue: needs(args, "issue"),
             ...(args.factory === undefined ? {} : { factory: args.factory }),
             ...(args.dryRun === undefined ? {} : { dryRun: args.dryRun }),
+            ...(args.startsNext === true ? { startsNext: true } : {}),
           },
           port,
           options,
           now,
+          (outcome) => {
+            claimed = outcome;
+          },
         );
       case "fetch_issue":
         return fetchWith(
@@ -579,6 +606,12 @@ async function runDeliveryRound(
       result.state.steps,
       result.state.reading,
     ),
+    // Kept from an earlier round of the run once the claim has answered.
+    ...(claimed !== undefined && result.state.done
+      ? { claim: claimed }
+      : stored?.claim !== undefined
+      ? { claim: stored.claim }
+      : {}),
   });
   const handle = await ctx.writeResource(ROUND_SPEC, name, record);
   if (result.state.error !== undefined) {

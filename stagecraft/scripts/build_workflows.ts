@@ -57,6 +57,8 @@ interface Kind {
   /** Whether a round may need a ticket read; false leaves out read jobs. */
   reads?: false;
   inputs: Input[];
+  /** Round arguments the workflow fixes, beside its inputs. */
+  roundArguments?: Record<string, unknown>;
 }
 
 const TRACKER: Input = {
@@ -236,6 +238,7 @@ export function workflow(k: Kind): Record<string, unknown> {
         i,
       ) => [i.argument ?? i.name, `\${{ inputs.${i.name} }}`]),
     ),
+    ...k.roundArguments,
     ...(check ? { check: true } : {}),
   });
   const after = (job: string) => [{ job, condition: { type: "completed" } }];
@@ -334,6 +337,77 @@ export function workflow(k: Kind): Record<string, unknown> {
     },
     jobs,
   };
+}
+
+/** start-from-ticket (swamp-club #4987; DESIGN.md, "Start from a ticket"):
+ * claim a ticket, then start the key the claim reserved, in one run. The
+ * claim's own jobs are inlined, not nested as a workflow step: a nested run
+ * has its own run id, and the start step reads the claim round's record,
+ * named by the run's. The start step names the work item by type and key,
+ * so swamp creates it and takes its lock as for any step; it passes the
+ * factory, the ticket's title and its refs, which start checks against the
+ * claim in the index. claim's rounds are told the run starts the key, so its
+ * answer prints no start command. A ticket whose work item is at work
+ * already skips the start. */
+export const START_FROM_TICKET_FILE = "start_from_ticket.yaml";
+
+const WORK_ITEM_TYPE = "@swamp/stagecraft/work-item";
+
+export function startFromTicketWorkflow(): Record<string, unknown> {
+  const claim = KINDS.find((k) => k.kind === "claim")!;
+  const base = workflow({
+    ...claim,
+    id: "c10a7a27-b203-4fbf-ab30-c5f02dd12fb0",
+    name: "@swamp/stagecraft/start-from-ticket",
+    description:
+      "Start from a ticket in one run: claim it, then start the work item " +
+      "under the key the claim reserved, tied to the ticket. A ticket whose " +
+      "work item is at work already is reported and nothing is started.",
+    inputs: [TRACKER, {
+      name: "issue",
+      description: "The ticket: its stable id, or its display identifier",
+    }, {
+      name: "factory",
+      description:
+        "The factory to start the work item under, bound to this tracker",
+    }],
+    // claim's answer says this run starts the key, not to run a command.
+    roundArguments: { startsNext: true },
+  });
+  const claimed =
+    `data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim`;
+  const jobs = base.jobs as Record<string, unknown>[];
+  jobs.push({
+    name: "start",
+    description:
+      "Start the claimed key's work item; skipped when the ticket's work " +
+      "item is at work already",
+    dependsOn: [{ job: "check", condition: { type: "succeeded" } }],
+    steps: [{
+      name: "start",
+      guard: `\${{ ${claimed}.start != true }}`,
+      task: {
+        type: "model_method",
+        modelType: WORK_ITEM_TYPE,
+        modelName: `\${{ ${claimed}.key }}`,
+        methodName: "start",
+        inputs: {
+          factory: `\${{ ${claimed}.factory }}`,
+          title: `\${{ ${claimed}.title }}`,
+          // The claimed ticket, given: start checks it against the claim
+          // rather than finding it, so a failed index read cannot start the
+          // work item without its ticket.
+          externalRefs: `\${{ ${claimed}.externalRefs }}`,
+        },
+      },
+    }],
+  });
+  return base;
+}
+
+/** The start-from-ticket workflow file's text. */
+export function startFromTicketWorkflowText(): string {
+  return HEADER + stringify(startFromTicketWorkflow(), { lineWidth: 0 });
 }
 
 /** The publish workflow (DESIGN.md, "The publisher"): list the work items
@@ -641,5 +715,9 @@ if (import.meta.main) {
   await Deno.writeTextFile(
     new URL(SNAPSHOT_FILE, WORKFLOWS_DIR),
     snapshotWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(START_FROM_TICKET_FILE, WORKFLOWS_DIR),
+    startFromTicketWorkflowText(),
   );
 }

@@ -290,6 +290,22 @@ export function ticketSegments(
     const from = ticketIn(event.from, tracker);
     const to = ticketIn(event.to, tracker);
     if (from === to) return;
+    // The work item's first ticket here, and it never had one on this
+    // instance: the ticket takes the whole journal, as if the work item had
+    // started with it (swamp-club #4987), opening with a note that it was
+    // linked late. No segment ends, so nothing has gone unsent.
+    if (from === null && segments.length === 0 && current.after === 0) {
+      current = {
+        issue: to,
+        after: 0,
+        opening: {
+          journalVersion: version,
+          body: `${item} was linked to this ticket at stage ` +
+            `**${event.stage}**; its updates so far follow.`,
+        },
+      };
+      return;
+    }
     end(
       version,
       event.stage,

@@ -145,6 +145,24 @@ export async function readClaimedRun(
   return parsed.value;
 }
 
+/**
+ * What a claim came to, for a caller that goes on to start the work item
+ * (@swamp/stagecraft/start-from-ticket reads it from the claim round's
+ * record): the key and the factory to start it under when a start is due
+ * (reserved, not started); the work item at work when one already holds the
+ * ticket; nothing to start on a dry run.
+ */
+export interface ClaimOutcome {
+  /** Whether the key is reserved and not started, so a start is due. */
+  start: boolean;
+  /** The ticket's work item key, when it has one. */
+  key?: string;
+  /** The factory to start it under, or the one it runs in. */
+  factory?: string;
+  /** The stage a work item at work is at. */
+  stage?: string;
+}
+
 export interface ClaimRequest {
   tracker: string;
   issue: TrackerIssue;
@@ -161,6 +179,22 @@ export interface ClaimRequest {
   /** Report the ticket's work item, or that it has none, and write nothing. */
   dryRun?: boolean;
   now: Date;
+  /** Told what the claim came to, when it did not refuse. */
+  report?: (outcome: ClaimOutcome) => void;
+  /** The run starts the reserved key itself (start-from-ticket), so the
+   * answer says so rather than printing a start command to run. */
+  startsNext?: boolean;
+}
+
+/** How a claim's answer ends for a key it leaves to start: the start command
+ * to run, or, when the run starts it itself, that it does. */
+function startIt(
+  req: Pick<ClaimRequest, "startsNext">,
+  command: () => string,
+): string {
+  return req.startsNext === true
+    ? "; this run starts it next"
+    : `. Start it: ${command()}`;
 }
 
 /**
@@ -253,11 +287,17 @@ export async function claimTicket(
         );
         return handle === null ? [] : [handle];
       }
+      req.report?.({
+        start: req.dryRun !== true,
+        key: prior.key,
+        factory: prior.factory,
+      });
       ctx.logger.info("{summary}", {
-        summary: `${label} is claimed as '${prior.key}', not started yet. ` +
-          `Start it: ${
-            startCommand(prior.key, prior.factory, refs, issue.title)
-          }`,
+        summary: `${label} is claimed as '${prior.key}', not started yet` +
+          startIt(
+            req,
+            () => startCommand(prior.key, prior.factory, refs, issue.title),
+          ),
         key: prior.key,
       });
       return [];
@@ -279,6 +319,12 @@ export async function claimTicket(
       );
     }
     if (holder === "holds" && run.status === "active") {
+      req.report?.({
+        start: false,
+        key: prior.key,
+        factory: run.factory,
+        stage: run.stage,
+      });
       ctx.logger.info("{summary}", {
         summary: `${label} is already started: '${prior.key}' at stage ` +
           `'${run.stage}', under factory '${run.factory}'` +
@@ -293,6 +339,7 @@ export async function claimTicket(
   }
 
   if (req.dryRun === true) {
+    req.report?.({ start: false });
     ctx.logger.info("{summary}", {
       summary: `${label} has no work item` +
         (previous.length === 0
@@ -332,12 +379,17 @@ export async function claimTicket(
       previous,
     } satisfies TicketClaim,
   );
+  const factory = req.factory;
+  req.report?.({ start: true, key, factory });
   ctx.logger.info("{summary}", {
     summary: `${label} is claimed as '${key}'` +
       (previous.length === 0
         ? ""
         : ` (its last work item, '${previous[0]}', has finished or moved)`) +
-      `. Start it: ${startCommand(key, req.factory, refs, issue.title)}`,
+      startIt(
+        req,
+        () => startCommand(key, factory, refs, issue.title),
+      ),
     key,
   });
   return [handle];
@@ -547,6 +599,7 @@ async function reassignReservation(
   const because = `its reserved factory '${prior.factory}' no longer loads ` +
     `(${unusable})`;
   if (req.dryRun === true) {
+    req.report?.({ start: false, key: prior.key, factory: prior.factory });
     ctx.logger.info("{summary}", {
       summary: `${label} is claimed as '${prior.key}', not started yet; ` +
         `${because}, so a claim would move it to factory '${factory}'. ` +
@@ -565,14 +618,19 @@ async function reassignReservation(
       claimedAt: req.now.toISOString(),
     } satisfies TicketClaim,
   );
+  req.report?.({ start: true, key: prior.key, factory });
   ctx.logger.info("{summary}", {
     summary: `${label} is claimed as '${prior.key}', now under factory ` +
-      `'${factory}': ${because}. Start it: ` +
-      startCommand(
-        prior.key,
-        factory,
-        externalRefsOf(req.tracker, req.issue),
-        req.issue.title,
+      `'${factory}': ${because}` +
+      startIt(
+        req,
+        () =>
+          startCommand(
+            prior.key,
+            factory,
+            externalRefsOf(req.tracker, req.issue),
+            req.issue.title,
+          ),
       ),
     key: prior.key,
   });

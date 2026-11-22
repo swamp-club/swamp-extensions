@@ -14,7 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { type FakeSwamp, fakeSwamp } from "../_lib/engine/tracker_testing.ts";
+import {
+  contextStore,
+  type FakeSwamp,
+  fakeSwamp,
+  loadRun,
+  startWorkItem,
+  testEnv,
+} from "../_lib/engine/tracker_testing.ts";
 import {
   TRACKED_ITEM,
   trackedDefinition,
@@ -251,6 +258,51 @@ Deno.test("publisher: claim reads the ticket from the tracker and reserves a key
   assertEquals(claim?.key, "a-7");
   assert(swamp.resources.get(PUBLISHER)?.has("issue-a-7"));
   assertEquals(tracker.writes, []);
+  // The round's record says what start-from-ticket's start step reads
+  // (swamp-club #4987).
+  const record = (run: string) =>
+    RoundRecordSchema.parse(
+      swamp.resources.get(PUBLISHER)?.get(`round-claim-${run}`)?.at(-1),
+    ).claim;
+  assertEquals(record("run-k"), {
+    start: true,
+    key: "a-7",
+    factory: "acme-factory",
+    issue: "a-7",
+    display: "A-7",
+    title: "A ticket",
+    externalRefs: { acme: "a-7", "acme.display": "A-7" },
+  });
+
+  // A plain start of the claimed key with no refs takes the claim's ticket
+  // from the publisher's index: the binding's kind is the tracker's own.
+  await startWorkItem(
+    swamp.context("a-7"),
+    { factory: "acme-factory" },
+    testEnv(),
+  );
+  const run = await loadRun(contextStore(swamp.context("a-7")));
+  assertEquals(run?.externalRefs, { acme: "a-7", "acme.display": "A-7" });
+
+  // Claimed again once started: the work item at work, nothing to start.
+  await byWorkflow(swamp, tracker, {
+    kind: "claim",
+    run: "run-k2",
+    issue: "a-7",
+  }, "round-claim-run-k2");
+  assertEquals(record("run-k2")?.start, false);
+  assertEquals(record("run-k2")?.key, "a-7");
+  assertEquals(record("run-k2")?.stage, "write");
+
+  // A dry run of another ticket starts nothing either.
+  await byWorkflow(swamp, tracker, {
+    kind: "claim",
+    run: "run-k3",
+    issue: "a-8",
+    dryRun: true,
+  }, "round-claim-run-k3");
+  assertEquals(record("run-k3")?.start, false);
+  assertEquals(record("run-k3")?.key, undefined);
 });
 
 Deno.test("publisher: a round that fails stops its run with no calls left to make, and the check says why", async () => {

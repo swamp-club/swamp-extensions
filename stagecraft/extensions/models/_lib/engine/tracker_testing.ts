@@ -41,7 +41,7 @@ export {
   TRACKER_TYPES,
 } from "./tracker_binding.ts";
 export { systemEnv } from "./run_ops.ts";
-export { contextStore } from "./run_store.ts";
+export { contextStore, loadRun } from "./run_store.ts";
 export {
   advanceMethod,
   decide,

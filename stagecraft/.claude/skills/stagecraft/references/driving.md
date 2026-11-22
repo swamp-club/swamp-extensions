@@ -40,7 +40,7 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
   scenarios: `{ definition: {...}, tracker: <instance>, scenarios: [...] }`.
   Method: `validate`.
 - **`@swamp/stagecraft/work-item`**: one instance per piece of work, named by a
-  key, its ticket's id (`docs-12`), that the tracker's `claim` gives. `start`
+  key, its ticket's id (`docs-12`), that the tracker's claim gives. `start`
   reads the factory's definition and pins a copy, so editing the factory never
   changes a running item; `reset` with `repin=true` adopts the edited
   definition, from the initial stage
@@ -166,15 +166,20 @@ person's identity, so it answers on 127.0.0.1 only.
 
 ## Start a work item
 
-Work starts from a ticket: file one on the factory's tracker if there is none
-(see [Start from a ticket](#start-from-a-ticket)), claim it, and run the `start`
-command `claim` prints. The work item's key is the ticket's id (`docs-12`,
-`abc-12`), and it does not change if the work does. Since the key does not say
-what the work is, `start` takes the work's `title`: the run record keeps it, and
-`status`, the summary and the studio show it beside the key.
+Work starts from a ticket: file one on the factory's tracker if there is none,
+then run `start-from-ticket`, which claims it and starts its work item in one
+run (see [Start from a ticket](#start-from-a-ticket)). The work item's key is
+the ticket's id (`docs-12`, `abc-12`), and it does not change if the work does.
+Since the key does not say what the work is, the work item keeps the ticket's
+`title`: the run record has it, and `status`, the summary and the studio show it
+beside the key.
 
 `start` also takes any unused name, so a person may choose a key by hand for
-work with no ticket:
+work with no ticket. It says so
+(`warning: '<key>' has no ticket on tracker
+...`): nothing is published for it
+until it is given a ticket with `retarget` (see
+[Keep the ticket in step](#keep-the-ticket-in-step)).
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item start <key> --literal-inputs \
@@ -186,23 +191,71 @@ With `--literal-inputs` swamp takes the title as text, even one beginning with
 (`--input 'title:json="<title>"'`), which reads the same.
 
 The code links a work item to a ticket only through `externalRefs`, a JSON
-object mapping tracker to id, which the command `claim` prints sets.
+object mapping tracker to id. A key a ticket has claimed gets its ticket's refs
+from the claim when `start` is given none, however it is started: by
+`start-from-ticket`, by the command `claim` prints, or by hand. `start` refuses
+refs that name another ticket on the factory's tracker
+(`work item '<key>' is claimed by ticket ..., but externalRefs names ...`), and
+a factory other than the one the key was claimed under.
 
 ## Start from a ticket
 
 When the work comes from a tracker ticket (a Linear issue, a built-in tracker's
 ticket, or one on a tracker written as a separate extension), start it through
-the shipped claim workflow, on the instance the factory is bound to, so the same
-ticket never starts twice:
+the shipped start-from-ticket workflow, on the instance the factory is bound to,
+so the same ticket never starts twice:
+
+```sh
+swamp workflow run @swamp/stagecraft/start-from-ticket --input tracker=<tracker> \
+  --input issue=<ticket> --input factory=<factory>
+```
+
+`issue` is the ticket's id or its display identifier (`ABC-12`, `docs-12`). The
+run claims the ticket, as the claim workflow below does (its answer ends
+`this
+run starts it next` in place of a start command), then starts the key the
+claim reserved, tied to the ticket, with its title. Its last step, `start`,
+prints the work item's start line and status. When the ticket's work item is at
+work already, that step is skipped (`"status":"skipped","reason":"guarded"`) and
+the claim's line names the key and stage: drive that work item. A refused claim
+(a duplicate, a reservation under another factory) fails the run at its `check`
+step, saying why, and starts nothing. Running it again after a failure is safe:
+it hands back the same reservation and starts it. Two runs for one ticket at
+once both find the key reserved and not started; the second's start step then
+fails with `has already started`, though the ticket's work item started: read
+`status` for the key before retrying.
+
+start-from-ticket runs every step where the serve or the repository is. A team
+that starts work on its enrolled workers claims first (the claim workflow below,
+with no placement), then runs `start` on the key it gives in its own workflow,
+with the start job's `labels` naming the workers and no `externalRefs`: the
+worker's start reads the claim from the tracker's index and takes the ticket.
+
+```yaml
+jobs:
+  - name: start
+    labels: { pool: <workers> }
+    steps:
+      - name: start
+        task:
+          type: model_method
+          modelType: "@swamp/stagecraft/work-item"
+          modelName: ${{ inputs.key }}
+          methodName: start
+          inputs: { factory: <factory> }
+```
+
+The claim workflow does only the claim, with the same inputs: for a look first
+(`--input dryRun=true`), or to see the key before starting:
 
 ```sh
 swamp workflow run @swamp/stagecraft/claim --input tracker=<tracker> \
   --input issue=<ticket> --input factory=<factory>
 ```
 
-`issue` is the ticket's id or its display identifier (`ABC-12`, `docs-12`).
 `claim` answers in the workflow's output, on a line from one of its rounds
-(`round-2 │ ...`), in one of these ways:
+(`round-2 │ ...`), in one of these ways; start-from-ticket gives the same
+answers:
 
 - **`is claimed as '<key>'. Start it: swamp behavior ...`**: the ticket had no
   work item, so `claim` reserved a key and recorded it in the adapter's ticket
@@ -232,13 +285,14 @@ swamp workflow run @swamp/stagecraft/claim --input tracker=<tracker> \
   marked a duplicate, so it takes no work. Claim the primary instead (see
   [Duplicates](#duplicates)).
 
-If anything fails between `claim` and `start`, run `claim` again: it hands back
-the same key and command. `factory` is only needed when a new key is reserved;
-once a ticket's work item has finished, or a retarget moved it to another
-ticket, claiming it again reserves a new one. To only look, add
-`--input dryRun=true`: `claim` then reports the ticket's work item, or that it
-has none, and writes nothing. `claim` never comments on or moves the ticket.
-Never choose a key by hand for a ticket's work item; `claim` names it.
+If anything fails between `claim` and `start`, run `start-from-ticket` again, or
+`claim` again: it hands back the same key and command. `factory` is only needed
+when a new key is reserved; once a ticket's work item has finished, or a
+retarget moved it to another ticket, claiming it again reserves a new one. To
+only look, add `--input dryRun=true`: `claim` then reports the ticket's work
+item, or that it has none, and writes nothing. `claim` never comments on or
+moves the ticket. Never choose a key by hand for a ticket's work item; `claim`
+names it.
 
 **Use the key `claim` prints, exactly, for `start` and every command after it.**
 It is not always the ticket's id: a second work item on a ticket, or a name
@@ -250,11 +304,11 @@ refused, and the refusal says which case it is:
   here. It is mistyped, or the work item is in another repository. Use a key the
   refusal lists as similar, or pass `--repo-dir`. Never `start` it.
 - `work item '<key>' has not started: it is claimed as ...`: `claim` reserved
-  the key and its `start` never ran. Run the start command `claim` printed, or
-  `claim` again to print it.
+  the key and its `start` never ran. Run `start-from-ticket` for the ticket, or
+  `start` the key with its factory: it takes the claim's ticket.
 
 To file a new ticket, for new work or when the person asks for one, run the
-create workflow on the tracker's instance, then claim the id it prints (the
+create workflow on the tracker's instance, then start from the id it prints (the
 built-in tracker numbers them: `docs-1`, `docs-2`):
 
 ```sh
@@ -1060,10 +1114,19 @@ sent yet, then a note saying where the work went) and carries on at the new one
 earlier history stays on the old ticket. The reason is kept in the work item,
 not posted on either ticket. That publish also moves the ticket index to the new
 ticket, so `claim` there finds this work item, and `claim` on the old ticket
-reserves a new one. If the retarget's publish failed or did not run, run
-`publish` right away: a `claim` on the new ticket before then reserves a second
-work item, and `publish` refuses to move the index onto a ticket that already
-has one.
+reserves a new one. If the retarget's publish failed or did not run (a factory
+with `publish: manual`), run `publish` right away: a `claim` on the new ticket
+before then reserves a second work item, and `publish` refuses to move the index
+onto a ticket that already has one.
+
+A work item started without its ticket (by hand, with no `externalRefs`) is
+never published, even once finished. Give it its ticket with the same
+`retarget`, on the person's word, naming the ticket on the factory's tracker and
+keeping its other refs. A finished work item takes only this: its first ticket
+on its tracker; it is never moved from one ticket to another. The ticket then
+gets the whole journal, as if the work item had started with it: a note that it
+was linked late, every event from the start, and the status of the stage it is
+in (for a finished one, its final stage).
 
 ## Move work to another tracker
 

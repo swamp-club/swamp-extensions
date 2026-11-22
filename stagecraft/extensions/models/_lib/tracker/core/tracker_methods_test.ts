@@ -14,7 +14,12 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertRejects } from "@std/assert";
-import { type FakeSwamp, fakeSwamp } from "../../engine/tracker_testing.ts";
+import {
+  contextStore,
+  type FakeSwamp,
+  fakeSwamp,
+  loadRun,
+} from "../../engine/tracker_testing.ts";
 import {
   duplicateDefinition,
   entriesDefinition,
@@ -31,6 +36,7 @@ import {
 import {
   deliveryName,
   lastPerName,
+  ticketName,
   type TrackerContext,
   trackerMethods,
 } from "./tracker_methods.ts";
@@ -299,7 +305,9 @@ Deno.test("set_status: a delivered key stays a no-op after its status key is unm
  * An adapter for publish: records what reached the ticket, and fails on
  * request (a comment at a given call, or every status write).
  */
-function ticket() {
+/** A tracker over one scripted ticket store, publishing under `tracker`
+ * (the run's bound kind, where a test retargets on it). */
+function ticket(tracker = "test") {
   const posted: string[] = [];
   const moves: string[] = [];
   // Which ticket each comment and status write went to, beside them.
@@ -316,7 +324,7 @@ function ticket() {
   };
   let commentCalls = 0;
   const adapter: TrackerAdapter = {
-    tracker: "test",
+    tracker,
     origin: "snapshot",
     capabilities: {},
     create: () => Promise.reject(new Error("not used")),
@@ -352,7 +360,7 @@ function ticket() {
     },
   };
   const methods = trackerMethods({
-    tracker: "test",
+    tracker,
     adapter: () => adapter,
     statuses: () => ({
       in_progress: "In Progress",
@@ -374,6 +382,12 @@ async function publish(
     method.arguments.parse({ workItem: TRACKED_ITEM }),
     ctx,
   );
+}
+
+async function runOf(swamp: FakeSwamp) {
+  const run = await loadRun(contextStore(swamp.context(TRACKED_ITEM)));
+  if (run === null) throw new Error("no run");
+  return run;
 }
 
 function cursorOf(swamp: FakeSwamp) {
@@ -960,27 +974,152 @@ Deno.test("publish: a ref a retarget adds links its ticket; one it removes tells
   const item = await trackedItem(swamp, { other: "X1" });
   await item.retarget({ test: "T1" });
   await publish(swamp, methods);
-  // The events before the ref was added name no ticket and are skipped.
-  assertEquals(postedTo, ["T1"]);
+  // The work item's first ticket here: the linked note, then the events
+  // from the start, which no ticket had (swamp-club #4987).
+  assertEquals(postedTo, ["T1", "T1"]);
   assert(
-    posted[0].includes("was linked to this ticket at stage **write**"),
+    posted[0].includes(
+      "was linked to this ticket at stage **write**; its updates so far " +
+        "follow",
+    ),
     posted[0],
   );
+  assert(posted[1].includes("started"), posted[1]);
 
   await item.retarget({ other: "X2" });
   await publish(swamp, methods);
-  assertEquals(postedTo, ["T1", "T1"]);
-  assert(posted[1].includes("no longer reports to this ticket"), posted[1]);
+  assertEquals(postedTo, ["T1", "T1", "T1"]);
+  assert(posted[2].includes("no longer reports to this ticket"), posted[2]);
   // Nothing is left to deliver anywhere: up to date, and nothing written.
   const written = swamp.versionsWritten(INSTANCE);
   const again = await publish(swamp, methods);
-  assertEquals(postedTo.length, 2);
+  assertEquals(postedTo.length, 3);
   assertEquals(again.dataHandles, []);
   assertEquals(swamp.versionsWritten(INSTANCE), written);
   assertEquals(
     swamp.logs.at(-1)?.props?.summary,
     `${TRACKED_ITEM} is up to date on T1; later events name no test ticket`,
   );
+});
+
+Deno.test("publish: a finished work item given its first ticket sends the ticket its whole journal, final status and index (swamp-club #4987)", async () => {
+  const swamp = fakeSwamp();
+  // On the run's bound kind (the fake binds the built-in tracker).
+  const { posted, postedTo, moves, methods } = ticket("builtin");
+  // Started with no ticket, and finished.
+  const item = await trackedItem(swamp, {});
+  await item.advance("submit");
+  await item.approve("ship-approval");
+  await item.advance("ship");
+  assertEquals((await runOf(swamp)).status, "terminal");
+  // Nothing to publish before the ticket.
+  await assertRejects(
+    () => publish(swamp, methods),
+    Error,
+    "has no externalRefs.builtin",
+  );
+
+  await item.retarget(
+    { builtin: "T1", "builtin.display": "T-1" },
+    "started without it",
+  );
+  await publish(swamp, methods);
+  // The note first, then every event from the start, all on T1.
+  assert(
+    posted[0].includes(
+      "was linked to this ticket at stage **done**; its updates so far follow",
+    ),
+    posted[0],
+  );
+  assert(posted.some((p) => p.includes("started")), posted.join("\n"));
+  assert(
+    posted.at(-1)?.includes("finished at **done** by `ship`"),
+    posted.join("\n"),
+  );
+  assertEquals(new Set(postedTo), new Set(["T1"]));
+  // The final status, unconditionally.
+  assertEquals(moves, ["Done"]);
+  // The ticket's index record names the work item now.
+  const index = swamp.resources.get(INSTANCE)?.get(ticketName("T1"))?.at(-1) as
+    | { key?: string }
+    | undefined;
+  assertEquals(index?.key, TRACKED_ITEM);
+  assertEquals(cursorOf(swamp)?.issue, "T1");
+
+  // A re-run sends nothing: the note and the history went with the cursor.
+  const sent = posted.length;
+  await publish(swamp, methods);
+  assertEquals(posted.length, sent);
+
+  // The run still reads as finished at done, the retarget after its end.
+  const after = await runOf(swamp);
+  assertEquals(after.status, "terminal");
+  assertEquals(after.stage, "done");
+  assertEquals(after.journal.at(-1)?.type, "retargeted");
+});
+
+Deno.test("retarget: a finished work item is never moved off its ticket, nor given other refs with its first ticket", async () => {
+  const swamp = fakeSwamp();
+  const moved = await trackedItem(swamp, { builtin: "T1" });
+  await moved.advance("submit");
+  await moved.approve("ship-approval");
+  await moved.advance("ship");
+  await assertRejects(
+    () => moved.retarget({ builtin: "T2" }),
+    Error,
+    "a finished work item can only be given its first ticket",
+  );
+
+  const other = fakeSwamp();
+  const item = await trackedItem(other, { pr: "1" });
+  await item.advance("submit");
+  await item.approve("ship-approval");
+  await item.advance("ship");
+  // The first ticket, but the pr ref dropped: refused.
+  await assertRejects(
+    () => item.retarget({ builtin: "T1" }),
+    Error,
+    "keep every other ref as it is",
+  );
+  // The first ticket beside the same refs: given.
+  await item.retarget({ pr: "1", builtin: "T1" });
+
+  // A ticket removed while at work, then another after the end: a move.
+  const removed = fakeSwamp();
+  const once = await trackedItem(removed, { builtin: "T1" });
+  await once.retarget({ other: "X" });
+  await once.advance("submit");
+  await once.approve("ship-approval");
+  await once.advance("ship");
+  await assertRejects(
+    () => once.retarget({ other: "X", builtin: "T2" }),
+    Error,
+    "a finished work item can only be given its first ticket",
+  );
+});
+
+Deno.test("publish: a work item linked to its first ticket and published before #4987 resends nothing", async () => {
+  // Then the ticketless events were their own segment, skipped, and the
+  // cursor ended on T1 at the journal's length; that cursor is still read
+  // as delivered.
+  const swamp = fakeSwamp();
+  const { posted, methods } = ticket();
+  const item = await trackedItem(swamp, { other: "X1" });
+  await item.retarget({ other: "X1", test: "T1" });
+  const length = (await runOf(swamp)).journal.length;
+  await swamp.context(INSTANCE).writeResource?.(
+    "cursor",
+    `cursor-${TRACKED_ITEM}`,
+    {
+      workItem: TRACKED_ITEM,
+      issue: "T1",
+      journalVersion: length,
+      status: "In Progress",
+      at: NOW.toISOString(),
+    },
+  );
+  await publish(swamp, methods);
+  assertEquals(posted, []);
 });
 
 Deno.test("publish: a failure on the new ticket keeps the old ticket's delivery, and the re-run finishes", async () => {

@@ -215,7 +215,7 @@ without their word.
 real piece of work through now.
 
 **Action:** do [authoring.md State 5](authoring.md#state-5-started) on the
-built-in tracker: file a ticket for the work, claim it, and start its work item.
+built-in tracker: file a ticket for the work and start its work item from it.
 Then drive it with [driving.md](driving.md) until it reaches the first stop
 where the person decides, and lay that stop out as
 [driving.md](driving.md#human-stops) says: what the gate is for, every way on,

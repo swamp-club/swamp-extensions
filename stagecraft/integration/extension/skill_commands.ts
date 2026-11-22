@@ -34,6 +34,7 @@ import { parseExample } from "../../extensions/models/_lib/engine/fake_swamp.ts"
 import {
   KINDS,
   rebindWorkflow,
+  startFromTicketWorkflow,
   workflowName,
 } from "../../scripts/build_workflows.ts";
 import { splitWords } from "../harness.ts";
@@ -51,19 +52,19 @@ const SHIPPED_WORKFLOWS: {
       required: i.default === undefined,
     })),
   })),
-  (() => {
-    const rebind = rebindWorkflow() as {
+  ...[rebindWorkflow(), startFromTicketWorkflow()].map((raw) => {
+    const doc = raw as {
       name: string;
       inputs: { properties: Record<string, unknown>; required: string[] };
     };
     return {
-      name: rebind.name,
-      inputs: Object.keys(rebind.inputs.properties).map((name) => ({
+      name: doc.name,
+      inputs: Object.keys(doc.inputs.properties).map((name) => ({
         name,
-        required: rebind.inputs.required.includes(name),
+        required: doc.inputs.required.includes(name),
       })),
     };
-  })(),
+  }),
 ];
 
 const BUILTIN_TRACKER_TYPE = builtinTrackerModel.type;
@@ -626,8 +627,16 @@ function trackerCall(
     };
   }
   if (ran[0] === "workflow" && ran[1] === "run") {
-    const kind = KINDS.find((k) => workflowName(k.kind) === ran[2]);
     const inputs = inputsFrom(ran.slice(3));
+    // start-from-ticket claims, as claim does, then starts the key: the key
+    // is read from the ticket index the same way.
+    if (
+      ran[2] === (startFromTicketWorkflow() as { name: string }).name &&
+      inputs.tracker !== undefined
+    ) {
+      return { instance: inputs.tracker, method: "claim", inputs };
+    }
+    const kind = KINDS.find((k) => workflowName(k.kind) === ran[2]);
     if (kind === undefined || inputs.tracker === undefined) return undefined;
     return { instance: inputs.tracker, method: kind.kind, inputs };
   }

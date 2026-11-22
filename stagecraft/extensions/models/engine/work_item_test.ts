@@ -1709,10 +1709,16 @@ Deno.test("writes: short by default: plain reasons become one needs line, then t
     lines[0],
     `started '${ITEM}' at stage 'plan' (factory 'team'; tracker 'board')`,
   );
-  assertEquals(lines[1], `${ITEM}: active at stage 'plan' cycle 1`);
+  // No ticket on the bound tracker: said, so the ticket's silence is not a
+  // surprise later (swamp-club #4987).
   assert(
-    lines[2].startsWith("  expect: --input expectedStage=plan "),
-    lines[2],
+    lines[1].startsWith(`warning: '${ITEM}' has no ticket on tracker 'board'`),
+    lines[1],
+  );
+  assertEquals(lines[2], `${ITEM}: active at stage 'plan' cycle 1`);
+  assert(
+    lines[3].startsWith("  expect: --input expectedStage=plan "),
+    lines[3],
   );
   assert(
     lines.includes("  exit submit -> plan-review: not ready"),

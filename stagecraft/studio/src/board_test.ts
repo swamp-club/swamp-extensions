@@ -30,7 +30,6 @@ import {
   boardColumns,
   type BoardStage,
   cardHead,
-  claimCommand,
   CLAIMED,
   COLUMN_PAGE,
   durationText,
@@ -44,6 +43,7 @@ import {
   showsAsRail,
   stageKey,
   stageOrder,
+  startFromTicketCommand,
   ticketColumns,
   ticketKey,
   withoutFilled,
@@ -489,15 +489,16 @@ Deno.test("board: a relation reads from the ticket's own side", () => {
   assertEquals(relationText({ type: "odd", direction: "incoming" }), "odd");
 });
 
-Deno.test("board: the claim command names the tracker, the ticket and the factory, quoted for a shell", () => {
+Deno.test("board: the start-from-ticket command names the tracker, the ticket and the factory, quoted for a shell", () => {
   assertEquals(
-    claimCommand("ts", "ts-1", "team"),
-    "swamp workflow run @swamp/stagecraft/claim --input tracker=ts " +
-      "--input issue=ts-1 --input factory=team",
+    startFromTicketCommand("ts", "ts-1", "team"),
+    "swamp workflow run @swamp/stagecraft/start-from-ticket " +
+      "--input tracker=ts --input issue=ts-1 --input factory=team",
   );
   assertEquals(
-    claimCommand("ts", "it's", "a b"),
-    "swamp workflow run @swamp/stagecraft/claim --input tracker=ts " +
+    startFromTicketCommand("ts", "it's", "a b"),
+    "swamp workflow run @swamp/stagecraft/start-from-ticket " +
+      "--input tracker=ts " +
       `--input issue='it'"'"'s' --input factory='a b'`,
   );
 });

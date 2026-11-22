@@ -123,6 +123,7 @@ import {
 } from "./run_store.ts";
 import { SWAMP_NAME_MAX_LENGTH } from "./swamp_names.ts";
 import { noWorkItemRefusal } from "./not_found.ts";
+import { claimIn, type KeyClaim, startRefs } from "./start_claim.ts";
 import {
   publishLines,
   type PublishOutcome,
@@ -1133,6 +1134,50 @@ export async function claimOf(
 }
 
 /**
+ * The claim the tracker instance's ticket index holds on `key`, or null
+ * (swamp-club #4987). Read through readModelData, as a worker's start reads
+ * its factory's snapshot, so it answers the same in the repository, under a
+ * serve and on an enrolled worker. An index that cannot be read is logged
+ * and taken as no claim: the start goes ahead with the refs it was given.
+ */
+export async function claimOnKey(
+  ctx: MethodContextLike,
+  instance: string,
+  key: string,
+): Promise<KeyClaim | null> {
+  const reader = ctx as DataReadingContext;
+  if (reader.readModelData === undefined) return null;
+  let records: ModelDataRecord[];
+  let id: unknown;
+  try {
+    const found = await ctx.definitionRepository?.findByNameGlobal(instance);
+    id = (found?.definition as { id?: unknown } | null | undefined)?.id;
+    records = await reader.readModelData(instance, TICKET_INDEX_SPEC);
+  } catch (error) {
+    ctx.logger.info("{warning}", {
+      warning:
+        `could not read tracker '${instance}''s ticket index (${
+          error instanceof Error ? error.message : String(error)
+        }), so a claim on '${key}' was not looked for; started with the ` +
+        "externalRefs given",
+    });
+    return null;
+  }
+  // Outside the read's catch: two tickets claiming the key refuse the start.
+  return claimIn(
+    instance,
+    key,
+    records.map((r) => ({
+      name: r.name,
+      version: r.version,
+      modelId: r.modelId,
+      data: recordObject(r),
+    })),
+    typeof id === "string" ? id : undefined,
+  );
+}
+
+/**
  * The keys of this repository's started work items: each work item whose
  * latest run record names it. Read for the refusal of a key with no work
  * item, so a typo or a qualified key (`cue-15-cue-board`) can be offered.
@@ -1411,7 +1456,15 @@ export async function startWorkItem(
   const loaded = await loadFactory(ctx, args.factory, pinOptions(args));
   const definition = loaded.definition;
   const tracker = await resolveTrackerBinding(ctx, args.factory, definition);
-  checkRefsFitTracker(key, args.factory, externalRefs, tracker);
+  // A key a ticket has claimed starts tied to that ticket (swamp-club #4987).
+  const claimed = startRefs(
+    key,
+    args.factory,
+    externalRefs,
+    tracker,
+    await claimOnKey(ctx, tracker.instance, key),
+  );
+  checkRefsFitTracker(key, args.factory, claimed.refs, tracker);
   // Pin first, then commit the run that names the pinned version.
   const pinned = await pin(ctx, handles, args.factory, definition, loaded);
   const started = unwrap(
@@ -1420,9 +1473,12 @@ export async function startWorkItem(
       definition,
       {
         key,
-        ...(args.title !== undefined ? { title: args.title } : {}),
+        // A blank title is none: the key shows where a title would.
+        ...(args.title !== undefined && args.title.trim() !== ""
+          ? { title: args.title }
+          : {}),
         factory: args.factory,
-        externalRefs,
+        externalRefs: claimed.refs,
         tracker,
         definitionDigest: pinned.digest,
         definitionVersion: pinned.version,
@@ -1436,7 +1492,9 @@ export async function startWorkItem(
     `started '${key}' at stage '${started.run.stage}' ` +
       `(factory '${args.factory}'; ` +
       `tracker '${tracker.instance}'` +
-      includesLine(loaded.sources, loaded.origin) + ")",
+      (claimed.note === undefined ? "" : `; ${claimed.note}`) +
+      includesLine(loaded.sources, loaded.origin) + ")" +
+      (claimed.warning === undefined ? "" : `\nwarning: ${claimed.warning}`),
     expectationProps(started.run),
     {
       store: base,

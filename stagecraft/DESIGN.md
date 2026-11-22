@@ -2413,7 +2413,8 @@ The contract:
   replaces it together with the tracker binding ("Rebinding", under "The
   publisher"). `retarget` is an
   engine method: it has no gate, changes no stage, and is refused on a finished
-  work item and for a map that names no ticket (no non-empty stable id, only
+  work item (except to give it its first ticket on its tracker, below) and for a
+  map that names no ticket (no non-empty stable id, only
   `<tracker>.display` keys), which would silently detach the work item from
   every tracker. It knows nothing of trackers or duplicates, and the publisher
   works out from the journal which ticket each event belongs to (see
@@ -2859,9 +2860,16 @@ cursor, doing steps 3 to 5 for each ticket in turn:
 - The new ticket gets a note naming the old one and the stage, then every later
   event, and the current stage's status whatever the old ticket had: its first
   status write is unconditional.
-- A ref the retarget adds (no old ticket) gets a "linked" note instead. A ref it
-  removes leaves the old ticket a note that the work item no longer reports to
-  it. The events after that have no ticket for this tracker, so they are never
+- A ref the retarget adds (no old ticket) gets a "linked" note instead. When it
+  is the work item's first ticket on this instance (no earlier ticket, never
+  rebound), the journal does not split: the ticket's segment starts at version
+  0, so it gets the linked note, then every event from the start, and the
+  current stage's status, as if the work item had started with it (swamp-club
+  #4987). The note and the index move run when the cursor is before the
+  retarget, not only on a segment after the first. A finished work item takes
+  such a retarget, and only that: its first ticket on its tracker, every other
+  ref kept. A ref it removes leaves the old ticket a note that the work item no
+  longer reports to it. The events after that have no ticket for this tracker, so they are never
   pending: once the old ticket has its note, `publish` reports the work item up
   to date.
 - The notes are comments in entry mode too, since no entry answers a retarget.
@@ -3497,9 +3505,55 @@ is safe to repeat (`start` refuses a work item that has started). Writing the
 index after the start would leave a started work item that no index names, and
 finding it again would mean scanning every work item.
 
-**Why a method that prints a command.** A swamp method cannot create or run
-another model instance, so `claim` cannot start the work item itself. The
-printed command is the whole hand-off.
+**One run from a ticket** (swamp-club #4987). The shipped
+`@swamp/stagecraft/start-from-ticket` workflow claims the ticket and starts the
+key the claim reserved, in one run. It is generated from the claim workflow's
+own jobs, under the one run id, because its start step reads the claim round's
+record (`round-claim-<run>`, which now carries the claim's answer: the key, the
+factory, the ticket, its refs and title, and whether a start is due), and a
+nested claim workflow would run under a run id the outer workflow cannot name.
+The start step names the work item by type and key (`modelType` and
+`modelName`), so swamp creates its instance and takes its lock as for any step.
+It passes the claimed ticket's refs, which start checks against the index, so
+an index read that fails cannot start the work item without its ticket (review
+of #4987). It is skipped when the ticket's work item is at work already. The
+workflow's claim rounds take `startsNext`, so the claim's answer says the run
+starts the key instead of printing a start command. claim's behaviour, key rule
+and printed command are otherwise unchanged, so a driver part-way through a
+claim and its printed start is not broken.
+
+**start reads the claim.** A plain `start` of a key the bound tracker's index
+has claimed takes the claim's ticket when given no ref under that tracker, and
+says so; refs naming another ticket there are refused, naming the claim, and so
+is a factory other than the reservation's. The index is read through
+`readModelData` on the bound instance, as a worker's start reads its factory's
+snapshot, so it answers the same in the repository, under a serve and on an
+enrolled worker (measured). An unreadable index warns and starts with the refs
+given. A start that leaves the work item with no ticket on the bound tracker
+warns that nothing will be published there. The engine reads the records as
+data (`start_claim.ts`), so it imports nothing of the tracker layer.
+
+**Why a workflow, and not claim starting the work item.** The printed command
+was there because a method could not run another instance. Since then a method
+can (`runModel`, which writes already publish through, #4916), so the
+alternatives were measured on swamp 20261120, locally, under a serve and with
+an enrolled worker:
+
+- **claim starts the work item itself** (`runModel` by type and name, which
+  creates the definition): it worked locally (the whole claim 461 ms) and under
+  a serve, and the start published. On a worker, swamp refuses it ("context.
+  runModel() is not available in remote execution"), so the key is reserved
+  and nothing starts; and `runModel` takes no lock on its target, so a start of
+  the same key run by hand could race it. Rejected.
+- **start claims the ticket**: the same `runModel` limits, reversed, and the key
+  is the instance's name, fixed before `start` runs. Either the driver guesses
+  claim's key (the ticket's id, `-n` for later work, qualified when taken),
+  which is no better than the printed command, or the key rule gives way to a
+  name the driver chose. Rejected.
+- **A workflow (chosen)**: a claim job, then a start step resolving its
+  instance name at run time from the claim's record. It worked locally (0.8 s),
+  under a serve (0.6 s) and with the start job placed on an enrolled worker
+  (1.5 s), each start publishing to its ticket. No core change is needed.
 
 **Retention.** Index records are never collected by age: a ticket's record must
 outlive its work items. Only the latest version is read, so twenty versions are
@@ -3514,7 +3568,9 @@ is the claimed key.
 
 **Known gaps.** The index lives per adapter instance, like the ledger, so keep
 one instance per tracker workspace. A work item started directly with
-`externalRefs`, not through `claim`, is not in the index. The index follows a
+`externalRefs`, not through `claim`, is not in the index until a publish moves
+the index to it. A claim on another tracker instance than the factory's is not
+read by `start`. The index follows a
 retarget only once `publish` runs, so a `claim` of the new ticket in between
 reserves a second key, and that `publish` is then refused. A reserved key has no
 definition until it starts, so `claim` only avoids existing definitions: two
@@ -3670,6 +3726,40 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-21: start from a ticket in one run; start takes a claimed key's ticket; a finished work item can be given its ticket (swamp-club #4987)
+
+**Decided.** `@swamp/stagecraft/start-from-ticket` claims a ticket and starts
+its work item in one run. A plain `start` of a claimed key takes the claim's
+ticket and refuses refs naming another. `retarget` may give a finished work item
+its first ticket on its tracker, and the publish then sends the ticket the
+whole journal.
+
+A user driving several trackers had work items finished in reality whose
+tickets never moved: they had started the claimed keys without the refs claim
+printed, so each work item had no ticket, `status` called it never behind, and
+once it finished `retarget` refused it. On main the same: claim, start with no
+refs, finish, and retarget is refused with "the work item finished at stage
+'done'".
+
+Seth asked why claim and start are two actions. The measurements and the
+alternatives are under "Start from a ticket" above: a workflow works in every
+placement; claim starting the work item through `runModel` does not on a
+worker, and start claiming fixes the key too early. The plain-start guard stays
+because drivers still run plain starts (claim's printed command, older docs,
+other agents), and the finished-item attach stays because work items already
+finished without their tickets need a way to be published.
+
+Defaults Seth approved: inherit and say so; refuse conflicting refs; warn, not
+refuse, on a start with no ticket (hand-named work with no ticket is
+supported); the attach publishes the whole journal rather than a note and the
+final status, so the ticket reads as if it had the work item from the start
+(the replayed started event assigns it, where the tracker assigns); the shipped
+workflow runs its start on the serve, and a team that starts on workers claims
+first and places its own start step, which reads the claim on the worker
+(measured). An active work item given its first ticket by retarget also gets the
+whole journal now, instead of a bare linked note; one published before this
+keeps its cursor and is sent nothing again.
 
 ### 2026-11-20: a repository can theme its studio (swamp-club #4939)
 

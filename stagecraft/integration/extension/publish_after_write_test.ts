@@ -230,7 +230,16 @@ Deno.test("publish after write: a work item with no ticket runs no publish", asy
     await repo.factory("tracked", trackedDefinition(), { tracker: "board" });
     const key = await repo.newKey("tracked");
     const started = await repo.workItem(key, "start", { factory: "tracked" });
-    assert(!started.output.includes("publish"), started.output);
+    // No publish line (published / publish ... failed / not published),
+    // and the start says why nothing will be (swamp-club #4987).
+    assert(
+      !/^(published|publish|not published) to tracker/m.test(started.output),
+      started.output,
+    );
+    assert(
+      started.output.includes(`warning: '${key}' has no ticket on tracker`),
+      started.output,
+    );
     await repo.workItem(key, "advance", {
       transition: "submit",
       ...await repo.expected(key),

@@ -29,6 +29,9 @@ import {
   rebindWorkflowText,
   SNAPSHOT_FILE,
   snapshotWorkflowText,
+  START_FROM_TICKET_FILE,
+  startFromTicketWorkflow,
+  startFromTicketWorkflowText,
   workflowName,
   WORKFLOWS_DIR,
   workflowText,
@@ -57,6 +60,67 @@ Deno.test("workflows: each shipped workflow is what build_workflows writes", asy
     snapshotWorkflowText(),
     `${SNAPSHOT_FILE} is stale: run deno task build:workflows`,
   );
+  assertEquals(
+    await Deno.readTextFile(new URL(START_FROM_TICKET_FILE, WORKFLOWS_DIR)),
+    startFromTicketWorkflowText(),
+    `${START_FROM_TICKET_FILE} is stale: run deno task build:workflows`,
+  );
+});
+
+Deno.test("workflows: start-from-ticket runs claim's own jobs under its run, then starts the claimed key with arguments start takes", () => {
+  const doc = startFromTicketWorkflow() as {
+    inputs: { required: string[] };
+    jobs: {
+      name: string;
+      dependsOn?: { job: string; condition: { type: string } }[];
+      steps: {
+        guard?: string;
+        task: {
+          type: string;
+          modelType?: string;
+          modelName?: string;
+          methodName?: string;
+          workflowIdOrName?: string;
+          inputs: Record<string, unknown>;
+        };
+      }[];
+    }[];
+  };
+  assertEquals(doc.inputs.required, ["tracker", "issue", "factory"]);
+  // No nested workflow: the start step reads the claim round's record,
+  // which is named by this run's id.
+  assertEquals(
+    doc.jobs.flatMap((j) => j.steps).filter((s) => s.task.type === "workflow"),
+    [],
+  );
+  for (const job of doc.jobs.filter((j) => j.name.startsWith("round-"))) {
+    assertEquals(job.steps[0].task.inputs.kind, "claim");
+    assertEquals(job.steps[0].task.inputs.run, "${{ run.id }}");
+    // claim says the run starts the key, rather than printing a command.
+    assertEquals(job.steps[0].task.inputs.startsNext, true);
+  }
+  const start = doc.jobs.at(-1)!;
+  assertEquals(start.name, "start");
+  assertEquals(start.dependsOn, [{
+    job: "check",
+    condition: { type: "succeeded" },
+  }]);
+  const [step] = start.steps;
+  assertEquals(step.task.modelType, "@swamp/stagecraft/work-item");
+  assertEquals(step.task.methodName, "start");
+  const record =
+    'data.latest(inputs.tracker, "round-claim-" + run.id).attributes.claim';
+  assertEquals(step.task.modelName, `\${{ ${record}.key }}`);
+  assertEquals(step.guard, `\${{ ${record}.start != true }}`);
+  // The claimed ticket is given, so start checks it rather than finding it.
+  assertEquals(
+    step.task.inputs.externalRefs,
+    `\${{ ${record}.externalRefs }}`,
+  );
+  const shape = workItem.methods.start.arguments.shape;
+  for (const name of Object.keys(step.task.inputs)) {
+    assertEquals(name in shape, true, `start has no ${name}`);
+  }
 });
 
 Deno.test("workflows: publish lists with the round method, publishes each work item through publish-work-item, and checks", () => {

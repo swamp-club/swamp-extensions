@@ -42,7 +42,9 @@ import {
 import {
   type ClaimContext,
   type ClaimMove,
+  type ClaimOutcome,
   claimTicket,
+  externalRefsOf,
   moveClaim,
   readClaimedRun,
   REBIND_SPEC,
@@ -1776,10 +1778,14 @@ export async function publishWith(
         );
       }
     }
-    // A retarget or a rebind moved the work item here: the ticket index
-    // follows.
-    if (!first && segment.opening !== undefined) {
-      const opened = run.journal[segment.after - 1];
+    // A retarget or a rebind moved the work item here, or gave it its
+    // first ticket: the ticket index follows. A resumed segment had this
+    // done when its opening went out, unless its opening is still ahead of
+    // the cursor (a first ticket's segment starts at version 0).
+    const opens = segment.opening !== undefined &&
+      (!first || segment.opening.journalVersion > from);
+    if (opens) {
+      const opened = run.journal[(segment.opening?.journalVersion ?? 0) - 1];
       const refs = opened?.type === "retargeted"
         ? opened.to
         : opened?.type === "rebound"
@@ -1852,7 +1858,7 @@ export async function publishWith(
       handles.push(...done.handles);
       if (done.wrote) posted++;
     };
-    if (!first && segment.opening !== undefined) {
+    if (opens && segment.opening !== undefined) {
       await note(segment.opening, "opening");
     }
     const inSegment = (e: { journalVersion: number }) =>
@@ -2168,16 +2174,31 @@ export async function fetchWith(
   return { dataHandles: handles };
 }
 
+/** What a claim came to, with the ticket it was for: what a claim round
+ * records for @swamp/stagecraft/start-from-ticket's start step. */
+export interface ClaimedTicket extends ClaimOutcome {
+  issue: string;
+  display: string;
+  title: string;
+  externalRefs: Record<string, string>;
+}
+
 /**
  * claim's body: read the ticket, then report its work item or reserve a key
  * for a new one (claim.ts), and record the snapshot.
  */
 export async function claimWith(
   ctx: TrackerContext,
-  args: { issue: string; factory?: string; dryRun?: boolean },
+  args: {
+    issue: string;
+    factory?: string;
+    dryRun?: boolean;
+    startsNext?: boolean;
+  },
   port: TrackerPort,
   options: Pick<TrackerModelOptions, "tracker" | "claimBase">,
   now: () => Date,
+  report?: (outcome: ClaimedTicket) => void,
 ): Promise<MethodOutput> {
   const issue = await port.fetch(args.issue);
   await port.beforeClaim?.(issue);
@@ -2193,6 +2214,17 @@ export async function claimWith(
     qualifier: instanceName(ctx),
     dryRun: args.dryRun,
     now: now(),
+    ...(args.startsNext === true ? { startsNext: true } : {}),
+    ...(report === undefined ? {} : {
+      report: (outcome: ClaimOutcome) =>
+        report({
+          ...outcome,
+          issue: issue.id,
+          display: issue.display,
+          title: issue.title,
+          externalRefs: externalRefsOf(options.tracker, issue),
+        }),
+    }),
   });
   // The snapshot only once the claim has succeeded: a refused claim, or a
   // dry run, writes nothing. The index record is the claim's result, so a

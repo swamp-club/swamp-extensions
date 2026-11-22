@@ -81,8 +81,8 @@ It follows your system's light or dark setting; the **auto**, **light** and
   no ticket, is on the Board too. With the built-in tracker, a **Not started**
   column before the first stage lists the open tickets no work item has taken
   yet, with their type, how long since they were filed, and what blocks or
-  contains them; open one to see the ticket and the `claim` command that starts
-  work on it. **Show claimed** adds the tickets claimed but not yet started.
+  contains them; open one to see the ticket and the `start-from-ticket` command
+  that claims it and starts work on it. **Show claimed** adds the tickets claimed but not yet started.
   A column with nothing to show is a narrow strip with its name and count;
   press it to open it. When columns are scrolled out of view, a button at
   that edge names them and scrolls to the nearest.

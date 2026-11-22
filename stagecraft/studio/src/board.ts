@@ -287,14 +287,16 @@ export function isClaimed(card: TicketCard | ClaimedCard): card is ClaimedCard {
   return "key" in card;
 }
 
-/** The command that claims a ticket for the factory, as a person runs it. */
-export function claimCommand(
+/** The command that starts work on a ticket for the factory, as a person
+ * runs it: claim the ticket and start its work item, in one run
+ * (swamp-club #4987). */
+export function startFromTicketCommand(
   tracker: string,
   display: string,
   factory: string,
 ): string {
   return [
-    "swamp workflow run @swamp/stagecraft/claim",
+    "swamp workflow run @swamp/stagecraft/start-from-ticket",
     `--input tracker=${shellWord(tracker)}`,
     `--input issue=${shellWord(display)}`,
     `--input factory=${shellWord(factory)}`,

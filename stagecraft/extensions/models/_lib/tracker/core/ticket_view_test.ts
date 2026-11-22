@@ -688,11 +688,19 @@ Deno.test("ticketSegments: one segment without a retarget; each retarget of this
   );
   // The comments leave the retarget to the segments' notes.
   assertEquals(commentFor(KEY, run.journal[1], definition()), null);
-  // A ticket the refs gain is linked, not continued.
+  // A first ticket the refs gain is linked, not continued, and takes the
+  // whole journal: the events before it named no ticket of its tracker, so
+  // none went anywhere (swamp-club #4987).
+  const linked = ticketSegments(run, definition(), "u");
   assertEquals(
-    ticketSegments(run, definition(), "u")[1].opening?.body,
-    `**${KEY}** was linked to this ticket at stage **write**.`,
+    linked.map((s) => [s.issue, s.after, s.through]),
+    [["X", 0, 5]],
   );
+  assertEquals(linked[0].opening, {
+    journalVersion: 3,
+    body: `**${KEY}** was linked to this ticket at stage **write**; its ` +
+      "updates so far follow.",
+  });
 });
 
 Deno.test("ticketSegments: a rebind ends the old instance's ticket and starts the new instance's, each with a note naming the other", () => {
