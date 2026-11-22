@@ -3425,7 +3425,10 @@ is called, never whether it means finished.
   whose server the operator chooses, the child takes only its account and its own
   directories from the `SWAMP_` environment, kept by name as the integration
   harness does, since a list of what to drop misses each new variable. The token goes in a private temporary file, removed
-  however the read ends: `--token` would show in process listings.
+  however the read ends: `--token` would show in process listings. It goes when the
+  read is aborted, not when the child exits, since a child that ignores SIGTERM or a
+  descendant holding its pipes can outlast the read, and a file whose write fails is
+  removed too (swamp-club #4433).
 
 **Why not a rule in stagecraft.** An earlier answer had dependencies warn and allow an
 override (2026-09-30). A warning is a rule too, and one strict factory and one that

@@ -1564,7 +1564,7 @@ configuration. Any other is a **peer**, named in this instance's `peers`, which 
 read at `relate` and `fetch_issue` and at nothing else, so `claim` and `publish`
 never contact one. A peer's name is the tracker's instance name there, unless its
 `instance` says otherwise, so two peers can both be called `board` there. A peer
-named the same as this instance is that peer: only a bare id is then a local ticket.:
+named the same as this instance is that peer: only a bare id is then a local ticket:
 
 ```yaml
 globalArguments:

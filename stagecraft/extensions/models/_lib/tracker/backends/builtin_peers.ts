@@ -217,6 +217,36 @@ export interface PeerRunSeams {
   remove(path: string): Promise<void>;
 }
 
+/** The file system privateFileWriter uses, for tests. */
+export interface PrivateFileSystem {
+  makeTempFile(): Promise<string>;
+  chmod(path: string, mode: number): Promise<void>;
+  writeTextFile(path: string, data: string): Promise<void>;
+  remove(path: string): Promise<void>;
+}
+
+/**
+ * Writes text to a new temporary file only this user can read. A file whose
+ * write fails is removed, so no empty or partial copy is left. chmod's failure
+ * is ignored: it throws on Windows, and the temporary file is already private
+ * on Unix.
+ */
+export function privateFileWriter(
+  fs: PrivateFileSystem,
+): (text: string) => Promise<string> {
+  return async (text) => {
+    const path = await fs.makeTempFile();
+    try {
+      await fs.chmod(path, 0o600).catch(() => {});
+      await fs.writeTextFile(path, text);
+    } catch (error) {
+      await fs.remove(path).catch(() => {});
+      throw error;
+    }
+    return path;
+  };
+}
+
 const decoder = new TextDecoder();
 
 const realSeams: PeerRunSeams = {
@@ -238,19 +268,21 @@ const realSeams: PeerRunSeams = {
       stderr: decoder.decode(out.stderr),
     };
   },
-  writePrivateFile: async (text) => {
-    const path = await Deno.makeTempFile({ prefix: "stagecraft-peer-" });
-    await Deno.chmod(path, 0o600).catch(() => {});
-    await Deno.writeTextFile(path, text);
-    return path;
-  },
+  writePrivateFile: (text) =>
+    privateFileWriter({
+      makeTempFile: () => Deno.makeTempFile({ prefix: "stagecraft-peer-" }),
+      chmod: (path, mode) => Deno.chmod(path, mode),
+      writeTextFile: (path, data) => Deno.writeTextFile(path, data),
+      remove: (path) => Deno.remove(path),
+    })(text),
   remove: (path) => Deno.remove(path),
 };
 
 /**
  * Runs a read with the swamp binary running this method. The token goes in a
  * private file, removed however the read ends: --token would show in process
- * listings.
+ * listings. It goes as soon as the read is aborted, since a caller may abandon
+ * a read whose child ignores SIGTERM or whose pipes a descendant holds.
  */
 export function swampPeerRun(seams: PeerRunSeams = realSeams): PeerRun {
   return async (args, token, signal) => {
@@ -267,7 +299,17 @@ export function swampPeerRun(seams: PeerRunSeams = realSeams): PeerRun {
       return await seams.spawn(binary, args, env, signal);
     }
     const file = await seams.writePrivateFile(token);
+    // Whether the first removal worked: one at abort, while the child may
+    // still hold the file, can fail.
+    let removing: Promise<boolean> | undefined;
+    const remove = () =>
+      removing ??= seams.remove(file).then(() => true, () => false);
+    // Added before the spawn, so it runs before the child is sent SIGTERM.
+    const onAbort = () => void remove();
+    signal.addEventListener("abort", onAbort, { once: true });
     try {
+      // Aborted while the file was written: the read is already over.
+      if (signal.aborted) onAbort();
       return await seams.spawn(
         binary,
         [...args, "--token-file", file],
@@ -275,7 +317,9 @@ export function swampPeerRun(seams: PeerRunSeams = realSeams): PeerRun {
         signal,
       );
     } finally {
-      await seams.remove(file).catch(() => {});
+      signal.removeEventListener("abort", onAbort);
+      // The child has ended now: a removal that failed at abort is tried again.
+      if (!await remove()) await seams.remove(file).catch(() => {});
     }
   };
 }

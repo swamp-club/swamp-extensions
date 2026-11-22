@@ -21,6 +21,7 @@ import {
   peerReader,
   type PeerRun,
   type PeerRunSeams,
+  privateFileWriter,
   relationStatuses,
   swampPeerRun,
 } from "./builtin_peers.ts";
@@ -432,6 +433,143 @@ Deno.test("peer run: the token file is removed when the read fails", async () =>
   await swampPeerRun(s)([], "name.secret", signal).catch(() => thrown = true);
   assert(thrown);
   assertEquals(log.at(-1), "remove /tmp/token");
+});
+
+/**
+ * A child that ignores SIGTERM, or whose pipes a descendant holds: its spawn
+ * settles only when the test says, not when the read is aborted.
+ */
+function hangingChild() {
+  let spawnedNow = () => {};
+  const spawned = new Promise<void>((resolve) => spawnedNow = resolve);
+  let settle = () => {};
+  const spawn = () => {
+    spawnedNow();
+    return new Promise<PeerOutput>((resolve) =>
+      settle = () => resolve({ code: 143, stdout: "", stderr: "" })
+    );
+  };
+  return { spawn, spawned, settle: () => settle() };
+}
+
+Deno.test("peer run: an aborted read's token file goes at once, though its child never ends", async () => {
+  const child = hangingChild();
+  const { s, log } = seams(child.spawn);
+  const controller = new AbortController();
+  const read = swampPeerRun(s)([], "name.secret", controller.signal);
+  await child.spawned;
+  assertEquals(log, ["write name.secret", "spawn /usr/local/bin/swamp"]);
+  controller.abort();
+  assertEquals(log.at(-1), "remove /tmp/token");
+  child.settle();
+  await read;
+  assertEquals(log.filter((line) => line.startsWith("remove")).length, 1);
+});
+
+Deno.test("peer run: a token file that would not go at abort is removed again when the child ends", async () => {
+  const child = hangingChild();
+  const { s, log } = seams(child.spawn);
+  let attempts = 0;
+  const run = swampPeerRun({
+    ...s,
+    remove: (path) => {
+      log.push(`remove ${path}`);
+      // The first try fails, as when a child still holds the file open.
+      return ++attempts === 1
+        ? Promise.reject(new Error("in use"))
+        : Promise.resolve();
+    },
+  });
+  const controller = new AbortController();
+  const read = run([], "name.secret", controller.signal);
+  await child.spawned;
+  controller.abort();
+  child.settle();
+  await read;
+  assertEquals(log.filter((line) => line.startsWith("remove")), [
+    "remove /tmp/token",
+    "remove /tmp/token",
+  ]);
+});
+
+Deno.test("peer run: a read aborted while its token file is written removes it once", async () => {
+  const { s, log } = seams();
+  const controller = new AbortController();
+  const run = swampPeerRun({
+    ...s,
+    writePrivateFile: async (text) => {
+      const path = await s.writePrivateFile(text);
+      controller.abort();
+      return path;
+    },
+  });
+  await run([], "name.secret", controller.signal);
+  assertEquals(log.filter((line) => line.startsWith("remove")), [
+    "remove /tmp/token",
+  ]);
+});
+
+Deno.test("peer read: a read abandoned past its grace has already removed the token file", async () => {
+  const { s, log } = seams(() => new Promise<PeerOutput>(() => {}));
+  const read = await peerReader({
+    peers: { devswamp: { repo: "/a", token: "name.secret" } },
+    run: swampPeerRun(s),
+    readTimeoutMs: 10,
+  }).read(REF);
+  assert(read.state === "unresolved");
+  assertEquals(read.reason, "timeout");
+  assertEquals(log.at(-1), "remove /tmp/token");
+});
+
+/** privateFileWriter's file system, recorded, failing where asked. */
+function fileSystem(fail: { chmod?: boolean; write?: boolean } = {}) {
+  const log: string[] = [];
+  const writer = privateFileWriter({
+    makeTempFile: () => {
+      log.push("create /tmp/peer");
+      return Promise.resolve("/tmp/peer");
+    },
+    chmod: (path, mode) => {
+      log.push(`chmod ${path} ${mode.toString(8)}`);
+      return fail.chmod
+        ? Promise.reject(new Error("not supported"))
+        : Promise.resolve();
+    },
+    writeTextFile: (path) => {
+      log.push(`write ${path}`);
+      return fail.write
+        ? Promise.reject(new Error("disk full"))
+        : Promise.resolve();
+    },
+    remove: (path) => {
+      log.push(`remove ${path}`);
+      return Promise.resolve();
+    },
+  });
+  return { writer, log };
+}
+
+Deno.test("peer token file: a failed write removes the file it created", async () => {
+  const { writer, log } = fileSystem({ write: true });
+  let message = "";
+  await writer("name.secret").catch((error) => message = error.message);
+  assertEquals(message, "disk full");
+  assertEquals(log, [
+    "create /tmp/peer",
+    "chmod /tmp/peer 600",
+    "write /tmp/peer",
+    "remove /tmp/peer",
+  ]);
+});
+
+Deno.test("peer token file: a chmod that fails, as on Windows, still writes and keeps it", async () => {
+  const { writer, log } = fileSystem({ chmod: true });
+  assertEquals(await writer("name.secret"), "/tmp/peer");
+  assertEquals(log, [
+    "create /tmp/peer",
+    "chmod /tmp/peer 600",
+    "write /tmp/peer",
+  ]);
 });
 
 Deno.test("peer run: under deno there is no swamp to run, and the read says so", async () => {
