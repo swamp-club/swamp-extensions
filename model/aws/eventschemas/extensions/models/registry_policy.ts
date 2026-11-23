@@ -55,7 +55,6 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   Policy: z.record(z.string(), z.unknown()).optional(),
   RegistryName: z.string().optional(),
-  RevisionId: z.string().optional(),
 });
 
 const StateSchema = z.object({
@@ -75,7 +74,6 @@ const InputsSchema = z.object({
   region: z.string().optional(),
   Policy: z.record(z.string(), z.unknown()).optional(),
   RegistryName: z.string().optional(),
-  RevisionId: z.string().optional(),
 });
 
 const _credentialKeys = new Set([
@@ -97,7 +95,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EventSchemas RegistryPolicy. Registered at `@swamp/aws/eventschemas/registry-policy`. */
 export const model = {
   type: "@swamp/aws/eventschemas/registry-policy",
-  version: "2026.11.08.2",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -168,6 +166,14 @@ export const model = {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
+      description: "Removed: RevisionId",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { RevisionId: _RevisionId, ...rest } = old;
+        return rest;
+      },
     },
   ],
   globalArguments: GlobalArgsSchema,

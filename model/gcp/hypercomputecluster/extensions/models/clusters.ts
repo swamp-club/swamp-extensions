@@ -316,6 +316,15 @@ const GlobalArgsSchema = z.object({
         machineType: z.string().describe(
           "Required. Name of the Compute Engine [machine type](https://cloud.google.com/compute/docs/machine-resource) to use for login nodes, e.g. `n2-standard-2`.",
         ).optional(),
+        serviceAccount: z.object({
+          email: z.string().describe("Optional. Service account email")
+            .optional(),
+          scopes: z.array(z.unknown()).describe(
+            "Optional. Service account scopes",
+          ).optional(),
+        }).describe(
+          "Optional. Service account to be used by login node instances.",
+        ).optional(),
         startupScript: z.string().describe(
           "Optional. [Startup script](https://cloud.google.com/compute/docs/instances/startup-scripts/linux) to be run on each login node instance. Max 256KB. The script must complete within the system-defined default timeout of 5 minutes. For tasks that require more time, consider running them in the background using methods such as `&` or `nohup`.",
         ).optional(),
@@ -357,6 +366,14 @@ const GlobalArgsSchema = z.object({
         ).optional(),
         maxDynamicNodeCount: z.string().describe(
           "Optional. Controls how many additional nodes a cluster can bring online to handle workloads. Set this value to enable dynamic node creation and limit the number of additional nodes the cluster can bring online. Leave empty if you do not want the cluster to create nodes dynamically, and instead rely only on static nodes.",
+        ).optional(),
+        serviceAccount: z.object({
+          email: z.unknown().describe("Optional. Service account email")
+            .optional(),
+          scopes: z.unknown().describe("Optional. Service account scopes")
+            .optional(),
+        }).describe(
+          "Optional. Immutable. Service account to be used by instances in the nodeset.",
         ).optional(),
         staticNodeCount: z.string().describe(
           "Optional. Number of nodes to be statically created for this nodeset. The cluster will attempt to ensure that at least this many nodes exist at all times.",
@@ -548,6 +565,10 @@ const StateSchema = z.object({
         ),
         labels: z.record(z.string(), z.unknown()),
         machineType: z.string(),
+        serviceAccount: z.object({
+          email: z.string(),
+          scopes: z.array(z.unknown()),
+        }).partial(),
         startupScript: z.string(),
         storageConfigs: z.array(
           z.object({
@@ -567,6 +588,10 @@ const StateSchema = z.object({
           }).partial(),
           id: z.string(),
           maxDynamicNodeCount: z.string(),
+          serviceAccount: z.object({
+            email: z.unknown(),
+            scopes: z.unknown(),
+          }).partial(),
           staticNodeCount: z.string(),
           storageConfigs: z.array(z.unknown()),
         }).partial(),
@@ -742,6 +767,15 @@ const InputsSchema = z.object({
         machineType: z.string().describe(
           "Required. Name of the Compute Engine [machine type](https://cloud.google.com/compute/docs/machine-resource) to use for login nodes, e.g. `n2-standard-2`.",
         ).optional(),
+        serviceAccount: z.object({
+          email: z.string().describe("Optional. Service account email")
+            .optional(),
+          scopes: z.array(z.unknown()).describe(
+            "Optional. Service account scopes",
+          ).optional(),
+        }).describe(
+          "Optional. Service account to be used by login node instances.",
+        ).optional(),
         startupScript: z.string().describe(
           "Optional. [Startup script](https://cloud.google.com/compute/docs/instances/startup-scripts/linux) to be run on each login node instance. Max 256KB. The script must complete within the system-defined default timeout of 5 minutes. For tasks that require more time, consider running them in the background using methods such as `&` or `nohup`.",
         ).optional(),
@@ -783,6 +817,14 @@ const InputsSchema = z.object({
         ).optional(),
         maxDynamicNodeCount: z.string().describe(
           "Optional. Controls how many additional nodes a cluster can bring online to handle workloads. Set this value to enable dynamic node creation and limit the number of additional nodes the cluster can bring online. Leave empty if you do not want the cluster to create nodes dynamically, and instead rely only on static nodes.",
+        ).optional(),
+        serviceAccount: z.object({
+          email: z.unknown().describe("Optional. Service account email")
+            .optional(),
+          scopes: z.unknown().describe("Optional. Service account scopes")
+            .optional(),
+        }).describe(
+          "Optional. Immutable. Service account to be used by instances in the nodeset.",
         ).optional(),
         staticNodeCount: z.string().describe(
           "Optional. Number of nodes to be statically created for this nodeset. The cluster will attempt to ensure that at least this many nodes exist at all times.",
@@ -974,7 +1016,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Cluster Director Clusters. Registered at `@swamp/gcp/hypercomputecluster/clusters`. */
 export const model = {
   type: "@swamp/gcp/hypercomputecluster/clusters",
-  version: "2026.11.13.1",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1188,6 +1230,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

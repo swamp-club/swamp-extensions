@@ -83,6 +83,136 @@ const PartnerEventsConfigurationSchema = z.object({
   ).optional(),
 });
 
+const WebhookStaticTokenAuthConfigurationSchema = z.object({
+  TokenHttpHeader: z.string().min(1).max(512).regex(
+    new RegExp("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"),
+  ).describe(
+    "The name of the header that carries the secret, for example X-Webhook-Secret. Must be a valid header name as defined in RFC 7230.",
+  ),
+  SecretValue: z.string().min(6).max(512).describe(
+    "The token the provider sends in the header. If you do not specify a token, Amazon EventBridge generates one. EventBridge stores the token only in AWS Secrets Manager and never returns it. Set on create only: changing this value in a template has no effect. To change the token, call RotateWebhookCredentials. The webhook URL does not change.",
+  ).optional(),
+});
+
+const WebhookBasicHttpAuthConfigurationSchema = z.object({
+  Username: z.string().min(1).max(512).regex(new RegExp("^[^:\\s]+$")).describe(
+    "The username. Cannot contain a colon or whitespace. Changing the username requires replacing the event source, which also requires a new Name and gives the event source a new webhook URL. RotateWebhookCredentials cannot change the username.",
+  ).optional(),
+  Password: z.string().min(6).max(512).describe(
+    "The password. Set on create only: changing this value in a template has no effect. To change the password, call RotateWebhookCredentials. The username and the webhook URL do not change.",
+  ).optional(),
+});
+
+const WebhookHmacAuthConfigurationSchema = z.object({
+  Algorithm: z.enum(["SHA256", "SHA1"]).describe(
+    "The hash algorithm the provider uses to compute the signature. Valid values: - SHA256 - SHA-256. - SHA1 - SHA-1. Not recommended. Use SHA1 only for interoperability with a provider that cannot sign with SHA-256.",
+  ),
+  Encoding: z.enum(["HEX", "BASE64"]).describe(
+    "How the provider encodes the signature in the header. Valid values: - HEX - Hexadecimal. - BASE64 - Base64.",
+  ),
+  SignatureHttpHeader: z.string().min(1).max(512).regex(
+    new RegExp("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"),
+  ).describe(
+    "The name of the header that carries the signature, for example X-Hub-Signature-256. When TimestampHttpHeader names the same header, Delimiter, SignaturePrefix and TimestampPrefix are all required.",
+  ),
+  SignaturePrefix: z.string().min(1).max(64).regex(
+    new RegExp("^[\\u0020-\\u007E]+$"),
+  ).describe(
+    "The text that precedes the signature in the header value, for example sha256=. Required when TimestampHttpHeader is the same header as SignatureHttpHeader.",
+  ).optional(),
+  Delimiter: z.string().min(1).max(64).regex(new RegExp("^[\\u0020-\\u007E]+$"))
+    .describe(
+      "The separator between parts of the signature header value, for example a comma for a header value of t=1727816400,v1=, or a space when the header carries several signatures. Required when TimestampHttpHeader is the same header as SignatureHttpHeader.",
+    ).optional(),
+  TimestampHttpHeader: z.string().min(1).max(512).regex(
+    new RegExp("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"),
+  ).describe(
+    "The name of the header that carries the request timestamp. Required when SignedMessageComposition is TIMESTAMP_DOT_BODY or MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY, or when TimestampToleranceInSeconds is set. When it names the same header as SignatureHttpHeader, Delimiter, SignaturePrefix and TimestampPrefix are all required.",
+  ).optional(),
+  TimestampPrefix: z.string().min(1).max(64).regex(
+    new RegExp("^[\\u0020-\\u007E]+$"),
+  ).describe(
+    "The text that precedes the timestamp in the header value, for example t=. Required when TimestampHttpHeader is the same header as SignatureHttpHeader.",
+  ).optional(),
+  TimestampToleranceInSeconds: z.number().int().min(1).max(900).describe(
+    "The maximum difference, in seconds, allowed between the request timestamp and the time EventBridge receives the request. Requests outside this window are rejected. If you do not specify a tolerance, EventBridge uses 300 seconds. Requires TimestampHttpHeader.",
+  ).optional(),
+  MessageIdHttpHeader: z.string().min(1).max(512).regex(
+    new RegExp("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"),
+  ).describe(
+    "The name of the header that carries the message ID. Required when SignedMessageComposition is MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY.",
+  ).optional(),
+  SignedMessageComposition: z.enum([
+    "BODY",
+    "TIMESTAMP_DOT_BODY",
+    "MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY",
+  ]).describe(
+    "How the provider assembles the message it signs from the request. Valid values: - BODY - The request body alone. - TIMESTAMP_DOT_BODY - .. Requires TimestampHttpHeader. - MESSAGE_ID_DOT_TIMESTAMP_DOT_BODY - .., as in the Standard Webhooks specification. Requires TimestampHttpHeader and MessageIdHttpHeader.",
+  ),
+  SecretValue: z.string().min(6).max(512).describe(
+    "The signing key shared with the provider. If you do not specify a key, EventBridge generates one. EventBridge stores the key only in AWS Secrets Manager and never returns it. Set on create only: changing this value in a template has no effect. To change the key, call RotateWebhookCredentials. The webhook URL does not change.",
+  ).optional(),
+  SecretEncoding: z.enum(["RAW", "BASE64"]).describe(
+    "How the secret is encoded. RAW uses the secret's characters as the signing key. BASE64 decodes the secret first, as required by providers that issue Base64-encoded signing keys, such as those following the Standard Webhooks specification. If you do not specify an encoding, EventBridge uses RAW. Changing the encoding replaces the event source.",
+  ).optional(),
+});
+
+const WebhookAuthConfigurationSchema = z.object({
+  StaticTokenAuthConfiguration: WebhookStaticTokenAuthConfigurationSchema
+    .describe("The provider sends the secret as the value of an HTTP header.")
+    .optional(),
+  BasicHttpAuthConfiguration: WebhookBasicHttpAuthConfigurationSchema.describe(
+    "The provider sends HTTP Basic authentication credentials.",
+  ).optional(),
+  HmacAuthConfiguration: WebhookHmacAuthConfigurationSchema.describe(
+    "The provider signs each request with a hash-based message authentication code (HMAC) of the secret.",
+  ).optional(),
+});
+
+const WebhookDeduplicationConfigurationSchema = z.object({
+  DeduplicationType: z.enum(["CONTENT_BASED"]).describe(
+    "How EventBridge detects duplicate events. Valid values: - CONTENT_BASED - Detects duplicates by a hash of the event content.",
+  ),
+});
+
+const LogConfigurationSchema = z.object({
+  Level: z.enum(["OFF", "ERROR", "INFO"]).describe(
+    "The minimum log level: OFF (no logging), ERROR, or INFO. Records below this level are not emitted. The default is OFF.",
+  ).optional(),
+  IncludePayload: z.enum(["FULL", "ON_ERROR_ONLY"]).describe(
+    "Whether the event payload is included in emitted log records: FULL includes it in every emitted record, and ON_ERROR_ONLY includes it only in error records. The default is ON_ERROR_ONLY.",
+  ).optional(),
+});
+
+const WebhookEventsConfigurationSchema = z.object({
+  AuthConfiguration: WebhookAuthConfigurationSchema.describe(
+    "How the provider authenticates its requests. Set exactly one authentication type. You can't change the type after you create the event source.",
+  ),
+  KmsKeyIdentifier: z.string().max(2048).regex(
+    new RegExp("^[a-zA-Z0-9_\\-/:]*$"),
+  ).describe(
+    "The AWS KMS key that encrypts the event source's secret in AWS Secrets Manager. If you do not specify a key, the secret is encrypted with the AWS managed key aws/secretsmanager. A key you specify must be an enabled customer managed key in your account and Region. Changing the key re-encrypts the secret under the new key. The previous key can still decrypt the stored versions until the credential is next rotated.",
+  ).optional(),
+  RoleArn: z.string().min(1).max(1600).regex(
+    new RegExp("^arn:aws(-[a-z0-9]+)*:iam::\\d{12}:role\\/[\\w+=,.@/-]+$"),
+  ).describe(
+    "The ARN of the IAM role that Amazon EventBridge assumes to put the webhook's events on the event bus. The role must belong to the calling account.",
+  ),
+  MetadataHttpHeaders: z.array(
+    z.string().min(1).max(128).regex(
+      new RegExp("^[!#$%&'*+\\-.^_`|~0-9A-Za-z]+$"),
+    ),
+  ).describe(
+    "The HTTP request headers to add to each event's metadata, up to 20. Header names are case-insensitive and cannot repeat. Amazon EventBridge adds each header under its lowercase name. If you do not specify headers, EventBridge adds none. You cannot list headers that carry credentials or describe the network path, or the header that carries the static token.",
+  ).optional(),
+  DeduplicationConfiguration: WebhookDeduplicationConfigurationSchema.describe(
+    "Deduplicates the event source's events on the event bus. If you do not specify a configuration, EventBridge does not deduplicate events.",
+  ).optional(),
+  LogConfiguration: LogConfigurationSchema.describe(
+    "The log records Amazon EventBridge delivers for the webhook requests this event source receives. If you do not specify a configuration, EventBridge delivers no logs. Logs are delivered to the destinations you configure with Amazon CloudWatch Logs vended log delivery.",
+  ).optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128).regex(
     new RegExp("^\\S([\\s\\S]*\\S)?(?![\\s\\S])"),
@@ -111,6 +241,60 @@ const PartnerEventsConfigurationStateSchema = z.object({
   Pattern: z.string(),
   PartnerBusKmsKeyIdentifier: z.string(),
   OnFailureConfiguration: OnFailureConfigurationStateSchema,
+}).partial();
+
+const WebhookStaticTokenAuthConfigurationStateSchema = z.object({
+  TokenHttpHeader: z.string(),
+  SecretValue: z.string(),
+}).partial();
+
+const WebhookBasicHttpAuthConfigurationStateSchema = z.object({
+  Username: z.string(),
+  Password: z.string(),
+}).partial();
+
+const WebhookHmacAuthConfigurationStateSchema = z.object({
+  Algorithm: z.string(),
+  Encoding: z.string(),
+  SignatureHttpHeader: z.string(),
+  SignaturePrefix: z.string(),
+  Delimiter: z.string(),
+  TimestampHttpHeader: z.string(),
+  TimestampPrefix: z.string(),
+  TimestampToleranceInSeconds: z.number(),
+  MessageIdHttpHeader: z.string(),
+  SignedMessageComposition: z.string(),
+  SecretValue: z.string(),
+  SecretEncoding: z.string(),
+}).partial();
+
+const WebhookAuthConfigurationStateSchema = z.object({
+  StaticTokenAuthConfiguration: WebhookStaticTokenAuthConfigurationStateSchema,
+  BasicHttpAuthConfiguration: WebhookBasicHttpAuthConfigurationStateSchema,
+  HmacAuthConfiguration: WebhookHmacAuthConfigurationStateSchema,
+}).partial();
+
+const WebhookDeduplicationConfigurationStateSchema = z.object({
+  DeduplicationType: z.string(),
+}).partial();
+
+const LogConfigurationStateSchema = z.object({
+  Level: z.string(),
+  IncludePayload: z.string(),
+}).partial();
+
+const WebhookEventsConfigurationStateSchema = z.object({
+  AuthConfiguration: WebhookAuthConfigurationStateSchema,
+  KmsKeyIdentifier: z.string(),
+  RoleArn: z.string(),
+  MetadataHttpHeaders: z.array(z.string()),
+  DeduplicationConfiguration: WebhookDeduplicationConfigurationStateSchema,
+  LogConfiguration: LogConfigurationStateSchema,
+}).partial();
+
+const WebhookDetailsStateSchema = z.object({
+  WebhookUrl: z.string(),
+  SecretArn: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -152,8 +336,11 @@ const GlobalArgsSchema = z.object({
     PartnerEventsConfiguration: PartnerEventsConfigurationSchema.describe(
       "Configuration for forwarding a partner event source's events.",
     ).optional(),
+    WebhookEventsConfiguration: WebhookEventsConfigurationSchema.describe(
+      "Configuration for receiving events that an external provider sends to a webhook URL.",
+    ).optional(),
   }).describe(
-    "The event source configuration. Specify exactly one of AwsServiceEventsConfiguration or PartnerEventsConfiguration.",
+    "The event source configuration. Specify exactly one of AwsServiceEventsConfiguration, PartnerEventsConfiguration or WebhookEventsConfiguration.",
   ).optional(),
   Description: z.string().max(512).regex(
     new RegExp("^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*(?![\\s\\S])"),
@@ -171,6 +358,10 @@ const StateSchema = z.object({
   Configuration: z.object({
     AwsServiceEventsConfiguration: AwsServiceEventsConfigurationStateSchema,
     PartnerEventsConfiguration: PartnerEventsConfigurationStateSchema,
+    WebhookEventsConfiguration: WebhookEventsConfigurationStateSchema,
+  }).partial().optional(),
+  Details: z.object({
+    WebhookDetails: WebhookDetailsStateSchema,
   }).partial().optional(),
   Description: z.string().optional(),
   State: z.string().optional(),
@@ -206,8 +397,11 @@ const InputsSchema = z.object({
     PartnerEventsConfiguration: PartnerEventsConfigurationSchema.describe(
       "Configuration for forwarding a partner event source's events.",
     ).optional(),
+    WebhookEventsConfiguration: WebhookEventsConfigurationSchema.describe(
+      "Configuration for receiving events that an external provider sends to a webhook URL.",
+    ).optional(),
   }).describe(
-    "The event source configuration. Specify exactly one of AwsServiceEventsConfiguration or PartnerEventsConfiguration.",
+    "The event source configuration. Specify exactly one of AwsServiceEventsConfiguration, PartnerEventsConfiguration or WebhookEventsConfiguration.",
   ).optional(),
   Description: z.string().max(512).regex(
     new RegExp("^[^\\u0000-\\u001F\\u007F-\\u009F\\u2028\\u2029]*(?![\\s\\S])"),
@@ -237,7 +431,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EventsV2 EventSource. Registered at `@swamp/aws/eventsv2/event-source`. */
 export const model = {
   type: "@swamp/aws/eventsv2/event-source",
-  version: "2026.11.08.2",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -261,6 +455,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -383,6 +582,8 @@ export const model = {
             "Name",
             "EventBusArn",
             "Configuration/PartnerEventsConfiguration/PartnerEventSourceArn",
+            "Configuration/WebhookEventsConfiguration/AuthConfiguration/BasicHttpAuthConfiguration/Username",
+            "Configuration/WebhookEventsConfiguration/AuthConfiguration/HmacAuthConfiguration/SecretEncoding",
           ],
           credentials,
         );

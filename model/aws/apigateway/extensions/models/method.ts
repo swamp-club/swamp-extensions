@@ -112,7 +112,7 @@ const GlobalArgsSchema = z.object({
   ResourceId: z.string().optional(),
   ApiKeyRequired: z.boolean().optional(),
   AuthorizationType: z.string().describe(
-    "The method's authorization type. This parameter is required. For valid values, see [Method](https://docs.aws.amazon.com/apigateway/latest/api/API_Method.html) in the *API Gateway API Reference*. If you specify the AuthorizerId property, specify CUSTOM or COGNITO_USER_POOLS for this property.",
+    "The method's authorization type. This parameter is required. For valid values, see [Method](https://docs.aws.amazon.com/apigateway/latest/api/API_Method.html) in the *API Gateway API Reference*. If you specify the AuthorizerId property, specify CUSTOM, COGNITO_USER_POOLS, or JWT for this property.",
   ).optional(),
   HttpMethod: z.string().optional(),
 });
@@ -189,7 +189,7 @@ const InputsSchema = z.object({
   ResourceId: z.string().optional(),
   ApiKeyRequired: z.boolean().optional(),
   AuthorizationType: z.string().describe(
-    "The method's authorization type. This parameter is required. For valid values, see [Method](https://docs.aws.amazon.com/apigateway/latest/api/API_Method.html) in the *API Gateway API Reference*. If you specify the AuthorizerId property, specify CUSTOM or COGNITO_USER_POOLS for this property.",
+    "The method's authorization type. This parameter is required. For valid values, see [Method](https://docs.aws.amazon.com/apigateway/latest/api/API_Method.html) in the *API Gateway API Reference*. If you specify the AuthorizerId property, specify CUSTOM, COGNITO_USER_POOLS, or JWT for this property.",
   ).optional(),
   HttpMethod: z.string().optional(),
 });
@@ -213,7 +213,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ApiGateway Method. Registered at `@swamp/aws/apigateway/method`. */
 export const model = {
   type: "@swamp/aws/apigateway/method",
-  version: "2026.11.08.2",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -277,6 +277,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

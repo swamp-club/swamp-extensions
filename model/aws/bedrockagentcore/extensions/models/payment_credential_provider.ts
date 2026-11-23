@@ -94,6 +94,24 @@ const StripePrivyConfigurationInputSchema = z.object({
   ),
 });
 
+const StripeConfigurationInputSchema = z.object({
+  RestrictedKey: z.string().max(512).regex(new RegExp("^[a-zA-Z0-9_]*$"))
+    .describe(
+      "The Stripe restricted key (rk_live_* or rk_test_*), supplied inline. Mutually exclusive with RestrictedKeyConfig.",
+    ).optional(),
+  RestrictedKeySource: z.enum(["MANAGED", "EXTERNAL"]).describe(
+    "The source of the secret. Use MANAGED for service-managed secrets or EXTERNAL for customer-provided secrets.",
+  ).optional(),
+  RestrictedKeyConfig: SecretReferenceSchema.describe(
+    "A reference to a customer-provided secret stored in AWS Secrets Manager",
+  ).optional(),
+  PublishableKey: z.string().min(1).max(512).regex(
+    new RegExp("^pk_(live|test)_[A-Za-z0-9]+$"),
+  ).describe(
+    "The Stripe publishable key (pk_live_* or pk_test_*). Its mode must match the restricted key's.",
+  ).optional(),
+});
+
 const PayPalConfigurationInputSchema = z.object({
   ClientId: z.string().min(1).max(128).regex(new RegExp("^[A-Za-z0-9_-]+$"))
     .describe("The PayPal REST app client ID"),
@@ -191,6 +209,23 @@ const StripePrivyConfigurationOutputSchema = z.object({
   ),
 });
 
+const StripeConfigurationOutputSchema = z.object({
+  RestrictedKeyArn: SecretInfoSchema.describe(
+    "Contains information about a secret in AWS Secrets Manager",
+  ),
+  RestrictedKeyJsonKey: z.string().min(1).max(128).describe(
+    "The JSON key within the secret that contains the restricted key value",
+  ).optional(),
+  RestrictedKeySource: z.enum(["MANAGED", "EXTERNAL"]).describe(
+    "The source of the secret. Use MANAGED for service-managed secrets or EXTERNAL for customer-provided secrets.",
+  ).optional(),
+  PublishableKey: z.string().min(1).max(512).regex(
+    new RegExp("^pk_(live|test)_[A-Za-z0-9]+$"),
+  ).describe(
+    "The Stripe publishable key stored on the provider. Only present when one was supplied.",
+  ).optional(),
+});
+
 const PayPalConfigurationOutputSchema = z.object({
   ClientId: z.string().min(1).max(128).regex(new RegExp("^[A-Za-z0-9_-]+$"))
     .describe("The PayPal REST app client ID"),
@@ -265,6 +300,13 @@ const StripePrivyConfigurationInputStateSchema = z.object({
   AuthorizationId: z.string(),
 }).partial();
 
+const StripeConfigurationInputStateSchema = z.object({
+  RestrictedKey: z.string(),
+  RestrictedKeySource: z.string(),
+  RestrictedKeyConfig: SecretReferenceStateSchema,
+  PublishableKey: z.string(),
+}).partial();
+
 const PayPalConfigurationInputStateSchema = z.object({
   ClientId: z.string(),
   ClientSecret: z.string(),
@@ -306,6 +348,13 @@ const StripePrivyConfigurationOutputStateSchema = z.object({
   AuthorizationPrivateKeyJsonKey: z.string(),
   AuthorizationPrivateKeySource: z.string(),
   AuthorizationId: z.string(),
+}).partial();
+
+const StripeConfigurationOutputStateSchema = z.object({
+  RestrictedKeyArn: SecretInfoStateSchema,
+  RestrictedKeyJsonKey: z.string(),
+  RestrictedKeySource: z.string(),
+  PublishableKey: z.string(),
 }).partial();
 
 const PayPalConfigurationOutputStateSchema = z.object({
@@ -352,6 +401,7 @@ const GlobalArgsSchema = z.object({
   CredentialProviderVendor: z.enum([
     "CoinbaseCDP",
     "StripePrivy",
+    "Stripe",
     "PayPal",
     "AmazonPay",
   ]).describe("Supported vendor types for payment providers").optional(),
@@ -361,6 +411,9 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationInputSchema.describe(
       "Stripe Privy configuration with credentials",
+    ).optional(),
+    StripeConfiguration: StripeConfigurationInputSchema.describe(
+      "Stripe configuration with a restricted key, supplied inline (MANAGED) or as a Secrets Manager reference (EXTERNAL)",
     ).optional(),
     PayPalConfiguration: PayPalConfigurationInputSchema.describe(
       "PayPal configuration with REST app credentials",
@@ -377,6 +430,9 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationOutputSchema.describe(
       "Stripe Privy configuration output with secret ARNs",
+    ).optional(),
+    StripeConfiguration: StripeConfigurationOutputSchema.describe(
+      "Stripe configuration output with the restricted key secret ARN",
     ).optional(),
     PayPalConfiguration: PayPalConfigurationOutputSchema.describe(
       "PayPal configuration output with the client secret ARN",
@@ -397,6 +453,7 @@ const StateSchema = z.object({
   ProviderConfigurationInput: z.object({
     CoinbaseCdpConfiguration: CoinbaseCdpConfigurationInputStateSchema,
     StripePrivyConfiguration: StripePrivyConfigurationInputStateSchema,
+    StripeConfiguration: StripeConfigurationInputStateSchema,
     PayPalConfiguration: PayPalConfigurationInputStateSchema,
     AmazonPayConfiguration: AmazonPayConfigurationInputStateSchema,
   }).partial().optional(),
@@ -404,6 +461,7 @@ const StateSchema = z.object({
   ProviderConfigurationOutput: z.object({
     CoinbaseCdpConfiguration: CoinbaseCdpConfigurationOutputStateSchema,
     StripePrivyConfiguration: StripePrivyConfigurationOutputStateSchema,
+    StripeConfiguration: StripeConfigurationOutputStateSchema,
     PayPalConfiguration: PayPalConfigurationOutputStateSchema,
     AmazonPayConfiguration: AmazonPayConfigurationOutputStateSchema,
   }).partial().optional(),
@@ -425,6 +483,7 @@ const InputsSchema = z.object({
   CredentialProviderVendor: z.enum([
     "CoinbaseCDP",
     "StripePrivy",
+    "Stripe",
     "PayPal",
     "AmazonPay",
   ]).describe("Supported vendor types for payment providers").optional(),
@@ -434,6 +493,9 @@ const InputsSchema = z.object({
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationInputSchema.describe(
       "Stripe Privy configuration with credentials",
+    ).optional(),
+    StripeConfiguration: StripeConfigurationInputSchema.describe(
+      "Stripe configuration with a restricted key, supplied inline (MANAGED) or as a Secrets Manager reference (EXTERNAL)",
     ).optional(),
     PayPalConfiguration: PayPalConfigurationInputSchema.describe(
       "PayPal configuration with REST app credentials",
@@ -450,6 +512,9 @@ const InputsSchema = z.object({
     ).optional(),
     StripePrivyConfiguration: StripePrivyConfigurationOutputSchema.describe(
       "Stripe Privy configuration output with secret ARNs",
+    ).optional(),
+    StripeConfiguration: StripeConfigurationOutputSchema.describe(
+      "Stripe configuration output with the restricted key secret ARN",
     ).optional(),
     PayPalConfiguration: PayPalConfigurationOutputSchema.describe(
       "PayPal configuration output with the client secret ARN",
@@ -483,7 +548,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore PaymentCredentialProvider. Registered at `@swamp/aws/bedrockagentcore/payment-credential-provider`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/payment-credential-provider",
-  version: "2026.11.22.1",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.06.03.1",
@@ -542,6 +607,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.22.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

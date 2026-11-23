@@ -38,42 +38,6 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const ClientConfigurationsSchema = z.object({
-  Options: z.array(z.string()).describe(
-    "The configuration object for mounting a Network File System (NFS) file system.",
-  ),
-  Clients: z.string().describe(
-    "A value that specifies who can mount the file system. You can provide a wildcard character (*), an IP address (0.0.0.0), or a CIDR address (192.0.2.0/24). By default, Amazon FSx uses the wildcard character when specifying the client.",
-  ),
-});
-
-const NfsExportsSchema = z.object({
-  ClientConfigurations: z.array(ClientConfigurationsSchema).describe(
-    "The configuration object for mounting a Network File System (NFS) file system.",
-  ),
-});
-
-const OriginSnapshotSchema = z.object({
-  CopyStrategy: z.string().describe(
-    "The configuration object for mounting a Network File System (NFS) file system.",
-  ),
-  SnapshotARN: z.string().describe(
-    "Specifies the snapshot to use when creating an OpenZFS volume from a snapshot.",
-  ),
-});
-
-const UserAndGroupQuotasSchema = z.object({
-  Type: z.string().describe(
-    "Specifies whether the quota applies to a user or group.",
-  ),
-  Id: z.number().int().describe(
-    "The ID of the user or group that the quota applies to.",
-  ),
-  StorageCapacityQuotaGiB: z.number().int().describe(
-    "The user or group's storage quota, in gibibytes (GiB).",
-  ),
-});
-
 const TieringPolicySchema = z.object({
   CoolingPeriod: z.number().int().describe(
     'Specifies the number of days that user data in a volume must remain inactive before it is considered "cold" and moved to the capacity pool.',
@@ -84,12 +48,12 @@ const TieringPolicySchema = z.object({
 });
 
 const AutocommitPeriodSchema = z.object({
-  Type: z.string().describe(
-    "Defines the type of time for the autocommit period of a file in an FSx for ONTAP SnapLock volume. Setting this value to NONE disables autocommit. The default value is NONE.",
-  ),
   Value: z.number().int().describe(
     "Defines the amount of time for the autocommit period of a file in an FSx for ONTAP SnapLock volume.",
   ).optional(),
+  Type: z.string().describe(
+    "Defines the type of time for the autocommit period of a file in an FSx for ONTAP SnapLock volume. Setting this value to NONE disables autocommit. The default value is NONE.",
+  ),
 });
 
 const RetentionPeriodSchema = z.object({
@@ -102,14 +66,14 @@ const RetentionPeriodSchema = z.object({
 });
 
 const SnaplockRetentionPeriodSchema = z.object({
+  MinimumRetention: RetentionPeriodSchema.describe(
+    "The shortest retention period that can be assigned to a WORM file on an FSx for ONTAP SnapLock volume.",
+  ),
   DefaultRetention: RetentionPeriodSchema.describe(
     "The retention period assigned to a write once, read many (WORM) file by default if an explicit retention period is not set for an FSx for ONTAP SnapLock volume.",
   ),
   MaximumRetention: RetentionPeriodSchema.describe(
     "The longest retention period that can be assigned to a WORM file on an FSx for ONTAP SnapLock volume.",
-  ),
-  MinimumRetention: RetentionPeriodSchema.describe(
-    "The shortest retention period that can be assigned to a WORM file on an FSx for ONTAP SnapLock volume.",
   ),
 });
 
@@ -143,34 +107,61 @@ const AggregateConfigurationSchema = z.object({
   ).optional(),
 });
 
-const TagSchema = z.object({
-  Value: z.string().describe(
-    "A value that specifies the TagValue, the value assigned to the corresponding tag key. Tag values can be null and don't have to be unique in a tag set. For example, you can have a key-value pair in a tag set of finances: April and also of payroll: April.",
+const CloneConfigurationSchema = z.object({
+  ParentVolumeId: z.string().regex(new RegExp("^(fsvol-[0-9a-f]{17,})$"))
+    .describe(
+      "The ID of the volume to clone. It must be in the same storage virtual machine (SVM) as the new volume.",
+    ),
+  SnapshotId: z.string().regex(new RegExp("^((fs)?volsnap-[0-9a-f]{8,})$"))
+    .describe(
+      "The ID of a snapshot of the parent volume to clone from. If you omit it, the clone is created from the parent volume's current state. Required when this volume's OntapVolumeType is DP (the parent volume must then also be DP).",
+    ).optional(),
+});
+
+const ClientConfigurationsSchema = z.object({
+  Clients: z.string().describe(
+    "A value that specifies who can mount the file system. You can provide a wildcard character (*), an IP address (0.0.0.0), or a CIDR address (192.0.2.0/24). By default, Amazon FSx uses the wildcard character when specifying the client.",
   ),
-  Key: z.string().describe(
-    "A value that specifies the TagKey, the name of the tag. Tag keys must be unique for the resource to which they are attached.",
+  Options: z.array(z.string()).describe(
+    "The configuration object for mounting a Network File System (NFS) file system.",
   ),
 });
 
-const ClientConfigurationsStateSchema = z.object({
-  Options: z.array(z.string()),
-  Clients: z.string(),
-}).partial();
+const NfsExportsSchema = z.object({
+  ClientConfigurations: z.array(ClientConfigurationsSchema).describe(
+    "The configuration object for mounting a Network File System (NFS) file system.",
+  ),
+});
 
-const NfsExportsStateSchema = z.object({
-  ClientConfigurations: z.array(ClientConfigurationsStateSchema),
-}).partial();
+const OriginSnapshotSchema = z.object({
+  CopyStrategy: z.string().describe(
+    "The configuration object for mounting a Network File System (NFS) file system.",
+  ),
+  SnapshotARN: z.string().describe(
+    "Specifies the snapshot to use when creating an OpenZFS volume from a snapshot.",
+  ),
+});
 
-const OriginSnapshotStateSchema = z.object({
-  CopyStrategy: z.string(),
-  SnapshotARN: z.string(),
-}).partial();
+const UserAndGroupQuotasSchema = z.object({
+  Id: z.number().int().describe(
+    "The ID of the user or group that the quota applies to.",
+  ),
+  StorageCapacityQuotaGiB: z.number().int().describe(
+    "The user or group's storage quota, in gibibytes (GiB).",
+  ),
+  Type: z.string().describe(
+    "Specifies whether the quota applies to a user or group.",
+  ),
+});
 
-const UserAndGroupQuotasStateSchema = z.object({
-  Type: z.string(),
-  Id: z.number(),
-  StorageCapacityQuotaGiB: z.number(),
-}).partial();
+const TagSchema = z.object({
+  Key: z.string().describe(
+    "A value that specifies the TagKey, the name of the tag. Tag keys must be unique for the resource to which they are attached.",
+  ),
+  Value: z.string().describe(
+    "A value that specifies the TagValue, the value assigned to the corresponding tag key. Tag values can be null and don't have to be unique in a tag set. For example, you can have a key-value pair in a tag set of finances: April and also of payroll: April.",
+  ),
+});
 
 const TieringPolicyStateSchema = z.object({
   CoolingPeriod: z.number(),
@@ -178,8 +169,8 @@ const TieringPolicyStateSchema = z.object({
 }).partial();
 
 const AutocommitPeriodStateSchema = z.object({
-  Type: z.string(),
   Value: z.number(),
+  Type: z.string(),
 }).partial();
 
 const RetentionPeriodStateSchema = z.object({
@@ -188,9 +179,9 @@ const RetentionPeriodStateSchema = z.object({
 }).partial();
 
 const SnaplockRetentionPeriodStateSchema = z.object({
+  MinimumRetention: RetentionPeriodStateSchema,
   DefaultRetention: RetentionPeriodStateSchema,
   MaximumRetention: RetentionPeriodStateSchema,
-  MinimumRetention: RetentionPeriodStateSchema,
 }).partial();
 
 const SnaplockConfigurationStateSchema = z.object({
@@ -207,9 +198,34 @@ const AggregateConfigurationStateSchema = z.object({
   ConstituentsPerAggregate: z.number(),
 }).partial();
 
+const CloneConfigurationStateSchema = z.object({
+  ParentVolumeId: z.string(),
+  SnapshotId: z.string(),
+}).partial();
+
+const ClientConfigurationsStateSchema = z.object({
+  Clients: z.string(),
+  Options: z.array(z.string()),
+}).partial();
+
+const NfsExportsStateSchema = z.object({
+  ClientConfigurations: z.array(ClientConfigurationsStateSchema),
+}).partial();
+
+const OriginSnapshotStateSchema = z.object({
+  CopyStrategy: z.string(),
+  SnapshotARN: z.string(),
+}).partial();
+
+const UserAndGroupQuotasStateSchema = z.object({
+  Id: z.number(),
+  StorageCapacityQuotaGiB: z.number(),
+  Type: z.string(),
+}).partial();
+
 const TagStateSchema = z.object({
-  Value: z.string(),
   Key: z.string(),
+  Value: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -228,46 +244,10 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  OpenZFSConfiguration: z.object({
-    ReadOnly: z.boolean().describe(
-      "A Boolean value indicating whether the volume is read-only.",
-    ).optional(),
-    Options: z.array(z.string()).describe(
-      "The configuration object for mounting a Network File System (NFS) file system.",
-    ).optional(),
-    DataCompressionType: z.string().describe(
-      "Specifies the method used to compress the data on the volume",
-    ).optional(),
-    NfsExports: z.array(NfsExportsSchema).describe(
-      "The configuration object for mounting a Network File System (NFS) file system.",
-    ).optional(),
-    StorageCapacityQuotaGiB: z.number().int().describe(
-      "Sets the maximum storage size in gibibytes (GiB) for the volume. You can specify a quota that is larger than the storage on the parent volume. A volume quota limits the amount of storage that the volume can consume to the configured amount, but does not guarantee the space will be available on the parent volume. To guarantee quota space, you must also set StorageCapacityReservationGiB. To not specify a storage capacity quota, set this to -1.",
-    ).optional(),
-    CopyTagsToSnapshots: z.boolean().describe(
-      "A Boolean value indicating whether tags for the volume should be copied to snapshots. This value defaults to false. If this value is set to true, and you do not specify any tags, all tags for the original volume are copied over to snapshots. If this value is set to true, and you do specify one or more tags, only the specified tags for the original volume are copied over to snapshots. If you specify one or more tags when creating a new snapshot, no tags are copied over from the original volume, regardless of this value.",
-    ).optional(),
-    ParentVolumeId: z.string().describe(
-      "The ID of the volume to use as the parent volume of the volume that you are creating.",
-    ),
-    StorageCapacityReservationGiB: z.number().int().describe(
-      "Specifies the amount of storage in gibibytes (GiB) to reserve from the parent volume. Setting StorageCapacityReservationGiB guarantees that the specified amount of storage space on the parent volume will always be available for the volume. You can't reserve more storage than the parent volume has. To not specify a storage capacity reservation, set this to 0 or -1. For more information, see Volume properties in the Amazon FSx for OpenZFS User Guide.",
-    ).optional(),
-    RecordSizeKiB: z.number().int().describe(
-      "Specifies the suggested block size for a volume in a ZFS dataset, in kibibytes (KiB).",
-    ).optional(),
-    OriginSnapshot: OriginSnapshotSchema.describe(
-      "The configuration of an Amazon FSx for OpenZFS volume.",
-    ).optional(),
-    UserAndGroupQuotas: z.array(UserAndGroupQuotasSchema).describe(
-      "Configures how much storage users and groups can use on the volume.",
-    ).optional(),
-  }).describe("The configuration of an Amazon FSx for OpenZFS volume.")
-    .optional(),
-  VolumeType: z.string().describe("The type of the volume.").optional(),
   BackupId: z.string().describe(
     "Specifies the ID of the volume backup to use to create a new volume.",
   ).optional(),
+  Name: z.string().describe("The name of the volume.").optional(),
   OntapConfiguration: z.object({
     JunctionPath: z.string().describe(
       "Specifies the location in the SVM's namespace where the volume is mounted. This parameter is required. The JunctionPath must have a leading forward slash, such as /vol3.",
@@ -308,30 +288,57 @@ const GlobalArgsSchema = z.object({
     OntapVolumeType: z.string().describe(
       "Specifies the type of volume you are creating. Valid values are the following: RW or DP",
     ).optional(),
+    CloneConfiguration: CloneConfigurationSchema.describe(
+      "Creates the volume as an ONTAP FlexClone of an existing volume. The clone takes SizeInMegabytes and StorageEfficiencyEnabled from the parent volume: omit them, or set them to the parent's values.",
+    ).optional(),
   }).describe("The configuration of an Amazon FSx for NetApp ONTAP volume.")
     .optional(),
+  OpenZFSConfiguration: z.object({
+    ReadOnly: z.boolean().describe(
+      "A Boolean value indicating whether the volume is read-only.",
+    ).optional(),
+    Options: z.array(z.string()).describe(
+      "The configuration object for mounting a Network File System (NFS) file system.",
+    ).optional(),
+    DataCompressionType: z.string().describe(
+      "Specifies the method used to compress the data on the volume",
+    ).optional(),
+    NfsExports: z.array(NfsExportsSchema).describe(
+      "The configuration object for mounting a Network File System (NFS) file system.",
+    ).optional(),
+    StorageCapacityQuotaGiB: z.number().int().describe(
+      "Sets the maximum storage size in gibibytes (GiB) for the volume. You can specify a quota that is larger than the storage on the parent volume. A volume quota limits the amount of storage that the volume can consume to the configured amount, but does not guarantee the space will be available on the parent volume. To guarantee quota space, you must also set StorageCapacityReservationGiB. To not specify a storage capacity quota, set this to -1.",
+    ).optional(),
+    CopyTagsToSnapshots: z.boolean().describe(
+      "A Boolean value indicating whether tags for the volume should be copied to snapshots. This value defaults to false. If this value is set to true, and you do not specify any tags, all tags for the original volume are copied over to snapshots. If this value is set to true, and you do specify one or more tags, only the specified tags for the original volume are copied over to snapshots. If you specify one or more tags when creating a new snapshot, no tags are copied over from the original volume, regardless of this value.",
+    ).optional(),
+    ParentVolumeId: z.string().describe(
+      "The ID of the volume to use as the parent volume of the volume that you are creating.",
+    ),
+    StorageCapacityReservationGiB: z.number().int().describe(
+      "Specifies the amount of storage in gibibytes (GiB) to reserve from the parent volume. Setting StorageCapacityReservationGiB guarantees that the specified amount of storage space on the parent volume will always be available for the volume. You can't reserve more storage than the parent volume has. To not specify a storage capacity reservation, set this to 0 or -1. For more information, see Volume properties in the Amazon FSx for OpenZFS User Guide.",
+    ).optional(),
+    RecordSizeKiB: z.number().int().describe(
+      "Specifies the suggested block size for a volume in a ZFS dataset, in kibibytes (KiB).",
+    ).optional(),
+    OriginSnapshot: OriginSnapshotSchema.describe(
+      "The configuration of an Amazon FSx for OpenZFS volume.",
+    ).optional(),
+    UserAndGroupQuotas: z.array(UserAndGroupQuotasSchema).describe(
+      "Configures how much storage users and groups can use on the volume.",
+    ).optional(),
+  }).describe("The configuration of an Amazon FSx for OpenZFS volume.")
+    .optional(),
   Tags: z.array(TagSchema).describe("One or more tags.").optional(),
-  Name: z.string().describe("The name of the volume.").optional(),
+  VolumeType: z.string().describe("The type of the volume.").optional(),
 });
 
 const StateSchema = z.object({
-  OpenZFSConfiguration: z.object({
-    ReadOnly: z.boolean(),
-    Options: z.array(z.string()),
-    DataCompressionType: z.string(),
-    NfsExports: z.array(NfsExportsStateSchema),
-    StorageCapacityQuotaGiB: z.number(),
-    CopyTagsToSnapshots: z.boolean(),
-    ParentVolumeId: z.string(),
-    StorageCapacityReservationGiB: z.number(),
-    RecordSizeKiB: z.number(),
-    OriginSnapshot: OriginSnapshotStateSchema,
-    UserAndGroupQuotas: z.array(UserAndGroupQuotasStateSchema),
-  }).partial().optional(),
   ResourceARN: z.string().optional(),
   VolumeId: z.string(),
-  VolumeType: z.string().optional(),
+  UUID: z.string().optional(),
   BackupId: z.string().optional(),
+  Name: z.string().optional(),
   OntapConfiguration: z.object({
     JunctionPath: z.string(),
     StorageVirtualMachineId: z.string(),
@@ -346,10 +353,23 @@ const StateSchema = z.object({
     StorageEfficiencyEnabled: z.string(),
     CopyTagsToBackups: z.string(),
     OntapVolumeType: z.string(),
+    CloneConfiguration: CloneConfigurationStateSchema,
   }).partial().optional(),
-  UUID: z.string().optional(),
+  OpenZFSConfiguration: z.object({
+    ReadOnly: z.boolean(),
+    Options: z.array(z.string()),
+    DataCompressionType: z.string(),
+    NfsExports: z.array(NfsExportsStateSchema),
+    StorageCapacityQuotaGiB: z.number(),
+    CopyTagsToSnapshots: z.boolean(),
+    ParentVolumeId: z.string(),
+    StorageCapacityReservationGiB: z.number(),
+    RecordSizeKiB: z.number(),
+    OriginSnapshot: OriginSnapshotStateSchema,
+    UserAndGroupQuotas: z.array(UserAndGroupQuotasStateSchema),
+  }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
-  Name: z.string().optional(),
+  VolumeType: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -360,46 +380,10 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  OpenZFSConfiguration: z.object({
-    ReadOnly: z.boolean().describe(
-      "A Boolean value indicating whether the volume is read-only.",
-    ).optional(),
-    Options: z.array(z.string()).describe(
-      "The configuration object for mounting a Network File System (NFS) file system.",
-    ).optional(),
-    DataCompressionType: z.string().describe(
-      "Specifies the method used to compress the data on the volume",
-    ).optional(),
-    NfsExports: z.array(NfsExportsSchema).describe(
-      "The configuration object for mounting a Network File System (NFS) file system.",
-    ).optional(),
-    StorageCapacityQuotaGiB: z.number().int().describe(
-      "Sets the maximum storage size in gibibytes (GiB) for the volume. You can specify a quota that is larger than the storage on the parent volume. A volume quota limits the amount of storage that the volume can consume to the configured amount, but does not guarantee the space will be available on the parent volume. To guarantee quota space, you must also set StorageCapacityReservationGiB. To not specify a storage capacity quota, set this to -1.",
-    ).optional(),
-    CopyTagsToSnapshots: z.boolean().describe(
-      "A Boolean value indicating whether tags for the volume should be copied to snapshots. This value defaults to false. If this value is set to true, and you do not specify any tags, all tags for the original volume are copied over to snapshots. If this value is set to true, and you do specify one or more tags, only the specified tags for the original volume are copied over to snapshots. If you specify one or more tags when creating a new snapshot, no tags are copied over from the original volume, regardless of this value.",
-    ).optional(),
-    ParentVolumeId: z.string().describe(
-      "The ID of the volume to use as the parent volume of the volume that you are creating.",
-    ).optional(),
-    StorageCapacityReservationGiB: z.number().int().describe(
-      "Specifies the amount of storage in gibibytes (GiB) to reserve from the parent volume. Setting StorageCapacityReservationGiB guarantees that the specified amount of storage space on the parent volume will always be available for the volume. You can't reserve more storage than the parent volume has. To not specify a storage capacity reservation, set this to 0 or -1. For more information, see Volume properties in the Amazon FSx for OpenZFS User Guide.",
-    ).optional(),
-    RecordSizeKiB: z.number().int().describe(
-      "Specifies the suggested block size for a volume in a ZFS dataset, in kibibytes (KiB).",
-    ).optional(),
-    OriginSnapshot: OriginSnapshotSchema.describe(
-      "The configuration of an Amazon FSx for OpenZFS volume.",
-    ).optional(),
-    UserAndGroupQuotas: z.array(UserAndGroupQuotasSchema).describe(
-      "Configures how much storage users and groups can use on the volume.",
-    ).optional(),
-  }).describe("The configuration of an Amazon FSx for OpenZFS volume.")
-    .optional(),
-  VolumeType: z.string().describe("The type of the volume.").optional(),
   BackupId: z.string().describe(
     "Specifies the ID of the volume backup to use to create a new volume.",
   ).optional(),
+  Name: z.string().describe("The name of the volume.").optional(),
   OntapConfiguration: z.object({
     JunctionPath: z.string().describe(
       "Specifies the location in the SVM's namespace where the volume is mounted. This parameter is required. The JunctionPath must have a leading forward slash, such as /vol3.",
@@ -440,10 +424,49 @@ const InputsSchema = z.object({
     OntapVolumeType: z.string().describe(
       "Specifies the type of volume you are creating. Valid values are the following: RW or DP",
     ).optional(),
+    CloneConfiguration: CloneConfigurationSchema.describe(
+      "Creates the volume as an ONTAP FlexClone of an existing volume. The clone takes SizeInMegabytes and StorageEfficiencyEnabled from the parent volume: omit them, or set them to the parent's values.",
+    ).optional(),
   }).describe("The configuration of an Amazon FSx for NetApp ONTAP volume.")
     .optional(),
+  OpenZFSConfiguration: z.object({
+    ReadOnly: z.boolean().describe(
+      "A Boolean value indicating whether the volume is read-only.",
+    ).optional(),
+    Options: z.array(z.string()).describe(
+      "The configuration object for mounting a Network File System (NFS) file system.",
+    ).optional(),
+    DataCompressionType: z.string().describe(
+      "Specifies the method used to compress the data on the volume",
+    ).optional(),
+    NfsExports: z.array(NfsExportsSchema).describe(
+      "The configuration object for mounting a Network File System (NFS) file system.",
+    ).optional(),
+    StorageCapacityQuotaGiB: z.number().int().describe(
+      "Sets the maximum storage size in gibibytes (GiB) for the volume. You can specify a quota that is larger than the storage on the parent volume. A volume quota limits the amount of storage that the volume can consume to the configured amount, but does not guarantee the space will be available on the parent volume. To guarantee quota space, you must also set StorageCapacityReservationGiB. To not specify a storage capacity quota, set this to -1.",
+    ).optional(),
+    CopyTagsToSnapshots: z.boolean().describe(
+      "A Boolean value indicating whether tags for the volume should be copied to snapshots. This value defaults to false. If this value is set to true, and you do not specify any tags, all tags for the original volume are copied over to snapshots. If this value is set to true, and you do specify one or more tags, only the specified tags for the original volume are copied over to snapshots. If you specify one or more tags when creating a new snapshot, no tags are copied over from the original volume, regardless of this value.",
+    ).optional(),
+    ParentVolumeId: z.string().describe(
+      "The ID of the volume to use as the parent volume of the volume that you are creating.",
+    ).optional(),
+    StorageCapacityReservationGiB: z.number().int().describe(
+      "Specifies the amount of storage in gibibytes (GiB) to reserve from the parent volume. Setting StorageCapacityReservationGiB guarantees that the specified amount of storage space on the parent volume will always be available for the volume. You can't reserve more storage than the parent volume has. To not specify a storage capacity reservation, set this to 0 or -1. For more information, see Volume properties in the Amazon FSx for OpenZFS User Guide.",
+    ).optional(),
+    RecordSizeKiB: z.number().int().describe(
+      "Specifies the suggested block size for a volume in a ZFS dataset, in kibibytes (KiB).",
+    ).optional(),
+    OriginSnapshot: OriginSnapshotSchema.describe(
+      "The configuration of an Amazon FSx for OpenZFS volume.",
+    ).optional(),
+    UserAndGroupQuotas: z.array(UserAndGroupQuotasSchema).describe(
+      "Configures how much storage users and groups can use on the volume.",
+    ).optional(),
+  }).describe("The configuration of an Amazon FSx for OpenZFS volume.")
+    .optional(),
   Tags: z.array(TagSchema).describe("One or more tags.").optional(),
-  Name: z.string().describe("The name of the volume.").optional(),
+  VolumeType: z.string().describe("The type of the volume.").optional(),
 });
 
 const _credentialKeys = new Set([
@@ -465,7 +488,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for FSx Volume. Registered at `@swamp/aws/fsx/volume`. */
 export const model = {
   type: "@swamp/aws/fsx/volume",
-  version: "2026.11.20.1",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.10.23.1",
@@ -489,6 +512,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.20.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

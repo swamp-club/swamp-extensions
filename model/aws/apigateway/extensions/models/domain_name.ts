@@ -79,7 +79,9 @@ const GlobalArgsSchema = z.object({
   OwnershipVerificationCertificateArn: z.string().describe(
     "The ARN of the public certificate issued by ACM to validate ownership of your custom domain. Only required when configuring mutual TLS and using an ACM imported or private CA certificate ARN as the RegionalCertificateArn.",
   ).optional(),
-  SecurityPolicy: z.string().optional(),
+  SecurityPolicy: z.string().describe(
+    "The Transport Layer Security (TLS) version + cipher suite for this DomainName.",
+  ).optional(),
   EndpointAccessMode: z.string().optional(),
   RoutingMode: z.enum([
     "BASE_PATH_MAPPING_ONLY",
@@ -136,7 +138,9 @@ const InputsSchema = z.object({
   OwnershipVerificationCertificateArn: z.string().describe(
     "The ARN of the public certificate issued by ACM to validate ownership of your custom domain. Only required when configuring mutual TLS and using an ACM imported or private CA certificate ARN as the RegionalCertificateArn.",
   ).optional(),
-  SecurityPolicy: z.string().optional(),
+  SecurityPolicy: z.string().describe(
+    "The Transport Layer Security (TLS) version + cipher suite for this DomainName.",
+  ).optional(),
   EndpointAccessMode: z.string().optional(),
   RoutingMode: z.enum([
     "BASE_PATH_MAPPING_ONLY",
@@ -165,7 +169,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ApiGateway DomainName. Registered at `@swamp/aws/apigateway/domain-name`. */
 export const model = {
   type: "@swamp/aws/apigateway/domain-name",
-  version: "2026.11.08.1",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -229,6 +233,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

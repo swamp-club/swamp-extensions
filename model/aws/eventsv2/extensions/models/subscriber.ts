@@ -65,6 +65,11 @@ const DeduplicationConfigurationSchema = z.object({
   ),
 });
 
+const MskHeaderSchema = z.object({
+  Key: z.string().max(8192),
+  Value: z.string().max(8192).optional(),
+});
+
 const FilterSchema = z.object({
   Pattern: z.string().max(4096).describe(
     "The event pattern, as a JSON string.",
@@ -102,6 +107,11 @@ const EventBusV2SystemMetadataStateSchema = z.object({
 
 const DeduplicationConfigurationStateSchema = z.object({
   DeduplicationType: z.string(),
+}).partial();
+
+const MskHeaderStateSchema = z.object({
+  Key: z.string(),
+  Value: z.string(),
 }).partial();
 
 const FilterStateSchema = z.object({
@@ -287,6 +297,31 @@ const GlobalArgsSchema = z.object({
     }).describe(
       "Parameters for forwarding events to another EventBridge event bus, used when TargetArn is an event bus ARN of the form arn:{partition}:events:{region}:{account}:event-busv2/{name}/{id}.",
     ).optional(),
+    MskParameters: z.object({
+      TopicName: z.string().min(1).max(8192).describe(
+        "Name of the Kafka topic events are produced to. Accepts a literal or a JSONata expression.",
+      ),
+      Compression: z.enum(["NONE", "GZIP", "SNAPPY", "LZ4", "ZSTD"]).describe(
+        "Producer compression codec applied to the record batch. Defaults to NONE.",
+      ).optional(),
+      Acks: z.enum(["ALL", "LEADER"]).describe(
+        "Producer acknowledgement mode. ALL waits for all in-sync replicas. LEADER waits for the partition leader only. Defaults to ALL.",
+      ).optional(),
+      PartitionKey: z.string().max(8192).describe(
+        "Kafka record key. Accepts a literal or a JSONata expression; the resolved value selects the destination partition.",
+      ).optional(),
+      Headers: z.array(MskHeaderSchema).describe(
+        "Kafka record headers attached to each produced record.",
+      ).optional(),
+      ClientId: z.string().min(1).max(255).describe(
+        "Producer client.id passed to the Kafka broker. A literal, not a JSONata expression.",
+      ).optional(),
+      Connectivity: z.enum(["PUBLIC", "PRIVATE"]).describe(
+        "Specifies how the service connects to the Amazon MSK cluster. PUBLIC connects through the cluster's public access. PRIVATE connects through the cluster's multi-VPC private connectivity. You must turn on the chosen connectivity path, with IAM access control, on the cluster.",
+      ),
+    }).describe(
+      "Parameters for producing events to an Amazon Managed Streaming for Apache Kafka (Amazon MSK) cluster, used when TargetArn is an Amazon MSK cluster ARN.",
+    ).optional(),
   }).describe(
     "Configuration for how the subscriber invokes its target, including the target ARN, the IAM role used to invoke it, and, optionally, the target-specific parameters object that matches the target type.",
   ).optional(),
@@ -438,6 +473,15 @@ const StateSchema = z.object({
       Metadata: z.record(z.string(), z.unknown()),
       SystemMetadata: EventBusV2SystemMetadataStateSchema,
       DeduplicationConfiguration: DeduplicationConfigurationStateSchema,
+    }).partial(),
+    MskParameters: z.object({
+      TopicName: z.string(),
+      Compression: z.string(),
+      Acks: z.string(),
+      PartitionKey: z.string(),
+      Headers: z.array(MskHeaderStateSchema),
+      ClientId: z.string(),
+      Connectivity: z.string(),
     }).partial(),
   }).partial().optional(),
   FilterConfiguration: z.object({
@@ -640,6 +684,31 @@ const InputsSchema = z.object({
     }).describe(
       "Parameters for forwarding events to another EventBridge event bus, used when TargetArn is an event bus ARN of the form arn:{partition}:events:{region}:{account}:event-busv2/{name}/{id}.",
     ).optional(),
+    MskParameters: z.object({
+      TopicName: z.string().min(1).max(8192).describe(
+        "Name of the Kafka topic events are produced to. Accepts a literal or a JSONata expression.",
+      ).optional(),
+      Compression: z.enum(["NONE", "GZIP", "SNAPPY", "LZ4", "ZSTD"]).describe(
+        "Producer compression codec applied to the record batch. Defaults to NONE.",
+      ).optional(),
+      Acks: z.enum(["ALL", "LEADER"]).describe(
+        "Producer acknowledgement mode. ALL waits for all in-sync replicas. LEADER waits for the partition leader only. Defaults to ALL.",
+      ).optional(),
+      PartitionKey: z.string().max(8192).describe(
+        "Kafka record key. Accepts a literal or a JSONata expression; the resolved value selects the destination partition.",
+      ).optional(),
+      Headers: z.array(MskHeaderSchema).describe(
+        "Kafka record headers attached to each produced record.",
+      ).optional(),
+      ClientId: z.string().min(1).max(255).describe(
+        "Producer client.id passed to the Kafka broker. A literal, not a JSONata expression.",
+      ).optional(),
+      Connectivity: z.enum(["PUBLIC", "PRIVATE"]).describe(
+        "Specifies how the service connects to the Amazon MSK cluster. PUBLIC connects through the cluster's public access. PRIVATE connects through the cluster's multi-VPC private connectivity. You must turn on the chosen connectivity path, with IAM access control, on the cluster.",
+      ).optional(),
+    }).describe(
+      "Parameters for producing events to an Amazon Managed Streaming for Apache Kafka (Amazon MSK) cluster, used when TargetArn is an Amazon MSK cluster ARN.",
+    ).optional(),
   }).describe(
     "Configuration for how the subscriber invokes its target, including the target ARN, the IAM role used to invoke it, and, optionally, the target-specific parameters object that matches the target type.",
   ).optional(),
@@ -757,7 +826,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EventsV2 Subscriber. Registered at `@swamp/aws/eventsv2/subscriber`. */
 export const model = {
   type: "@swamp/aws/eventsv2/subscriber",
-  version: "2026.11.08.2",
+  version: "2026.11.23.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -781,6 +850,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.23.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
