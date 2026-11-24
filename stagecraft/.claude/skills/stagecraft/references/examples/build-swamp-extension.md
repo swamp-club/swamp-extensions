@@ -97,6 +97,7 @@ swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
 
 ```text
 dispatch 1 for stage 'plan' cycle 1
+to read this dispatch again, run stage --input detail=full; dispatch again starts another attempt and counts against the cap
 Plan the change. Name the files each step touches, how it will be
 tested, and whether the manifest version needs a bump (any behaviour
 change to a published extension does).
@@ -109,7 +110,7 @@ team-1 (Add a list method): active at stage 'plan' cycle 1
   needs: artifact plan; ...
   work: interactive; dispatches this cycle 1 of 2
   open dispatch 1 since 2026-11-19T18:13:30.667Z
-  next: finish the open dispatch and record artifact plan
+  next: finish open dispatch 1 and record artifact plan, or close it with record_outcome if abandoned
   every reason: run status, or pass --input detail=full to a write
 ```
 
@@ -161,7 +162,6 @@ team-1 (Add a list method): active at stage 'plan' cycle 1
   ...
   exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
   work: interactive; dispatches this cycle 1 of 2
-  open dispatch 1 since 2026-11-19T18:13:30.667Z
   next: advance --input transition=submit
   every reason: run status, or pass --input detail=full to a write
 
@@ -185,6 +185,7 @@ swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
 
 ```text
 dispatch 2 for stage 'plan-review' cycle 1
+to read this dispatch again, run stage --input detail=full; dispatch again starts another attempt and counts against the cap
 packet: {"stage":"plan-review","cycle":1,"dispatchId":2,"mode":"dispatch","skills":[],"subagents":1,"values":{"planSummary":"Add a list method"},"inject":["plan"],"products":[{"kind":"artifact","name":"plan-review","reviews":"plan"}]}
 --- subagent 1 of 1 prompt; send it as it is ---
 You are an adversarial reviewer. Try to refute this plan:
@@ -265,7 +266,6 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
   needs: evidence plan-feedback; approval plan-approval
   a person records: plan-feedback
   work: dispatch; dispatches this cycle 1 of 2
-  open dispatch 2 since 2026-11-19T18:13:30.693Z
   next: a person decides: approval plan-approval, evidence plan-feedback
   every reason: run status, or pass --input detail=full to a write
 ```
@@ -424,7 +424,6 @@ team-1 (Add a list method): active at stage 'implement' cycle 1
   exit recheck -> check (manual): ready
   exit abandon -> abandoned (global) [human: abandon-confirmation]: not ready
   work: interactive; dispatches this cycle 1 of 2
-  open dispatch 3 since 2026-11-19T18:13:30.733Z
   next: advance --input transition=submit; or a person decides: exit recheck (manual)
   every reason: run status, or pass --input detail=full to a write
 ```
@@ -466,7 +465,7 @@ team-1 (Add a list method): active at stage 'check' cycle 1
   a person records: quality-waiver
   work: interactive; dispatches this cycle 1 of 2
   open dispatch 4 since 2026-11-19T18:13:30.753Z
-  next: finish the open dispatch and record evidence quality; or a person decides: evidence quality-waiver
+  next: finish open dispatch 4 and record evidence quality, or close it with record_outcome if abandoned; or a person decides: evidence quality-waiver
   every reason: run status, or pass --input detail=full to a write
 ```
 

@@ -145,3 +145,19 @@ export async function runStatus(
 }
 
 export type RunStatus = Awaited<ReturnType<typeof runStatus>>["view"];
+
+/**
+ * How to close an open dispatch nobody will finish, worded as an option: a
+ * line status and stage print when more than one dispatch is open or the
+ * cap is reached with one open, the cases where a dead one costs a slot or
+ * hides which is live (swamp-club #5032). Null otherwise.
+ */
+export function openDispatchCloseLine(
+  open: { id: number }[],
+  capped: boolean,
+): string | null {
+  if (open.length === 0 || (open.length === 1 && !capped)) return null;
+  return "  an open dispatch nobody will finish closes with record_outcome " +
+    "--input dispatchId=<id> --input outcome=failed (or interrupted, " +
+    "which does not count against the dispatch cap)";
+}

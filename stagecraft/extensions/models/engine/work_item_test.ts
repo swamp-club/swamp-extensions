@@ -39,7 +39,17 @@ import {
   summary,
   WORK_ITEM_TYPE,
 } from "../_lib/engine/work_item_ops.ts";
-import { DEFINITION_SCHEMA_VERSION } from "../_lib/engine/definition_schema.ts";
+import {
+  DEFINITION_SCHEMA_VERSION,
+  parseDefinition,
+} from "../_lib/engine/definition_schema.ts";
+import { computeMetrics } from "../_lib/engine/metrics.ts";
+
+function parseDefinitionOrThrow(raw: unknown) {
+  const parsed = parseDefinition(raw);
+  if (!parsed.ok) throw new Error(parsed.errors.join("\n"));
+  return parsed.value;
+}
 
 const BUILD = new URL(
   "../../../.claude/skills/stagecraft/references/examples/build-swamp-extension.yaml",
@@ -1768,7 +1778,8 @@ Deno.test("writes: the next step takes an exit only by rule 5, and leaves every 
   await call(swamp, "dispatch", await expected(swamp));
   assertEquals(
     nextLine(swamp),
-    "  next: finish the open dispatch and record artifact plan",
+    "  next: finish open dispatch 1 and record artifact plan, or close it " +
+      "with record_outcome if abandoned",
   );
   await call(swamp, "record_artifact", {
     name: "plan",
@@ -1811,8 +1822,9 @@ Deno.test("writes: the next step takes an exit only by rule 5, and leaves every 
   );
   assertEquals(
     nextLine(swamp),
-    "  next: finish the open dispatch and record artifact plan-review; " +
-      "or a person decides: exit revise (manual)",
+    "  next: finish open dispatch 2 and record artifact plan-review, or " +
+      "close it with record_outcome if abandoned; or a person decides: " +
+      "exit revise (manual)",
   );
   await call(swamp, "record_artifact", {
     name: "plan-review",
@@ -1853,7 +1865,16 @@ Deno.test("writes: the next step at the dispatch cap, and on a terminal work ite
   );
   assertEquals(
     nextLine(swamp),
-    "  next: a person decides: a dispatch override (the dispatch cap is reached)",
+    "  next: a person decides: a dispatch override (the dispatch cap is " +
+      "reached; an abandoned open dispatch frees its slot when closed with " +
+      "record_outcome outcome=interrupted)",
+  );
+  // Two open at the cap: status says how to close one nobody will finish.
+  assert(
+    lastLines(swamp).some((l) =>
+      l.startsWith("  an open dispatch nobody will finish closes with")
+    ),
+    lastLines(swamp).join("\n"),
   );
   await call(swamp, "approve", {
     gateId: "abandon-confirmation",
@@ -2918,4 +2939,237 @@ Deno.test("onBehalfOf: a global exit taken without it says so", async () => {
     ),
     lastLines(swamp).join("\n"),
   );
+});
+
+// --- re-reading and closing a dispatch (swamp-club #5032) --------------------
+
+Deno.test("dispatch: names stage as the re-read before any prompt, and dispatching again still starts another attempt", async () => {
+  const swamp = await atTwoReviewers();
+  const printed = String(swamp.logs.at(-1)?.props?.summary);
+  const reread = printed.indexOf(
+    "\nto read this dispatch again, run stage --input detail=full; " +
+      "dispatch again starts another attempt and counts against the cap",
+  );
+  assert(reread !== -1, printed);
+  assert(reread < printed.indexOf("--- subagent 1 of 2"), printed);
+  // The re-read prints each prompt between the lines dispatch printed it
+  // with, exactly as sent, so a driver copies it from there instead.
+  await call(swamp, "stage", { detail: "full" });
+  const full = String(swamp.logs.at(-1)?.props?.summary);
+  const recorded = (await runOf(swamp)).dispatches[0].subagentPrompts ?? [];
+  assertEquals(recorded.length, 2);
+  for (const [i, s] of recorded.entries()) {
+    const block = `--- subagent ${i + 1} of 2 (${s.skill}) prompt; send it ` +
+      `as it is ---\n${s.prompt}--- end subagent ${i + 1} prompt ---`;
+    assert(printed.includes(block), printed);
+    assert(full.includes(`\n${block}`), full);
+  }
+  assert(full.includes("  subagent prompts, as sent with dispatch 1:"), full);
+  // next follows the last end line, so it is never sent.
+  assert(
+    full.indexOf("\n  next: ") > full.lastIndexOf("--- end subagent 2 prompt"),
+    full,
+  );
+  const logged = swamp.logs.at(-1)?.props?.stage as {
+    subagents: { prompt: string }[];
+    subagentsDispatchId: number | null;
+  };
+  assertEquals(logged.subagentsDispatchId, 1);
+  assertEquals(
+    logged.subagents.map((s) => s.prompt),
+    recorded.map((s) => s.prompt),
+  );
+  // Short names them and says how to print them, without their text.
+  await call(swamp, "stage");
+  const short = String(swamp.logs.at(-1)?.props?.summary);
+  assert(
+    short.includes(
+      "  subagent prompts: 2, as sent with dispatch 1; detail=full prints " +
+        "them to send as they are",
+    ),
+    short,
+  );
+  assert(!short.includes(recorded[0].prompt), short);
+  // dispatch keeps its meaning: another call is another attempt.
+  const dir = fromFileUrl(new URL(".", import.meta.url)).replace(/\/$/, "");
+  await call(swamp, "dispatch", { resultDir: dir, ...await expected(swamp) });
+  assertEquals(swamp.logs.at(-1)?.props?.dispatchId, 2);
+  assert(
+    lastLines(swamp).includes("  work: dispatch; dispatches this cycle 2 of 2"),
+    lastLines(swamp).join("\n"),
+  );
+  // With two open, the re-read is the newest one's.
+  await call(swamp, "stage", { detail: "full" });
+  assert(
+    String(swamp.logs.at(-1)?.props?.summary).includes(
+      "  subagent prompts, as sent with dispatch 2:",
+    ),
+  );
+});
+
+Deno.test("stage: no subagent prompts with no dispatch open, or for a stage that sends none", async () => {
+  const swamp = await atPlanReview();
+  await call(swamp, "stage", { detail: "full" });
+  let text = String(swamp.logs.at(-1)?.props?.summary);
+  assert(!text.includes("subagent prompts"), text);
+  // An interactive stage's open dispatch has its prompt, not subagents'.
+  const interactive = await started();
+  await call(interactive, "dispatch", await expected(interactive));
+  for (const detail of ["short", "full"]) {
+    await call(interactive, "stage", { detail });
+    text = String(interactive.logs.at(-1)?.props?.summary);
+    assert(!text.includes("subagent prompts"), text);
+    assert(text.includes("as sent with dispatch 1"), text);
+  }
+});
+
+Deno.test("closing: a product write with its usage that completes the stage's work closes the dispatch as succeeded, in the same commit", async () => {
+  const swamp = await atTwoReviewers();
+  // A payload its schema rejects closes nothing.
+  await assertRejects(
+    async () =>
+      call(swamp, "record_artifact", {
+        name: "plan-review",
+        payload: JSON.stringify({ findings: "none" }),
+        dispatchId: "1",
+        usage: JSON.stringify([
+          { subagent: 1, totalTokens: 1 },
+          { subagent: 2, totalTokens: 1 },
+        ]),
+        ...await expected(swamp),
+      }),
+    Error,
+    "was rejected",
+  );
+  assertEquals((await runOf(swamp)).dispatches[0].outcome, undefined);
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: FINDINGS,
+    dispatchId: "1",
+    usage: JSON.stringify([
+      { subagent: 1, totalTokens: 70000 },
+      { subagent: 2, totalTokens: 65095 },
+    ]),
+    ...await expected(swamp),
+  });
+  const run = await runOf(swamp);
+  assertEquals(run.dispatches[0].outcome?.value, "succeeded");
+  const types = run.journal.map((e) => e.type);
+  const at = types.lastIndexOf("recorded");
+  assertEquals(types.slice(at, at + 3), ["recorded", "usage", "outcome"]);
+  // No longer listed as open; the outcome is set once.
+  assert(
+    !lastLines(swamp).some((l) => l.startsWith("  open dispatch")),
+    lastLines(swamp).join("\n"),
+  );
+  await assertRejects(
+    () => call(swamp, "record_outcome", { dispatchId: "1", outcome: "failed" }),
+    Error,
+    "already has an outcome (succeeded)",
+  );
+  // Metrics count it as succeeded, not as an entry left with no outcome.
+  const plan = computeMetrics(
+    run,
+    parseDefinitionOrThrow(await buildDefinition()),
+  )
+    .eras[0].dispatches.find((d) => d.stage === "plan-review");
+  assertEquals(plan?.outcomes.succeeded, 1);
+  assertEquals(plan?.outcomes.open, 0);
+});
+
+Deno.test("closing: record_usage alone never closes a dispatch", async () => {
+  const swamp = await atTwoReviewers();
+  for (const subagent of ["1", "2"]) {
+    await call(swamp, "record_usage", {
+      dispatchId: "1",
+      subagent,
+      totalTokens: "10",
+    });
+  }
+  assertEquals((await runOf(swamp)).dispatches[0].outcome, undefined);
+  assert(
+    lastLines(swamp).some((l) => l.startsWith("  open dispatch 1 since")),
+    lastLines(swamp).join("\n"),
+  );
+});
+
+Deno.test("closing: interactive work with no dispatchId closes the entry's only open dispatch, and counts only products recorded after it opened", async () => {
+  const swamp = await started();
+  // The plan recorded before the dispatch does not finish it.
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  await call(swamp, "dispatch", await expected(swamp));
+  assertEquals((await runOf(swamp)).dispatches[0].outcome, undefined);
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  assertEquals((await runOf(swamp)).dispatches[0].outcome?.value, "succeeded");
+});
+
+Deno.test("closing: with two dispatches open, a write naming neither closes neither", async () => {
+  const swamp = await started();
+  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "record_artifact", {
+    name: "plan",
+    payload: PLAN,
+    ...await expected(swamp),
+  });
+  const run = await runOf(swamp);
+  assertEquals(run.dispatches.map((d) => d.outcome), [undefined, undefined]);
+  // Status says how to close the one nobody will finish.
+  assert(
+    lastLines(swamp).some((l) =>
+      l.startsWith(
+        "  an open dispatch nobody will finish closes with record_outcome",
+      )
+    ),
+    lastLines(swamp).join("\n"),
+  );
+});
+
+Deno.test("closing: an orphan open dispatch at the cap closes with record_outcome interrupted, freeing its slot and lifting the park", async () => {
+  // The issue's record: a second dispatch run to re-read the packet, the
+  // cap reached, a third refused and parked. Records written before this
+  // change look the same.
+  const swamp = await started();
+  await call(swamp, "dispatch", await expected(swamp));
+  await call(swamp, "dispatch", await expected(swamp));
+  await assertRejects(
+    async () => call(swamp, "dispatch", await expected(swamp)),
+    Error,
+    "runaway loop suspected",
+  );
+  await call(swamp, "status");
+  let text = String(swamp.logs.at(-1)?.props?.summary);
+  assert(text.includes("  parked at the dispatch cap"), text);
+  assert(
+    text.includes(
+      "  an open dispatch nobody will finish closes with record_outcome " +
+        "--input dispatchId=<id> --input outcome=failed (or interrupted, " +
+        "which does not count against the dispatch cap)",
+    ),
+    text,
+  );
+  await call(swamp, "record_outcome", {
+    dispatchId: "2",
+    outcome: "interrupted",
+    reason: "dispatched again only to re-read the packet",
+  });
+  text = lastLines(swamp).join("\n");
+  assert(!text.includes("parked at the dispatch cap"), text);
+  assert(
+    text.includes(
+      "  work: interactive; dispatches this cycle 1 of 2; interruptions 1 of 3",
+    ),
+    text,
+  );
+  assert(!text.includes("nobody will finish"), text);
+  await call(swamp, "dispatch", await expected(swamp));
+  assertEquals(swamp.logs.at(-1)?.props?.dispatchId, 3);
 });

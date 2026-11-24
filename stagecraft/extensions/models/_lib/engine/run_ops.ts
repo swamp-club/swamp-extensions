@@ -23,6 +23,7 @@ import type {
 import {
   type FactoryDefinition,
   findStage,
+  type GateSpec,
   maxCyclesFor,
   maxDispatchesFor,
   maxInterruptionsFor,
@@ -863,6 +864,180 @@ export function resumeCheckpoint(
     }
   }
   return undefined;
+}
+
+/**
+ * The products the stage's work records, by kind and name: its artifacts,
+ * its evidence not recorded by a person, and its resultEvidence. The same
+ * list, in the same order, as the packet's `products` (dispatch.ts); a test
+ * holds the two together.
+ */
+export function stageWorkProducts(
+  stage: StageSpec,
+): { kind: ProductKind; name: string }[] {
+  const products: { kind: ProductKind; name: string }[] = (
+    stage.artifacts ?? []
+  ).map((spec) => ({ kind: "artifact", name: spec.name }));
+  for (const spec of stage.evidence ?? []) {
+    if (spec.recordedBy === "person") continue;
+    products.push({ kind: "evidence", name: spec.name });
+  }
+  const result = stage.work?.resultEvidence;
+  if (
+    result !== undefined &&
+    !(stage.evidence ?? []).some((spec) => spec.name === result)
+  ) {
+    products.push({ kind: "evidence", name: result });
+  }
+  return products;
+}
+
+/** The product a gate needs recorded, when it names one. */
+function gateProduct(
+  gate: GateSpec,
+): { kind: ProductKind; name: string } | undefined {
+  switch (gate.type) {
+    case "artifact-exists":
+    case "artifact-fresh":
+    case "findings-clear":
+    case "findings-open":
+      return { kind: "artifact", name: gate.config.artifact };
+    case "evidence-recorded":
+      return { kind: "evidence", name: gate.config.name };
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * For each of the stage's own exits (global ones aside), the products of the
+ * stage's work its gates need recorded. An exit that needs none of them is
+ * left out. A stage's products are often alternatives (a plan, or the
+ * duplicate-of that only the duplicate exit needs), so the work is done when
+ * one way out has what it needs, not when every product is recorded.
+ */
+export function workProductsByExit(
+  stage: StageSpec,
+): { exit: string; products: { kind: ProductKind; name: string }[] }[] {
+  const work = new Set(
+    stageWorkProducts(stage).map((p) => `${p.kind}:${p.name}`),
+  );
+  return (stage.transitions ?? []).flatMap((t) => {
+    const seen = new Set<string>();
+    const products = (t.gates ?? []).flatMap((g) => {
+      const p = gateProduct(g);
+      if (p === undefined) return [];
+      const id = `${p.kind}:${p.name}`;
+      if (!work.has(id) || seen.has(id)) return [];
+      seen.add(id);
+      return [p];
+    });
+    return products.length > 0 ? [{ exit: t.name, products }] : [];
+  });
+}
+
+/**
+ * Close a dispatch as succeeded once its work is recorded: for one of the
+ * stage's own exits whose needs no other exit's include and exceed, every
+ * product of the stage's work its gates need has been accepted in this stage
+ * entry since the dispatch was opened, or, when no exit gates on any of them,
+ * every one of them has (swamp-club #5032). A dispatch that sent subagents
+ * also waits for every product their prompts told them to write. Whether the
+ * exit is then ready (a finding, an approval) is not the work's to decide.
+ *
+ * So work that leaves by a narrower exit is not closed here: when the checks
+ * record a failure, the failed exit's needs (checks) are met, but passed needs
+ * checks and quality, so the dispatch stays open. The driver closes it with
+ * record_outcome (failed); otherwise it is left open when the stage moves on,
+ * as every dispatch was before this rule.
+ *
+ * The dispatch is the one a product write names, or, when it names none
+ * (interactive work and a call's result evidence carry no usage, so no
+ * dispatchId), the entry's only open one.
+ * Applied after a product is accepted, in the same commit. A dispatch that
+ * already has an outcome or belongs to another entry, a stage whose work
+ * records no product, and work still owed leave the run as it is.
+ *
+ * The outcome is how the dispatch ended; its usage (#4949) is separate. A
+ * product write carries its usage and may close it, record_usage never
+ * closes, and record_outcome stays for failed, interrupted, or work that
+ * records no product.
+ */
+export function closeIfRecorded(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  dispatchId: number | undefined,
+  actor: Actor,
+  env: Env,
+): RunRecord {
+  const stage = findStage(definition, run.stage);
+  if (stage === undefined || run.status !== "active") return run;
+  const open = openDispatches(run);
+  const target = dispatchId !== undefined
+    ? open.find((d) => d.id === dispatchId)
+    : open.length === 1
+    ? open[0]
+    : undefined;
+  if (target === undefined) return run;
+  const opened = run.journal.findIndex((e) =>
+    e.type === "dispatched" && e.dispatchId === target.id
+  );
+  if (opened === -1) return run;
+  const since = new Set(
+    run.journal.slice(opened + 1).flatMap((e) =>
+      e.type === "recorded" && e.era === run.era && e.stage === run.stage &&
+        e.cycle === target.cycle
+        ? [`${e.kind}:${e.name}`]
+        : []
+    ),
+  );
+  const recorded = (products: { kind: ProductKind; name: string }[]) =>
+    products.length > 0 &&
+    products.every((p) => since.has(`${p.kind}:${p.name}`));
+  const byExit = workProductsByExit(stage).map(({ products }) =>
+    products.map((p) => `${p.kind}:${p.name}`)
+  );
+  // An exit whose needs another exit's include and exceed (failed needs
+  // checks; passed needs checks and quality) does not end the work: the
+  // checks alone may be half of it.
+  const widest = byExit.filter((ids) =>
+    !byExit.some((other) =>
+      other.length > ids.length && ids.every((id) => other.includes(id))
+    )
+  );
+  // With no exit gating on the work's products (a call stage whose exits
+  // check an approval, say), the work is all of them.
+  const done = widest.length > 0
+    ? widest.some((ids) => ids.every((id) => since.has(id)))
+    : recorded(stageWorkProducts(stage));
+  if (!done) return run;
+  // Subagents were each told which products to write: one exit's needs met
+  // by the first of them is not the end of the others' work, and closing
+  // would drop their prompts from the stage read while they still matter.
+  // resultPaths is keyed by product name alone; that is enough, since a
+  // definition refuses a name used by both an artifact and evidence
+  // (definition_schema.ts, "names both an artifact and evidence").
+  const sentNames = new Set(
+    (target.subagentPrompts ?? []).flatMap((s) => Object.keys(s.resultPaths)),
+  );
+  if (
+    sentNames.size > 0 &&
+    !stageWorkProducts(stage).every((p) =>
+      !sentNames.has(p.name) || since.has(`${p.kind}:${p.name}`)
+    )
+  ) {
+    return run;
+  }
+  const index = run.dispatches.findIndex((d) => d.id === target.id);
+  return closeDispatch(
+    run,
+    index,
+    "succeeded",
+    undefined,
+    undefined,
+    actor,
+    env,
+  );
 }
 
 /** The open dispatches of the current stage entry, optionally one driver's. */

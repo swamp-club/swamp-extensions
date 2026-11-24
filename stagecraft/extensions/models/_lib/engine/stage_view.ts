@@ -21,6 +21,7 @@ import {
   transitionsFrom,
   type WorkMode,
 } from "./definition_schema.ts";
+import { subagentPromptBlock } from "./dispatch.ts";
 import { GATE_TYPES, stageField } from "./field_docs.ts";
 import type { TransitionReadiness } from "./gates.ts";
 import {
@@ -31,7 +32,7 @@ import {
 import { currentCycle, type RunRecord } from "./run_record.ts";
 import { type OutlineNode, schemaOutline } from "./schema_outline.ts";
 import type { IncludeSource } from "./includes.ts";
-import type { RunStatus } from "./status_view.ts";
+import { openDispatchCloseLine, type RunStatus } from "./status_view.ts";
 
 // ---------------------------------------------------------------------------
 // What the work item's current stage expects (swamp-club #4956): its work and
@@ -145,9 +146,17 @@ export interface StageRead {
   dispatchCap: RunStatus["dispatchCap"];
   prompt: StagePrompt | null;
   openDispatches: RunStatus["openDispatches"];
-  /** For an open dispatch of a dispatch stage: where each subagent was told
-   * to write each product, from the dispatch record. */
-  subagents: { skill?: string; resultPaths: Record<string, string> }[];
+  /** For an open dispatch of a dispatch stage: each subagent's prompt as
+   * sent and where it was told to write each product, from the dispatch
+   * record, so a driver whose dispatch output scrolled away reads them here
+   * rather than dispatching again (swamp-club #5032). */
+  subagents: {
+    skill?: string;
+    resultPaths: Record<string, string>;
+    prompt: string;
+  }[];
+  /** The open dispatch the subagents were sent with. */
+  subagentsDispatchId: number | null;
   awaitingDispatchOverride: boolean;
   parkedOn: RunStatus["parkedOn"];
   products: StageProduct[];
@@ -373,6 +382,7 @@ export function stageRead(
       work: null,
       prompt: null,
       subagents: [],
+      subagentsDispatchId: null,
       products: [],
       exits: [],
     };
@@ -423,7 +433,12 @@ export function stageRead(
     subagents: (open?.subagentPrompts ?? []).map((s) => ({
       ...(s.skill !== undefined ? { skill: s.skill } : {}),
       resultPaths: s.resultPaths,
+      prompt: s.prompt,
     })),
+    subagentsDispatchId:
+      open !== undefined && (open.subagentPrompts ?? []).length > 0
+        ? open.id
+        : null,
     products: productsOf(stage, run),
     exits: exitsOf(definition, stage, status, readiness),
   };
@@ -562,6 +577,12 @@ function dispatchStateLines(view: StageRead): string[] {
         (open.driverId !== null ? ` (driver '${open.driverId}')` : ""),
     );
   }
+  const closeLine = openDispatchCloseLine(
+    view.openDispatches,
+    view.awaitingDispatchOverride ||
+      (view.dispatchCap !== null && !view.dispatchCap.allowed),
+  );
+  if (closeLine !== null) lines.push(closeLine);
   if (view.awaitingDispatchOverride) {
     lines.push(
       `  parked at the ${
@@ -594,6 +615,13 @@ function shortLines(view: StageRead): string[] {
     lines.push("  prompt: none");
   }
   lines.push(...dispatchStateLines(view));
+  if (view.subagents.length > 0) {
+    lines.push(
+      `  subagent prompts: ${view.subagents.length}, as sent with dispatch ` +
+        `${view.subagentsDispatchId}; detail=full prints them to send as ` +
+        "they are",
+    );
+  }
   if (view.work !== null && view.work.missing.length > 0) {
     lines.push(`  missing injects: ${view.work.missing.join(", ")}`);
   }
@@ -752,8 +780,23 @@ function fullLines(view: StageRead): string[] {
       ...described.map((t) => `    ${t.tag}: ${t.description ?? ""}`),
     );
   }
+  // Last, unindented and between the lines dispatch printed them with, so
+  // a driver copies each exactly as dispatch sent it; next follows the last
+  // end line, as a write's status does.
+  lines.push(...subagentPromptLines(view));
   lines.push(`  next: ${view.next}`);
   return lines;
+}
+
+/** Each open dispatch's subagent prompt as dispatch printed it. */
+function subagentPromptLines(view: StageRead): string[] {
+  if (view.subagents.length === 0) return [];
+  return [
+    `  subagent prompts, as sent with dispatch ${view.subagentsDispatchId}:`,
+    ...view.subagents.map((s, i) =>
+      subagentPromptBlock(i + 1, view.subagents.length, s.skill, s.prompt)
+    ),
+  ];
 }
 
 /** The stage read as text: short by default, everything with full. */

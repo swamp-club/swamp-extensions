@@ -422,7 +422,9 @@ function declaresInput(
     Object.hasOwn(properties, name);
 }
 
-function productsOf(
+/** The packet's products: what the stage's work records, with each
+ * contract. run_ops.ts stageWorkProducts lists the same names. */
+export function productsOf(
   stage: NonNullable<ReturnType<typeof findStage>>,
 ): ProductContract[] {
   const products: ProductContract[] = (stage.artifacts ?? []).map((spec) => ({
@@ -462,6 +464,22 @@ export interface SubagentPrompt {
   resultPaths: Record<string, string>;
   /** The whole prompt, ready to send as it is. */
   prompt: string;
+}
+
+/**
+ * One subagent's prompt between the lines dispatch prints it with, so a
+ * driver sends exactly what is between them. `stage` prints an open
+ * dispatch's prompts the same way (swamp-club #5032).
+ */
+export function subagentPromptBlock(
+  n: number,
+  total: number,
+  skill: string | undefined,
+  prompt: string,
+): string {
+  return `--- subagent ${n} of ${total}` +
+    (skill !== undefined ? ` (${skill})` : "") +
+    ` prompt; send it as it is ---\n${prompt}--- end subagent ${n} prompt ---`;
 }
 
 /**

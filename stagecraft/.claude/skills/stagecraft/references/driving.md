@@ -351,21 +351,22 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
   work: dispatch; dispatches this cycle 1 of 2
 ```
 
-| Line                                  | Meaning                                                                                                                                                              |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `active at stage '<stage>' cycle <n>` | Where the item is. `terminal` means it has finished; nothing more can be written.                                                                                    |
-| `expect: ...`                         | The expectation. Copy these three `--input` flags into every write except `record_usage`. A write whose expectation no longer matches is refused.                    |
-| `exit <name> -> <to>`                 | One way out of the stage, including global ones such as `abandon`.                                                                                                   |
-| `(manual)`                            | Only a person can send the item this way, and `advance` needs `confirm=true`.                                                                                        |
-| `(global)`                            | A global exit, open from every stage, such as `abandon`. It is the person's, like a manual exit, even with no gate on it.                                            |
-| `[human: <gate-id>, ...]`             | The exit has human-approval gates a person must decide now. A person decides them, even once they pass.                                                              |
-| `[approval not required now: <id>]`   | A conditional approval whose `when` is false right now: it passes and no one is asked. It can become `[human: ...]` when the data changes.                           |
-| `ready` / `not ready: ...`            | Whether `advance` would take it now. Each failure names the gate, what it needed and what it found; a cycle limit shows here too.                                    |
-| `a person records: <name>, ...`       | Evidence of this stage that a person gives, such as their feedback. Never record it yourself: record the person's words, on their behalf.                            |
-| `work: <mode>; dispatches this cycle` | The stage's work mode, and how many dispatches this stage and cycle has had of its cap; `interruptions I of M` once any was interrupted.                             |
-| `open dispatch <id> since ...`        | A dispatch of this stage and cycle with no outcome: work in flight, or work that died. See [Outcomes, restarts and checkpoints](#outcomes-restarts-and-checkpoints). |
-| `dispatch not ready: ...`             | The stage's packet cannot be built: a let value failed, a placeholder has no value, or a call's target is not a name swamp accepts. Fix the run data it names.       |
-| `rejected <kind> '<name>' (...): ...` | The latest rejection of that product, kept as retry feedback until the product is recorded.                                                                          |
+| Line                                  | Meaning                                                                                                                                                                        |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `active at stage '<stage>' cycle <n>` | Where the item is. `terminal` means it has finished; nothing more can be written.                                                                                              |
+| `expect: ...`                         | The expectation. Copy these three `--input` flags into every write except `record_usage`. A write whose expectation no longer matches is refused.                              |
+| `exit <name> -> <to>`                 | One way out of the stage, including global ones such as `abandon`.                                                                                                             |
+| `(manual)`                            | Only a person can send the item this way, and `advance` needs `confirm=true`.                                                                                                  |
+| `(global)`                            | A global exit, open from every stage, such as `abandon`. It is the person's, like a manual exit, even with no gate on it.                                                      |
+| `[human: <gate-id>, ...]`             | The exit has human-approval gates a person must decide now. A person decides them, even once they pass.                                                                        |
+| `[approval not required now: <id>]`   | A conditional approval whose `when` is false right now: it passes and no one is asked. It can become `[human: ...]` when the data changes.                                     |
+| `ready` / `not ready: ...`            | Whether `advance` would take it now. Each failure names the gate, what it needed and what it found; a cycle limit shows here too.                                              |
+| `a person records: <name>, ...`       | Evidence of this stage that a person gives, such as their feedback. Never record it yourself: record the person's words, on their behalf.                                      |
+| `work: <mode>; dispatches this cycle` | The stage's work mode, and how many dispatches this stage and cycle has had of its cap; `interruptions I of M` once any was interrupted.                                       |
+| `open dispatch <id> since ...`        | A dispatch of this stage and cycle with no outcome: work in flight, or work that died. See [Outcomes, restarts and checkpoints](#outcomes-restarts-and-checkpoints).           |
+| `an open dispatch nobody will finish` | Shown with two dispatches open, or one open at the cap: how to close a dead one with `record_outcome`. An option, not an instruction: close only a dispatch nobody is working. |
+| `dispatch not ready: ...`             | The stage's packet cannot be built: a let value failed, a placeholder has no value, or a call's target is not a name swamp accepts. Fix the run data it names.                 |
+| `rejected <kind> '<name>' (...): ...` | The latest rejection of that product, kept as retry feedback until the product is recorded.                                                                                    |
 
 ### The short status a write prints
 
@@ -388,19 +389,18 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
   needs: evidence plan-feedback; approval plan-approval
   a person records: plan-feedback
   work: dispatch; dispatches this cycle 1 of 2
-  open dispatch 1 since 2026-11-19T18:09:21.617Z
   next: a person decides: approval plan-approval, evidence plan-feedback
   every reason: run status, or pass --input detail=full to a write
 ```
 
-| Line                          | Meaning                                                                                                                                                                                                                                                                                                          |
-| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `needs: ...`                  | What the stage's exits still wait on: `artifact` and `evidence` not recorded yet, and `approval` gates no one has decided. A global exit's (`abandon`'s) approval is left out; its exit line still shows it.                                                                                                     |
-| `next: <your step>`           | Your own step, first: `advance --input transition=<exit>` when exactly one ready exit is neither manual, global nor human-gated and no human-gated exit is ready; otherwise the stage's owed work: `dispatch`, `finish the open dispatch and record ...`, or `fix what dispatch not ready names, then dispatch`. |
-| `; or a person decides: ...`  | Every decision open to a person, after your step: ready exits that are theirs (human-gated, `(manual)`, `(global)`), an approval that is all that keeps its exit closed, the evidence they record, a cycle override, a dispatch override. Do your step; take none of these unasked.                              |
-| `next: a person decides: ...` | No step is yours: stop and ask (see [Human stops](#human-stops)).                                                                                                                                                                                                                                                |
-| `next: no exit is ready: ...` | Nothing is ready and no person is needed: `it waits on ...` names a product neither the stage's work nor a person records here, such as another stage's; otherwise act on the exits' reasons.                                                                                                                    |
-| `next: the work item is`      | It is terminal: run `summary`.                                                                                                                                                                                                                                                                                   |
+| Line                          | Meaning                                                                                                                                                                                                                                                                                                                                                         |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `needs: ...`                  | What the stage's exits still wait on: `artifact` and `evidence` not recorded yet, and `approval` gates no one has decided. A global exit's (`abandon`'s) approval is left out; its exit line still shows it.                                                                                                                                                    |
+| `next: <your step>`           | Your own step, first: `advance --input transition=<exit>` when exactly one ready exit is neither manual, global nor human-gated and no human-gated exit is ready; otherwise the stage's owed work: `dispatch`, `finish open dispatch <id> and record ..., or close it with record_outcome if abandoned`, or `fix what dispatch not ready names, then dispatch`. |
+| `; or a person decides: ...`  | Every decision open to a person, after your step: ready exits that are theirs (human-gated, `(manual)`, `(global)`), an approval that is all that keeps its exit closed, the evidence they record, a cycle override, a dispatch override. Do your step; take none of these unasked.                                                                             |
+| `next: a person decides: ...` | No step is yours: stop and ask (see [Human stops](#human-stops)).                                                                                                                                                                                                                                                                                               |
+| `next: no exit is ready: ...` | Nothing is ready and no person is needed: `it waits on ...` names a product neither the stage's work nor a person records here, such as another stage's; otherwise act on the exits' reasons.                                                                                                                                                                   |
+| `next: the work item is`      | It is terminal: run `summary`.                                                                                                                                                                                                                                                                                                                                  |
 
 `next:` follows the propulsion rule; it never makes a decision of the person's
 yours. It names your step, if you have one, then every decision open to the
@@ -436,8 +436,7 @@ human gate, after the review was recorded:
 team-1 (Add a list method): active at stage 'plan-review' cycle 1
   expect: --input expectedStage=plan-review --input expectedCycle=1 --input expectedEra=88f57628-58ac-4ed2-be4c-e377568741e8
   work: dispatch, 1 subagent; dispatches this cycle 1 of 2
-  prompt: 691 chars, as sent with dispatch 1; detail=full prints it
-  open dispatch 1 since 2026-11-20T18:47:00.953Z
+  prompt: 691 chars, rendered as dispatch would send it; detail=full prints it
   artifact plan-review: recorded v1 this entry; a subagent writes it; you record its file; the built-in findings contract
     fields: findings* (array of object)
   evidence plan-feedback: not recorded; a person records it, in their words; its schema
@@ -468,9 +467,12 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
 the call's inputs, let values and the reads of injected products, every field
 nested with its description, and each gate's config and reason. A dispatch
 stage's subagent prompts start with the prompt `stage` prints and add where to
-read and write, which only `dispatch` prints; once dispatched, the full form
-lists each subagent's result paths. Read product payloads themselves with
-`swamp data query`, below.
+read and write. Before a dispatch only `dispatch` prints them; once one is open,
+the short form says `subagent prompts: <n>, as sent with dispatch <id>`, and the
+full form lists each subagent's result paths and prints, last, each subagent's
+prompt exactly as that dispatch sent it, between the same lines `dispatch`
+printed it with. Copy a prompt from there when the dispatch output has scrolled
+away. Read product payloads themselves with `swamp data query`, below.
 
 To read a recorded product itself (to show a person, or to check a value), get
 its record at the version the run accepted. Artifacts are `artifact-<name>`,
@@ -501,7 +503,9 @@ answer to issue-lifecycle's `review --input version`).
 2. If the item is terminal, stop and report.
 3. `dispatch`, then do the stage's work. When you need what the stage expects
    and the packet has scrolled away, run `stage`, never a query of the factory
-   definition.
+   definition, and never `dispatch` again: each `dispatch` is a new attempt and
+   counts against the cap. `stage --input detail=full` prints the open
+   dispatch's prompt, and each subagent's, as it was sent.
 4. Record each product the stage's work records (the packet's `products`), one
    write per command.
 5. Read the status the last write printed, and apply the propulsion rule:
@@ -531,7 +535,9 @@ work records, each with the `schema` its payload must meet: record each one.
 Evidence a person records (`recordedBy: person`, which `status` lists under
 `a person records:`) is not in it; see
 [Evidence a person records](#evidence-a-person-records). Dispatch once per
-attempt at the work, not once per tool call.
+attempt at the work, not once per tool call, and not to read the packet again:
+the output's second line says so, and `stage --input detail=full` prints what
+the open dispatch sent.
 
 For a dispatch stage, pass your scratch directory as `resultDir`. Leave it out
 and the engine makes a new temporary directory:
@@ -661,13 +667,23 @@ usage, by mode, and that is expected.
 
 ### Outcomes, restarts and checkpoints
 
-A dispatch is open until it has an outcome. When you know how the work ended,
-record it, once: `succeeded`, `failed` or `interrupted`. Like usage, it takes no
-expectation:
+A dispatch is open until it has an outcome, set once. The product write that
+records the work closes it as `succeeded`, in the same commit: the write that
+leaves every product one of the stage's exits needs from its work (its gates'
+artifacts and evidence; every product the work records when no exit gates on
+them) recorded since the dispatch opened, and, for a dispatch stage, every
+product the subagents were told to write. That is the write naming the dispatch
+by `dispatchId`, or, for a write that names none (interactive work, a call's
+result evidence), the stage's only open dispatch. `record_usage` never closes a
+dispatch. Work that leaves by a narrower exit stays open: failing checks meet
+the `failed` exit, but `passed` needs checks and quality. Close one that ended
+any other way yourself, once: `failed` when the attempt failed, `interrupted`
+when it was abandoned (killed by a restart, or dispatched by mistake, such as to
+read the packet again). Like usage, it takes no expectation:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_outcome <key> \
-  --input dispatchId=<dispatch-id> --input outcome=succeeded
+  --input dispatchId=<dispatch-id> --input outcome=failed
 ```
 
 A driver that may be restarted (a serve, a runner, a remote worker) names itself
@@ -1245,20 +1261,20 @@ it. A declined approval marks nothing.
 
 A failed write exits non-zero with its reason. Nothing is ever half-written.
 
-| What you see                                                                         | What happened                                                                                                                            | What to do                                                                                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `stale: the work item is at stage ...`                                               | Your expectation is out of date. The item moved, or you copied it wrong.                                                                 | Read `status` and use its `expect` line. Then decide again: the move may have changed what to do.                                                                                                                                                                          |
-| `<kind> '<name>' was rejected and kept as retry feedback:`                           | The payload broke its schema. It is kept on the item and shown in `status`.                                                              | Fix the payload using the errors, then record it again. The rejection clears when a valid version is recorded.                                                                                                                                                             |
-| `transition '<name>' is not ready: ...`                                              | A gate failed. Nothing moved.                                                                                                            | Read `status`. Do the work the failures name, or ask the person if a human gate is in the way.                                                                                                                                                                             |
-| `transition '<name>' is manual: a person must confirm it`                            | You tried a manual exit without `confirm=true`.                                                                                          | Ask the person. Only on their word, run it again with `confirm=true`.                                                                                                                                                                                                      |
-| `stage '<to>' has been entered N time(s) in this era, its limit is M`                | The cycle limit of the stage the exit enters.                                                                                            | Stop. Tell them why the stage keeps coming back, and lay out every exit, an override among them.                                                                                                                                                                           |
-| `runaway loop suspected: stage ... has had N dispatch(es)`                           | The dispatch cap for this stage and cycle. The item is now parked, waiting on a dispatch override, and the journal says so.              | The refusal published the park (if it says it did not, run `publish`). Stop. The work keeps failing: tell the person what went wrong. Only on their word, grant a dispatch override.                                                                                       |
-| `restart loop suspected: stage ... has had N interrupted dispatch(es)`               | The interruption cap for this stage and cycle. The dispatch you superseded is closed, and the item is parked like the dispatch cap.      | As for the dispatch cap: the park is published. Stop. Something keeps killing the work: tell the person what. Only on their word, grant a dispatch override (it lifts this cap too).                                                                                       |
-| `stale: dispatch N was recorded after this packet was built`                         | Another dispatch of this item was recorded while yours was being built. Nothing was written, and nothing parked.                         | Read `status`, check whether that dispatch is yours to wait on, then dispatch again if the work still needs doing.                                                                                                                                                         |
-| `stage '<stage>' is not ready to dispatch:`                                          | A let value failed, a placeholder has no value, or a call's target is not a name swamp accepts.                                          | Record the product the let value reads, then dispatch again.                                                                                                                                                                                                               |
-| `the work item finished at stage '<stage>'`                                          | It has finished.                                                                                                                         | Nothing to do.                                                                                                                                                                                                                                                             |
-| `no work item '<key>' in this repository (<path>)`                                   | Nothing under that key has started here: a mistyped key, or the work item is in another repository. `status` and `summary` say the same. | Use a key the message lists as similar, or run from the repository that holds it (or pass `--repo-dir <path>`). Do not `start` it: that begins a second, empty work item. The empty instance swamp made under the name is harmless; it does not take the key from `claim`. |
-| `work item '<key>' has not started: it is claimed as '<key>' by tracker '<tracker>'` | A ticket claimed the key and its `start` never ran (or failed).                                                                          | Run the start command `claim` printed, or run `claim` again to print it. This is the one case where starting the key is right.                                                                                                                                             |
+| What you see                                                                         | What happened                                                                                                                            | What to do                                                                                                                                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stale: the work item is at stage ...`                                               | Your expectation is out of date. The item moved, or you copied it wrong.                                                                 | Read `status` and use its `expect` line. Then decide again: the move may have changed what to do.                                                                                                                                                                                                                                                                             |
+| `<kind> '<name>' was rejected and kept as retry feedback:`                           | The payload broke its schema. It is kept on the item and shown in `status`.                                                              | Fix the payload using the errors, then record it again. The rejection clears when a valid version is recorded.                                                                                                                                                                                                                                                                |
+| `transition '<name>' is not ready: ...`                                              | A gate failed. Nothing moved.                                                                                                            | Read `status`. Do the work the failures name, or ask the person if a human gate is in the way.                                                                                                                                                                                                                                                                                |
+| `transition '<name>' is manual: a person must confirm it`                            | You tried a manual exit without `confirm=true`.                                                                                          | Ask the person. Only on their word, run it again with `confirm=true`.                                                                                                                                                                                                                                                                                                         |
+| `stage '<to>' has been entered N time(s) in this era, its limit is M`                | The cycle limit of the stage the exit enters.                                                                                            | Stop. Tell them why the stage keeps coming back, and lay out every exit, an override among them.                                                                                                                                                                                                                                                                              |
+| `runaway loop suspected: stage ... has had N dispatch(es)`                           | The dispatch cap for this stage and cycle. The item is now parked, waiting on a dispatch override, and the journal says so.              | The refusal published the park (if it says it did not, run `publish`). If an open dispatch was never worked (dispatched only to read the packet again), close it with `record_outcome` `outcome=interrupted`: that frees its slot and lifts the park. Otherwise stop. The work keeps failing: tell the person what went wrong. Only on their word, grant a dispatch override. |
+| `restart loop suspected: stage ... has had N interrupted dispatch(es)`               | The interruption cap for this stage and cycle. The dispatch you superseded is closed, and the item is parked like the dispatch cap.      | As for the dispatch cap: the park is published. Stop. Something keeps killing the work: tell the person what. Only on their word, grant a dispatch override (it lifts this cap too).                                                                                                                                                                                          |
+| `stale: dispatch N was recorded after this packet was built`                         | Another dispatch of this item was recorded while yours was being built. Nothing was written, and nothing parked.                         | Read `status`, check whether that dispatch is yours to wait on, then dispatch again if the work still needs doing.                                                                                                                                                                                                                                                            |
+| `stage '<stage>' is not ready to dispatch:`                                          | A let value failed, a placeholder has no value, or a call's target is not a name swamp accepts.                                          | Record the product the let value reads, then dispatch again.                                                                                                                                                                                                                                                                                                                  |
+| `the work item finished at stage '<stage>'`                                          | It has finished.                                                                                                                         | Nothing to do.                                                                                                                                                                                                                                                                                                                                                                |
+| `no work item '<key>' in this repository (<path>)`                                   | Nothing under that key has started here: a mistyped key, or the work item is in another repository. `status` and `summary` say the same. | Use a key the message lists as similar, or run from the repository that holds it (or pass `--repo-dir <path>`). Do not `start` it: that begins a second, empty work item. The empty instance swamp made under the name is harmless; it does not take the key from `claim`.                                                                                                    |
+| `work item '<key>' has not started: it is claimed as '<key>' by tracker '<tracker>'` | A ticket claimed the key and its `start` never ran (or failed).                                                                          | Run the start command `claim` printed, or run `claim` again to print it. This is the one case where starting the key is right.                                                                                                                                                                                                                                                |
 
 Overrides, on the person's word:
 

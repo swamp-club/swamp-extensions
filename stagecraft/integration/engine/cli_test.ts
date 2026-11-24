@@ -552,6 +552,74 @@ Deno.test("cli: one product write records the product and every subagent's usage
   });
 });
 
+// A dispatch's output scrolls away; stage prints its subagent prompts as
+// sent, so a driver re-reads them without dispatching again, and the
+// product write that finishes the work closes the dispatch (#5032).
+Deno.test("cli: stage re-reads an open dispatch's subagent prompts as sent, and the product write closes it (#5032)", async () => {
+  await withRepo(async (repo) => {
+    const definition = await buildDefinition();
+    const review = (definition.stages as Record<string, unknown>[])
+      .find((s) => s.id === "plan-review");
+    assert(review !== undefined);
+    review.work = {
+      ...(review.work as Record<string, unknown>),
+      skills: ["change-review", "adversarial-review"],
+    };
+    await repo.factory("team", definition);
+    const key = await repo.newKey("team");
+    await repo.workItem(key, "start", { factory: "team" });
+    const { record, go } = driver(repo, key);
+    await record("artifact", "plan", PLAN);
+    await go("submit");
+    const resultDir = join(repo.dir, "results");
+    await Deno.mkdir(resultDir);
+    const dispatched = await repo.workItem(key, "dispatch", {
+      resultDir,
+      ...await repo.expected(key),
+    });
+    assert(
+      dispatched.output.includes(
+        "to read this dispatch again, run stage --input detail=full",
+      ),
+      dispatched.output,
+    );
+    const block = (text: string, n: number) => {
+      const start = text.indexOf(`--- subagent ${n} of 2`);
+      const endLine = `--- end subagent ${n} prompt ---`;
+      const end = text.indexOf(endLine, start);
+      assert(start !== -1 && end !== -1, text);
+      return text.slice(start, end + endLine.length);
+    };
+    const reread = await repo.workItem(key, "stage", { detail: "full" });
+    for (const n of [1, 2]) {
+      assertEquals(block(reread.output, n), block(dispatched.output, n));
+    }
+    // Reading wrote nothing: still one dispatch, still open.
+    let run = await repo.run(key);
+    assertEquals(run.dispatches.length, 1);
+    assertEquals(run.dispatches[0].outcome, undefined);
+    const status = await repo.workItem(key, "status");
+    assert(
+      status.output.includes("dispatches this cycle 1 of 2"),
+      status.output,
+    );
+    await repo.workItem(key, "record_artifact", {
+      name: "plan-review",
+      payload: JSON.stringify({ findings: [] }),
+      dispatchId: "1",
+      usage: JSON.stringify([
+        { subagent: 1, totalTokens: 70000 },
+        { subagent: 2, totalTokens: 65095 },
+      ]),
+      ...await repo.expected(key),
+    });
+    run = await repo.run(key);
+    assertEquals(run.dispatches[0].outcome?.value, "succeeded");
+    const after = await repo.workItem(key, "status");
+    assert(!after.output.includes("open dispatch 1"), after.output);
+  });
+});
+
 // A workflow stage gets each injected product's indexed version in its
 // _stagecraft input, and reads that version with data.version (#4653).
 Deno.test("cli: a workflow stage reads the injected product at the version its _stagecraft input names (#4653)", async () => {
@@ -728,7 +796,8 @@ Deno.test("cli: a write prints the short status and no Data produced box; detail
       const text of [
         "  exit submit -> plan-review: not ready\n",
         "  needs: artifact plan; approval duplicate-confirmation\n",
-        "  next: finish the open dispatch and record artifact plan\n",
+        "  next: finish open dispatch 1 and record artifact plan, or close " +
+        "it with record_outcome if abandoned\n",
         "  every reason: run status, or pass --input detail=full to a write",
         '\npacket: {"stage":"plan","cycle":1,',
       ]

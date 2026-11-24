@@ -694,7 +694,10 @@ swamp behavior run @swamp/stagecraft/work-item stage team-1 --input detail=full
   recorded it when it was sent, since products recorded since could change a
   prompt rendered now. A dispatch stage's subagent prompts add where to read and
   write, which only `dispatch` knows: `stage` prints the prompt they start
-  with, and, once dispatched, the result path each subagent was given. A
+  with, and, once dispatched, the result path each subagent was given and,
+  under `detail=full`, each subagent's prompt exactly as the open dispatch sent
+  it, between the lines `dispatch` printed it with. That is the way to read a
+  dispatch again: each `dispatch` is a new attempt, counted against the cap. A
   prompt the definition reads from a file (`systemPrompt: { file: ... }`) is
   the text pinned at start, filled as dispatch fills it, and `stage` names the
   file (`from prompts/plan.md`); a file edited since does not change it. The
@@ -723,13 +726,21 @@ logged beside the text, under `stage`, for `--json`.
 
 ### Dispatches, outcomes and checkpoints
 
-A dispatch is open until it has an outcome, set once:
+A dispatch is open until it has an outcome, set once. A product write closes
+it as `succeeded`, in the same commit, when it leaves every product one of the
+stage's exits needs from the work recorded since the dispatch opened (an exit
+whose needs another exit's include and exceed does not count; with no exit
+gating on the work's products, every one of them), and, when it sent
+subagents, every product their prompts named. The dispatch is the one the
+write names by `dispatchId`, or, when it names none, the stage's only open one.
+`record_usage` never closes a dispatch. With two dispatches open, or one open
+at the cap, `status` and `stage` say how to close one nobody will finish:
 
 | Method / input                             | What it does                                                                                                                                                                  |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dispatch` `driverId=<id>`                 | Records who is doing the work (the actor is empty on remote workers). Optional.                                                                                               |
 | `dispatch` `supersedes=<dispatch id>`      | Replaces an open dispatch of this stage and cycle, closing it as `interrupted`. Closed even when this dispatch is then refused at a cap.                                      |
-| `record_outcome` `dispatchId` `outcome`    | `succeeded`, `failed` or `interrupted` (optional `reason`), named by id like `record_usage`. Interrupted ones count against `maxInterruptionsPerCycle`, not the dispatch cap. |
+| `record_outcome` `dispatchId` `outcome`    | `succeeded`, `failed` or `interrupted` (optional `reason`), named by id like `record_usage`. Interrupted ones count against `maxInterruptionsPerCycle`, not the dispatch cap, so closing an abandoned one frees its slot and lifts a park at the cap. Refused once the dispatch has an outcome. |
 | `record_checkpoint` `dispatchId` `payload` | Saves a JSON object for an open dispatch, as often as the work likes. Only the latest dispatch of its stage and cycle takes one. Keep it small: point at large state.         |
 | `open_dispatches` `driverId`               | A read, no lock: the open dispatches of the current stage and cycle, optionally one driver's.                                                                                 |
 

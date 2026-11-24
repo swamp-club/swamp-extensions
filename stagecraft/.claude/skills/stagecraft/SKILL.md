@@ -117,13 +117,18 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
    factory definition for them.
 2. `dispatch`, then do the stage's work as its `mode` says: yourself
    (interactive), by subagents sent the prompts it prints, unchanged (dispatch),
-   or by running the workflow or behavior the packet names.
+   or by running the workflow or behavior the packet names. Each `dispatch` is
+   one attempt and counts against the stage's dispatch cap: when its output has
+   scrolled away, read it again with `stage --input detail=full` (it prints the
+   prompts as sent), never by dispatching again.
 3. Record each product the packet lists (the stage's work). Once every subagent
    has handed back, the product write carries the dispatch's usage, one entry
    per subagent with the count the harness reported for it: `dispatchId` and
    `usage` on the same `record_artifact` or `record_evidence` (see
    `references/driving.md`). `record_usage` is only for a dispatch that records
-   no product.
+   no product. The write that records the work's products closes the dispatch as
+   succeeded; one that ends any other way (failed, abandoned) you close with
+   `record_outcome`.
 4. Read the status the last write printed and apply rule 5: `advance`, or stop
    and ask the person.
 
@@ -153,25 +158,26 @@ title), so swamp stores it as written rather than evaluating a `${{ }}` in it.
 Every write also takes `detail=full`, which prints the full status in place of
 the short one, and a dispatch's whole packet.
 
-| Method            | Inputs                                                                            | Needs the person |
-| ----------------- | --------------------------------------------------------------------------------- | ---------------- |
-| `start`           | `factory=<factory>`; a claimed key takes its ticket (no `externalRefs` needed)    |                  |
-| `status`          | none (a read; no lock)                                                            |                  |
-| `stage`           | `detail=full` (optional; a read: what the stage expects)                          |                  |
-| `summary`         | none (a read; the timeline and metrics)                                           |                  |
-| `dispatch`        | `resultDir` (optional, for a dispatch stage), expect                              |                  |
-| `record_artifact` | `name`, `payload` (JSON), expect; or `--input-file <result-path>`, `name`, expect |                  |
-| `record_evidence` | `name`, `payload` (JSON), expect                                                  |                  |
-|                   | either one, with its dispatch's usage: `dispatchId`, `usage` (JSON, per subagent) |                  |
-| `record_usage`    | `dispatchId`, `subagent`, `totalTokens`, `toolUses`, `durationMs`, `model`        |                  |
-| `advance`         | `transition`, expect                                                              |                  |
-| `advance`         | `transition`, `confirm=true`, expect (a manual exit)                              | yes              |
-| `approve`         | `gateId`, `note`, expect                                                          | yes              |
-| `decline`         | `gateId`, `note`, expect                                                          | yes              |
-| `grant_override`  | `kind=cycle` with `stage`, or `kind=dispatch`; `note`, expect                     | yes              |
-| `reset`           | `confirm=reset`, `repin` (optional), expect                                       | yes              |
-| `retarget`        | `externalRefs` (a JSON object), `reason`, expect; a finished item: first ticket   | yes              |
-| `rebind`          | through `@swamp/stagecraft/rebind` (below)                                        | yes              |
+| Method            | Inputs                                                                                             | Needs the person |
+| ----------------- | -------------------------------------------------------------------------------------------------- | ---------------- |
+| `start`           | `factory=<factory>`; a claimed key takes its ticket (no `externalRefs` needed)                     |                  |
+| `status`          | none (a read; no lock)                                                                             |                  |
+| `stage`           | `detail=full` (optional; a read: what the stage expects, an open dispatch's prompts as sent)       |                  |
+| `summary`         | none (a read; the timeline and metrics)                                                            |                  |
+| `dispatch`        | `resultDir` (optional, for a dispatch stage), expect                                               |                  |
+| `record_artifact` | `name`, `payload` (JSON), expect; or `--input-file <result-path>`, `name`, expect                  |                  |
+| `record_evidence` | `name`, `payload` (JSON), expect                                                                   |                  |
+|                   | either one, with its dispatch's usage: `dispatchId`, `usage` (JSON, per subagent)                  |                  |
+| `record_usage`    | `dispatchId`, `subagent`, `totalTokens`, `toolUses`, `durationMs`, `model`                         |                  |
+| `record_outcome`  | `dispatchId`, `outcome` (`failed` or `interrupted`; a product write records `succeeded`), `reason` |                  |
+| `advance`         | `transition`, expect                                                                               |                  |
+| `advance`         | `transition`, `confirm=true`, expect (a manual exit)                                               | yes              |
+| `approve`         | `gateId`, `note`, expect                                                                           | yes              |
+| `decline`         | `gateId`, `note`, expect                                                                           | yes              |
+| `grant_override`  | `kind=cycle` with `stage`, or `kind=dispatch`; `note`, expect                                      | yes              |
+| `reset`           | `confirm=reset`, `repin` (optional), expect                                                        | yes              |
+| `retarget`        | `externalRefs` (a JSON object), `reason`, expect; a finished item: first ticket                    | yes              |
+| `rebind`          | through `@swamp/stagecraft/rebind` (below)                                                         | yes              |
 
 Factory methods run by instance name: `swamp behavior run <factory> validate`
 checks a factory definition in full and runs its saved scenarios.
@@ -237,21 +243,21 @@ with the expectations; writes publish to the new tracker from then on. See
 
 ## When something is refused
 
-| Refusal                                                    | Do                                                                                                                        |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `stale: ...`                                               | Read `status`; act on what it says now.                                                                                   |
-| `... rejected and kept as retry feedback`                  | Fix the payload from the errors (also in `status`); record again.                                                         |
-| `... was not stored as received`                           | Record it again with `--literal-inputs`, before anything else.                                                            |
-| `onBehalfOf names a person, but ...`                       | Record it without `onBehalfOf`: only evidence a person records takes it.                                                  |
-| `... so each usage record names its subagent`              | Give each subagent's own count, naming it (`subagent`, or one `usage` entry each); never one total for several.           |
-| `... already has usage for subagent <n>`                   | That subagent's usage is in: leave it out of this write (a send-back's count goes on the write after it, added together). |
-| `transition ... is not ready`                              | Do what the failures name, or ask the person about a human gate.                                                          |
-| `transition ... is manual`                                 | Ask the person; `confirm=true` only on their word.                                                                        |
-| cycle limit, `runaway loop suspected`                      | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. |
-| `no work item '<key>' in this repository`                  | Wrong key or wrong repository: use a similar key it lists, or `--repo-dir`. Never `start` it.                             |
-| `work item '<key>' has not started: it is claimed as ...`  | A ticket claimed the key; run `start-from-ticket` for that ticket, or `start` the key (it takes the claim's ticket).      |
-| `work item '<key>' is claimed by ticket ..., but ...`      | Start it without `externalRefs`, or claim the other ticket and start the key that claim gives.                            |
-| `... has no ticket on tracker ..., so nothing will be ...` | A warning: the item started without a ticket. Give it one with `retarget` (finished items too), on the person's word.     |
+| Refusal                                                    | Do                                                                                                                                                                                                                                                                                              |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stale: ...`                                               | Read `status`; act on what it says now.                                                                                                                                                                                                                                                         |
+| `... rejected and kept as retry feedback`                  | Fix the payload from the errors (also in `status`); record again.                                                                                                                                                                                                                               |
+| `... was not stored as received`                           | Record it again with `--literal-inputs`, before anything else.                                                                                                                                                                                                                                  |
+| `onBehalfOf names a person, but ...`                       | Record it without `onBehalfOf`: only evidence a person records takes it.                                                                                                                                                                                                                        |
+| `... so each usage record names its subagent`              | Give each subagent's own count, naming it (`subagent`, or one `usage` entry each); never one total for several.                                                                                                                                                                                 |
+| `... already has usage for subagent <n>`                   | That subagent's usage is in: leave it out of this write (a send-back's count goes on the write after it, added together).                                                                                                                                                                       |
+| `transition ... is not ready`                              | Do what the failures name, or ask the person about a human gate.                                                                                                                                                                                                                                |
+| `transition ... is manual`                                 | Ask the person; `confirm=true` only on their word.                                                                                                                                                                                                                                              |
+| cycle limit, `runaway loop suspected`                      | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. An open dispatch nobody is working (one dispatched only to re-read it) is not an attempt: close it with `record_outcome` `outcome=interrupted`, which frees its slot. |
+| `no work item '<key>' in this repository`                  | Wrong key or wrong repository: use a similar key it lists, or `--repo-dir`. Never `start` it.                                                                                                                                                                                                   |
+| `work item '<key>' has not started: it is claimed as ...`  | A ticket claimed the key; run `start-from-ticket` for that ticket, or `start` the key (it takes the claim's ticket).                                                                                                                                                                            |
+| `work item '<key>' is claimed by ticket ..., but ...`      | Start it without `externalRefs`, or claim the other ticket and start the key that claim gives.                                                                                                                                                                                                  |
+| `... has no ticket on tracker ..., so nothing will be ...` | A warning: the item started without a ticket. Give it one with `retarget` (finished items too), on the person's word.                                                                                                                                                                           |
 
 Why each limit exists, and how a person gets past it, is in DESIGN.md, "Loops
 and their controls".

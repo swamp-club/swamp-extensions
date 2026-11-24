@@ -22,6 +22,7 @@ import {
   checkInjectedVersions,
   type DispatchPacket,
   type SubagentPrompt,
+  subagentPromptBlock,
 } from "./dispatch.ts";
 import {
   cycleLimitLine,
@@ -102,6 +103,7 @@ import {
 } from "./dispatch_usage.ts";
 import {
   expectationProps,
+  openDispatchCloseLine,
   type Pinned,
   type RunStatus,
   runStatus,
@@ -1890,6 +1892,12 @@ function statusLines(
         (open.driverId !== null ? ` (driver '${open.driverId}')` : ""),
     );
   }
+  const closeLine = openDispatchCloseLine(
+    view.openDispatches,
+    view.awaitingDispatchOverride ||
+      (view.dispatchCap !== null && !view.dispatchCap.allowed),
+  );
+  if (closeLine !== null) lines.push(closeLine);
   if (view.awaitingDispatchOverride) {
     lines.push(
       view.parkedOn === "interruptions"
@@ -2006,9 +2014,10 @@ function nextStep(view: StatusView, needs: GateNeed[]): string {
     if (view.dispatch !== null && !view.dispatch.ready) {
       driver = "fix what dispatch not ready names, then dispatch";
     } else if (view.openDispatches.length > 0) {
-      driver = `finish the open dispatch and record ${
+      const open = view.openDispatches[view.openDispatches.length - 1].id;
+      driver = `finish open dispatch ${open} and record ${
         owed.map((n) => `${n.kind} ${n.name}`).join(", ")
-      }`;
+      }, or close it with record_outcome if abandoned`;
     } else if (!capped) {
       driver = "dispatch";
     }
@@ -2042,7 +2051,13 @@ function nextStep(view: StatusView, needs: GateNeed[]): string {
       ? [`a cycle override for ${cycleOverrides.join(", ")}`]
       : []),
     ...(capped && driver === undefined
-      ? ["a dispatch override (the dispatch cap is reached)"]
+      ? [
+        view.openDispatches.length > 0
+          ? "a dispatch override (the dispatch cap is reached; an " +
+            "abandoned open dispatch frees its slot when closed with " +
+            "record_outcome outcome=interrupted)"
+          : "a dispatch override (the dispatch cap is reached)",
+      ]
       : []),
   ];
 
@@ -2526,8 +2541,12 @@ export async function dispatch(
   // log message: the prompt as written, then everything else as JSON. A
   // dispatch stage shows each subagent's prompt instead, which starts with
   // the rendered prompt; that is what to send.
+  // Where to read it again goes in the header, before any prompt, so a
+  // driver sending the prompts as they are never sends it (swamp-club #5032).
   const header =
-    `dispatch ${recorded.value} for stage '${packet.stage}' cycle ${packet.cycle}`;
+    `dispatch ${recorded.value} for stage '${packet.stage}' cycle ${packet.cycle}` +
+    `\nto read this dispatch again, run stage --input detail=full; ` +
+    "dispatch again starts another attempt and counts against the cap";
   // Its products' schemas are in each subagent prompt, so they are left out
   // of the packet printed above them.
   const products = packet.products.map(({ schema: _, ...rest }) => rest);
@@ -2537,11 +2556,9 @@ export async function dispatch(
         packetText({ ...packet, prompt: undefined, products }, args.detail)
       }` +
       subagentPrompts.map((s, i) =>
-        `\n--- subagent ${i + 1} of ${subagentPrompts.length}` +
-        (s.skill !== undefined ? ` (${s.skill})` : "") +
-        ` prompt; send it as it is ---\n${s.prompt}--- end subagent ${
-          i + 1
-        } prompt ---`
+        `\n${
+          subagentPromptBlock(i + 1, subagentPrompts.length, s.skill, s.prompt)
+        }`
       ).join("")
     : header +
       (packet.prompt !== undefined ? `\n${packet.prompt}` : "") +

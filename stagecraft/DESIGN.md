@@ -1192,7 +1192,10 @@ or `interrupted`, set once (swamp-club #3144). A driver records it with
 `record_outcome`, named by dispatch id like `record_usage`, since it often
 arrives after the run has moved on. Or a new dispatch names the open one it
 replaces (`supersedes`), which closes that one as `interrupted` in the same
-commit. Every new field (`driverId`, `supersedes`, `outcome`, `checkpoint` on
+commit. Or the product write that finishes the work closes it as `succeeded`
+in the same commit (swamp-club #5032; see the decision log, 2026-11-24).
+Each `dispatch` is one attempt; `stage` is how a driver reads an open one
+again. Every new field (`driverId`, `supersedes`, `outcome`, `checkpoint` on
 the dispatch; `maxInterruptionsPerCycle` on the stage) is optional, so records
 and definitions written before stay valid and the schema versions stay at 1.
 That makes it no format change in the sense of "Format changes upgrade, they
@@ -3748,6 +3751,72 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-11-24: stage re-reads an open dispatch; the product write that finishes the work closes it (swamp-club #5032)
+
+**Decided.** The report asked `dispatch` to re-print an open dispatch instead of
+opening another, because drivers ran it again to re-read a packet that had
+scrolled away, which burned a slot of the cap and left an "open" dispatch
+nothing pointed to closing. `dispatch` stays one attempt per call: the cap is
+the runaway-loop guard, it counts attempts, and a re-print would let a crashed
+attempt retry forever under one id. Every other write either adds or refuses on
+a repeat; the reads (`status`, `stage`, `open_dispatches`) are how to look
+again. So the fix is the read and the close:
+
+1. `stage --input detail=full` prints an open dispatch's subagent prompts
+   exactly as sent, between the lines `dispatch` printed them with, after
+   everything else so `next:` follows the last end line; the short form says
+   they are there. Before, `stage` printed only the prompt they start with and
+   the result paths, so a dispatch stage had no exact re-read. `dispatch`'s
+   output names the re-read on its second line, before any prompt, and the
+   loop in the skill says never to dispatch again to read.
+2. A product write closes its dispatch as `succeeded`, in the same commit, when
+   it leaves every product one of the stage's own exits needs from the work
+   (the products its `artifact-*`, `findings-*` and `evidence-recorded` gates
+   name, among those the packet lists) recorded since the dispatch's
+   `dispatched` event. A stage's products are often alternatives (a plan, or
+   the duplicate-of only another path records), so one exit's needs are
+   enough, not every product. An exit whose needs another exit's include and
+   exceed does not count (the check stage's failed exit needs checks; passed
+   needs checks and quality, and checks alone may be half the work). A stage
+   whose exits gate on none of its products (a call stage gated on an
+   approval) closes when all of them are recorded. A dispatch that sent
+   subagents also waits for every product their prompts told them to write, so
+   the first subagent's product meeting one exit's needs does not close it
+   while the others' prompts still matter (found by the adversarial review).
+   The dispatch is the one the write names by `dispatchId`, or, with none (interactive work and a call's
+   result evidence carry no usage, so no id), the entry's only open one.
+3. `next:` says `finish open dispatch <id> and record ..., or close it with
+   record_outcome if abandoned`; at the cap with a dispatch open it adds that
+   closing an abandoned one as `interrupted` frees its slot. `status` and
+   `stage` print one line on closing a dispatch nobody will finish when two are
+   open, or one is open at the cap.
+
+**How closing relates to #4949.** Usage and the outcome stay separate facts. A
+product write carries its dispatch's usage (#4949) and may now also close it;
+`record_usage` never closes, since it is for work that records no product;
+`record_outcome` stays for `failed`, `interrupted`, and work whose products the
+rule above does not see. A late `record_usage` still attaches to a closed
+dispatch, and `partial (dispatch ended)` keeps its meaning: an outcome is
+recorded and not every subagent has reported.
+
+**Considered.** Re-printing the open dispatch by default (the report's fix),
+with `supersedes` or `record_outcome` to start another: it changes what
+`dispatch` means and stops the cap counting silent retries. Refusing `dispatch`
+while one is open: a second refusal path for the same mistake, when pointing at
+`stage` costs nothing. Closing on every declared product: the examples' plan
+stages declare `duplicate-of` too, so nothing would ever close. Evaluating the
+exits' gates on the write: a finding or an approval would keep finished work
+"open", and the write would need the CEL context.
+
+**Compatibility.** No schema change: `outcome` and the `outcome` journal event
+exist, so run records read unchanged, and their open dispatches stay open until
+closed. A record that reached the cap through a re-read dispatch closes it with
+`record_outcome` `outcome=interrupted`, which frees the slot (interrupted ones
+count against `maxInterruptionsPerCycle`, not the cap) and lifts the park
+through the commit's awaiting check. Metrics count new finished dispatches as
+`succeeded` instead of `none`; trackers hear nothing new, since a succeeded
+outcome is not news on a ticket.
 
 ### 2026-11-22: a write publishes to a separate-extension tracker on a v3 datastore with no serve (swamp-club #4996)
 

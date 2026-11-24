@@ -16,6 +16,7 @@
 import { assert, assertEquals } from "@std/assert";
 import {
   DEFINITION_SCHEMA_VERSION,
+  type FactoryDefinition,
   parseDefinition,
 } from "./definition_schema.ts";
 import {
@@ -23,6 +24,7 @@ import {
   advance,
   checkpointRefusal,
   checkProduct,
+  closeIfRecorded,
   cycleLimit,
   dispatchCap,
   type Env,
@@ -42,9 +44,13 @@ import {
   reset,
   resumeCheckpoint,
   retarget,
+  stageWorkProducts,
   start,
+  workProductsByExit,
   wouldRefuseAtCap,
 } from "./run_ops.ts";
+import { productsOf } from "./dispatch.ts";
+import { parseExample } from "./fake_swamp.ts";
 import { heldDispatchOverride } from "./awaiting.ts";
 import { currentCycle, parseRun, type RunRecord } from "./run_record.ts";
 import {
@@ -1731,5 +1737,241 @@ Deno.test("checkpoints: a dispatch of an entry the work item has left, or of a f
     checkpointRefusal({ ...moved.run, status: "active" }, 1),
     "dispatch 1 is not in the current stage and cycle; nothing would " +
       "resume from its checkpoint",
+  );
+});
+
+// --- closing a dispatch on its products (swamp-club #5032) -------------------
+
+const EXAMPLES = new URL(
+  "../../../../.claude/skills/stagecraft/references/examples/",
+  import.meta.url,
+);
+
+async function exampleDefinitions(): Promise<[string, FactoryDefinition][]> {
+  const out: [string, FactoryDefinition][] = [];
+  for await (const entry of Deno.readDir(EXAMPLES)) {
+    if (!entry.isFile || !entry.name.endsWith(".yaml")) continue;
+    const parsed = parseDefinition(
+      parseExample(await Deno.readTextFile(new URL(entry.name, EXAMPLES)))
+        .definition,
+    );
+    if (!parsed.ok) throw new Error(`${entry.name}: ${parsed.errors}`);
+    out.push([entry.name, parsed.value]);
+  }
+  return out;
+}
+
+Deno.test("stageWorkProducts: the same products, in order, as the packet lists", async () => {
+  const definitions = [
+    ["small", DEFINITION] as [string, FactoryDefinition],
+    ...await exampleDefinitions(),
+  ];
+  let stages = 0;
+  for (const [label, definition] of definitions) {
+    for (const stage of definition.stages) {
+      assertEquals(
+        stageWorkProducts(stage),
+        productsOf(stage).map((p) => ({ kind: p.kind, name: p.name })),
+        `${label}: ${stage.id}`,
+      );
+      stages++;
+    }
+  }
+  assert(stages > 10, `only ${stages} stages`);
+});
+
+Deno.test("workProductsByExit: each exit's products are its gates' work products; alternatives stay apart", async () => {
+  const build = (await exampleDefinitions()).find(([n]) =>
+    n === "build-swamp-extension.yaml"
+  )?.[1];
+  assert(build !== undefined);
+  const plan = build.stages.find((s) => s.id === "plan");
+  assert(plan !== undefined);
+  const byExit = workProductsByExit(plan);
+  assertEquals(
+    byExit.find((e) => e.exit === "submit")?.products,
+    [{ kind: "artifact", name: "plan" }],
+  );
+  assert(
+    byExit.every((e) =>
+      e.exit === "submit" ||
+      e.products.every((p) => p.name !== "plan")
+    ),
+    JSON.stringify(byExit),
+  );
+  // A call stage whose exits gate on an approval only names none.
+  const review = DEFINITION.stages.find((s) => s.id === "review");
+  assert(review !== undefined);
+  assertEquals(workProductsByExit(review), []);
+});
+
+function dispatched(run: RunRecord, env: Env): RunRecord {
+  const d = recordDispatch(
+    run,
+    DEFINITION,
+    expectedOf(run),
+    { inputs: {} },
+    ALICE,
+    env,
+  );
+  assert(d.ok, d.ok ? "" : d.reason);
+  return d.run;
+}
+
+function accepted(
+  run: RunRecord,
+  kind: "artifact" | "evidence",
+  name: string,
+  env: Env,
+): RunRecord {
+  return acceptProduct(
+    run,
+    kind,
+    name,
+    { version: 1, digest: "sha256:d" },
+    ALICE,
+    env,
+  );
+}
+
+Deno.test("closeIfRecorded: a call stage's result evidence closes its only open dispatch when no exit gates on it", async () => {
+  const env = testEnv();
+  let run = dispatched(await toReview(fresh(env), env), env);
+  assertEquals(closeIfRecorded(run, DEFINITION, undefined, ALICE, env), run);
+  run = accepted(run, "evidence", "test-run", env);
+  const closed = closeIfRecorded(run, DEFINITION, undefined, ALICE, env);
+  assertEquals(closed.dispatches[0].outcome?.value, "succeeded");
+  assertEquals(closed.journal.at(-1)?.type, "outcome");
+});
+
+Deno.test("closeIfRecorded: a named dispatch closes only on its own entry's products recorded after it opened, and only once", () => {
+  const env = testEnv();
+  // Recorded before the dispatch: it does not finish it.
+  let run = dispatched(accepted(fresh(env), "artifact", "summary", env), env);
+  assertEquals(closeIfRecorded(run, DEFINITION, 1, ALICE, env), run);
+  // pr is evidence no exit gates on: the submit exit's summary is the work.
+  run = accepted(run, "evidence", "pr", env);
+  assertEquals(closeIfRecorded(run, DEFINITION, 1, ALICE, env), run);
+  run = accepted(run, "artifact", "summary", env);
+  const closed = closeIfRecorded(run, DEFINITION, 1, ALICE, env);
+  assertEquals(closed.dispatches[0].outcome?.value, "succeeded");
+  // Already closed, or no such open dispatch: unchanged.
+  assertEquals(closeIfRecorded(closed, DEFINITION, 1, ALICE, env), closed);
+  assertEquals(closeIfRecorded(run, DEFINITION, 9, ALICE, env), run);
+});
+
+Deno.test("closeIfRecorded: with no dispatchId and two open, nothing closes", () => {
+  const env = testEnv();
+  let run = dispatched(dispatched(fresh(env), env), env);
+  run = accepted(run, "artifact", "summary", env);
+  assertEquals(closeIfRecorded(run, DEFINITION, undefined, ALICE, env), run);
+  // Naming one closes that one.
+  const closed = closeIfRecorded(run, DEFINITION, 2, ALICE, env);
+  assertEquals(closed.dispatches.map((d) => d.outcome?.value), [
+    undefined,
+    "succeeded",
+  ]);
+});
+
+Deno.test("closeIfRecorded: an exit whose needs another exit's include does not end the work", () => {
+  // As the examples' check stage: failed needs checks, passed needs checks
+  // and quality. Recording checks alone leaves the quality owed.
+  const parsed = parseDefinition({
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    stages: [
+      {
+        id: "check",
+        initial: true,
+        work: { mode: "interactive", systemPrompt: "Check." },
+        evidence: [
+          { name: "checks", schema: { type: "object" } },
+          { name: "quality", schema: { type: "object" } },
+        ],
+        transitions: [
+          {
+            name: "passed",
+            to: "done",
+            gates: [
+              { type: "evidence-recorded", config: { name: "checks" } },
+              { type: "evidence-recorded", config: { name: "quality" } },
+            ],
+          },
+          {
+            name: "failed",
+            to: "done",
+            gates: [{ type: "evidence-recorded", config: { name: "checks" } }],
+          },
+        ],
+      },
+      { id: "done", terminal: true },
+    ],
+  });
+  assert(parsed.ok, parsed.ok ? "" : parsed.errors.join("\n"));
+  const definition = parsed.value;
+  const env = testEnv();
+  let run = start(
+    definition,
+    {
+      key: "wi-1",
+      tracker: TEST_TRACKER,
+      factory: "team",
+      definitionDigest: "sha256:c",
+    },
+    ALICE,
+    env,
+  );
+  const d = recordDispatch(
+    run,
+    definition,
+    expectedOf(run),
+    { inputs: {} },
+    ALICE,
+    env,
+  );
+  assert(d.ok);
+  run = accepted(d.run, "evidence", "checks", env);
+  assertEquals(closeIfRecorded(run, definition, undefined, ALICE, env), run);
+  run = accepted(run, "evidence", "quality", env);
+  assertEquals(
+    closeIfRecorded(run, definition, undefined, ALICE, env).dispatches[0]
+      .outcome?.value,
+    "succeeded",
+  );
+});
+
+Deno.test("closeIfRecorded: a dispatch that sent subagents waits for every product their prompts name", () => {
+  // The write stage's exit gates on summary only; the subagents were also
+  // told to write pr. Summary alone leaves the dispatch open, so the stage
+  // read still prints the prompts.
+  const env = testEnv();
+  const run0 = fresh(env);
+  const d = recordDispatch(
+    run0,
+    DEFINITION,
+    expectedOf(run0),
+    {
+      inputs: {},
+      subagentPrompts: [
+        {
+          resultPaths: { summary: "/r/s.json", pr: "/r/pr.json" },
+          prompt: "p",
+        },
+        {
+          resultPaths: { summary: "/r/s2.json", pr: "/r/pr2.json" },
+          prompt: "q",
+        },
+      ],
+    },
+    ALICE,
+    env,
+  );
+  assert(d.ok);
+  let run = accepted(d.run, "artifact", "summary", env);
+  assertEquals(closeIfRecorded(run, DEFINITION, 1, ALICE, env), run);
+  run = accepted(run, "evidence", "pr", env);
+  assertEquals(
+    closeIfRecorded(run, DEFINITION, 1, ALICE, env).dispatches[0].outcome
+      ?.value,
+    "succeeded",
   );
 });

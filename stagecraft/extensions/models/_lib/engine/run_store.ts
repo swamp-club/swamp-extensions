@@ -22,6 +22,7 @@ import {
   checkExpected,
   checkpointRefusal,
   checkProduct,
+  closeIfRecorded,
   type Env,
   type Expected,
   type OpResult,
@@ -331,6 +332,9 @@ export interface ProductUsage {
  * rejection is kept on the run as retry feedback and returned, never thrown,
  * so it survives even where the caller's writes would be rolled back.
  *
+ * A write that leaves every product of the stage's work recorded since its
+ * dispatch opened closes that dispatch as succeeded (closeIfRecorded).
+ *
  * With `usage`, the product's dispatch's usage is recorded in the same
  * commit: checked before the payload is written, so a refused usage writes
  * nothing, and left out of a rejection, since the work goes back to be
@@ -424,7 +428,16 @@ export async function recordProduct(
   );
   const next = withUsage(accepted);
   if (!next.ok) return { ok: false, rejected: false, reason: next.reason };
-  return { ok: true, run: await store.writeRun(next.run), version, digest };
+  // The write that completes the dispatch's work closes it as succeeded, in
+  // the same commit (swamp-club #5032).
+  const closed = closeIfRecorded(
+    next.run,
+    definition,
+    usage?.dispatchId,
+    actor,
+    env,
+  );
+  return { ok: true, run: await store.writeRun(closed), version, digest };
 }
 
 /**
