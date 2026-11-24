@@ -58,10 +58,24 @@ const SourceConfigurationSchema = z.object({
     "CISCO_ACI",
     "LOGICAL_MODEL",
     "MODELIZE_IT",
+    "AWS_DISCOVERY_COLLECTOR",
   ]).describe("The source environment type."),
   SourceS3Configuration: SourceS3ConfigurationSchema.describe(
     "S3 configuration for source network data.",
   ),
+});
+
+const CidrMappingSchema = z.object({
+  OriginalCidr: z.string().min(9).max(18).regex(
+    new RegExp(
+      "^((25[0-4]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(1[6-9]|2[0-8])$",
+    ),
+  ).describe("The original CIDR range in the source network."),
+  UpdatedCidr: z.string().min(9).max(18).regex(
+    new RegExp(
+      "^((25[0-4]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])\\.){3}(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])/(1[6-9]|2[0-8])$",
+    ),
+  ).describe("The updated CIDR range to use in the target network."),
 });
 
 const TagSchema = z.object({
@@ -78,6 +92,11 @@ const SourceS3ConfigurationStateSchema = z.object({
 const SourceConfigurationStateSchema = z.object({
   SourceEnvironment: z.string(),
   SourceS3Configuration: SourceS3ConfigurationStateSchema,
+}).partial();
+
+const CidrMappingStateSchema = z.object({
+  OriginalCidr: z.string(),
+  UpdatedCidr: z.string(),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -144,6 +163,12 @@ const GlobalArgsSchema = z.object({
   TargetDeployment: z.enum(["SINGLE_ACCOUNT", "MULTI_ACCOUNT"]).describe(
     "The target deployment configuration for the migrated network.",
   ).optional(),
+  VpcProvisioningStrategy: z.enum(["CREATE_NEW", "USE_EXISTING"]).describe(
+    "Specifies whether to create new target VPCs or use existing ones. CREATE_NEW provisions new target VPCs as part of the migration; USE_EXISTING migrates into existing VPCs in the target account.",
+  ).optional(),
+  CidrMappings: z.array(CidrMappingSchema).describe(
+    "A list of CIDR mappings that map original source CIDR ranges to updated target CIDR ranges. CIDR mappings can be provided only when VpcProvisioningStrategy is USE_EXISTING.",
+  ).optional(),
   ScopeTags: z.record(
     z.string(),
     z.string().max(256).regex(new RegExp("^[a-zA-Z0-9\\s+\\-=._:/@]*$")),
@@ -170,6 +195,8 @@ const StateSchema = z.object({
     InspectionCidr: z.string(),
   }).partial().optional(),
   TargetDeployment: z.string().optional(),
+  VpcProvisioningStrategy: z.string().optional(),
+  CidrMappings: z.array(CidrMappingStateSchema).optional(),
   ScopeTags: z.record(z.string(), z.unknown()).optional(),
   Tags: z.array(TagStateSchema).optional(),
   CreatedAt: z.string().optional(),
@@ -227,6 +254,12 @@ const InputsSchema = z.object({
   TargetDeployment: z.enum(["SINGLE_ACCOUNT", "MULTI_ACCOUNT"]).describe(
     "The target deployment configuration for the migrated network.",
   ).optional(),
+  VpcProvisioningStrategy: z.enum(["CREATE_NEW", "USE_EXISTING"]).describe(
+    "Specifies whether to create new target VPCs or use existing ones. CREATE_NEW provisions new target VPCs as part of the migration; USE_EXISTING migrates into existing VPCs in the target account.",
+  ).optional(),
+  CidrMappings: z.array(CidrMappingSchema).describe(
+    "A list of CIDR mappings that map original source CIDR ranges to updated target CIDR ranges. CIDR mappings can be provided only when VpcProvisioningStrategy is USE_EXISTING.",
+  ).optional(),
   ScopeTags: z.record(
     z.string(),
     z.string().max(256).regex(new RegExp("^[a-zA-Z0-9\\s+\\-=._:/@]*$")),
@@ -255,7 +288,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MGN NetworkMigrationDefinition. Registered at `@swamp/aws/mgn/network-migration-definition`. */
 export const model = {
   type: "@swamp/aws/mgn/network-migration-definition",
-  version: "2026.11.08.2",
+  version: "2026.11.24.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -275,6 +308,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.24.1",
+      description: "Added: VpcProvisioningStrategy, CidrMappings",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

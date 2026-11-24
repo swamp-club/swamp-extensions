@@ -222,7 +222,11 @@ const ClusterInstanceGroupSchema = z.object({
     "The number of instances you specified to add to the instance group of a SageMaker HyperPod cluster.",
   ),
   OnStartDeepHealthChecks: z.array(
-    z.enum(["InstanceStress", "InstanceConnectivity"]),
+    z.enum([
+      "InstanceStress",
+      "InstanceConnectivity",
+      "MultiNodeTrainingValidation",
+    ]),
   ).describe(
     "Nodes will undergo advanced stress test to detect and replace faulty instances, based on the type of deep health check(s) passed in.",
   ).optional(),
@@ -282,7 +286,11 @@ const ClusterRestrictedInstanceGroupSchema = z.object({
     "The number of instances you specified to add to the restricted instance group of a SageMaker HyperPod cluster.",
   ),
   OnStartDeepHealthChecks: z.array(
-    z.enum(["InstanceStress", "InstanceConnectivity"]),
+    z.enum([
+      "InstanceStress",
+      "InstanceConnectivity",
+      "MultiNodeTrainingValidation",
+    ]),
   ).describe(
     "Nodes will undergo advanced stress test to detect and replace faulty instances, based on the type of deep health check(s) passed in.",
   ).optional(),
@@ -671,7 +679,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SageMaker Cluster. Registered at `@swamp/aws/sagemaker/cluster`. */
 export const model = {
   type: "@swamp/aws/sagemaker/cluster",
-  version: "2026.11.08.1",
+  version: "2026.11.24.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -790,6 +798,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

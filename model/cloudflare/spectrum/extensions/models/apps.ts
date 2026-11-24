@@ -53,6 +53,9 @@ const GlobalArgsSchema = z.object({
     type: z.enum(["CNAME", "ADDRESS"]).optional(),
   }).describe("The name and type of DNS record for the Spectrum application.")
     .optional(),
+  edge_alpn_protocols: z.array(z.string().min(1).max(255)).describe(
+    'ALPN protocol IDs the edge offers on client TLS connections, in preference order, for example `["h2"]` for gRPC or `["postgresql"]` for PostgreSQL direct TLS. When set, clients that offer none of these protocols, or no ALPN at all, are disconnected. Empty means no ALPN.\nNotes: Requires tls "flexible", "full" or "strict", and is not available with traffic_type "ftp". IDs are case-sensitive and unique, each 1 to 255 bytes; the list encodes to at most 65535 bytes, counting each ID plus one length byte.',
+  ).optional(),
   edge_ips: z.object({
     connectivity: z.enum(["all", "ipv4", "ipv6"]).optional(),
     type: z.enum(["dynamic", "static"]).optional(),
@@ -141,6 +144,7 @@ const ResourceSchema = z.object({
       name: z.string().optional(),
       type: z.string().optional(),
     }).optional(),
+    edge_alpn_protocols: z.array(z.string()).optional(),
     edge_ips: z.object({
       connectivity: z.string().optional(),
       type: z.string().optional(),
@@ -182,6 +186,7 @@ const InputsSchema = z.object({
     name: z.string().optional(),
     type: z.enum(["CNAME", "ADDRESS"]).optional(),
   }).optional(),
+  edge_alpn_protocols: z.array(z.string().min(1).max(255)).optional(),
   edge_ips: z.object({
     connectivity: z.enum(["all", "ipv4", "ipv6"]).optional(),
     type: z.enum(["dynamic", "static"]).optional(),
@@ -218,7 +223,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Apps. Registered at `@swamp/cloudflare/spectrum/apps`. */
 export const model = {
   type: "@swamp/cloudflare/spectrum/apps",
-  version: "2026.11.19.1",
+  version: "2026.11.24.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -310,6 +315,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.24.1",
+      description: "Added: edge_alpn_protocols",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -353,6 +363,9 @@ export const model = {
           body.argo_smart_routing = g.argo_smart_routing;
         }
         if (g.dns !== undefined) body.dns = g.dns;
+        if (g.edge_alpn_protocols !== undefined) {
+          body.edge_alpn_protocols = g.edge_alpn_protocols;
+        }
         if (g.edge_ips !== undefined) body.edge_ips = g.edge_ips;
         if (g.ip_firewall !== undefined) body.ip_firewall = g.ip_firewall;
         if (g.origin_direct !== undefined) body.origin_direct = g.origin_direct;
@@ -596,6 +609,9 @@ export const model = {
           body.argo_smart_routing = g.argo_smart_routing;
         }
         if (g.dns !== undefined) body.dns = g.dns;
+        if (g.edge_alpn_protocols !== undefined) {
+          body.edge_alpn_protocols = g.edge_alpn_protocols;
+        }
         if (g.edge_ips !== undefined) body.edge_ips = g.edge_ips;
         if (g.ip_firewall !== undefined) body.ip_firewall = g.ip_firewall;
         if (g.origin_direct !== undefined) body.origin_direct = g.origin_direct;

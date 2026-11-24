@@ -38,104 +38,9 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const RequestBodyAssociatedResourceTypeConfigSchema = z.object({
-  DefaultSizeInspectionLimit: z.enum([
-    "KB_8",
-    "KB_16",
-    "KB_32",
-    "KB_48",
-    "KB_64",
-  ]),
-});
-
-const ImmunityTimePropertySchema = z.object({
-  ImmunityTime: z.number().int().min(60).max(259200),
-});
-
-const FieldToProtectSchema = z.object({
-  FieldKeys: z.array(z.string().min(1).max(64)).describe(
-    "List of field keys to protect",
-  ).optional(),
-  FieldType: z.enum([
-    "SINGLE_HEADER",
-    "SINGLE_COOKIE",
-    "SINGLE_QUERY_ARGUMENT",
-    "QUERY_STRING",
-    "BODY",
-  ]).describe("Field type to protect"),
-});
-
-const DataProtectSchema = z.object({
-  Field: FieldToProtectSchema.describe("Field in log to protect."),
-  Action: z.enum(["SUBSTITUTION", "HASH"]),
-  ExcludeRateBasedDetails: z.boolean().optional(),
-  ExcludeRuleMatchDetails: z.boolean().optional(),
-});
-
-const ConnectedAccountPriceSchema = z.object({
-  Amount: z.string().min(1).max(9).regex(
-    new RegExp("^([1-9][0-9]{0,5}(\\.[0-9]{1,2})?|0\\.(0[1-9]|[1-9][0-9]?))$"),
-  ).describe(
-    "The price amount for a connected account. Whole cents only, from 0.01 up to the payment provider's maximum of 999999.99.",
-  ),
-  Currency: z.enum(["USDC"]).describe("The cryptocurrency to use for payment."),
-});
-
-const ConnectedAccountChainConfigSchema = z.object({
-  Chain: z.enum(["BASE", "SOLANA"]).describe(
-    "The blockchain chain to use with a connected account. Connected accounts are mainnet only.",
-  ),
-  Prices: z.array(ConnectedAccountPriceSchema).describe(
-    "List of connected-account price configurations. A single price is supported.",
-  ),
-});
-
-const ConnectedAccountConfigSchema = z.object({
-  PaymentNetworks: z.array(ConnectedAccountChainConfigSchema).describe(
-    "List of per-chain configurations for a connected account.",
-  ),
-  ConnectedAccountArn: z.string().min(56).max(140).regex(
-    new RegExp(
-      "^arn:aws(-[a-z]+)*:payments::[0-9]{12}:connectedaccount/[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}-[A-Za-z0-9]{6}$",
-    ),
-  ).describe(
-    "The ARN of the connected account that provisions deposit addresses for this configuration.",
-  ),
-});
-
-const PriceSchema = z.object({
-  Amount: z.string().min(1).max(13).regex(
-    new RegExp(
-      "^([1-9][0-9]*(\\.[0-9]{1,3})?|0\\.([1-9][0-9]{0,2}|0[1-9][0-9]?|00[1-9]))$",
-    ),
-  ).describe("The price amount."),
-  Currency: z.enum(["USDC"]).describe("The cryptocurrency to use for payment."),
-});
-
-const PaymentNetworkSchema = z.object({
-  Chain: z.enum(["BASE", "SOLANA", "BASE_SEPOLIA", "SOLANA_DEVNET"]).describe(
-    "The blockchain chain to use.",
-  ),
-  Prices: z.array(PriceSchema).describe("List of price configurations."),
-  WalletAddress: z.string().min(26).max(44).regex(new RegExp(".*\\S.*"))
-    .describe("The wallet address for receiving payments."),
-});
-
-const CryptoConfigSchema = z.object({
-  PaymentNetworks: z.array(PaymentNetworkSchema).describe(
-    "List of payment network configurations.",
-  ),
-});
-
-const MonetizeActionSchema = z.object({
-  PriceMultiplier: z.string().min(1).max(3).regex(
-    new RegExp("^([1-9][0-9]?|100)$"),
-  ).describe("The price multiplier for the monetize action.").optional(),
-});
-
 const CustomHTTPHeaderSchema = z.object({
-  Value: z.string().min(1).max(255).describe("HTTP header value."),
   Name: z.string().min(1).max(64).describe("HTTP header name."),
+  Value: z.string().min(1).max(255).describe("HTTP header value."),
 });
 
 const CustomRequestHandlingSchema = z.object({
@@ -144,7 +49,7 @@ const CustomRequestHandlingSchema = z.object({
   ),
 });
 
-const CaptchaActionSchema = z.object({
+const AllowActionSchema = z.object({
   CustomRequestHandling: CustomRequestHandlingSchema.describe(
     "Custom request handling.",
   ).optional(),
@@ -166,42 +71,150 @@ const BlockActionSchema = z.object({
   CustomResponse: CustomResponseSchema.describe("Custom response.").optional(),
 });
 
-const CountActionSchema = z.object({
-  CustomRequestHandling: CustomRequestHandlingSchema.describe(
-    "Custom request handling.",
+const BodySchema = z.object({
+  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
+    "Handling of requests containing oversize fields",
   ).optional(),
 });
 
-const AllowActionSchema = z.object({
-  CustomRequestHandling: CustomRequestHandlingSchema.describe(
-    "Custom request handling.",
+const JsonMatchPatternSchema = z.object({
+  All: z.record(z.string(), z.unknown()).describe(
+    "Inspect all parts of the web request's JSON body.",
+  ).optional(),
+  IncludedPaths: z.array(z.string()).optional(),
+});
+
+const JsonBodySchema = z.object({
+  MatchPattern: JsonMatchPatternSchema.describe(
+    "The pattern to look for in the JSON body.",
+  ),
+  MatchScope: z.enum(["ALL", "KEY", "VALUE"]).describe(
+    "The parts of the JSON to match against using the MatchPattern.",
+  ),
+  InvalidFallbackBehavior: z.enum(["MATCH", "NO_MATCH", "EVALUATE_AS_STRING"])
+    .describe(
+      "The inspection behavior to fall back to if the JSON in the request body is invalid.",
+    ).optional(),
+  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
+    "Handling of requests containing oversize fields",
   ).optional(),
 });
 
-const ChallengeActionSchema = z.object({
-  CustomRequestHandling: CustomRequestHandlingSchema.describe(
-    "Custom request handling.",
+const HeaderMatchPatternSchema = z.object({
+  All: z.record(z.string(), z.unknown()).describe(
+    "Inspect all parts of the web request headers.",
+  ).optional(),
+  IncludedHeaders: z.array(
+    z.string().min(1).max(64).regex(new RegExp(".*\\S.*")),
+  ).optional(),
+  ExcludedHeaders: z.array(
+    z.string().min(1).max(64).regex(new RegExp(".*\\S.*")),
   ).optional(),
 });
 
-const RuleActionSchema = z.object({
-  Monetize: MonetizeActionSchema.describe("Monetize action for rules.")
-    .optional(),
-  Captcha: CaptchaActionSchema.describe(
-    "Checks valid token exists with request.",
+const HeadersSchema = z.object({
+  MatchPattern: HeaderMatchPatternSchema.describe(
+    "The pattern to look for in the request headers.",
+  ),
+  MatchScope: z.enum(["ALL", "KEY", "VALUE"]).describe(
+    "The parts of the request to match against using the MatchPattern.",
+  ),
+  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
+    "Handling of requests containing oversize fields",
+  ),
+});
+
+const CookieMatchPatternSchema = z.object({
+  All: z.record(z.string(), z.unknown()).describe(
+    "Inspect all parts of the web request cookies.",
   ).optional(),
-  Block: BlockActionSchema.describe("Block traffic towards application.")
+  IncludedCookies: z.array(
+    z.string().min(1).max(60).regex(new RegExp(".*\\S.*")),
+  ).optional(),
+  ExcludedCookies: z.array(
+    z.string().min(1).max(60).regex(new RegExp(".*\\S.*")),
+  ).optional(),
+});
+
+const CookiesSchema = z.object({
+  MatchPattern: CookieMatchPatternSchema.describe(
+    "The pattern to look for in the request cookies.",
+  ),
+  MatchScope: z.enum(["ALL", "KEY", "VALUE"]).describe(
+    "The parts of the request to match against using the MatchPattern.",
+  ),
+  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
+    "Handling of requests containing oversize fields",
+  ),
+});
+
+const JA3FingerprintSchema = z.object({
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
+});
+
+const JA4FingerprintSchema = z.object({
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
+});
+
+const UriFragmentSchema = z.object({
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]).optional(),
+});
+
+const HeaderOrderSchema = z.object({
+  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
+    "Handling of requests containing oversize fields",
+  ),
+});
+
+const FieldToMatchSchema = z.object({
+  SingleHeader: z.object({
+    Name: z.string(),
+  }).optional(),
+  SingleQueryArgument: z.object({
+    Name: z.string(),
+  }).describe(
+    "One query argument in a web request, identified by name, for example UserName or SalesRegion. The name can be up to 30 characters long and isn't case sensitive.",
+  ).optional(),
+  AllQueryArguments: z.record(z.string(), z.unknown()).describe(
+    "All query arguments of a web request.",
+  ).optional(),
+  UriPath: z.record(z.string(), z.unknown()).describe(
+    "The path component of the URI of a web request. This is the part of a web request that identifies a resource, for example, /images/daily-ad.jpg.",
+  ).optional(),
+  QueryString: z.record(z.string(), z.unknown()).describe(
+    "The query string of a web request. This is the part of a URL that appears after a? character, if any.",
+  ).optional(),
+  Body: BodySchema.describe(
+    "The body of a web request. This immediately follows the request headers.",
+  ).optional(),
+  Method: z.record(z.string(), z.unknown()).describe(
+    "The HTTP method of a web request. The method indicates the type of operation that the request is asking the origin to perform.",
+  ).optional(),
+  JsonBody: JsonBodySchema.describe(
+    "Inspect the request body as JSON. The request body immediately follows the request headers.",
+  ).optional(),
+  Headers: HeadersSchema.describe("Includes headers of a web request.")
     .optional(),
-  Count: CountActionSchema.describe("Allow traffic towards application.")
+  Cookies: CookiesSchema.describe("Includes cookies of a web request.")
     .optional(),
-  Allow: AllowActionSchema.describe("Allow traffic towards application.")
-    .optional(),
-  Challenge: ChallengeActionSchema.describe(
-    "Checks that the request has a valid token with an unexpired challenge timestamp and, if not, returns a browser challenge to the client.",
+  JA3Fingerprint: JA3FingerprintSchema.describe(
+    "Includes the JA3 fingerprint of a web request.",
+  ).optional(),
+  JA4Fingerprint: JA4FingerprintSchema.describe(
+    "Includes the JA4 fingerprint of a web request.",
+  ).optional(),
+  UriFragment: UriFragmentSchema.describe(
+    "The path component of the URI Fragment. This is the part of a web request that identifies a fragment uri, for example, /abcd#introduction",
+  ).optional(),
+  HeaderOrder: HeaderOrderSchema.describe(
+    "The string containing the list of a web request's header names, ordered as they appear in the web request, separated by colons.",
   ).optional(),
 });
 
 const TextTransformationSchema = z.object({
+  Priority: z.number().int().min(0).describe(
+    "Priority of Rule being evaluated.",
+  ),
   Type: z.enum([
     "NONE",
     "COMPRESS_WHITE_SPACE",
@@ -235,12 +248,12 @@ const TextTransformationSchema = z.object({
     "JS_DECODE_EXT",
     "SHA256",
   ]).describe("Type of text transformation."),
-  Priority: z.number().int().min(0).describe(
-    "Priority of Rule being evaluated.",
-  ),
 });
 
 const PreParseTextTransformationSchema = z.object({
+  Priority: z.number().int().min(0).describe(
+    "Priority of PreParseTextTransformation being applied.",
+  ),
   Type: z.enum([
     "NONE",
     "URL_DECODE",
@@ -248,181 +261,15 @@ const PreParseTextTransformationSchema = z.object({
     "COMBINE_DUPLICATE_QUERY_ARGS_BY_COMMA",
     "REPLACE_SEMICOLONS_WITH_AMPERSANDS",
   ]).describe("Type of pre-parse text transformation."),
-  Priority: z.number().int().min(0).describe(
-    "Priority of PreParseTextTransformation being applied.",
-  ),
-});
-
-const JA3FingerprintSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
-});
-
-const HeaderMatchPatternSchema = z.object({
-  All: z.record(z.string(), z.unknown()).describe(
-    "Inspect all parts of the web request headers.",
-  ).optional(),
-  IncludedHeaders: z.array(
-    z.string().min(1).max(64).regex(new RegExp(".*\\S.*")),
-  ).optional(),
-  ExcludedHeaders: z.array(
-    z.string().min(1).max(64).regex(new RegExp(".*\\S.*")),
-  ).optional(),
-});
-
-const HeadersSchema = z.object({
-  MatchScope: z.enum(["ALL", "KEY", "VALUE"]).describe(
-    "The parts of the request to match against using the MatchPattern.",
-  ),
-  MatchPattern: HeaderMatchPatternSchema.describe(
-    "The pattern to look for in the request headers.",
-  ),
-  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
-    "Handling of requests containing oversize fields",
-  ),
-});
-
-const UriFragmentSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]).optional(),
-});
-
-const JsonMatchPatternSchema = z.object({
-  All: z.record(z.string(), z.unknown()).describe(
-    "Inspect all parts of the web request's JSON body.",
-  ).optional(),
-  IncludedPaths: z.array(z.string()).optional(),
-});
-
-const JsonBodySchema = z.object({
-  MatchScope: z.enum(["ALL", "KEY", "VALUE"]).describe(
-    "The parts of the JSON to match against using the MatchPattern.",
-  ),
-  MatchPattern: JsonMatchPatternSchema.describe(
-    "The pattern to look for in the JSON body.",
-  ),
-  InvalidFallbackBehavior: z.enum(["MATCH", "NO_MATCH", "EVALUATE_AS_STRING"])
-    .describe(
-      "The inspection behavior to fall back to if the JSON in the request body is invalid.",
-    ).optional(),
-  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
-    "Handling of requests containing oversize fields",
-  ).optional(),
-});
-
-const CookieMatchPatternSchema = z.object({
-  All: z.record(z.string(), z.unknown()).describe(
-    "Inspect all parts of the web request cookies.",
-  ).optional(),
-  IncludedCookies: z.array(
-    z.string().min(1).max(60).regex(new RegExp(".*\\S.*")),
-  ).optional(),
-  ExcludedCookies: z.array(
-    z.string().min(1).max(60).regex(new RegExp(".*\\S.*")),
-  ).optional(),
-});
-
-const CookiesSchema = z.object({
-  MatchScope: z.enum(["ALL", "KEY", "VALUE"]).describe(
-    "The parts of the request to match against using the MatchPattern.",
-  ),
-  MatchPattern: CookieMatchPatternSchema.describe(
-    "The pattern to look for in the request cookies.",
-  ),
-  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
-    "Handling of requests containing oversize fields",
-  ),
-});
-
-const JA4FingerprintSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
-});
-
-const HeaderOrderSchema = z.object({
-  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
-    "Handling of requests containing oversize fields",
-  ),
-});
-
-const BodySchema = z.object({
-  OversizeHandling: z.enum(["CONTINUE", "MATCH", "NO_MATCH"]).describe(
-    "Handling of requests containing oversize fields",
-  ).optional(),
-});
-
-const FieldToMatchSchema = z.object({
-  AllQueryArguments: z.record(z.string(), z.unknown()).describe(
-    "All query arguments of a web request.",
-  ).optional(),
-  JA3Fingerprint: JA3FingerprintSchema.describe(
-    "Includes the JA3 fingerprint of a web request.",
-  ).optional(),
-  SingleQueryArgument: z.object({
-    Name: z.string(),
-  }).describe(
-    "One query argument in a web request, identified by name, for example UserName or SalesRegion. The name can be up to 30 characters long and isn't case sensitive.",
-  ).optional(),
-  QueryString: z.record(z.string(), z.unknown()).describe(
-    "The query string of a web request. This is the part of a URL that appears after a? character, if any.",
-  ).optional(),
-  Headers: HeadersSchema.describe("Includes headers of a web request.")
-    .optional(),
-  Method: z.record(z.string(), z.unknown()).describe(
-    "The HTTP method of a web request. The method indicates the type of operation that the request is asking the origin to perform.",
-  ).optional(),
-  UriFragment: UriFragmentSchema.describe(
-    "The path component of the URI Fragment. This is the part of a web request that identifies a fragment uri, for example, /abcd#introduction",
-  ).optional(),
-  JsonBody: JsonBodySchema.describe(
-    "Inspect the request body as JSON. The request body immediately follows the request headers.",
-  ).optional(),
-  UriPath: z.record(z.string(), z.unknown()).describe(
-    "The path component of the URI of a web request. This is the part of a web request that identifies a resource, for example, /images/daily-ad.jpg.",
-  ).optional(),
-  Cookies: CookiesSchema.describe("Includes cookies of a web request.")
-    .optional(),
-  JA4Fingerprint: JA4FingerprintSchema.describe(
-    "Includes the JA4 fingerprint of a web request.",
-  ).optional(),
-  HeaderOrder: HeaderOrderSchema.describe(
-    "The string containing the list of a web request's header names, ordered as they appear in the web request, separated by colons.",
-  ).optional(),
-  Body: BodySchema.describe(
-    "The body of a web request. This immediately follows the request headers.",
-  ).optional(),
-  SingleHeader: z.object({
-    Name: z.string(),
-  }).optional(),
-});
-
-const SizeConstraintStatementSchema = z.object({
-  ComparisonOperator: z.enum(["EQ", "NE", "LE", "LT", "GE", "GT"]),
-  TextTransformations: z.array(TextTransformationSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
-    .optional(),
-  Size: z.number().min(0).max(21474836480),
-  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
-});
-
-const AndStatementSchema = z.object({
-  Statements: z.array(z.record(z.string(), z.unknown())),
-});
-
-const XssMatchStatementSchema = z.object({
-  TextTransformations: z.array(TextTransformationSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
-    .optional(),
-  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
-});
-
-const NotStatementSchema = z.object({
-  Statement: z.record(z.string(), z.unknown()).describe(
-    "First level statement that contains conditions, such as ByteMatch, SizeConstraint, etc",
-  ),
 });
 
 const ByteMatchStatementSchema = z.object({
+  SearchString: z.string().describe("String that is searched to find a match.")
+    .optional(),
   SearchStringBase64: z.string().describe(
     "Base64 encoded string that is searched to find a match.",
   ).optional(),
+  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
   TextTransformations: z.array(TextTransformationSchema),
   PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
     .optional(),
@@ -433,128 +280,42 @@ const ByteMatchStatementSchema = z.object({
     "CONTAINS",
     "CONTAINS_WORD",
   ]).describe("Position of the evaluation in the FieldToMatch of request."),
-  SearchString: z.string().describe("String that is searched to find a match.")
-    .optional(),
+});
+
+const SqliMatchStatementSchema = z.object({
   FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
-});
-
-const RateLimitCookieSchema = z.object({
   TextTransformations: z.array(TextTransformationSchema),
-  Name: z.string().min(1).max(64).regex(new RegExp(".*\\S.*")).describe(
-    "The name of the cookie to use.",
-  ),
+  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
+    .optional(),
+  SensitivityLevel: z.enum(["LOW", "HIGH"]).describe(
+    "Sensitivity Level current only used for sqli match statements.",
+  ).optional(),
 });
 
-const RateLimitQueryArgumentSchema = z.object({
+const XssMatchStatementSchema = z.object({
+  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
   TextTransformations: z.array(TextTransformationSchema),
-  Name: z.string().min(1).max(64).regex(new RegExp(".*\\S.*")).describe(
-    "The name of the query argument to use.",
-  ),
+  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
+    .optional(),
 });
 
-const RateLimitJA3FingerprintSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
-});
-
-const RateLimitHeaderSchema = z.object({
+const SizeConstraintStatementSchema = z.object({
+  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
+  ComparisonOperator: z.enum(["EQ", "NE", "LE", "LT", "GE", "GT"]),
+  Size: z.number().min(0).max(21474836480),
   TextTransformations: z.array(TextTransformationSchema),
-  Name: z.string().min(1).max(64).regex(new RegExp(".*\\S.*")).describe(
-    "The name of the header to use.",
-  ),
-});
-
-const RateLimitQueryStringSchema = z.object({
-  TextTransformations: z.array(TextTransformationSchema),
-});
-
-const RateLimitUriPathSchema = z.object({
-  TextTransformations: z.array(TextTransformationSchema),
-});
-
-const RateLimitJA4FingerprintSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
-});
-
-const RateLimitLabelNamespaceSchema = z.object({
-  Namespace: z.string().regex(new RegExp("^[0-9A-Za-z_:.-]{1,1024}$")).describe(
-    "The namespace to use for aggregation.",
-  ),
-});
-
-const RateBasedStatementCustomKeySchema = z.object({
-  Cookie: RateLimitCookieSchema.describe(
-    "Specifies a cookie as an aggregate key for a rate-based rule.",
-  ).optional(),
-  ForwardedIP: z.record(z.string(), z.unknown()).describe(
-    "Specifies the first IP address in an HTTP header as an aggregate key for a rate-based rule.",
-  ).optional(),
-  QueryArgument: RateLimitQueryArgumentSchema.describe(
-    "Specifies a query argument in the request as an aggregate key for a rate-based rule.",
-  ).optional(),
-  JA3Fingerprint: RateLimitJA3FingerprintSchema.describe(
-    "Specifies the request's JA3 fingerprint as an aggregate key for a rate-based rule.",
-  ).optional(),
-  Header: RateLimitHeaderSchema.describe(
-    "Specifies a header as an aggregate key for a rate-based rule.",
-  ).optional(),
-  HTTPMethod: z.record(z.string(), z.unknown()).describe(
-    "Specifies the request's HTTP method as an aggregate key for a rate-based rule.",
-  ).optional(),
-  QueryString: RateLimitQueryStringSchema.describe(
-    "Specifies the request's query string as an aggregate key for a rate-based rule.",
-  ).optional(),
-  UriPath: RateLimitUriPathSchema.describe(
-    "Specifies the request's URI Path as an aggregate key for a rate-based rule.",
-  ).optional(),
-  IP: z.record(z.string(), z.unknown()).describe(
-    "Specifies the IP address in the web request as an aggregate key for a rate-based rule.",
-  ).optional(),
-  JA4Fingerprint: RateLimitJA4FingerprintSchema.describe(
-    "Specifies the request's JA4 fingerprint as an aggregate key for a rate-based rule.",
-  ).optional(),
-  ASN: z.record(z.string(), z.unknown()).describe(
-    "Specifies the request's ASN as an aggregate key for a rate-based rule.",
-  ).optional(),
-  LabelNamespace: RateLimitLabelNamespaceSchema.describe(
-    "Specifies a label namespace to use as an aggregate key for a rate-based rule.",
-  ).optional(),
+  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
+    .optional(),
 });
 
 const ForwardedIPConfigurationSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
   HeaderName: z.string(),
-});
-
-const RateBasedStatementSchema = z.object({
-  AggregateKeyType: z.enum(["CONSTANT", "IP", "FORWARDED_IP", "CUSTOM_KEYS"]),
-  CustomKeys: z.array(RateBasedStatementCustomKeySchema).describe(
-    "Specifies the aggregate keys to use in a rate-base rule.",
-  ).optional(),
-  ForwardedIPConfig: ForwardedIPConfigurationSchema.optional(),
-  Limit: z.number().int().min(10).max(2000000000),
-  EvaluationWindowSec: z.union([
-    z.literal(60),
-    z.literal(120),
-    z.literal(300),
-    z.literal(600),
-  ]).optional(),
-  ScopeDownStatement: z.record(z.string(), z.unknown()).describe(
-    "First level statement that contains conditions, such as ByteMatch, SizeConstraint, etc",
-  ).optional(),
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
 });
 
 const GeoMatchStatementSchema = z.object({
-  ForwardedIPConfig: ForwardedIPConfigurationSchema.optional(),
   CountryCodes: z.array(z.string().min(1).max(2)).optional(),
-});
-
-const RuleActionOverrideSchema = z.object({
-  ActionToUse: RuleActionSchema.describe(
-    "Action taken when Rule matches its condition.",
-  ),
-  Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
-    "Name of the WebACL.",
-  ),
+  ForwardedIPConfig: ForwardedIPConfigurationSchema.optional(),
 });
 
 const ExcludedRuleSchema = z.object({
@@ -563,52 +324,185 @@ const ExcludedRuleSchema = z.object({
   ),
 });
 
+const CountActionSchema = z.object({
+  CustomRequestHandling: CustomRequestHandlingSchema.describe(
+    "Custom request handling.",
+  ).optional(),
+});
+
+const CaptchaActionSchema = z.object({
+  CustomRequestHandling: CustomRequestHandlingSchema.describe(
+    "Custom request handling.",
+  ).optional(),
+});
+
+const ChallengeActionSchema = z.object({
+  CustomRequestHandling: CustomRequestHandlingSchema.describe(
+    "Custom request handling.",
+  ).optional(),
+});
+
+const MonetizeActionSchema = z.object({
+  PriceMultiplier: z.string().min(1).max(3).regex(
+    new RegExp("^([1-9][0-9]?|100)$"),
+  ).describe("The price multiplier for the monetize action.").optional(),
+});
+
+const RuleActionSchema = z.object({
+  Allow: AllowActionSchema.describe("Allow traffic towards application.")
+    .optional(),
+  Block: BlockActionSchema.describe("Block traffic towards application.")
+    .optional(),
+  Count: CountActionSchema.describe("Allow traffic towards application.")
+    .optional(),
+  Captcha: CaptchaActionSchema.describe(
+    "Checks valid token exists with request.",
+  ).optional(),
+  Challenge: ChallengeActionSchema.describe(
+    "Checks that the request has a valid token with an unexpired challenge timestamp and, if not, returns a browser challenge to the client.",
+  ).optional(),
+  Monetize: MonetizeActionSchema.describe("Monetize action for rules.")
+    .optional(),
+});
+
+const RuleActionOverrideSchema = z.object({
+  Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
+    "Name of the WebACL.",
+  ),
+  ActionToUse: RuleActionSchema.describe(
+    "Action taken when Rule matches its condition.",
+  ),
+});
+
 const RuleGroupReferenceStatementSchema = z.object({
+  Arn: z.string().min(20).max(2048).describe("ARN of the WAF entity."),
+  ExcludedRules: z.array(ExcludedRuleSchema).optional(),
   RuleActionOverrides: z.array(RuleActionOverrideSchema).describe(
     "Action overrides for rules in the rule group.",
   ).optional(),
+});
+
+const IPSetForwardedIPConfigurationSchema = z.object({
+  HeaderName: z.string(),
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
+  Position: z.enum(["FIRST", "LAST", "ANY"]),
+});
+
+const IPSetReferenceStatementSchema = z.object({
   Arn: z.string().min(20).max(2048).describe("ARN of the WAF entity."),
-  ExcludedRules: z.array(ExcludedRuleSchema).optional(),
-});
-
-const LabelMatchStatementSchema = z.object({
-  Scope: z.enum(["LABEL", "NAMESPACE"]),
-  Key: z.string().regex(new RegExp("^[0-9A-Za-z_:.-]{1,1024}$")),
-});
-
-const RegexMatchStatementSchema = z.object({
-  TextTransformations: z.array(TextTransformationSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
-    .optional(),
-  RegexString: z.string().min(1).max(512),
-  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
-});
-
-const SqliMatchStatementSchema = z.object({
-  SensitivityLevel: z.enum(["LOW", "HIGH"]).describe(
-    "Sensitivity Level current only used for sqli match statements.",
-  ).optional(),
-  TextTransformations: z.array(TextTransformationSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
-    .optional(),
-  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
+  IPSetForwardedIPConfig: IPSetForwardedIPConfigurationSchema.optional(),
 });
 
 const RegexPatternSetReferenceStatementSchema = z.object({
+  Arn: z.string().min(20).max(2048).describe("ARN of the WAF entity."),
+  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
   TextTransformations: z.array(TextTransformationSchema),
   PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
     .optional(),
-  Arn: z.string().min(20).max(2048).describe("ARN of the WAF entity."),
-  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
 });
 
-const OrStatementSchema = z.object({
-  Statements: z.array(z.record(z.string(), z.unknown())),
+const FieldIdentifierSchema = z.object({
+  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
 });
 
-const AsnMatchStatementSchema = z.object({
-  ForwardedIPConfig: ForwardedIPConfigurationSchema.optional(),
-  AsnList: z.array(z.number().int().min(0).max(4294967295)).optional(),
+const AWSManagedRulesBotControlRuleSetSchema = z.object({
+  InspectionLevel: z.enum(["COMMON", "TARGETED"]),
+  EnableMachineLearning: z.boolean().optional(),
+});
+
+const RequestInspectionSchema = z.object({
+  PayloadType: z.enum(["JSON", "FORM_ENCODED"]),
+  UsernameField: FieldIdentifierSchema,
+  PasswordField: FieldIdentifierSchema,
+});
+
+const ResponseInspectionStatusCodeSchema = z.object({
+  SuccessCodes: z.array(z.number().int()),
+  FailureCodes: z.array(z.number().int()),
+});
+
+const ResponseInspectionHeaderSchema = z.object({
+  Name: z.string().min(1).max(200).regex(new RegExp(".*\\S.*")),
+  SuccessValues: z.array(
+    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
+  ),
+  FailureValues: z.array(
+    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
+  ),
+});
+
+const ResponseInspectionBodyContainsSchema = z.object({
+  SuccessStrings: z.array(
+    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
+  ),
+  FailureStrings: z.array(
+    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
+  ),
+});
+
+const ResponseInspectionJsonSchema = z.object({
+  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
+  SuccessValues: z.array(
+    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
+  ),
+  FailureValues: z.array(
+    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
+  ),
+});
+
+const ResponseInspectionSchema = z.object({
+  StatusCode: ResponseInspectionStatusCodeSchema.describe(
+    "Response status codes that indicate success or failure of a login request",
+  ).optional(),
+  Header: ResponseInspectionHeaderSchema.describe(
+    "Response headers that indicate success or failure of a login request",
+  ).optional(),
+  BodyContains: ResponseInspectionBodyContainsSchema.describe(
+    "Response body contents that indicate success or failure of a login request",
+  ).optional(),
+  Json: ResponseInspectionJsonSchema.describe(
+    "Response JSON that indicate success or failure of a login request",
+  ).optional(),
+});
+
+const AWSManagedRulesATPRuleSetSchema = z.object({
+  LoginPath: z.string(),
+  EnableRegexInPath: z.boolean().optional(),
+  RequestInspection: RequestInspectionSchema.describe(
+    "Configures the inspection of login requests",
+  ).optional(),
+  ResponseInspection: ResponseInspectionSchema.describe(
+    "Configures the inspection of login responses",
+  ).optional(),
+});
+
+const PhoneNumberFieldSchema = z.object({
+  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
+});
+
+const AddressFieldSchema = z.object({
+  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
+});
+
+const RequestInspectionACFPSchema = z.object({
+  PayloadType: z.enum(["JSON", "FORM_ENCODED"]),
+  UsernameField: FieldIdentifierSchema.optional(),
+  PasswordField: FieldIdentifierSchema.optional(),
+  EmailField: FieldIdentifierSchema.optional(),
+  PhoneNumberFields: z.array(PhoneNumberFieldSchema).optional(),
+  AddressFields: z.array(AddressFieldSchema).optional(),
+});
+
+const AWSManagedRulesACFPRuleSetSchema = z.object({
+  CreationPath: z.string(),
+  RegistrationPagePath: z.string(),
+  RequestInspection: RequestInspectionACFPSchema.describe(
+    "Configures the inspection of sign-up requests",
+  ),
+  ResponseInspection: ResponseInspectionSchema.describe(
+    "Configures the inspection of login responses",
+  ).optional(),
+  EnableRegexInPath: z.boolean().optional(),
 });
 
 const RegexSchema = z.object({
@@ -634,187 +528,200 @@ const AWSManagedRulesAntiDDoSRuleSetSchema = z.object({
   SensitivityToBlock: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
 });
 
-const FieldIdentifierSchema = z.object({
-  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
-});
-
-const ResponseInspectionHeaderSchema = z.object({
-  SuccessValues: z.array(
-    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
-  ),
-  FailureValues: z.array(
-    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
-  ),
-  Name: z.string().min(1).max(200).regex(new RegExp(".*\\S.*")),
-});
-
-const ResponseInspectionBodyContainsSchema = z.object({
-  SuccessStrings: z.array(
-    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
-  ),
-  FailureStrings: z.array(
-    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
-  ),
-});
-
-const ResponseInspectionJsonSchema = z.object({
-  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
-  SuccessValues: z.array(
-    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
-  ),
-  FailureValues: z.array(
-    z.string().min(1).max(100).regex(new RegExp(".*\\S.*")),
-  ),
-});
-
-const ResponseInspectionStatusCodeSchema = z.object({
-  SuccessCodes: z.array(z.number().int()),
-  FailureCodes: z.array(z.number().int()),
-});
-
-const ResponseInspectionSchema = z.object({
-  Header: ResponseInspectionHeaderSchema.describe(
-    "Response headers that indicate success or failure of a login request",
-  ).optional(),
-  BodyContains: ResponseInspectionBodyContainsSchema.describe(
-    "Response body contents that indicate success or failure of a login request",
-  ).optional(),
-  Json: ResponseInspectionJsonSchema.describe(
-    "Response JSON that indicate success or failure of a login request",
-  ).optional(),
-  StatusCode: ResponseInspectionStatusCodeSchema.describe(
-    "Response status codes that indicate success or failure of a login request",
-  ).optional(),
-});
-
-const RequestInspectionSchema = z.object({
-  UsernameField: FieldIdentifierSchema,
-  PasswordField: FieldIdentifierSchema,
-  PayloadType: z.enum(["JSON", "FORM_ENCODED"]),
-});
-
-const AWSManagedRulesATPRuleSetSchema = z.object({
-  ResponseInspection: ResponseInspectionSchema.describe(
-    "Configures the inspection of login responses",
-  ).optional(),
-  EnableRegexInPath: z.boolean().optional(),
-  LoginPath: z.string(),
-  RequestInspection: RequestInspectionSchema.describe(
-    "Configures the inspection of login requests",
-  ).optional(),
-});
-
-const AWSManagedRulesBotControlRuleSetSchema = z.object({
-  InspectionLevel: z.enum(["COMMON", "TARGETED"]),
-  EnableMachineLearning: z.boolean().optional(),
-});
-
-const AddressFieldSchema = z.object({
-  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
-});
-
-const PhoneNumberFieldSchema = z.object({
-  Identifier: z.string().min(1).max(512).regex(new RegExp(".*\\S.*")),
-});
-
-const RequestInspectionACFPSchema = z.object({
-  UsernameField: FieldIdentifierSchema.optional(),
-  EmailField: FieldIdentifierSchema.optional(),
-  PasswordField: FieldIdentifierSchema.optional(),
-  AddressFields: z.array(AddressFieldSchema).optional(),
-  PayloadType: z.enum(["JSON", "FORM_ENCODED"]),
-  PhoneNumberFields: z.array(PhoneNumberFieldSchema).optional(),
-});
-
-const AWSManagedRulesACFPRuleSetSchema = z.object({
-  RegistrationPagePath: z.string(),
-  ResponseInspection: ResponseInspectionSchema.describe(
-    "Configures the inspection of login responses",
-  ).optional(),
-  CreationPath: z.string(),
-  EnableRegexInPath: z.boolean().optional(),
-  RequestInspection: RequestInspectionACFPSchema.describe(
-    "Configures the inspection of sign-up requests",
-  ),
-});
-
 const ManagedRuleGroupConfigSchema = z.object({
-  AWSManagedRulesAntiDDoSRuleSet: AWSManagedRulesAntiDDoSRuleSetSchema.describe(
-    "Configures how to use the AntiDDOS AWS managed rule group in the web ACL",
-  ).optional(),
-  UsernameField: FieldIdentifierSchema.optional(),
   LoginPath: z.string().min(1).max(256).regex(new RegExp(".*\\S.*")).optional(),
-  AWSManagedRulesATPRuleSet: AWSManagedRulesATPRuleSetSchema.describe(
-    "Configures how to use the Account Takeover Prevention managed rule group in the web ACL",
-  ).optional(),
+  PayloadType: z.enum(["JSON", "FORM_ENCODED"]).optional(),
+  UsernameField: FieldIdentifierSchema.optional(),
+  PasswordField: FieldIdentifierSchema.optional(),
   AWSManagedRulesBotControlRuleSet: AWSManagedRulesBotControlRuleSetSchema
     .describe(
       "Configures how to use the Bot Control managed rule group in the web ACL",
     ).optional(),
-  PasswordField: FieldIdentifierSchema.optional(),
+  AWSManagedRulesATPRuleSet: AWSManagedRulesATPRuleSetSchema.describe(
+    "Configures how to use the Account Takeover Prevention managed rule group in the web ACL",
+  ).optional(),
   AWSManagedRulesACFPRuleSet: AWSManagedRulesACFPRuleSetSchema.describe(
     "Configures how to use the Account creation fraud prevention managed rule group in the web ACL",
   ).optional(),
-  PayloadType: z.enum(["JSON", "FORM_ENCODED"]).optional(),
+  AWSManagedRulesAntiDDoSRuleSet: AWSManagedRulesAntiDDoSRuleSetSchema.describe(
+    "Configures how to use the AntiDDOS AWS managed rule group in the web ACL",
+  ).optional(),
 });
 
 const ManagedRuleGroupStatementSchema = z.object({
+  Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
+    "Name of the WebACL.",
+  ),
   VendorName: z.string(),
   Version: z.string().min(1).max(64).regex(new RegExp("^[\\w#:\\.\\-/]+$"))
     .optional(),
-  RuleActionOverrides: z.array(RuleActionOverrideSchema).describe(
-    "Action overrides for rules in the rule group.",
+  ExcludedRules: z.array(ExcludedRuleSchema).optional(),
+  ScopeDownStatement: z.record(z.string(), z.unknown()).describe(
+    "First level statement that contains conditions, such as ByteMatch, SizeConstraint, etc",
   ).optional(),
   ManagedRuleGroupConfigs: z.array(ManagedRuleGroupConfigSchema).describe(
     "Collection of ManagedRuleGroupConfig.",
   ).optional(),
-  ExcludedRules: z.array(ExcludedRuleSchema).optional(),
-  Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
-    "Name of the WebACL.",
+  RuleActionOverrides: z.array(RuleActionOverrideSchema).describe(
+    "Action overrides for rules in the rule group.",
+  ).optional(),
+});
+
+const RateLimitCookieSchema = z.object({
+  Name: z.string().min(1).max(64).regex(new RegExp(".*\\S.*")).describe(
+    "The name of the cookie to use.",
   ),
+  TextTransformations: z.array(TextTransformationSchema),
+});
+
+const RateLimitHeaderSchema = z.object({
+  Name: z.string().min(1).max(64).regex(new RegExp(".*\\S.*")).describe(
+    "The name of the header to use.",
+  ),
+  TextTransformations: z.array(TextTransformationSchema),
+});
+
+const RateLimitLabelNamespaceSchema = z.object({
+  Namespace: z.string().regex(new RegExp("^[0-9A-Za-z_:.-]{1,1024}$")).describe(
+    "The namespace to use for aggregation.",
+  ),
+});
+
+const RateLimitQueryArgumentSchema = z.object({
+  Name: z.string().min(1).max(64).regex(new RegExp(".*\\S.*")).describe(
+    "The name of the query argument to use.",
+  ),
+  TextTransformations: z.array(TextTransformationSchema),
+});
+
+const RateLimitQueryStringSchema = z.object({
+  TextTransformations: z.array(TextTransformationSchema),
+});
+
+const RateLimitUriPathSchema = z.object({
+  TextTransformations: z.array(TextTransformationSchema),
+});
+
+const RateLimitJA3FingerprintSchema = z.object({
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
+});
+
+const RateLimitJA4FingerprintSchema = z.object({
+  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
+});
+
+const RateBasedStatementCustomKeySchema = z.object({
+  Cookie: RateLimitCookieSchema.describe(
+    "Specifies a cookie as an aggregate key for a rate-based rule.",
+  ).optional(),
+  ForwardedIP: z.record(z.string(), z.unknown()).describe(
+    "Specifies the first IP address in an HTTP header as an aggregate key for a rate-based rule.",
+  ).optional(),
+  Header: RateLimitHeaderSchema.describe(
+    "Specifies a header as an aggregate key for a rate-based rule.",
+  ).optional(),
+  HTTPMethod: z.record(z.string(), z.unknown()).describe(
+    "Specifies the request's HTTP method as an aggregate key for a rate-based rule.",
+  ).optional(),
+  IP: z.record(z.string(), z.unknown()).describe(
+    "Specifies the IP address in the web request as an aggregate key for a rate-based rule.",
+  ).optional(),
+  LabelNamespace: RateLimitLabelNamespaceSchema.describe(
+    "Specifies a label namespace to use as an aggregate key for a rate-based rule.",
+  ).optional(),
+  QueryArgument: RateLimitQueryArgumentSchema.describe(
+    "Specifies a query argument in the request as an aggregate key for a rate-based rule.",
+  ).optional(),
+  QueryString: RateLimitQueryStringSchema.describe(
+    "Specifies the request's query string as an aggregate key for a rate-based rule.",
+  ).optional(),
+  UriPath: RateLimitUriPathSchema.describe(
+    "Specifies the request's URI Path as an aggregate key for a rate-based rule.",
+  ).optional(),
+  JA3Fingerprint: RateLimitJA3FingerprintSchema.describe(
+    "Specifies the request's JA3 fingerprint as an aggregate key for a rate-based rule.",
+  ).optional(),
+  JA4Fingerprint: RateLimitJA4FingerprintSchema.describe(
+    "Specifies the request's JA4 fingerprint as an aggregate key for a rate-based rule.",
+  ).optional(),
+  ASN: z.record(z.string(), z.unknown()).describe(
+    "Specifies the request's ASN as an aggregate key for a rate-based rule.",
+  ).optional(),
+});
+
+const RateBasedStatementSchema = z.object({
+  Limit: z.number().int().min(10).max(2000000000),
+  EvaluationWindowSec: z.union([
+    z.literal(60),
+    z.literal(120),
+    z.literal(300),
+    z.literal(600),
+  ]).optional(),
+  AggregateKeyType: z.enum(["CONSTANT", "IP", "FORWARDED_IP", "CUSTOM_KEYS"]),
+  CustomKeys: z.array(RateBasedStatementCustomKeySchema).describe(
+    "Specifies the aggregate keys to use in a rate-base rule.",
+  ).optional(),
   ScopeDownStatement: z.record(z.string(), z.unknown()).describe(
     "First level statement that contains conditions, such as ByteMatch, SizeConstraint, etc",
   ).optional(),
+  ForwardedIPConfig: ForwardedIPConfigurationSchema.optional(),
 });
 
-const IPSetForwardedIPConfigurationSchema = z.object({
-  FallbackBehavior: z.enum(["MATCH", "NO_MATCH"]),
-  HeaderName: z.string(),
-  Position: z.enum(["FIRST", "LAST", "ANY"]),
+const AndStatementSchema = z.object({
+  Statements: z.array(z.record(z.string(), z.unknown())),
 });
 
-const IPSetReferenceStatementSchema = z.object({
-  IPSetForwardedIPConfig: IPSetForwardedIPConfigurationSchema.optional(),
-  Arn: z.string().min(20).max(2048).describe("ARN of the WAF entity."),
+const OrStatementSchema = z.object({
+  Statements: z.array(z.record(z.string(), z.unknown())),
+});
+
+const NotStatementSchema = z.object({
+  Statement: z.record(z.string(), z.unknown()).describe(
+    "First level statement that contains conditions, such as ByteMatch, SizeConstraint, etc",
+  ),
+});
+
+const LabelMatchStatementSchema = z.object({
+  Scope: z.enum(["LABEL", "NAMESPACE"]),
+  Key: z.string().regex(new RegExp("^[0-9A-Za-z_:.-]{1,1024}$")),
+});
+
+const RegexMatchStatementSchema = z.object({
+  RegexString: z.string().min(1).max(512),
+  FieldToMatch: FieldToMatchSchema.describe("Field of the request to match."),
+  TextTransformations: z.array(TextTransformationSchema),
+  PreParseTextTransformations: z.array(PreParseTextTransformationSchema)
+    .optional(),
+});
+
+const AsnMatchStatementSchema = z.object({
+  AsnList: z.array(z.number().int().min(0).max(4294967295)).optional(),
+  ForwardedIPConfig: ForwardedIPConfigurationSchema.optional(),
 });
 
 const StatementSchema = z.object({
+  ByteMatchStatement: ByteMatchStatementSchema.describe("Byte Match statement.")
+    .optional(),
+  SqliMatchStatement: SqliMatchStatementSchema.describe("Sqli Match Statement.")
+    .optional(),
+  XssMatchStatement: XssMatchStatementSchema.describe("Xss Match Statement.")
+    .optional(),
   SizeConstraintStatement: SizeConstraintStatementSchema.describe(
     "Size Constraint statement.",
   ).optional(),
-  AndStatement: AndStatementSchema.optional(),
-  XssMatchStatement: XssMatchStatementSchema.describe("Xss Match Statement.")
-    .optional(),
-  NotStatement: NotStatementSchema.optional(),
-  ByteMatchStatement: ByteMatchStatementSchema.describe("Byte Match statement.")
-    .optional(),
-  RateBasedStatement: RateBasedStatementSchema.optional(),
   GeoMatchStatement: GeoMatchStatementSchema.optional(),
   RuleGroupReferenceStatement: RuleGroupReferenceStatementSchema.optional(),
-  LabelMatchStatement: LabelMatchStatementSchema.optional(),
-  RegexMatchStatement: RegexMatchStatementSchema.optional(),
-  SqliMatchStatement: SqliMatchStatementSchema.describe("Sqli Match Statement.")
-    .optional(),
+  IPSetReferenceStatement: IPSetReferenceStatementSchema.optional(),
   RegexPatternSetReferenceStatement: RegexPatternSetReferenceStatementSchema
     .optional(),
-  OrStatement: OrStatementSchema.optional(),
-  AsnMatchStatement: AsnMatchStatementSchema.optional(),
   ManagedRuleGroupStatement: ManagedRuleGroupStatementSchema.optional(),
-  IPSetReferenceStatement: IPSetReferenceStatementSchema.optional(),
-});
-
-const ChallengeConfigSchema = z.object({
-  ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
+  RateBasedStatement: RateBasedStatementSchema.optional(),
+  AndStatement: AndStatementSchema.optional(),
+  OrStatement: OrStatementSchema.optional(),
+  NotStatement: NotStatementSchema.optional(),
+  LabelMatchStatement: LabelMatchStatementSchema.optional(),
+  RegexMatchStatement: RegexMatchStatementSchema.optional(),
+  AsnMatchStatement: AsnMatchStatementSchema.optional(),
 });
 
 const OverrideActionSchema = z.object({
@@ -833,26 +740,36 @@ const LabelSchema = z.object({
 });
 
 const VisibilityConfigSchema = z.object({
-  MetricName: z.string().min(1).max(128),
   SampledRequestsEnabled: z.boolean(),
   CloudWatchMetricsEnabled: z.boolean(),
+  MetricName: z.string().min(1).max(128),
+});
+
+const ImmunityTimePropertySchema = z.object({
+  ImmunityTime: z.number().int().min(60).max(259200),
 });
 
 const CaptchaConfigSchema = z.object({
   ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
 });
 
+const ChallengeConfigSchema = z.object({
+  ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
+});
+
 const RuleSchema = z.object({
-  Action: RuleActionSchema.describe(
-    "Action taken when Rule matches its condition.",
-  ).optional(),
+  Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
+    "Name of the WebACL.",
+  ),
   Priority: z.number().int().min(0).describe(
     "Priority of the Rule, Rules get evaluated from lower to higher priority.",
   ),
   Statement: StatementSchema.describe(
     "First level statement that contains conditions, such as ByteMatch, SizeConstraint, etc",
   ),
-  ChallengeConfig: ChallengeConfigSchema.optional(),
+  Action: RuleActionSchema.describe(
+    "Action taken when Rule matches its condition.",
+  ).optional(),
   OverrideAction: OverrideActionSchema.describe(
     "Override a RuleGroup or ManagedRuleGroup behavior. This can only be applied to Rule that has RuleGroupReferenceStatement or ManagedRuleGroupReferenceStatement.",
   ).optional(),
@@ -862,17 +779,40 @@ const RuleSchema = z.object({
     "Visibility Metric of the WebACL.",
   ),
   CaptchaConfig: CaptchaConfigSchema.optional(),
-  Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
-    "Name of the WebACL.",
-  ),
+  ChallengeConfig: ChallengeConfigSchema.optional(),
+});
+
+const FieldToProtectSchema = z.object({
+  FieldType: z.enum([
+    "SINGLE_HEADER",
+    "SINGLE_COOKIE",
+    "SINGLE_QUERY_ARGUMENT",
+    "QUERY_STRING",
+    "BODY",
+  ]).describe("Field type to protect"),
+  FieldKeys: z.array(z.string().min(1).max(64)).describe(
+    "List of field keys to protect",
+  ).optional(),
+});
+
+const DataProtectSchema = z.object({
+  Field: FieldToProtectSchema.describe("Field in log to protect."),
+  Action: z.enum(["SUBSTITUTION", "HASH"]),
+  ExcludeRuleMatchDetails: z.boolean().optional(),
+  ExcludeRateBasedDetails: z.boolean().optional(),
 });
 
 const ApplicationAttributeSchema = z.object({
-  Values: z.array(z.string().min(1).max(64).regex(new RegExp("^[\\w\\-]+$")))
-    .describe("Contains a list of values for that attribute"),
   Name: z.string().min(1).max(64).regex(new RegExp("^[\\w\\-]+$")).describe(
     "Specifies the attribute name.",
   ),
+  Values: z.array(z.string().min(1).max(64).regex(new RegExp("^[\\w\\-]+$")))
+    .describe("Contains a list of values for that attribute"),
+});
+
+const TagSchema = z.object({
+  Key: z.string().min(1).max(128).optional(),
+  Value: z.string().min(0).max(256).optional(),
 });
 
 const CustomResponseBodySchema = z.object({
@@ -882,71 +822,81 @@ const CustomResponseBodySchema = z.object({
   Content: z.string().min(1).max(10240).describe("Response content."),
 });
 
-const TagSchema = z.object({
-  Value: z.string().min(0).max(256).optional(),
-  Key: z.string().min(1).max(128).optional(),
+const RequestBodyAssociatedResourceTypeConfigSchema = z.object({
+  DefaultSizeInspectionLimit: z.enum([
+    "KB_8",
+    "KB_16",
+    "KB_32",
+    "KB_48",
+    "KB_64",
+  ]),
 });
 
-const ImmunityTimePropertyStateSchema = z.object({
-  ImmunityTime: z.number(),
-}).partial();
+const PriceSchema = z.object({
+  Amount: z.string().min(1).max(13).regex(
+    new RegExp(
+      "^([1-9][0-9]*(\\.[0-9]{1,3})?|0\\.([1-9][0-9]{0,2}|0[1-9][0-9]?|00[1-9]))$",
+    ),
+  ).describe("The price amount."),
+  Currency: z.enum(["USDC"]).describe("The cryptocurrency to use for payment."),
+});
 
-const FieldToProtectStateSchema = z.object({
-  FieldKeys: z.array(z.string()),
-  FieldType: z.string(),
-}).partial();
+const PaymentNetworkSchema = z.object({
+  Chain: z.enum(["BASE", "SOLANA", "BASE_SEPOLIA", "SOLANA_DEVNET"]).describe(
+    "The blockchain chain to use.",
+  ),
+  WalletAddress: z.string().min(26).max(44).regex(new RegExp(".*\\S.*"))
+    .describe("The wallet address for receiving payments."),
+  Prices: z.array(PriceSchema).describe("List of price configurations."),
+});
 
-const DataProtectStateSchema = z.object({
-  Field: FieldToProtectStateSchema,
-  Action: z.string(),
-  ExcludeRateBasedDetails: z.boolean(),
-  ExcludeRuleMatchDetails: z.boolean(),
-}).partial();
+const CryptoConfigSchema = z.object({
+  PaymentNetworks: z.array(PaymentNetworkSchema).describe(
+    "List of payment network configurations.",
+  ),
+});
 
-const ConnectedAccountPriceStateSchema = z.object({
-  Amount: z.string(),
-  Currency: z.string(),
-}).partial();
+const ConnectedAccountPriceSchema = z.object({
+  Amount: z.string().min(1).max(9).regex(
+    new RegExp("^([1-9][0-9]{0,5}(\\.[0-9]{1,2})?|0\\.(0[1-9]|[1-9][0-9]?))$"),
+  ).describe(
+    "The price amount for a connected account. Whole cents only, from 0.01 up to the payment provider's maximum of 999999.99.",
+  ),
+  Currency: z.enum(["USDC"]).describe("The cryptocurrency to use for payment."),
+});
 
-const ConnectedAccountChainConfigStateSchema = z.object({
-  Chain: z.string(),
-  Prices: z.array(ConnectedAccountPriceStateSchema),
-}).partial();
+const ConnectedAccountChainConfigSchema = z.object({
+  Chain: z.enum(["BASE", "SOLANA"]).describe(
+    "The blockchain chain to use with a connected account. Connected accounts are mainnet only.",
+  ),
+  Prices: z.array(ConnectedAccountPriceSchema).describe(
+    "List of connected-account price configurations. A single price is supported.",
+  ),
+});
 
-const ConnectedAccountConfigStateSchema = z.object({
-  PaymentNetworks: z.array(ConnectedAccountChainConfigStateSchema),
-  ConnectedAccountArn: z.string(),
-}).partial();
-
-const PriceStateSchema = z.object({
-  Amount: z.string(),
-  Currency: z.string(),
-}).partial();
-
-const PaymentNetworkStateSchema = z.object({
-  Chain: z.string(),
-  Prices: z.array(PriceStateSchema),
-  WalletAddress: z.string(),
-}).partial();
-
-const CryptoConfigStateSchema = z.object({
-  PaymentNetworks: z.array(PaymentNetworkStateSchema),
-}).partial();
-
-const MonetizeActionStateSchema = z.object({
-  PriceMultiplier: z.string(),
-}).partial();
+const ConnectedAccountConfigSchema = z.object({
+  ConnectedAccountArn: z.string().min(56).max(140).regex(
+    new RegExp(
+      "^arn:aws(-[a-z]+)*:payments::[0-9]{12}:connectedaccount/[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}-[A-Za-z0-9]{6}$",
+    ),
+  ).describe(
+    "The ARN of the connected account that provisions deposit addresses for this configuration.",
+  ),
+  PaymentNetworks: z.array(ConnectedAccountChainConfigSchema).describe(
+    "List of per-chain configurations for a connected account.",
+  ),
+});
 
 const CustomHTTPHeaderStateSchema = z.object({
-  Value: z.string(),
   Name: z.string(),
+  Value: z.string(),
 }).partial();
 
 const CustomRequestHandlingStateSchema = z.object({
   InsertHeaders: z.array(CustomHTTPHeaderStateSchema),
 }).partial();
 
-const CaptchaActionStateSchema = z.object({
+const AllowActionStateSchema = z.object({
   CustomRequestHandling: CustomRequestHandlingStateSchema,
 }).partial();
 
@@ -960,39 +910,20 @@ const BlockActionStateSchema = z.object({
   CustomResponse: CustomResponseStateSchema,
 }).partial();
 
-const CountActionStateSchema = z.object({
-  CustomRequestHandling: CustomRequestHandlingStateSchema,
+const BodyStateSchema = z.object({
+  OversizeHandling: z.string(),
 }).partial();
 
-const AllowActionStateSchema = z.object({
-  CustomRequestHandling: CustomRequestHandlingStateSchema,
+const JsonMatchPatternStateSchema = z.object({
+  All: z.record(z.string(), z.unknown()),
+  IncludedPaths: z.array(z.string()),
 }).partial();
 
-const ChallengeActionStateSchema = z.object({
-  CustomRequestHandling: CustomRequestHandlingStateSchema,
-}).partial();
-
-const RuleActionStateSchema = z.object({
-  Monetize: MonetizeActionStateSchema,
-  Captcha: CaptchaActionStateSchema,
-  Block: BlockActionStateSchema,
-  Count: CountActionStateSchema,
-  Allow: AllowActionStateSchema,
-  Challenge: ChallengeActionStateSchema,
-}).partial();
-
-const TextTransformationStateSchema = z.object({
-  Type: z.string(),
-  Priority: z.number(),
-}).partial();
-
-const PreParseTextTransformationStateSchema = z.object({
-  Type: z.string(),
-  Priority: z.number(),
-}).partial();
-
-const JA3FingerprintStateSchema = z.object({
-  FallbackBehavior: z.string(),
+const JsonBodyStateSchema = z.object({
+  MatchPattern: JsonMatchPatternStateSchema,
+  MatchScope: z.string(),
+  InvalidFallbackBehavior: z.string(),
+  OversizeHandling: z.string(),
 }).partial();
 
 const HeaderMatchPatternStateSchema = z.object({
@@ -1002,24 +933,8 @@ const HeaderMatchPatternStateSchema = z.object({
 }).partial();
 
 const HeadersStateSchema = z.object({
-  MatchScope: z.string(),
   MatchPattern: HeaderMatchPatternStateSchema,
-  OversizeHandling: z.string(),
-}).partial();
-
-const UriFragmentStateSchema = z.object({
-  FallbackBehavior: z.string(),
-}).partial();
-
-const JsonMatchPatternStateSchema = z.object({
-  All: z.record(z.string(), z.unknown()),
-  IncludedPaths: z.array(z.string()),
-}).partial();
-
-const JsonBodyStateSchema = z.object({
   MatchScope: z.string(),
-  MatchPattern: JsonMatchPatternStateSchema,
-  InvalidFallbackBehavior: z.string(),
   OversizeHandling: z.string(),
 }).partial();
 
@@ -1030,12 +945,20 @@ const CookieMatchPatternStateSchema = z.object({
 }).partial();
 
 const CookiesStateSchema = z.object({
-  MatchScope: z.string(),
   MatchPattern: CookieMatchPatternStateSchema,
+  MatchScope: z.string(),
   OversizeHandling: z.string(),
 }).partial();
 
+const JA3FingerprintStateSchema = z.object({
+  FallbackBehavior: z.string(),
+}).partial();
+
 const JA4FingerprintStateSchema = z.object({
+  FallbackBehavior: z.string(),
+}).partial();
+
+const UriFragmentStateSchema = z.object({
   FallbackBehavior: z.string(),
 }).partial();
 
@@ -1043,179 +966,209 @@ const HeaderOrderStateSchema = z.object({
   OversizeHandling: z.string(),
 }).partial();
 
-const BodyStateSchema = z.object({
-  OversizeHandling: z.string(),
-}).partial();
-
 const FieldToMatchStateSchema = z.object({
-  AllQueryArguments: z.record(z.string(), z.unknown()),
-  JA3Fingerprint: JA3FingerprintStateSchema,
-  SingleQueryArgument: z.object({
-    Name: z.string(),
-  }).partial(),
-  QueryString: z.record(z.string(), z.unknown()),
-  Headers: HeadersStateSchema,
-  Method: z.record(z.string(), z.unknown()),
-  UriFragment: UriFragmentStateSchema,
-  JsonBody: JsonBodyStateSchema,
-  UriPath: z.record(z.string(), z.unknown()),
-  Cookies: CookiesStateSchema,
-  JA4Fingerprint: JA4FingerprintStateSchema,
-  HeaderOrder: HeaderOrderStateSchema,
-  Body: BodyStateSchema,
   SingleHeader: z.object({
     Name: z.string(),
   }).partial(),
+  SingleQueryArgument: z.object({
+    Name: z.string(),
+  }).partial(),
+  AllQueryArguments: z.record(z.string(), z.unknown()),
+  UriPath: z.record(z.string(), z.unknown()),
+  QueryString: z.record(z.string(), z.unknown()),
+  Body: BodyStateSchema,
+  Method: z.record(z.string(), z.unknown()),
+  JsonBody: JsonBodyStateSchema,
+  Headers: HeadersStateSchema,
+  Cookies: CookiesStateSchema,
+  JA3Fingerprint: JA3FingerprintStateSchema,
+  JA4Fingerprint: JA4FingerprintStateSchema,
+  UriFragment: UriFragmentStateSchema,
+  HeaderOrder: HeaderOrderStateSchema,
 }).partial();
 
-const SizeConstraintStatementStateSchema = z.object({
-  ComparisonOperator: z.string(),
-  TextTransformations: z.array(TextTransformationStateSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
-  Size: z.number(),
-  FieldToMatch: FieldToMatchStateSchema,
+const TextTransformationStateSchema = z.object({
+  Priority: z.number(),
+  Type: z.string(),
 }).partial();
 
-const AndStatementStateSchema = z.object({
-  Statements: z.array(z.record(z.string(), z.unknown())),
-}).partial();
-
-const XssMatchStatementStateSchema = z.object({
-  TextTransformations: z.array(TextTransformationStateSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
-  FieldToMatch: FieldToMatchStateSchema,
-}).partial();
-
-const NotStatementStateSchema = z.object({
-  Statement: z.record(z.string(), z.unknown()),
+const PreParseTextTransformationStateSchema = z.object({
+  Priority: z.number(),
+  Type: z.string(),
 }).partial();
 
 const ByteMatchStatementStateSchema = z.object({
+  SearchString: z.string(),
   SearchStringBase64: z.string(),
+  FieldToMatch: FieldToMatchStateSchema,
   TextTransformations: z.array(TextTransformationStateSchema),
   PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
   PositionalConstraint: z.string(),
-  SearchString: z.string(),
+}).partial();
+
+const SqliMatchStatementStateSchema = z.object({
   FieldToMatch: FieldToMatchStateSchema,
-}).partial();
-
-const RateLimitCookieStateSchema = z.object({
   TextTransformations: z.array(TextTransformationStateSchema),
-  Name: z.string(),
+  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
+  SensitivityLevel: z.string(),
 }).partial();
 
-const RateLimitQueryArgumentStateSchema = z.object({
+const XssMatchStatementStateSchema = z.object({
+  FieldToMatch: FieldToMatchStateSchema,
   TextTransformations: z.array(TextTransformationStateSchema),
-  Name: z.string(),
+  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
 }).partial();
 
-const RateLimitJA3FingerprintStateSchema = z.object({
-  FallbackBehavior: z.string(),
-}).partial();
-
-const RateLimitHeaderStateSchema = z.object({
+const SizeConstraintStatementStateSchema = z.object({
+  FieldToMatch: FieldToMatchStateSchema,
+  ComparisonOperator: z.string(),
+  Size: z.number(),
   TextTransformations: z.array(TextTransformationStateSchema),
-  Name: z.string(),
-}).partial();
-
-const RateLimitQueryStringStateSchema = z.object({
-  TextTransformations: z.array(TextTransformationStateSchema),
-}).partial();
-
-const RateLimitUriPathStateSchema = z.object({
-  TextTransformations: z.array(TextTransformationStateSchema),
-}).partial();
-
-const RateLimitJA4FingerprintStateSchema = z.object({
-  FallbackBehavior: z.string(),
-}).partial();
-
-const RateLimitLabelNamespaceStateSchema = z.object({
-  Namespace: z.string(),
-}).partial();
-
-const RateBasedStatementCustomKeyStateSchema = z.object({
-  Cookie: RateLimitCookieStateSchema,
-  ForwardedIP: z.record(z.string(), z.unknown()),
-  QueryArgument: RateLimitQueryArgumentStateSchema,
-  JA3Fingerprint: RateLimitJA3FingerprintStateSchema,
-  Header: RateLimitHeaderStateSchema,
-  HTTPMethod: z.record(z.string(), z.unknown()),
-  QueryString: RateLimitQueryStringStateSchema,
-  UriPath: RateLimitUriPathStateSchema,
-  IP: z.record(z.string(), z.unknown()),
-  JA4Fingerprint: RateLimitJA4FingerprintStateSchema,
-  ASN: z.record(z.string(), z.unknown()),
-  LabelNamespace: RateLimitLabelNamespaceStateSchema,
+  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
 }).partial();
 
 const ForwardedIPConfigurationStateSchema = z.object({
-  FallbackBehavior: z.string(),
   HeaderName: z.string(),
-}).partial();
-
-const RateBasedStatementStateSchema = z.object({
-  AggregateKeyType: z.string(),
-  CustomKeys: z.array(RateBasedStatementCustomKeyStateSchema),
-  ForwardedIPConfig: ForwardedIPConfigurationStateSchema,
-  Limit: z.number(),
-  EvaluationWindowSec: z.number(),
-  ScopeDownStatement: z.record(z.string(), z.unknown()),
+  FallbackBehavior: z.string(),
 }).partial();
 
 const GeoMatchStatementStateSchema = z.object({
-  ForwardedIPConfig: ForwardedIPConfigurationStateSchema,
   CountryCodes: z.array(z.string()),
-}).partial();
-
-const RuleActionOverrideStateSchema = z.object({
-  ActionToUse: RuleActionStateSchema,
-  Name: z.string(),
+  ForwardedIPConfig: ForwardedIPConfigurationStateSchema,
 }).partial();
 
 const ExcludedRuleStateSchema = z.object({
   Name: z.string(),
 }).partial();
 
+const CountActionStateSchema = z.object({
+  CustomRequestHandling: CustomRequestHandlingStateSchema,
+}).partial();
+
+const CaptchaActionStateSchema = z.object({
+  CustomRequestHandling: CustomRequestHandlingStateSchema,
+}).partial();
+
+const ChallengeActionStateSchema = z.object({
+  CustomRequestHandling: CustomRequestHandlingStateSchema,
+}).partial();
+
+const MonetizeActionStateSchema = z.object({
+  PriceMultiplier: z.string(),
+}).partial();
+
+const RuleActionStateSchema = z.object({
+  Allow: AllowActionStateSchema,
+  Block: BlockActionStateSchema,
+  Count: CountActionStateSchema,
+  Captcha: CaptchaActionStateSchema,
+  Challenge: ChallengeActionStateSchema,
+  Monetize: MonetizeActionStateSchema,
+}).partial();
+
+const RuleActionOverrideStateSchema = z.object({
+  Name: z.string(),
+  ActionToUse: RuleActionStateSchema,
+}).partial();
+
 const RuleGroupReferenceStatementStateSchema = z.object({
-  RuleActionOverrides: z.array(RuleActionOverrideStateSchema),
   Arn: z.string(),
   ExcludedRules: z.array(ExcludedRuleStateSchema),
+  RuleActionOverrides: z.array(RuleActionOverrideStateSchema),
 }).partial();
 
-const LabelMatchStatementStateSchema = z.object({
-  Scope: z.string(),
-  Key: z.string(),
+const IPSetForwardedIPConfigurationStateSchema = z.object({
+  HeaderName: z.string(),
+  FallbackBehavior: z.string(),
+  Position: z.string(),
 }).partial();
 
-const RegexMatchStatementStateSchema = z.object({
-  TextTransformations: z.array(TextTransformationStateSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
-  RegexString: z.string(),
-  FieldToMatch: FieldToMatchStateSchema,
-}).partial();
-
-const SqliMatchStatementStateSchema = z.object({
-  SensitivityLevel: z.string(),
-  TextTransformations: z.array(TextTransformationStateSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
-  FieldToMatch: FieldToMatchStateSchema,
+const IPSetReferenceStatementStateSchema = z.object({
+  Arn: z.string(),
+  IPSetForwardedIPConfig: IPSetForwardedIPConfigurationStateSchema,
 }).partial();
 
 const RegexPatternSetReferenceStatementStateSchema = z.object({
-  TextTransformations: z.array(TextTransformationStateSchema),
-  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
   Arn: z.string(),
   FieldToMatch: FieldToMatchStateSchema,
+  TextTransformations: z.array(TextTransformationStateSchema),
+  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
 }).partial();
 
-const OrStatementStateSchema = z.object({
-  Statements: z.array(z.record(z.string(), z.unknown())),
+const FieldIdentifierStateSchema = z.object({
+  Identifier: z.string(),
 }).partial();
 
-const AsnMatchStatementStateSchema = z.object({
-  ForwardedIPConfig: ForwardedIPConfigurationStateSchema,
-  AsnList: z.array(z.number()),
+const AWSManagedRulesBotControlRuleSetStateSchema = z.object({
+  InspectionLevel: z.string(),
+  EnableMachineLearning: z.boolean(),
+}).partial();
+
+const RequestInspectionStateSchema = z.object({
+  PayloadType: z.string(),
+  UsernameField: FieldIdentifierStateSchema,
+  PasswordField: FieldIdentifierStateSchema,
+}).partial();
+
+const ResponseInspectionStatusCodeStateSchema = z.object({
+  SuccessCodes: z.array(z.number()),
+  FailureCodes: z.array(z.number()),
+}).partial();
+
+const ResponseInspectionHeaderStateSchema = z.object({
+  Name: z.string(),
+  SuccessValues: z.array(z.string()),
+  FailureValues: z.array(z.string()),
+}).partial();
+
+const ResponseInspectionBodyContainsStateSchema = z.object({
+  SuccessStrings: z.array(z.string()),
+  FailureStrings: z.array(z.string()),
+}).partial();
+
+const ResponseInspectionJsonStateSchema = z.object({
+  Identifier: z.string(),
+  SuccessValues: z.array(z.string()),
+  FailureValues: z.array(z.string()),
+}).partial();
+
+const ResponseInspectionStateSchema = z.object({
+  StatusCode: ResponseInspectionStatusCodeStateSchema,
+  Header: ResponseInspectionHeaderStateSchema,
+  BodyContains: ResponseInspectionBodyContainsStateSchema,
+  Json: ResponseInspectionJsonStateSchema,
+}).partial();
+
+const AWSManagedRulesATPRuleSetStateSchema = z.object({
+  LoginPath: z.string(),
+  EnableRegexInPath: z.boolean(),
+  RequestInspection: RequestInspectionStateSchema,
+  ResponseInspection: ResponseInspectionStateSchema,
+}).partial();
+
+const PhoneNumberFieldStateSchema = z.object({
+  Identifier: z.string(),
+}).partial();
+
+const AddressFieldStateSchema = z.object({
+  Identifier: z.string(),
+}).partial();
+
+const RequestInspectionACFPStateSchema = z.object({
+  PayloadType: z.string(),
+  UsernameField: FieldIdentifierStateSchema,
+  PasswordField: FieldIdentifierStateSchema,
+  EmailField: FieldIdentifierStateSchema,
+  PhoneNumberFields: z.array(PhoneNumberFieldStateSchema),
+  AddressFields: z.array(AddressFieldStateSchema),
+}).partial();
+
+const AWSManagedRulesACFPRuleSetStateSchema = z.object({
+  CreationPath: z.string(),
+  RegistrationPagePath: z.string(),
+  RequestInspection: RequestInspectionACFPStateSchema,
+  ResponseInspection: ResponseInspectionStateSchema,
+  EnableRegexInPath: z.boolean(),
 }).partial();
 
 const RegexStateSchema = z.object({
@@ -1237,136 +1190,133 @@ const AWSManagedRulesAntiDDoSRuleSetStateSchema = z.object({
   SensitivityToBlock: z.string(),
 }).partial();
 
-const FieldIdentifierStateSchema = z.object({
-  Identifier: z.string(),
-}).partial();
-
-const ResponseInspectionHeaderStateSchema = z.object({
-  SuccessValues: z.array(z.string()),
-  FailureValues: z.array(z.string()),
-  Name: z.string(),
-}).partial();
-
-const ResponseInspectionBodyContainsStateSchema = z.object({
-  SuccessStrings: z.array(z.string()),
-  FailureStrings: z.array(z.string()),
-}).partial();
-
-const ResponseInspectionJsonStateSchema = z.object({
-  Identifier: z.string(),
-  SuccessValues: z.array(z.string()),
-  FailureValues: z.array(z.string()),
-}).partial();
-
-const ResponseInspectionStatusCodeStateSchema = z.object({
-  SuccessCodes: z.array(z.number()),
-  FailureCodes: z.array(z.number()),
-}).partial();
-
-const ResponseInspectionStateSchema = z.object({
-  Header: ResponseInspectionHeaderStateSchema,
-  BodyContains: ResponseInspectionBodyContainsStateSchema,
-  Json: ResponseInspectionJsonStateSchema,
-  StatusCode: ResponseInspectionStatusCodeStateSchema,
-}).partial();
-
-const RequestInspectionStateSchema = z.object({
-  UsernameField: FieldIdentifierStateSchema,
-  PasswordField: FieldIdentifierStateSchema,
-  PayloadType: z.string(),
-}).partial();
-
-const AWSManagedRulesATPRuleSetStateSchema = z.object({
-  ResponseInspection: ResponseInspectionStateSchema,
-  EnableRegexInPath: z.boolean(),
-  LoginPath: z.string(),
-  RequestInspection: RequestInspectionStateSchema,
-}).partial();
-
-const AWSManagedRulesBotControlRuleSetStateSchema = z.object({
-  InspectionLevel: z.string(),
-  EnableMachineLearning: z.boolean(),
-}).partial();
-
-const AddressFieldStateSchema = z.object({
-  Identifier: z.string(),
-}).partial();
-
-const PhoneNumberFieldStateSchema = z.object({
-  Identifier: z.string(),
-}).partial();
-
-const RequestInspectionACFPStateSchema = z.object({
-  UsernameField: FieldIdentifierStateSchema,
-  EmailField: FieldIdentifierStateSchema,
-  PasswordField: FieldIdentifierStateSchema,
-  AddressFields: z.array(AddressFieldStateSchema),
-  PayloadType: z.string(),
-  PhoneNumberFields: z.array(PhoneNumberFieldStateSchema),
-}).partial();
-
-const AWSManagedRulesACFPRuleSetStateSchema = z.object({
-  RegistrationPagePath: z.string(),
-  ResponseInspection: ResponseInspectionStateSchema,
-  CreationPath: z.string(),
-  EnableRegexInPath: z.boolean(),
-  RequestInspection: RequestInspectionACFPStateSchema,
-}).partial();
-
 const ManagedRuleGroupConfigStateSchema = z.object({
-  AWSManagedRulesAntiDDoSRuleSet: AWSManagedRulesAntiDDoSRuleSetStateSchema,
-  UsernameField: FieldIdentifierStateSchema,
   LoginPath: z.string(),
-  AWSManagedRulesATPRuleSet: AWSManagedRulesATPRuleSetStateSchema,
-  AWSManagedRulesBotControlRuleSet: AWSManagedRulesBotControlRuleSetStateSchema,
-  PasswordField: FieldIdentifierStateSchema,
-  AWSManagedRulesACFPRuleSet: AWSManagedRulesACFPRuleSetStateSchema,
   PayloadType: z.string(),
+  UsernameField: FieldIdentifierStateSchema,
+  PasswordField: FieldIdentifierStateSchema,
+  AWSManagedRulesBotControlRuleSet: AWSManagedRulesBotControlRuleSetStateSchema,
+  AWSManagedRulesATPRuleSet: AWSManagedRulesATPRuleSetStateSchema,
+  AWSManagedRulesACFPRuleSet: AWSManagedRulesACFPRuleSetStateSchema,
+  AWSManagedRulesAntiDDoSRuleSet: AWSManagedRulesAntiDDoSRuleSetStateSchema,
 }).partial();
 
 const ManagedRuleGroupStatementStateSchema = z.object({
+  Name: z.string(),
   VendorName: z.string(),
   Version: z.string(),
-  RuleActionOverrides: z.array(RuleActionOverrideStateSchema),
-  ManagedRuleGroupConfigs: z.array(ManagedRuleGroupConfigStateSchema),
   ExcludedRules: z.array(ExcludedRuleStateSchema),
-  Name: z.string(),
   ScopeDownStatement: z.record(z.string(), z.unknown()),
+  ManagedRuleGroupConfigs: z.array(ManagedRuleGroupConfigStateSchema),
+  RuleActionOverrides: z.array(RuleActionOverrideStateSchema),
 }).partial();
 
-const IPSetForwardedIPConfigurationStateSchema = z.object({
+const RateLimitCookieStateSchema = z.object({
+  Name: z.string(),
+  TextTransformations: z.array(TextTransformationStateSchema),
+}).partial();
+
+const RateLimitHeaderStateSchema = z.object({
+  Name: z.string(),
+  TextTransformations: z.array(TextTransformationStateSchema),
+}).partial();
+
+const RateLimitLabelNamespaceStateSchema = z.object({
+  Namespace: z.string(),
+}).partial();
+
+const RateLimitQueryArgumentStateSchema = z.object({
+  Name: z.string(),
+  TextTransformations: z.array(TextTransformationStateSchema),
+}).partial();
+
+const RateLimitQueryStringStateSchema = z.object({
+  TextTransformations: z.array(TextTransformationStateSchema),
+}).partial();
+
+const RateLimitUriPathStateSchema = z.object({
+  TextTransformations: z.array(TextTransformationStateSchema),
+}).partial();
+
+const RateLimitJA3FingerprintStateSchema = z.object({
   FallbackBehavior: z.string(),
-  HeaderName: z.string(),
-  Position: z.string(),
 }).partial();
 
-const IPSetReferenceStatementStateSchema = z.object({
-  IPSetForwardedIPConfig: IPSetForwardedIPConfigurationStateSchema,
-  Arn: z.string(),
+const RateLimitJA4FingerprintStateSchema = z.object({
+  FallbackBehavior: z.string(),
+}).partial();
+
+const RateBasedStatementCustomKeyStateSchema = z.object({
+  Cookie: RateLimitCookieStateSchema,
+  ForwardedIP: z.record(z.string(), z.unknown()),
+  Header: RateLimitHeaderStateSchema,
+  HTTPMethod: z.record(z.string(), z.unknown()),
+  IP: z.record(z.string(), z.unknown()),
+  LabelNamespace: RateLimitLabelNamespaceStateSchema,
+  QueryArgument: RateLimitQueryArgumentStateSchema,
+  QueryString: RateLimitQueryStringStateSchema,
+  UriPath: RateLimitUriPathStateSchema,
+  JA3Fingerprint: RateLimitJA3FingerprintStateSchema,
+  JA4Fingerprint: RateLimitJA4FingerprintStateSchema,
+  ASN: z.record(z.string(), z.unknown()),
+}).partial();
+
+const RateBasedStatementStateSchema = z.object({
+  Limit: z.number(),
+  EvaluationWindowSec: z.number(),
+  AggregateKeyType: z.string(),
+  CustomKeys: z.array(RateBasedStatementCustomKeyStateSchema),
+  ScopeDownStatement: z.record(z.string(), z.unknown()),
+  ForwardedIPConfig: ForwardedIPConfigurationStateSchema,
+}).partial();
+
+const AndStatementStateSchema = z.object({
+  Statements: z.array(z.record(z.string(), z.unknown())),
+}).partial();
+
+const OrStatementStateSchema = z.object({
+  Statements: z.array(z.record(z.string(), z.unknown())),
+}).partial();
+
+const NotStatementStateSchema = z.object({
+  Statement: z.record(z.string(), z.unknown()),
+}).partial();
+
+const LabelMatchStatementStateSchema = z.object({
+  Scope: z.string(),
+  Key: z.string(),
+}).partial();
+
+const RegexMatchStatementStateSchema = z.object({
+  RegexString: z.string(),
+  FieldToMatch: FieldToMatchStateSchema,
+  TextTransformations: z.array(TextTransformationStateSchema),
+  PreParseTextTransformations: z.array(PreParseTextTransformationStateSchema),
+}).partial();
+
+const AsnMatchStatementStateSchema = z.object({
+  AsnList: z.array(z.number()),
+  ForwardedIPConfig: ForwardedIPConfigurationStateSchema,
 }).partial();
 
 const StatementStateSchema = z.object({
-  SizeConstraintStatement: SizeConstraintStatementStateSchema,
-  AndStatement: AndStatementStateSchema,
-  XssMatchStatement: XssMatchStatementStateSchema,
-  NotStatement: NotStatementStateSchema,
   ByteMatchStatement: ByteMatchStatementStateSchema,
-  RateBasedStatement: RateBasedStatementStateSchema,
+  SqliMatchStatement: SqliMatchStatementStateSchema,
+  XssMatchStatement: XssMatchStatementStateSchema,
+  SizeConstraintStatement: SizeConstraintStatementStateSchema,
   GeoMatchStatement: GeoMatchStatementStateSchema,
   RuleGroupReferenceStatement: RuleGroupReferenceStatementStateSchema,
-  LabelMatchStatement: LabelMatchStatementStateSchema,
-  RegexMatchStatement: RegexMatchStatementStateSchema,
-  SqliMatchStatement: SqliMatchStatementStateSchema,
+  IPSetReferenceStatement: IPSetReferenceStatementStateSchema,
   RegexPatternSetReferenceStatement:
     RegexPatternSetReferenceStatementStateSchema,
-  OrStatement: OrStatementStateSchema,
-  AsnMatchStatement: AsnMatchStatementStateSchema,
   ManagedRuleGroupStatement: ManagedRuleGroupStatementStateSchema,
-  IPSetReferenceStatement: IPSetReferenceStatementStateSchema,
-}).partial();
-
-const ChallengeConfigStateSchema = z.object({
-  ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
+  RateBasedStatement: RateBasedStatementStateSchema,
+  AndStatement: AndStatementStateSchema,
+  OrStatement: OrStatementStateSchema,
+  NotStatement: NotStatementStateSchema,
+  LabelMatchStatement: LabelMatchStatementStateSchema,
+  RegexMatchStatement: RegexMatchStatementStateSchema,
+  AsnMatchStatement: AsnMatchStatementStateSchema,
 }).partial();
 
 const OverrideActionStateSchema = z.object({
@@ -1379,35 +1329,85 @@ const LabelStateSchema = z.object({
 }).partial();
 
 const VisibilityConfigStateSchema = z.object({
-  MetricName: z.string(),
   SampledRequestsEnabled: z.boolean(),
   CloudWatchMetricsEnabled: z.boolean(),
+  MetricName: z.string(),
+}).partial();
+
+const ImmunityTimePropertyStateSchema = z.object({
+  ImmunityTime: z.number(),
 }).partial();
 
 const CaptchaConfigStateSchema = z.object({
   ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
 }).partial();
 
+const ChallengeConfigStateSchema = z.object({
+  ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
+}).partial();
+
 const RuleStateSchema = z.object({
-  Action: RuleActionStateSchema,
+  Name: z.string(),
   Priority: z.number(),
   Statement: StatementStateSchema,
-  ChallengeConfig: ChallengeConfigStateSchema,
+  Action: RuleActionStateSchema,
   OverrideAction: OverrideActionStateSchema,
   RuleLabels: z.array(LabelStateSchema),
   VisibilityConfig: VisibilityConfigStateSchema,
   CaptchaConfig: CaptchaConfigStateSchema,
-  Name: z.string(),
+  ChallengeConfig: ChallengeConfigStateSchema,
+}).partial();
+
+const FieldToProtectStateSchema = z.object({
+  FieldType: z.string(),
+  FieldKeys: z.array(z.string()),
+}).partial();
+
+const DataProtectStateSchema = z.object({
+  Field: FieldToProtectStateSchema,
+  Action: z.string(),
+  ExcludeRuleMatchDetails: z.boolean(),
+  ExcludeRateBasedDetails: z.boolean(),
 }).partial();
 
 const ApplicationAttributeStateSchema = z.object({
-  Values: z.array(z.string()),
   Name: z.string(),
+  Values: z.array(z.string()),
 }).partial();
 
 const TagStateSchema = z.object({
-  Value: z.string(),
   Key: z.string(),
+  Value: z.string(),
+}).partial();
+
+const PriceStateSchema = z.object({
+  Amount: z.string(),
+  Currency: z.string(),
+}).partial();
+
+const PaymentNetworkStateSchema = z.object({
+  Chain: z.string(),
+  WalletAddress: z.string(),
+  Prices: z.array(PriceStateSchema),
+}).partial();
+
+const CryptoConfigStateSchema = z.object({
+  PaymentNetworks: z.array(PaymentNetworkStateSchema),
+}).partial();
+
+const ConnectedAccountPriceStateSchema = z.object({
+  Amount: z.string(),
+  Currency: z.string(),
+}).partial();
+
+const ConnectedAccountChainConfigStateSchema = z.object({
+  Chain: z.string(),
+  Prices: z.array(ConnectedAccountPriceStateSchema),
+}).partial();
+
+const ConnectedAccountConfigStateSchema = z.object({
+  ConnectedAccountArn: z.string(),
+  PaymentNetworks: z.array(ConnectedAccountChainConfigStateSchema),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -1426,132 +1426,142 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  DefaultAction: z.object({
+    Allow: AllowActionSchema.describe("Allow traffic towards application.")
+      .optional(),
+    Block: BlockActionSchema.describe("Block traffic towards application.")
+      .optional(),
+  }).describe(
+    "Default Action WebACL will take against ingress traffic when there is no matching Rule.",
+  ).optional(),
   Description: z.string().regex(
     new RegExp(
       "^[a-zA-Z0-9=:#@/\\-,.][a-zA-Z0-9+=:#@/\\-,.\\s]+[a-zA-Z0-9+=:#@/\\-,.]{1,256}$",
     ),
   ).describe("Description of the entity.").optional(),
-  AssociationConfig: z.object({
-    ChallengeJavascriptSdkInjection: z.record(
-      z.string(),
-      z.record(z.string(), z.unknown()),
-    ).describe(
-      "Map of AssociatedResourceType and ChallengeJavascriptSdkInjectionConfig",
-    ).optional(),
-    RequestBody: z.record(
-      z.string(),
-      RequestBodyAssociatedResourceTypeConfigSchema,
-    ).describe(
-      "Map of AssociatedResourceType and RequestBodyAssociatedResourceTypeConfig",
-    ).optional(),
-  }).describe("AssociationConfig for body inspection").optional(),
-  ChallengeConfig: z.object({
-    ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
-  }).optional(),
-  DataProtectionConfig: z.object({
-    DataProtections: z.array(DataProtectSchema),
-  }).describe("Collection of dataProtects.").optional(),
-  MonetizationConfig: z.object({
-    ConnectedAccountConfigs: z.array(ConnectedAccountConfigSchema).describe(
-      "List of connected account configurations. A connected account delegates deposit-address provisioning to the payments provider instead of specifying a wallet directly.",
-    ).optional(),
-    CurrencyMode: z.enum(["REAL", "TEST"]).describe(
-      "The currency mode for monetization. Use REAL for production payments and TEST for testing with testnet currencies.",
-    ).optional(),
-    CryptoConfig: CryptoConfigSchema.describe(
-      "Configures cryptocurrency payment settings.",
-    ).optional(),
-  }).describe("Configures monetization for the web ACL or rule group.")
-    .optional(),
-  OnSourceDDoSProtectionConfig: z.object({
-    ALBLowReputationMode: z.enum(["ACTIVE_UNDER_DDOS", "ALWAYS_ON"]),
-  }).describe(
-    "Configures the options for on-source DDoS protection provided by supported resource type.",
-  ).optional(),
-  Rules: z.array(RuleSchema).describe("Collection of Rules.").optional(),
-  VisibilityConfig: z.object({
-    MetricName: z.string().min(1).max(128),
-    SampledRequestsEnabled: z.boolean(),
-    CloudWatchMetricsEnabled: z.boolean(),
-  }).describe("Visibility Metric of the WebACL.").optional(),
   Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
     "Name of the WebACL.",
-  ).optional(),
-  TokenDomains: z.array(
-    z.string().min(1).max(253).regex(new RegExp("^[\\w\\.\\-/]+$")),
-  ).describe(
-    "List of domains to accept in web request tokens, in addition to the domain of the protected resource.",
-  ).optional(),
-  DefaultAction: z.object({
-    Block: BlockActionSchema.describe("Block traffic towards application.")
-      .optional(),
-    Allow: AllowActionSchema.describe("Allow traffic towards application.")
-      .optional(),
-  }).describe(
-    "Default Action WebACL will take against ingress traffic when there is no matching Rule.",
   ).optional(),
   Scope: z.enum(["CLOUDFRONT", "REGIONAL"]).describe(
     "Use CLOUDFRONT for CloudFront WebACL, use REGIONAL for Application Load Balancer and API Gateway.",
   ).optional(),
+  Rules: z.array(RuleSchema).describe("Collection of Rules.").optional(),
+  VisibilityConfig: z.object({
+    SampledRequestsEnabled: z.boolean(),
+    CloudWatchMetricsEnabled: z.boolean(),
+    MetricName: z.string().min(1).max(128),
+  }).describe("Visibility Metric of the WebACL.").optional(),
+  DataProtectionConfig: z.object({
+    DataProtections: z.array(DataProtectSchema),
+  }).describe("Collection of dataProtects.").optional(),
   ApplicationConfig: z.object({
     Attributes: z.array(ApplicationAttributeSchema).describe(
       "Contains the attribute name and a list of values for that attribute.",
     ),
   }).describe("Collection of application attributes.").optional(),
+  Tags: z.array(TagSchema).optional(),
   CustomResponseBodies: z.record(z.string(), CustomResponseBodySchema).describe(
     "Custom response key and body map.",
   ).optional(),
   CaptchaConfig: z.object({
     ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
   }).optional(),
-  Tags: z.array(TagSchema).optional(),
+  ChallengeConfig: z.object({
+    ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
+  }).optional(),
+  TokenDomains: z.array(
+    z.string().min(1).max(253).regex(new RegExp("^[\\w\\.\\-/]+$")),
+  ).describe(
+    "List of domains to accept in web request tokens, in addition to the domain of the protected resource.",
+  ).optional(),
+  AssociationConfig: z.object({
+    RequestBody: z.record(
+      z.string(),
+      RequestBodyAssociatedResourceTypeConfigSchema,
+    ).describe(
+      "Map of AssociatedResourceType and RequestBodyAssociatedResourceTypeConfig",
+    ).optional(),
+    ChallengeJavascriptSdkInjection: z.record(
+      z.string(),
+      z.record(z.string(), z.unknown()),
+    ).describe(
+      "Map of AssociatedResourceType and ChallengeJavascriptSdkInjectionConfig",
+    ).optional(),
+  }).describe("AssociationConfig for body inspection").optional(),
+  OnSourceDDoSProtectionConfig: z.object({
+    ALBLowReputationMode: z.enum(["ACTIVE_UNDER_DDOS", "ALWAYS_ON"]),
+  }).describe(
+    "Configures the options for on-source DDoS protection provided by supported resource type.",
+  ).optional(),
+  MonetizationConfig: z.object({
+    CryptoConfig: CryptoConfigSchema.describe(
+      "Configures cryptocurrency payment settings.",
+    ).optional(),
+    ConnectedAccountConfigs: z.array(ConnectedAccountConfigSchema).describe(
+      "List of connected account configurations. A connected account delegates deposit-address provisioning to the payments provider instead of specifying a wallet directly.",
+    ).optional(),
+    CurrencyMode: z.enum(["REAL", "TEST"]).describe(
+      "The currency mode for monetization. Use REAL for production payments and TEST for testing with testnet currencies.",
+    ).optional(),
+  }).describe("Configures monetization for the web ACL or rule group.")
+    .optional(),
+  AnalyticsConfig: z.object({
+    Mode: z.enum(["CROSS_REGION", "DISABLED"]).describe(
+      "CROSS_REGION allows cross-Region storage; DISABLED prevents it.",
+    ),
+  }).describe(
+    "Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics. Omit to use the default for the scope.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
-  Description: z.string().optional(),
-  AssociationConfig: z.object({
-    ChallengeJavascriptSdkInjection: z.record(z.string(), z.unknown()),
-    RequestBody: z.record(z.string(), z.unknown()),
+  Arn: z.string().optional(),
+  Capacity: z.number().optional(),
+  DefaultAction: z.object({
+    Allow: AllowActionStateSchema,
+    Block: BlockActionStateSchema,
   }).partial().optional(),
-  ChallengeConfig: z.object({
-    ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
+  Description: z.string().optional(),
+  Name: z.string(),
+  Id: z.string(),
+  Scope: z.string(),
+  Rules: z.array(RuleStateSchema).optional(),
+  VisibilityConfig: z.object({
+    SampledRequestsEnabled: z.boolean(),
+    CloudWatchMetricsEnabled: z.boolean(),
+    MetricName: z.string(),
   }).partial().optional(),
   DataProtectionConfig: z.object({
     DataProtections: z.array(DataProtectStateSchema),
   }).partial().optional(),
-  MonetizationConfig: z.object({
-    ConnectedAccountConfigs: z.array(ConnectedAccountConfigStateSchema),
-    CurrencyMode: z.string(),
-    CryptoConfig: CryptoConfigStateSchema,
+  ApplicationConfig: z.object({
+    Attributes: z.array(ApplicationAttributeStateSchema),
+  }).partial().optional(),
+  Tags: z.array(TagStateSchema).optional(),
+  LabelNamespace: z.string().optional(),
+  CustomResponseBodies: z.record(z.string(), z.unknown()).optional(),
+  CaptchaConfig: z.object({
+    ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
+  }).partial().optional(),
+  ChallengeConfig: z.object({
+    ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
+  }).partial().optional(),
+  TokenDomains: z.array(z.string()).optional(),
+  AssociationConfig: z.object({
+    RequestBody: z.record(z.string(), z.unknown()),
+    ChallengeJavascriptSdkInjection: z.record(z.string(), z.unknown()),
   }).partial().optional(),
   OnSourceDDoSProtectionConfig: z.object({
     ALBLowReputationMode: z.string(),
   }).partial().optional(),
-  Rules: z.array(RuleStateSchema).optional(),
-  VisibilityConfig: z.object({
-    MetricName: z.string(),
-    SampledRequestsEnabled: z.boolean(),
-    CloudWatchMetricsEnabled: z.boolean(),
+  MonetizationConfig: z.object({
+    CryptoConfig: CryptoConfigStateSchema,
+    ConnectedAccountConfigs: z.array(ConnectedAccountConfigStateSchema),
+    CurrencyMode: z.string(),
   }).partial().optional(),
-  LabelNamespace: z.string().optional(),
-  Name: z.string(),
-  TokenDomains: z.array(z.string()).optional(),
-  DefaultAction: z.object({
-    Block: BlockActionStateSchema,
-    Allow: AllowActionStateSchema,
+  AnalyticsConfig: z.object({
+    Mode: z.string(),
   }).partial().optional(),
-  Scope: z.string(),
-  Capacity: z.number().optional(),
-  ApplicationConfig: z.object({
-    Attributes: z.array(ApplicationAttributeStateSchema),
-  }).partial().optional(),
-  CustomResponseBodies: z.record(z.string(), z.unknown()).optional(),
-  Id: z.string(),
-  Arn: z.string().optional(),
-  CaptchaConfig: z.object({
-    ImmunityTimeProperty: ImmunityTimePropertyStateSchema,
-  }).partial().optional(),
-  Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -1562,85 +1572,92 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  DefaultAction: z.object({
+    Allow: AllowActionSchema.describe("Allow traffic towards application.")
+      .optional(),
+    Block: BlockActionSchema.describe("Block traffic towards application.")
+      .optional(),
+  }).describe(
+    "Default Action WebACL will take against ingress traffic when there is no matching Rule.",
+  ).optional(),
   Description: z.string().regex(
     new RegExp(
       "^[a-zA-Z0-9=:#@/\\-,.][a-zA-Z0-9+=:#@/\\-,.\\s]+[a-zA-Z0-9+=:#@/\\-,.]{1,256}$",
     ),
   ).describe("Description of the entity.").optional(),
-  AssociationConfig: z.object({
-    ChallengeJavascriptSdkInjection: z.record(
-      z.string(),
-      z.record(z.string(), z.unknown()),
-    ).describe(
-      "Map of AssociatedResourceType and ChallengeJavascriptSdkInjectionConfig",
-    ).optional(),
-    RequestBody: z.record(
-      z.string(),
-      RequestBodyAssociatedResourceTypeConfigSchema,
-    ).describe(
-      "Map of AssociatedResourceType and RequestBodyAssociatedResourceTypeConfig",
-    ).optional(),
-  }).describe("AssociationConfig for body inspection").optional(),
-  ChallengeConfig: z.object({
-    ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
-  }).optional(),
-  DataProtectionConfig: z.object({
-    DataProtections: z.array(DataProtectSchema).optional(),
-  }).describe("Collection of dataProtects.").optional(),
-  MonetizationConfig: z.object({
-    ConnectedAccountConfigs: z.array(ConnectedAccountConfigSchema).describe(
-      "List of connected account configurations. A connected account delegates deposit-address provisioning to the payments provider instead of specifying a wallet directly.",
-    ).optional(),
-    CurrencyMode: z.enum(["REAL", "TEST"]).describe(
-      "The currency mode for monetization. Use REAL for production payments and TEST for testing with testnet currencies.",
-    ).optional(),
-    CryptoConfig: CryptoConfigSchema.describe(
-      "Configures cryptocurrency payment settings.",
-    ).optional(),
-  }).describe("Configures monetization for the web ACL or rule group.")
-    .optional(),
-  OnSourceDDoSProtectionConfig: z.object({
-    ALBLowReputationMode: z.enum(["ACTIVE_UNDER_DDOS", "ALWAYS_ON"]).optional(),
-  }).describe(
-    "Configures the options for on-source DDoS protection provided by supported resource type.",
-  ).optional(),
-  Rules: z.array(RuleSchema).describe("Collection of Rules.").optional(),
-  VisibilityConfig: z.object({
-    MetricName: z.string().min(1).max(128).optional(),
-    SampledRequestsEnabled: z.boolean().optional(),
-    CloudWatchMetricsEnabled: z.boolean().optional(),
-  }).describe("Visibility Metric of the WebACL.").optional(),
   Name: z.string().regex(new RegExp("^[0-9A-Za-z_-]{1,128}$")).describe(
     "Name of the WebACL.",
-  ).optional(),
-  TokenDomains: z.array(
-    z.string().min(1).max(253).regex(new RegExp("^[\\w\\.\\-/]+$")),
-  ).describe(
-    "List of domains to accept in web request tokens, in addition to the domain of the protected resource.",
-  ).optional(),
-  DefaultAction: z.object({
-    Block: BlockActionSchema.describe("Block traffic towards application.")
-      .optional(),
-    Allow: AllowActionSchema.describe("Allow traffic towards application.")
-      .optional(),
-  }).describe(
-    "Default Action WebACL will take against ingress traffic when there is no matching Rule.",
   ).optional(),
   Scope: z.enum(["CLOUDFRONT", "REGIONAL"]).describe(
     "Use CLOUDFRONT for CloudFront WebACL, use REGIONAL for Application Load Balancer and API Gateway.",
   ).optional(),
+  Rules: z.array(RuleSchema).describe("Collection of Rules.").optional(),
+  VisibilityConfig: z.object({
+    SampledRequestsEnabled: z.boolean().optional(),
+    CloudWatchMetricsEnabled: z.boolean().optional(),
+    MetricName: z.string().min(1).max(128).optional(),
+  }).describe("Visibility Metric of the WebACL.").optional(),
+  DataProtectionConfig: z.object({
+    DataProtections: z.array(DataProtectSchema).optional(),
+  }).describe("Collection of dataProtects.").optional(),
   ApplicationConfig: z.object({
     Attributes: z.array(ApplicationAttributeSchema).describe(
       "Contains the attribute name and a list of values for that attribute.",
     ).optional(),
   }).describe("Collection of application attributes.").optional(),
+  Tags: z.array(TagSchema).optional(),
   CustomResponseBodies: z.record(z.string(), CustomResponseBodySchema).describe(
     "Custom response key and body map.",
   ).optional(),
   CaptchaConfig: z.object({
     ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
   }).optional(),
-  Tags: z.array(TagSchema).optional(),
+  ChallengeConfig: z.object({
+    ImmunityTimeProperty: ImmunityTimePropertySchema.optional(),
+  }).optional(),
+  TokenDomains: z.array(
+    z.string().min(1).max(253).regex(new RegExp("^[\\w\\.\\-/]+$")),
+  ).describe(
+    "List of domains to accept in web request tokens, in addition to the domain of the protected resource.",
+  ).optional(),
+  AssociationConfig: z.object({
+    RequestBody: z.record(
+      z.string(),
+      RequestBodyAssociatedResourceTypeConfigSchema,
+    ).describe(
+      "Map of AssociatedResourceType and RequestBodyAssociatedResourceTypeConfig",
+    ).optional(),
+    ChallengeJavascriptSdkInjection: z.record(
+      z.string(),
+      z.record(z.string(), z.unknown()),
+    ).describe(
+      "Map of AssociatedResourceType and ChallengeJavascriptSdkInjectionConfig",
+    ).optional(),
+  }).describe("AssociationConfig for body inspection").optional(),
+  OnSourceDDoSProtectionConfig: z.object({
+    ALBLowReputationMode: z.enum(["ACTIVE_UNDER_DDOS", "ALWAYS_ON"]).optional(),
+  }).describe(
+    "Configures the options for on-source DDoS protection provided by supported resource type.",
+  ).optional(),
+  MonetizationConfig: z.object({
+    CryptoConfig: CryptoConfigSchema.describe(
+      "Configures cryptocurrency payment settings.",
+    ).optional(),
+    ConnectedAccountConfigs: z.array(ConnectedAccountConfigSchema).describe(
+      "List of connected account configurations. A connected account delegates deposit-address provisioning to the payments provider instead of specifying a wallet directly.",
+    ).optional(),
+    CurrencyMode: z.enum(["REAL", "TEST"]).describe(
+      "The currency mode for monetization. Use REAL for production payments and TEST for testing with testnet currencies.",
+    ).optional(),
+  }).describe("Configures monetization for the web ACL or rule group.")
+    .optional(),
+  AnalyticsConfig: z.object({
+    Mode: z.enum(["CROSS_REGION", "DISABLED"]).describe(
+      "CROSS_REGION allows cross-Region storage; DISABLED prevents it.",
+    ).optional(),
+  }).describe(
+    "Configures whether AWS WAF may store request logs for this web ACL outside its origin Region for analytics. Omit to use the default for the scope.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -1662,7 +1679,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for WAFv2 WebACL. Registered at `@swamp/aws/wafv2/web-acl`. */
 export const model = {
   type: "@swamp/aws/wafv2/web-acl",
-  version: "2026.11.17.1",
+  version: "2026.11.24.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1757,6 +1774,11 @@ export const model = {
     {
       toVersion: "2026.11.17.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.24.1",
+      description: "Added: AnalyticsConfig",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

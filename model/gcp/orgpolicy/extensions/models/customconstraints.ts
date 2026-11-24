@@ -152,7 +152,7 @@ const GlobalArgsSchema = z.object({
     "Allow or deny type.",
   ).optional(),
   condition: z.string().describe(
-    'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1000 characters.',
+    'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1,500 characters.',
   ).optional(),
   description: z.string().describe(
     "Detailed information about this custom policy constraint. The max length of the description is 2000 characters.",
@@ -206,7 +206,7 @@ const InputsSchema = z.object({
     "Allow or deny type.",
   ).optional(),
   condition: z.string().describe(
-    'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1000 characters.',
+    'A Common Expression Language (CEL) condition which is used in the evaluation of the constraint. For example: `resource.instanceName.matches("(production|test)_(.+_)?[\\d]+")` or, `resource.management.auto_upgrade == true` The max length of the condition is 1,500 characters.',
   ).optional(),
   description: z.string().describe(
     "Detailed information about this custom policy constraint. The max length of the description is 2000 characters.",
@@ -262,7 +262,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Organization Policy CustomConstraints. Registered at `@swamp/gcp/orgpolicy/customconstraints`. */
 export const model = {
   type: "@swamp/gcp/orgpolicy/customconstraints",
-  version: "2026.11.13.1",
+  version: "2026.11.24.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -431,6 +431,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.24.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
