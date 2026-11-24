@@ -107,7 +107,7 @@ run's log says so.
 | ---- | ----------- |
 | `prompt-repeat` | The same prompt in interactive sessions, normalised: lower case, with URLs, paths, ids, issue refs and numbers as placeholders, its first 100 characters. An occurrence is the prompt and the turns that answer it. |
 | `headless-job` | The same, in headless sessions (`claude -p`, `codex exec`), ranked in their own list. |
-| `call-sequence` | Two to five consecutive, distinct calls: a shell program and its subcommand, a skill or an MCP tool. Reads, searches, edits, read-only programs and inline scripts make no step. |
+| `call-sequence` | Two to five consecutive, distinct calls: a shell program and its subcommand, a skill or an MCP tool. Reads, searches, edits, read-only programs, help lookups (`help`, `--help`) and inline scripts make no step; `swamp model` counts as `swamp behavior`. The same steps in another order are the same chore and one candidate. |
 | `covered-cli` | A program run directly that an installed or registry extension covers by name. |
 
 Short go-aheads ("yes", "approve and go") and numbered answers to the
@@ -119,7 +119,9 @@ A call's cost is its share of its turn's tokens, since tokens are counted
 per turn, not per call. A candidate needs at least 3 sessions. The score is
 occurrences × the median weighted tokens per occurrence (input, output and
 cache writes, plus a tenth of cache reads) × (1 + failure rate) × log2(1 +
-sessions). Interactive and headless candidates are ranked apart and
+sessions). A sequence made only of swamp's own commands and skills is how you
+already work through swamp, not a chore outside it, so its score is weighted
+by 0.1. Interactive and headless candidates are ranked apart and
 interleaved, two interactive to one headless, up to 100. Fewer than 3
 candidates is a thin set: it is still written, and the log says so. The log
 names counts only, never excerpt text. It also ends `on disk back to

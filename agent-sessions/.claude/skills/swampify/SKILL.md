@@ -172,8 +172,10 @@ Read the newest version. Its `schemaVersion` must be 2; an older one means
    reader is limited to Read, Grep and Glob; a Codex reader runs in Codex's
    read-only sandbox, which can read any file the user can. Say so.
 2. Take the first 10 candidates in set order (it already mixes interactive and
-   headless) and say how many sessions that means, at most 3 each. Ask to go
-   ahead, however long the window.
+   headless), preferring chores outside swamp over swamp-only sequences as
+   [references/reading.md](references/reading.md) says, and say how many
+   sessions that means, at most 3 each. Ask to go ahead, however long the
+   window.
 3. Set up the reader, run the `@swamp/agent-sessions/swampify-understand`
    workflow, and collect one verdict per candidate.
 

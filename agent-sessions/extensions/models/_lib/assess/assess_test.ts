@@ -20,9 +20,11 @@ import {
   SINCE,
   UNPLACED_ID,
   writeAssessFixture,
+  writeSwampOrdersFixture,
 } from "../testdata/assess_fixtures.ts";
 import { assessSessions, type AssessSettings, localDay } from "./assess.ts";
 import { REGISTRY_INDEX_NAME } from "./registry.ts";
+import { SWAMP_ONLY_WEIGHT, swampOnly } from "./rank.ts";
 import {
   readSwampifyOccurrences,
   SWAMPIFY_OCCURRENCES_DATA_NAME,
@@ -472,5 +474,55 @@ gitTest(
       assert(summary.oldestOnDisk !== undefined);
       assert(summary.oldestOnDisk! <= localDay(Date.now()));
     });
+  },
+);
+
+gitTest(
+  "swamp's own sequences rank below other chores, and one chore in two orders is one candidate (swamp-club#4990)",
+  async () => {
+    const f = await writeSwampOrdersFixture();
+    try {
+      const h = harness();
+      await assessSessions(h.ctx, settings(f));
+      const set = written(h.store);
+      const sequences = set.candidates.filter((c) =>
+        c.kind === "call-sequence"
+      );
+      const steps = sequences.map((c) => c.steps!.join(" → "));
+      // The swamp-only sequence costs the most and, unweighted, would lead.
+      const [first] = sequences;
+      assertEquals(steps[0], "git add → git commit");
+      const own = sequences.find((c) =>
+        c.steps!.join(" → ") === "swamp behavior → swamp data"
+      )!;
+      assert(swampOnly(own.steps));
+      assert(own.score / SWAMP_ONLY_WEIGHT > first.score);
+      assert(own.rank > first.rank);
+      // The extension chore's two orders are one candidate; neither order
+      // reaches three sessions alone.
+      const extension = sequences.filter((c) =>
+        new Set(c.steps).size === 2 &&
+        c.steps!.includes("swamp behavior") &&
+        c.steps!.includes("swamp extension")
+      );
+      assertEquals(extension.length, 1);
+      assertEquals(extension[0].occurrences, 4);
+      assertEquals(extension[0].sessions, 4);
+      assertEquals(extension[0].steps, ["swamp behavior", "swamp extension"]);
+      // Help lookups and the old name for behavior make no step of their own.
+      for (const c of sequences) {
+        assertFalse(c.steps!.includes("swamp help"), c.label);
+        assertFalse(c.steps!.includes("swamp model"), c.label);
+      }
+      // The occurrences item carries the merged chore whole.
+      const occs = readSwampifyOccurrences(
+        h.store.get(SWAMPIFY_OCCURRENCES_DATA_NAME),
+      )!;
+      const merged = occs.candidates.find((o) => o.id === extension[0].id)!;
+      assertEquals(merged.occurrences, 4);
+      assertEquals(steps.length, 3, steps.join(" | "));
+    } finally {
+      await Deno.remove(f.root, { recursive: true });
+    }
   },
 );

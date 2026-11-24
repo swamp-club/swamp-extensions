@@ -70,15 +70,27 @@ directory; an `exclude` path leaves out the ones below it.
 - **Steps.** A shell segment that does something is `program subcommand`
   (read-only programs, `cd`, git's read-only subcommands, shell set-up and
   inline interpreter scripts make none); a skill is `skill <name>`, an MCP tool
-  `mcp <server>.<tool>`. Reads, searches, edits, web fetches and subagents make
-  no step. Equal neighbouring steps fold into one.
+  `mcp <server>.<tool>`. Reads, searches, edits, web fetches, subagents and help
+  lookups (a `help` subcommand or a `--help` word, for any program) make no
+  step. swamp's subcommand aliases are one step: `swamp model` and
+  `swamp behaviour` are `swamp behavior`. Equal neighbouring steps fold into
+  one.
 - **Cost.** A prompt unit costs its turns, plus every subagent its calls started
   (their calls, tokens and failures, not their time). A call-led occurrence
   costs its calls' share of their turns' tokens (the turn's tokens over its
   calls), its own calls, and the time from its first call to its last.
 - **Rank.** A candidate needs at least 3 sessions. Its `score` is occurrences ×
   the median weighted tokens per occurrence (input + output + cache writes + 0.1
-  × cache reads) × (1 + failure rate) × log2(1 + sessions). Interactive and
+  × cache reads) × (1 + failure rate) × log2(1 + sessions), × 0.1 for a call
+  sequence whose every step is swamp's own (`swamp <subcommand>`, or the skill
+  `swamp`, `swamp-*` or `swamp:*`); a sequence mixing swamp with anything else
+  is not weighted. Before the threshold and scoring, call sequences of one
+  invocation with the same set of steps in different orders merge into one
+  candidate: an occurrence whose steps overlap one already counted in the same
+  session counts once, sessions and directories are the union, and the order
+  seen most often (then the lower key) gives the steps, label and id. In
+  `swampify-occurrences` the merged id carries the whole family; another
+  order's id, which an older offer may name, keeps only its own. Interactive and
   headless candidates are ranked apart, then interleaved two to one. A call
   sequence a better-ranked one stands for (all its steps in a row, or all but
   one overlapping) and seen at least 80% as often is dropped. Ranges use the

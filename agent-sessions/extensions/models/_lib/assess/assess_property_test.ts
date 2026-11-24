@@ -1,15 +1,19 @@
 /**
  * Properties of the assessment over generated sessions (swamp-club#4621):
  * no secret a prompt or call carries survives into an excerpt or a label
- * unredacted, and every bound of the candidate set holds.
+ * unredacted, and every bound of the candidate set holds; and
+ * (swamp-club#4990) one step set makes one candidate per invocation, help
+ * lookups and swamp's aliases make no step of their own, and score falls
+ * with rank.
  *
  * @module
  */
 
-import { assert } from "jsr:@std/assert@1.0.19";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import fc from "npm:fast-check@3.23.2";
 import {
   SWAMPIFY_LIMITS,
+  SwampifyCandidateSchema,
   SwampifyCandidateSetV2Schema,
 } from "../contract/swampify.ts";
 import type {
@@ -257,3 +261,93 @@ function coresOf(text: string): string[] {
   }
   return out;
 }
+
+/** A session of short shell calls over a small alphabet, so orders repeat. */
+const orderSession = (index: number) =>
+  fc.record({
+    headless: fc.boolean(),
+    turns: fc.array(
+      fc.record({
+        calls: fc.array(
+          fc.constantFrom(
+            "git add -A",
+            "git commit -m x",
+            "deno fmt",
+            "deno test",
+            "swamp behavior run x",
+            "swamp model get x",
+            "swamp data query x",
+            "swamp help data",
+            "deno test --help",
+          ),
+          { minLength: 1, maxLength: 4 },
+        ),
+        tokens: fc.nat({ max: 50_000 }),
+      }),
+      { minLength: 1, maxLength: 4 },
+    ),
+  }).map(({ headless, turns }): SessionInput => ({
+    harness: "claude-code",
+    sessionId: `o${index}`,
+    invocation: headless ? "headless" : "interactive",
+    startedAtMs: Date.parse("2026-10-20T00:00:00Z") + index * 3_600_000,
+    cwd: "/home/u/src/r",
+    turns: turns.map((t, i) => ({
+      n: i + 1,
+      start: i * 10_000,
+      end: i * 10_000 + 5000,
+      tokens: { input: t.tokens, output: 0, cacheRead: 0, cacheWrite: 0 },
+      calls: t.calls.map((text, k) =>
+        call(`o${index}t${i}c${k}`, text, true, i * 10_000 + k * 100)
+      ),
+    })),
+    prompts: turns.map(() => undefined),
+    delegated: new Map(),
+  }));
+
+Deno.test("property: one candidate per step set and invocation, ranked by score (swamp-club#4990)", async () => {
+  let sequences = 0;
+  await fc.assert(
+    fc.asyncProperty(
+      fc.integer({ min: 3, max: 10 }).chain((n) =>
+        fc.tuple(...Array.from({ length: n }, (_, i) => orderSession(i)))
+      ),
+      async (sessions) => {
+        const collector = new CandidateCollector();
+        for (const s of sessions) {
+          mineSession(s, settings, 0, () => false, collector);
+        }
+        const candidates = await collector.candidates();
+        const families = new Set<string>();
+        const last = new Map<string, number>();
+        for (const c of candidates) {
+          SwampifyCandidateSchema.parse(c);
+          assert(c.sessions <= c.occurrences);
+          const prev = last.get(c.invocation) ?? Infinity;
+          assert(c.score <= prev, `score rose with rank at ${c.rank}`);
+          last.set(c.invocation, c.score);
+          if (c.kind !== "call-sequence") continue;
+          for (const step of c.steps!) {
+            assert(!/ help$|^swamp model$/.test(step), step);
+          }
+          const family = JSON.stringify([
+            c.invocation,
+            [...new Set(c.steps)].sort(),
+          ]);
+          assert(!families.has(family), `two candidates for ${family}`);
+          families.add(family);
+        }
+        // The occurrences item agrees with every candidate's count.
+        const ids = new Set(candidates.map((c) => c.id));
+        const occs = await collector.occurrences(ids);
+        for (const c of candidates) {
+          const o = occs.find((x) => x.id === c.id)!;
+          assertEquals(o.occurrences, c.occurrences);
+          if (c.kind === "call-sequence") sequences++;
+        }
+      },
+    ),
+    { numRuns: 150 },
+  );
+  assert(sequences > 0, "no call-sequence candidate was generated");
+});

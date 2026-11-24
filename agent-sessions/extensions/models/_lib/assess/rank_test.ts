@@ -6,8 +6,11 @@ import {
   labelOf,
   type Occurrence,
   sharedRun,
+  SWAMP_ONLY_WEIGHT,
+  swampOnly,
   weightedTokens,
 } from "./rank.ts";
+import { swampifyCandidateId } from "../contract/swampify.ts";
 import { ZERO_COST } from "./sessions.ts";
 
 function occ(
@@ -176,4 +179,105 @@ Deno.test("an AWS key id in a lower-cased label is still redacted", () => {
     undefined,
   );
   assertEquals(label.includes("akiaiosfodnn7example"), false);
+});
+
+/** A call-sequence occurrence at a step span in its session. */
+function seq(
+  steps: string[],
+  session: number,
+  input: number,
+  start: number,
+  over: Partial<Occurrence> = {},
+): Occurrence {
+  return occ(steps.join("\n"), session, input, {
+    kind: "call-sequence",
+    steps,
+    stepSpan: [start, start + steps.length - 1],
+    views: {
+      chore: { ...ZERO_COST, input, toolCalls: 1 },
+      wholeTurns: { ...ZERO_COST, input, toolCalls: 1 },
+      firstTurn: start,
+      lastTurn: start,
+    },
+    ...over,
+  });
+}
+
+Deno.test("two orders of one chore are one candidate (swamp-club#4990)", async () => {
+  const c = new CandidateCollector();
+  // a→b in sessions 0-3, b→a in sessions 4-5: neither order alone reaches
+  // three sessions for b→a, together they are one chore in six.
+  for (let s = 0; s < 4; s++) c.add(seq(["a", "b"], s, 100, 0));
+  for (let s = 4; s < 6; s++) c.add(seq(["b", "a"], s, 100, 0));
+  // Session 0 also ran a, b, a: b→a at 1 overlaps a→b at 0 and counts once;
+  // a→b would be a new window only at 2, which is past the end.
+  c.add(seq(["b", "a"], 0, 100, 1));
+  const cands = await c.candidates();
+  assertEquals(cands.length, 1);
+  const [cand] = cands;
+  assertEquals(cand.steps, ["a", "b"]);
+  assertEquals(
+    cand.id,
+    await swampifyCandidateId("call-sequence", "interactive", "a\nb"),
+  );
+  assertEquals(cand.occurrences, 6);
+  assertEquals(cand.sessions, 6);
+  SwampifyCandidateSchema.parse(cand);
+  // The occurrences item follows: the merged id carries the family, the
+  // other order's id (an older offer may name it) only its own.
+  const bA = await swampifyCandidateId("call-sequence", "interactive", "b\na");
+  const occs = await c.occurrences(new Set([cand.id, bA]));
+  const byId = new Map(occs.map((o) => [o.id, o.occurrences]));
+  assertEquals(byId.get(cand.id), 6);
+  assertEquals(byId.get(bA), 3);
+});
+
+Deno.test("separate runs of two orders in one session both count", async () => {
+  const c = new CandidateCollector();
+  for (let s = 0; s < 3; s++) {
+    c.add(seq(["a", "b", "c"], s, 100, 0));
+    c.add(seq(["c", "a", "b"], s, 100, 10));
+    c.add(seq(["b", "c", "a"], s, 100, 20));
+  }
+  const [cand] = await c.candidates();
+  assertEquals(cand.occurrences, 9);
+  assertEquals(cand.sessions, 3);
+  // A tie on occurrences goes to the lower key.
+  assertEquals(cand.steps, ["a", "b", "c"]);
+});
+
+Deno.test("orders merge only within one invocation and one step set", async () => {
+  const c = new CandidateCollector();
+  for (let s = 0; s < 3; s++) {
+    c.add(seq(["a", "b"], s, 100, 0));
+    c.add(seq(["b", "a"], s, 100, 10, { invocation: "headless" }));
+    c.add(seq(["a", "c"], s, 50, 20));
+  }
+  const cands = await c.candidates();
+  assertEquals(
+    cands.map((x) => `${x.invocation[0]}:${x.steps!.join("")}`).sort(),
+    ["h:ba", "i:ab", "i:ac"],
+  );
+});
+
+Deno.test("a sequence made only of swamp's own steps ranks lower (swamp-club#4990)", async () => {
+  assert(swampOnly(["swamp behavior", "swamp data"]));
+  assert(swampOnly(["skill swamp", "swamp workflow"]));
+  assert(!swampOnly(["gh pr", "swamp behavior"]));
+  assert(!swampOnly(["swampy run", "swamp data"]));
+  const c = new CandidateCollector();
+  for (let s = 0; s < 3; s++) {
+    // swamp-only, five times dearer than the git chore
+    c.add(seq(["swamp behavior", "swamp data"], s, 500, 0));
+    c.add(seq(["git add", "git commit"], s, 100, 10));
+    c.add(seq(["gh pr", "swamp behavior"], s, 90, 20));
+  }
+  const cands = await c.candidates();
+  assertEquals(cands.map((x) => x.label), [
+    "git add → git commit",
+    "gh pr → swamp behavior",
+    "swamp behavior → swamp data",
+  ]);
+  const raw = 3 * 500 * Math.log2(4);
+  assertEquals(cands[2].score, raw * SWAMP_ONLY_WEIGHT);
 });

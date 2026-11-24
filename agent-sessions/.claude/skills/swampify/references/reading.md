@@ -7,7 +7,11 @@ verdict and never transcript text.
 
 ## Caps
 
-- At most **10 candidates**: the first 10 in the candidate set's order.
+- At most **10 candidates**: the first 10 in the candidate set's order. The set
+  already ranks sequences made only of swamp commands low, since the user
+  already works through swamp there. If any still fall in the first 10, read
+  every other candidate in the first 20 first, and fill the batch with the
+  swamp-only ones only after those.
 - At most **3 sessions** each: the first 3 of the candidate's `sessionRefs`,
   which are the latest.
 - Tell the user the total (candidates × up to 3) before anything runs.

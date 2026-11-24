@@ -3,10 +3,12 @@
  * or more steps: each shell segment that does something (read-only
  * programs, `cd` and git's read-only subcommands dropped) is `program
  * subcommand`; a skill is `skill <name>`; an MCP tool `mcp <server>.<tool>`;
- * a swamp call `swamp <subcommand>`. Reads, searches, file edits, web
- * fetches, subagents and the harness's own tools make no step: they are the
- * part of a chore that changes from run to run. Steps come from the call's
- * stored text, which is already redacted.
+ * a swamp call `swamp <subcommand>`, its aliases folded to one name
+ * (`swamp model` is `swamp behavior`). Reads, searches, file edits, web
+ * fetches, subagents, help lookups (a `help` subcommand or a `--help` word)
+ * and the harness's own tools make no step: they are the part of a chore
+ * that changes from run to run, or only look something up (swamp-club#4990).
+ * Steps come from the call's stored text, which is already redacted.
  *
  * @module
  */
@@ -99,6 +101,18 @@ function inlineScript(prog: string, segment: string): boolean {
     rest.every((w) => w.startsWith("-"));
 }
 
+/** swamp subcommands that are another name for one: one chore, one step. */
+const SWAMP_ALIASES: Readonly<Record<string, string>> = {
+  model: "behavior",
+  behaviour: "behavior",
+};
+
+/** A segment that only asks for help: a `help` subcommand or a `--help` word. */
+function helpLookup(segment: string, prog: string): boolean {
+  return words(segment).slice(1).includes("--help") ||
+    subcommand(segment, prog) === "help";
+}
+
 /** The programs a shell call runs that do something, with their segments. */
 export function actingSegments(
   command: string,
@@ -113,6 +127,7 @@ export function actingSegments(
       continue;
     }
     if (prog === "git" && GIT_READ_ONLY.has(gitSubcommand(segment))) continue;
+    if (helpLookup(segment, prog)) continue;
     out.push({ program: prog, segment });
   }
   return out;
@@ -125,7 +140,10 @@ export function callSteps(call: AgentSessionToolCall): string[] {
     case "shell": {
       if (call.tool === "BashOutput" || call.tool === "KillShell") return [];
       return actingSegments(call.text).map(({ program: prog, segment }) => {
-        const sub = subcommand(segment, prog);
+        const found = subcommand(segment, prog);
+        const sub = prog === "swamp" && found !== undefined
+          ? SWAMP_ALIASES[found] ?? found
+          : found;
         return cap(sub ? `${prog} ${sub}` : prog);
       });
     }
@@ -169,6 +187,8 @@ export function sessionSteps(turns: readonly MinedTurn[]): Step[] {
 /** One match of a sequence: where it ran and what its calls cost. */
 export interface SequenceMatch {
   readonly key: string;
+  /** The index of its first step in the session's steps. */
+  readonly start: number;
   readonly steps: readonly string[];
   readonly matchSteps: readonly Step[];
 }
@@ -188,7 +208,12 @@ export function sequenceMatches(steps: readonly Step[]): SequenceMatch[] {
       seen.add(next);
       const window = steps.slice(i, i + n);
       const names = window.map((s) => s.step);
-      out.push({ key: names.join("\n"), steps: names, matchSteps: window });
+      out.push({
+        key: names.join("\n"),
+        start: i,
+        steps: names,
+        matchSteps: window,
+      });
     }
   }
   return out;

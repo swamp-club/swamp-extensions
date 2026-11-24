@@ -376,6 +376,7 @@ export function mineSession(
         invocation,
         key,
         steps: m.steps,
+        stepSpan: [m.start, m.start + m.steps.length - 1],
         cost: costs[i],
         views: viewsOf(costs[i], m.matchSteps.map((s) => s.turn)),
         atMs: first.atMs,

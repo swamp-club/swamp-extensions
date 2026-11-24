@@ -12,6 +12,16 @@
  * reads. Interactive and headless candidates are ranked apart and
  * interleaved, two interactive to one headless.
  *
+ * Two refinements keep swamp's own usage and reorderings from crowding the
+ * list (swamp-club#4990). Call sequences of one invocation made of the same
+ * steps in another order are one chore: they merge into one candidate
+ * before the session threshold and scoring, counting each occurrence once
+ * where two orders overlap in a session, and take the steps and id of the
+ * order seen most often. A sequence made only of swamp's own commands and
+ * skills is how the user already works through swamp, not a chore outside
+ * it: its score is weighted by {@link SWAMP_ONLY_WEIGHT}, so it ranks lower
+ * and score still falls with rank.
+ *
  * @module
  */
 
@@ -43,6 +53,20 @@ const INTERACTIVE_PER_HEADLESS = 2;
  * has at least this share of its occurrences: it is the same chore.
  */
 const SUBSEQUENCE_SHARE = 0.8;
+
+/** The score weight of a call sequence made only of swamp's own steps. */
+export const SWAMP_ONLY_WEIGHT = 0.1;
+
+/** A swamp CLI step, or one of swamp's own skills. */
+function swampStep(step: string): boolean {
+  return step.startsWith("swamp ") || step === "skill swamp" ||
+    step.startsWith("skill swamp-") || step.startsWith("skill swamp:");
+}
+
+/** Whether every step of a call sequence is swamp's own. */
+export function swampOnly(steps: readonly string[] | undefined): boolean {
+  return steps !== undefined && steps.length > 0 && steps.every(swampStep);
+}
 
 /** Tokens weighted by what they cost: the contract's figure, so a stored range is exactly what ranked. */
 export function weightedTokens(cost: Cost): number {
@@ -76,6 +100,11 @@ export interface Occurrence {
   readonly excerpt?: ExcerptSource;
   /** Both cost views and the turn span, for `swampify-occurrences`. */
   readonly views?: OccurrenceViews;
+  /**
+   * A call sequence's first and last step index in its session's steps, so
+   * two orders of one chore that overlap count once when they merge.
+   */
+  readonly stepSpan?: readonly [number, number];
 }
 
 interface Latest {
@@ -98,6 +127,8 @@ interface Group {
   readonly toolCalls: number[];
   readonly activeMs: number[];
   readonly weighted: number[];
+  /** Per occurrence, in the order of the cost arrays. */
+  readonly each: Each[];
   failed: number;
   firstMs: number;
   lastMs: number;
@@ -107,6 +138,14 @@ interface Group {
   readonly latest: Map<string, Latest>;
   /** Every occurrence that carried views. */
   readonly collected: CollectedOccurrence[];
+}
+
+/** What merging needs of one occurrence beyond its cost. */
+interface Each {
+  readonly session: string;
+  readonly failed: boolean;
+  readonly stepSpan?: readonly [number, number];
+  readonly collected?: CollectedOccurrence;
 }
 
 const sessionKeyOf = (s: SessionRef) => `${s.harness}:${s.sessionId}`;
@@ -192,6 +231,7 @@ export class CandidateCollector {
         toolCalls: [],
         activeMs: [],
         weighted: [],
+        each: [],
         failed: 0,
         firstMs: o.atMs,
         lastMs: o.atMs,
@@ -210,9 +250,16 @@ export class CandidateCollector {
     g.activeMs.push(o.cost.activeMs);
     g.weighted.push(weightedTokens(o.cost));
     if (o.cost.failed) g.failed++;
-    if (o.views) {
-      g.collected.push({ atMs: o.atMs, session: o.session, views: o.views });
-    }
+    const collected: CollectedOccurrence | undefined = o.views
+      ? { atMs: o.atMs, session: o.session, views: o.views }
+      : undefined;
+    if (collected) g.collected.push(collected);
+    g.each.push({
+      session: sessionKeyOf(o.session),
+      failed: o.cost.failed,
+      ...(o.stepSpan ? { stepSpan: o.stepSpan } : {}),
+      ...(collected ? { collected } : {}),
+    });
     g.firstMs = Math.min(g.firstMs, o.atMs);
     g.lastMs = Math.max(g.lastMs, o.atMs);
     const sk = sessionKeyOf(o.session);
@@ -241,9 +288,19 @@ export class CandidateCollector {
     ids: ReadonlySet<string>,
   ): Promise<SwampifyOccurrences["candidates"]> {
     const out: SwampifyOccurrences["candidates"] = [];
-    for (const g of this.#groups.values()) {
+    const done = new Set<string>();
+    // A merged candidate's id carries its whole family; an order an older
+    // offer still names, and that is no longer its family's id, its own.
+    for (
+      const g of [
+        ...mergeOrders(this.#groups.values()),
+        ...this.#groups.values(),
+      ]
+    ) {
       const id = await swampifyCandidateId(g.kind, g.invocation, g.key);
-      if (ids.has(id)) out.push(candidateOccurrences(id, g.collected));
+      if (!ids.has(id) || done.has(id)) continue;
+      done.add(id);
+      out.push(candidateOccurrences(id, g.collected));
     }
     return out.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   }
@@ -256,7 +313,7 @@ export class CandidateCollector {
   /** The ranked candidates, at most `SWAMPIFY_LIMITS.candidates`. */
   async candidates(): Promise<SwampifyCandidate[]> {
     const scored = await Promise.all(
-      [...this.#groups.values()]
+      mergeOrders(this.#groups.values())
         .filter((g) => g.sessions.size >= MIN_SESSIONS)
         .map(async (g) => {
           const s = score(g);
@@ -310,7 +367,117 @@ function score(g: Group): number {
   const occurrences = g.weighted.length;
   const med = median([...g.weighted].sort((a, b) => a - b));
   const failureRate = g.failed / occurrences;
-  return occurrences * med * (1 + failureRate) * Math.log2(1 + g.sessions.size);
+  const weight = g.kind === "call-sequence" && swampOnly(g.steps)
+    ? SWAMP_ONLY_WEIGHT
+    : 1;
+  return occurrences * med * (1 + failureRate) *
+    Math.log2(1 + g.sessions.size) * weight;
+}
+
+/** The family of a call sequence: its invocation and its steps as a set. */
+function familyOf(g: Group): string | undefined {
+  if (g.kind !== "call-sequence" || !g.steps) return undefined;
+  return JSON.stringify([g.invocation, [...new Set(g.steps)].sort()]);
+}
+
+/**
+ * The groups with every family of call sequences in more than one order
+ * merged into one group. Other groups pass through unchanged.
+ */
+function mergeOrders(groups: Iterable<Group>): Group[] {
+  const out: Group[] = [];
+  const families = new Map<string, Group[]>();
+  for (const g of groups) {
+    const family = familyOf(g);
+    if (family === undefined) {
+      out.push(g);
+      continue;
+    }
+    const list = families.get(family) ?? [];
+    list.push(g);
+    families.set(family, list);
+  }
+  for (const members of families.values()) {
+    out.push(members.length === 1 ? members[0] : mergeGroups(members));
+  }
+  return out;
+}
+
+const overlaps = (a: readonly [number, number], b: readonly [number, number]) =>
+  a[0] <= b[1] && b[0] <= a[1];
+
+/**
+ * One group for several orders of one chore. The order seen most often
+ * (then the lower key) gives the key and steps, so the merged candidate
+ * keeps that order's id. An occurrence whose steps overlap one already kept
+ * in the same session is the same run seen in another order, and is
+ * dropped.
+ */
+function mergeGroups(members: readonly Group[]): Group {
+  const sorted = [...members].sort((a, b) =>
+    b.weighted.length - a.weighted.length ||
+    (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
+  );
+  const head = sorted[0];
+  const merged: Group = {
+    kind: head.kind,
+    invocation: head.invocation,
+    key: head.key,
+    ...(head.steps ? { steps: head.steps } : {}),
+    input: [],
+    output: [],
+    cacheRead: [],
+    cacheWrite: [],
+    toolCalls: [],
+    activeMs: [],
+    weighted: [],
+    each: [],
+    failed: 0,
+    firstMs: Math.min(...sorted.map((g) => g.firstMs)),
+    lastMs: Math.max(...sorted.map((g) => g.lastMs)),
+    sessions: new Set(),
+    directories: new Set(),
+    latest: new Map(),
+    collected: [],
+  };
+  const spans = new Map<string, Array<readonly [number, number]>>();
+  for (const g of sorted) {
+    g.each.forEach((e, i) => {
+      const kept = spans.get(e.session) ?? [];
+      if (e.stepSpan) {
+        if (kept.some((k) => overlaps(k, e.stepSpan!))) return;
+        kept.push(e.stepSpan);
+        spans.set(e.session, kept);
+      }
+      merged.input.push(g.input[i]);
+      merged.output.push(g.output[i]);
+      merged.cacheRead.push(g.cacheRead[i]);
+      merged.cacheWrite.push(g.cacheWrite[i]);
+      merged.toolCalls.push(g.toolCalls[i]);
+      merged.activeMs.push(g.activeMs[i]);
+      merged.weighted.push(g.weighted[i]);
+      merged.each.push(e);
+      if (e.failed) merged.failed++;
+      if (e.collected) merged.collected.push(e.collected);
+    });
+    for (const s of g.sessions) merged.sessions.add(s);
+    for (const d of g.directories) merged.directories.add(d);
+    for (const [sk, l] of g.latest) {
+      const prev = merged.latest.get(sk);
+      const excerptFrom = prev?.excerptMs === undefined ||
+          (l.excerptMs !== undefined && l.excerptMs > prev.excerptMs)
+        ? l
+        : prev;
+      merged.latest.set(sk, {
+        atMs: Math.max(prev?.atMs ?? l.atMs, l.atMs),
+        session: l.session,
+        ...(excerptFrom.excerpt
+          ? { excerpt: excerptFrom.excerpt, excerptMs: excerptFrom.excerptMs }
+          : {}),
+      });
+    }
+  }
+  return merged;
 }
 
 /** The length of the longest run of steps two sequences share in a row. */

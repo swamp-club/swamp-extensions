@@ -402,3 +402,64 @@ export function fakeRegistry(): (url: string) => Promise<Response> {
     return Promise.resolve(Response.json(body));
   };
 }
+
+/**
+ * Sessions for swamp-club#4990, one chore each so no window crosses two
+ * chores: a dear sequence of swamp's own commands (3 sessions), a cheaper
+ * git chore (3), the same extension chore in two orders, one with a help
+ * lookup between (2 each, so neither order alone is a candidate), and a
+ * help-then-extension lookup (3).
+ */
+export async function writeSwampOrdersFixture(): Promise<AssessFixture> {
+  const root = await Deno.makeTempDir({ prefix: "agent-sessions-4990-" });
+  const home = join(root, "home");
+  const repoDir = join(home, "src", "demo");
+  const scratchDir = join(home, "scratch");
+  await gitInit(repoDir, { remote: "git@example.com:acme/demo.git" });
+  await Deno.mkdir(scratchDir, { recursive: true });
+  const f: AssessFixture = {
+    root,
+    home,
+    repoDir,
+    scratchDir,
+    projectsDir: join(home, ".claude", "projects"),
+    codexDir: join(home, ".codex", "sessions"),
+  };
+  const chores: Array<{ commands: string[]; input: number }> = [
+    ...Array(3).fill({
+      commands: ["swamp behavior run probe go", "swamp data query 'x'"],
+      input: 50_000,
+    }),
+    ...Array(3).fill({
+      commands: ["git add -A", "git commit -m wip"],
+      input: 10_000,
+    }),
+    ...Array(2).fill({
+      commands: ["swamp behavior get probe", "swamp extension pull @acme/x"],
+      input: 2_000,
+    }),
+    ...Array(2).fill({
+      commands: [
+        "swamp extension search acme",
+        "swamp help behavior",
+        "swamp model get probe",
+      ],
+      input: 2_000,
+    }),
+    ...Array(3).fill({
+      commands: ["swamp help extension", "swamp extension pull @acme/y"],
+      input: 1_000,
+    }),
+  ];
+  for (const [k, chore] of chores.entries()) {
+    const id = `c0004990-0000-4000-8000-${String(k).padStart(12, "0")}`;
+    const s = new ClaudeSession(repoDir, id, T0 + k * DAY);
+    s.prompt(5, `Run chore number ${k}`);
+    s.reply(6, chore.commands.map((c) => bash(c)), {
+      input: chore.input,
+      output: 100,
+    });
+    await s.write(f.projectsDir);
+  }
+  return f;
+}

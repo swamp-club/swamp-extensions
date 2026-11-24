@@ -178,3 +178,33 @@ Deno.test("covered CLIs count once per turn and program, read-only git aside", (
   assertEquals(git.cost.failed, true);
   assertEquals(git.cost.input, 200);
 });
+
+Deno.test("a help lookup makes no step (swamp-club#4990)", () => {
+  assertEquals(callSteps(call("swamp help extension")), []);
+  assertEquals(callSteps(call("git help rebase")), []);
+  assertEquals(callSteps(call("deno test --help")), []);
+  assertEquals(
+    callSteps(call("swamp help behavior && swamp extension pull @a/b")),
+    ["swamp extension"],
+  );
+  // A short -h is left alone: it often means something else.
+  assertEquals(callSteps(call("du -h build && make -h")), ["make"]);
+});
+
+Deno.test("swamp's subcommand aliases are one step (swamp-club#4990)", () => {
+  assertEquals(callSteps(call("swamp model method run x go")), [
+    "swamp behavior",
+  ]);
+  assertEquals(callSteps(call("swamp behaviour get x")), ["swamp behavior"]);
+  assertEquals(callSteps(call("swamp behavior get x")), ["swamp behavior"]);
+  // Only swamp's: another program's `model` stays.
+  assertEquals(callSteps(call("ollama model ls")), ["ollama model"]);
+});
+
+Deno.test("a match records where its first step sits in the session", () => {
+  const steps = sessionSteps(minedTurns(session([
+    turn(0, [call("a x"), call("b y"), call("c z")]),
+  ])));
+  const spans = sequenceMatches(steps).map((m) => [m.key, m.start]);
+  assertEquals(spans, [["a x\nb y", 0], ["a x\nb y\nc z", 0], ["b y\nc z", 1]]);
+});
