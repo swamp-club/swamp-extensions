@@ -576,6 +576,21 @@ is gone, its records stay but the import stops tracking it. A resumed Codex
 session adds to its rollout, so the next import rewrites it with the new
 turns.
 
+Several machines can import into one shared datastore. Each machine keeps its
+own record of what it has imported, `import-index-<key>`. The key is a hash of
+swamp's install id (the `userId` in swamp's `identity.json`, or the hostname
+when there is none) and the transcript folders, so the stored name holds
+neither. An import tracks and prunes only its own machine's entries, and
+switching between machines rewrites nothing that has not changed. The first
+import under a new key (after upgrading, or after changing `projectsDir`,
+`codexDir` or the install id) starts from the `import-index` that every
+machine used to share, or from nothing when there is none, and leaves it as
+it was. The record under the old key stays in the datastore; it is small, and
+nothing removes it. Two
+machines that share a copied swamp config folder, or with no install id, the
+same hostname and the same folders, share one record and can still prune each
+other's entries.
+
 Claude Code deletes old transcripts after a while, so the import is the
 lasting copy. Records are kept until removed.
 
@@ -624,7 +639,8 @@ one and attributed by the next import that reaches `whoami`.
 The import and the assessment read files on the machine they run on. They
 must run where the transcripts are. Under `swamp serve --remote-only` a method runs on a worker,
 which has no transcripts, and the import fails with an error that names the
-host and the paths it looked in.
+host and the paths it looked in. More than one machine can import into the same
+datastore; see [Re-importing](#re-importing).
 
 ## Subprocesses
 

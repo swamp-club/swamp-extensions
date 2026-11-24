@@ -20,7 +20,9 @@ import {
 } from "./_lib/contract/session_record.ts";
 import {
   type DataHandle,
+  IMPORT_INDEX_NAME,
   type ImportContext,
+  importIndexName,
   importSessions,
   type ImportSettings,
 } from "./_lib/importer.ts";
@@ -81,6 +83,9 @@ function harness() {
   return { ctx, writes, logs, deleted };
 }
 
+const MACHINE = "aaaaaaaaaaaaaaaa";
+const INDEX = importIndexName(MACHINE);
+
 function settings(
   f: Fixture,
   extra: Partial<ImportSettings> = {},
@@ -93,6 +98,7 @@ function settings(
     exclude: [],
     worktreeGlobs: [f.worktreeGlob],
     home: f.home,
+    machine: MACHINE,
     importerVersion: "test",
     // A whoami reply carries the account's email; it must never reach data.
     whoami: () =>
@@ -297,7 +303,7 @@ gitTest(
       const rewritten = h.writes.slice(first).map((w) => w.name);
       assert(rewritten.includes(name(SESSION_ID)));
       assertFalse(rewritten.includes(name(HEADLESS_ID)));
-      assert(rewritten.includes("import-index"));
+      assert(rewritten.includes(INDEX));
     });
   },
 );
@@ -371,6 +377,7 @@ Deno.test("import: a host without transcripts fails, naming the path and why", a
         all: false,
         exclude: [],
         worktreeGlobs: [],
+        machine: MACHINE,
         importerVersion: "test",
         whoami: () => Promise.resolve({ kind: "none" as const }),
       }),
@@ -471,7 +478,7 @@ gitTest(
     await withFixture(async (f) => {
       const h = harness();
       await importSessions(h.ctx, settings(f));
-      const index = h.writes.filter((w) => w.name === "import-index").at(-1)!;
+      const index = h.writes.filter((w) => w.name === INDEX).at(-1)!;
       const resolved = index.data.resolved as Record<string, string>;
       // Every transcript git placed, by hash only: this repo's three. The
       // removed worktrees are not remembered (a branch placed them, and a
@@ -603,7 +610,7 @@ gitTest(
       const a2 = await agentSessionChildId(a1, "a2");
       await Deno.remove(`${f.sessionDir}/subagents/agent-a2.jsonl`);
       await importSessions(noDelete, settings(f));
-      const index = h.writes.filter((w) => w.name === "import-index").at(-1)!;
+      const index = h.writes.filter((w) => w.name === INDEX).at(-1)!;
       const children = index.data.children as Record<string, string[]>;
       assert(children[key(SESSION_ID)].includes(a2), "kept for a later delete");
       assertEquals(h.deleted, []);
@@ -619,10 +626,100 @@ gitTest(
       await importSessions(h.ctx, settings(f));
       await Deno.remove(f.transcript);
       await importSessions(h.ctx, settings(f));
-      const index = h.writes.filter((w) => w.name === "import-index").at(-1)!;
+      const index = h.writes.filter((w) => w.name === INDEX).at(-1)!;
       const stamped = index.data.sessions as Record<string, string>;
       assertFalse(SESSION_ID in stamped);
       assertEquals(h.deleted, []);
+    });
+  },
+);
+
+gitTest(
+  "import: machines sharing a datastore keep each other's index entries, so switching back rewrites nothing (swamp-club#5006)",
+  async () => {
+    await withFixture(async (f) => {
+      const h = harness();
+      // Machine B holds its own transcripts, none of them this repo's.
+      const other = await Deno.makeTempDir({ dir: f.root });
+      const b = settings(f, { projectsDir: other, machine: "b".repeat(16) });
+      await importSessions(h.ctx, settings(f));
+      const written = h.writes.length;
+      await importSessions(h.ctx, b);
+      const again = await importSessions(h.ctx, settings(f));
+      assertEquals(again.summary.imported, 0);
+      assertEquals(again.summary.unchanged, 4);
+      const sessionWrites = h.writes.slice(written).filter((w) =>
+        w.spec === "session"
+      );
+      assertEquals(sessionWrites, []);
+      const own = h.writes.filter((w) => w.name === INDEX).at(-1)!;
+      assert(
+        key(SESSION_ID) in (own.data.sessions as Record<string, string>),
+      );
+    });
+  },
+);
+
+gitTest(
+  "import: two transcript roots on one machine keep separate indexes",
+  async () => {
+    await withFixture(async (f) => {
+      const h = harness();
+      const other = await Deno.makeTempDir({ dir: f.root });
+      await importSessions(h.ctx, settings(f));
+      const written = h.writes.length;
+      await importSessions(
+        h.ctx,
+        settings(f, { projectsDir: other, machine: "c".repeat(16) }),
+      );
+      const again = await importSessions(h.ctx, settings(f));
+      assertEquals(again.summary.imported, 0);
+      assertEquals(
+        h.writes.slice(written).filter((w) => w.spec === "session"),
+        [],
+      );
+    });
+  },
+);
+
+gitTest(
+  "import: the index every machine shared seeds this machine's own once and is left as it was",
+  async () => {
+    await withFixture(async (f) => {
+      const h = harness();
+      await importSessions(h.ctx, settings(f));
+      const shared = h.writes.filter((w) => w.name === INDEX).at(-1)!.data;
+      // As an importer before swamp-club#5006 left it.
+      await h.ctx.deleteResource!(INDEX);
+      await h.ctx.writeResource("importIndex", IMPORT_INDEX_NAME, shared);
+      const written = h.writes.length;
+      const seeded = await importSessions(h.ctx, settings(f));
+      assertEquals(seeded.summary.imported, 0);
+      const firstRun = h.writes.slice(written).map((w) => w.name);
+      assertEquals(firstRun, [INDEX], "seeded, written once though unchanged");
+      await importSessions(h.ctx, settings(f));
+      assertEquals(h.writes.length, written + 1, "then nothing");
+      assertEquals(
+        h.writes.filter((w) => w.name === IMPORT_INDEX_NAME).length,
+        1,
+        "the shared index is never written again",
+      );
+    });
+  },
+);
+
+gitTest(
+  "import: an index of its own that does not parse starts empty, not from the shared one",
+  async () => {
+    await withFixture(async (f) => {
+      const h = harness();
+      await importSessions(h.ctx, settings(f));
+      const shared = h.writes.filter((w) => w.name === INDEX).at(-1)!.data;
+      // The shared index would skip every session; this machine's is unreadable.
+      await h.ctx.writeResource("importIndex", IMPORT_INDEX_NAME, shared);
+      await h.ctx.writeResource("importIndex", INDEX, { version: 99 });
+      const { summary } = await importSessions(h.ctx, settings(f));
+      assertEquals(summary.imported, 4);
     });
   },
 );
@@ -694,7 +791,7 @@ gitTest({
     } finally {
       await Deno.chmod(f.transcript, 0o644);
     }
-    const index = h.writes.filter((w) => w.name === "import-index").at(-1)!;
+    const index = h.writes.filter((w) => w.name === INDEX).at(-1)!;
     const children = index.data.children as Record<string, string[]>;
     assert(key(SESSION_ID) in (index.data.sessions as Record<string, string>));
     assertEquals(children[key(SESSION_ID)].length, 2);
@@ -928,7 +1025,7 @@ gitTest(
       const h = harness();
       await importSessions(h.ctx, settings(f));
       const index = structuredClone(
-        h.writes.filter((w) => w.name === "import-index").at(-1)!.data,
+        h.writes.filter((w) => w.name === INDEX).at(-1)!.data,
       ) as Record<string, unknown> & {
         sessions: Record<string, string>;
         children: Record<string, string[]>;
@@ -950,10 +1047,14 @@ gitTest(
       const stale = await agentSessionChildId(SESSION_ID, "gone");
       index.children[SESSION_ID].push(stale);
       index.sessions[SESSION_ID] = "older|stamp";
-      await h.ctx.writeResource("importIndex", "import-index", index);
+      // Stored as the index every machine shared (swamp-club#5006), which
+      // seeds this machine's own on its first run.
+      await h.ctx.deleteResource!(INDEX);
+      await h.ctx.writeResource("importIndex", IMPORT_INDEX_NAME, index);
+      h.deleted.length = 0;
       await importSessions(h.ctx, settings(f));
       assertEquals(h.deleted, [name(stale)]);
-      const next = h.writes.filter((w) => w.name === "import-index").at(-1)!;
+      const next = h.writes.filter((w) => w.name === INDEX).at(-1)!;
       assertFalse("others" in next.data);
       assert("resolved" in next.data);
     });
@@ -1016,7 +1117,7 @@ gitTest(
       const h = harness();
       await importSessions(h.ctx, settings(f, { all: true }));
       await importSessions(h.ctx, settings(f));
-      const index = h.writes.filter((w) => w.name === "import-index").at(-1)!;
+      const index = h.writes.filter((w) => w.name === INDEX).at(-1)!;
       const stamps = index.data.sessions as Record<string, string>;
       assert(stamps[key(THIRD_ID)] && stamps[key(OTHER_REPO_ID)]);
       const writes = h.writes.length;

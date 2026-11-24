@@ -333,6 +333,7 @@ const settings = (t: Tree) => ({
   exclude: [],
   worktreeGlobs: [join(t.home, "worktrees", "*", "<repo>")],
   home: t.home,
+  machine: "aaaaaaaaaaaaaaaa",
   importerVersion: "test",
   whoami: () => Promise.resolve({ kind: "none" as const }),
 });
@@ -530,7 +531,7 @@ gitTest(
       // No session was written again; only the index, whose resolve cache
       // key names both roots, was.
       assertEquals(
-        h.written.slice(before).filter((n) => n !== "import-index"),
+        h.written.slice(before).filter((n) => !n.startsWith("import-index")),
         [],
       );
     });

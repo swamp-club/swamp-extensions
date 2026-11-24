@@ -12,6 +12,7 @@ import {
   importSessions,
 } from "./_lib/importer.ts";
 import { swampWhoami } from "./_lib/whoami.ts";
+import { installId, machineKey } from "./_lib/machine.ts";
 import { assessSessions } from "./_lib/assess/assess.ts";
 import { RegistryIndexSchema } from "./_lib/assess/registry.ts";
 import {
@@ -290,7 +291,7 @@ export const model = {
     },
     importIndex: {
       description:
-        "Size and mtime of each imported transcript, so unchanged sessions are skipped",
+        "Size and mtime of each transcript imported on one machine from one set of transcript roots, so unchanged sessions are skipped; named import-index-<hash of swamp's install id and the roots>",
       schema: ImportIndexSchema,
       lifetime: "infinite" as const,
       garbageCollection: 1,
@@ -312,6 +313,12 @@ export const model = {
           );
         }
         const codexDir = args.codexDir ?? defaultCodexDir(Deno.env, home);
+        // Machines sharing a datastore each keep their own index.
+        const machine = await machineKey(
+          await installId(Deno.env),
+          projectsDir,
+          codexDir,
+        );
         const { dataHandles } = await importSessions(ctx, {
           repoDir: ctx.repoDir,
           projectsDir,
@@ -322,6 +329,7 @@ export const model = {
           worktreeGlobs: args.worktreeGlobs.map((g) => expandHome(g, home)),
           ...(args.since ? { since: sinceDate(args.since) } : {}),
           ...(home ? { home } : {}),
+          machine,
           importerVersion: VERSION,
           whoami: () => swampWhoami(),
         });

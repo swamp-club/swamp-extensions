@@ -93,6 +93,7 @@ async function importCase(c: Case): Promise<AgentSessionRecord[]> {
       exclude: [],
       worktreeGlobs: [],
       home,
+      machine: "aaaaaaaaaaaaaaaa",
       importerVersion: "test",
       whoami: () => Promise.resolve({ kind: "none" as const }),
     });

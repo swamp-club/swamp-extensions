@@ -63,8 +63,19 @@ import { labelCall } from "./classify/label.ts";
 import type { RedactContext } from "./redact.ts";
 import type { SwampIdentity, WhoamiResult } from "./whoami.ts";
 
-/** Data name of the index of imported source files. */
+/**
+ * Data name of the index every machine shared before swamp-club#5006. It is
+ * only read now, to seed a machine's own index on its first run.
+ */
 export const IMPORT_INDEX_NAME = "import-index";
+
+/**
+ * Data name of one machine's index of imported source files, by its machine
+ * key, so machines sharing a datastore never prune each other's entries.
+ */
+export function importIndexName(machine: string): string {
+  return `${IMPORT_INDEX_NAME}-${machine}`;
+}
 
 /** The tag naming a session's repo, so a list can filter by it. */
 export const REPO_TAG = "repo";
@@ -138,6 +149,8 @@ export interface ImportSettings {
   readonly worktreeGlobs: readonly string[];
   readonly since?: Date;
   readonly home?: string;
+  /** This machine's key for its transcript roots (see machineKey). */
+  readonly machine: string;
   readonly importerVersion: string;
   readonly whoami: () => Promise<WhoamiResult>;
 }
@@ -209,10 +222,30 @@ function describeIssue(error: z.ZodError): string {
   return `${first?.code ?? "invalid"} at ${where}`;
 }
 
-async function readIndex(ctx: ImportContext): Promise<ImportIndex> {
-  const stored = await ctx.readResource(IMPORT_INDEX_NAME);
+/**
+ * This machine's index, or, before its first write, the index every machine
+ * shared, which seeds it and is never written again. One of its own that does
+ * not parse starts empty, as before: the shared one is long out of date by
+ * then.
+ */
+async function readIndex(
+  ctx: ImportContext,
+  machine: string,
+): Promise<{ index: ImportIndex; seeded: boolean }> {
+  const stored = await ctx.readResource(importIndexName(machine));
+  if (stored !== null && stored !== undefined) {
+    return {
+      index: parseIndex(stored) ?? { version: 1, sessions: {} },
+      seeded: false,
+    };
+  }
+  const legacy = parseIndex(await ctx.readResource(IMPORT_INDEX_NAME));
+  return { index: legacy ?? { version: 1, sessions: {} }, seeded: !!legacy };
+}
+
+function parseIndex(stored: unknown): ImportIndex | undefined {
   const parsed = ImportIndexSchema.safeParse(stored);
-  if (!parsed.success) return { version: 1, sessions: {} };
+  if (!parsed.success) return undefined;
   // Before Codex (swamp-club#4158) every key was a bare Claude Code id.
   const keyed = <T>(r: Record<string, T>) =>
     Object.fromEntries(
@@ -667,7 +700,7 @@ export async function importSessions(
       ...(settings.codexDir ? [settings.codexDir] : []),
     ]);
   }
-  const index = await readIndex(ctx);
+  const { index, seeded } = await readIndex(ctx, settings.machine);
   const resolver = new RepoResolver(settings.home, settings.worktreeGlobs);
   const { selects, mayHold } = await selection(settings, resolver, ctx);
   // A transcript's repo does not depend on which repos are imported, so only
@@ -883,9 +916,11 @@ export async function importSessions(
       : stamp(session);
   }
   // A session whose transcript is gone keeps its records, the lasting copy,
-  // but its index entries go. One only left out by this run's repos, all or
-  // exclude keeps them, so a wider run later does not rewrite it. A
-  // since-limited scan does not see every session, so it prunes nothing.
+  // but its index entries go. The index is this machine's and these roots'
+  // alone, so another machine's sessions are never taken for gone. One only
+  // left out by this run's repos, all or exclude keeps them, so a wider run
+  // later does not rewrite it. A since-limited scan does not see every
+  // session, so it prunes nothing.
   if (!settings.since) {
     // Only the harnesses whose root was there this run: a root missing for
     // one run says nothing about its sessions.
@@ -904,12 +939,19 @@ export async function importSessions(
   }
   const childrenChanged = JSON.stringify(index.children ?? {}) !==
     JSON.stringify(nextIndex.children);
+  // A seeded index is written even unchanged, so the next run reads this
+  // machine's own and not the shared one, which an older importer on
+  // another machine may still prune.
   if (
-    !sameRecord(index.sessions, nextIndex.sessions) || resolvedChanged ||
-    childrenChanged
+    seeded || !sameRecord(index.sessions, nextIndex.sessions) ||
+    resolvedChanged || childrenChanged
   ) {
     dataHandles.push(
-      await ctx.writeResource("importIndex", IMPORT_INDEX_NAME, nextIndex),
+      await ctx.writeResource(
+        "importIndex",
+        importIndexName(settings.machine),
+        nextIndex,
+      ),
     );
   }
 

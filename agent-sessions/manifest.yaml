@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/agent-sessions"
-version: "2026.11.24.1"
+version: "2026.11.24.2"
 license: "AGPL-3.0-or-later"
 description: |
   Import what coding agents did in this repo as agent session records, the
@@ -100,7 +100,9 @@ description: |
 
   Run the import and the assessment on the machine that holds the
   transcripts. A serve worker (`--remote-only`) has none, and they fail
-  saying so.
+  saying so. Several machines can import into one shared datastore: each
+  keeps its own import index, so none re-imports what another has not
+  changed.
 repository: "https://github.com/swamp-club/swamp-extensions"
 models:
   - agent_sessions.ts
