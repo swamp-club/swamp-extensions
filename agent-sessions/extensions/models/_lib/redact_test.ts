@@ -6,6 +6,7 @@ import {
   highEntropy,
   redact,
   type RedactContext,
+  REDACTION_VERSION,
   redactProse,
   stripHeredocs,
 } from "./redact.ts";
@@ -857,4 +858,89 @@ Deno.test("redactProse: a random key with fewer than two digits is masked", () =
   ) {
     assertEquals(highEntropy(id), false, id);
   }
+});
+
+Deno.test("elideQuotedText: a raw comment shaped like a placeholder is still elided", () => {
+  const raw = "ls #‹text, call kim about the merger…";
+  assertEquals(elideQuotedText(raw), "ls #‹text, 33 chars›");
+  // Stored text redacted again keeps only what elision can have left.
+  assertEquals(elideQuotedText(raw, { stored: true }), "ls #‹text, 33 chars›");
+  for (
+    const cut of [
+      "ls #‹te…",
+      "ls #…",
+      "ls #‹text, 12 ch…",
+      "ls #‹text, 9 chars›…",
+    ]
+  ) {
+    assertEquals(elideQuotedText(cut, { stored: true }), cut);
+  }
+  // A cut placeholder is only ever at the very end of the text.
+  assertEquals(
+    elideQuotedText("ls #‹te…\nls", { stored: true }),
+    "ls #‹text, 4 chars›\nls",
+  );
+  assertEquals(
+    elideQuotedText("ls #‹text, 5 chars›", { stored: true }),
+    "ls #‹text, 5 chars›",
+  );
+});
+
+// What every rule does to stored text, hashed. A change to any rule changes
+// the digest, and import re-applies the rules to stored records only when
+// REDACTION_VERSION moves (swamp-club#5069), so the two are pinned together.
+// Never edit an existing pin: bump REDACTION_VERSION and add one.
+const REDACTION_PINS: Readonly<Record<string, string>> = {
+  "2026.11.25.1":
+    "cf6e65b3055705be25b518e5ba468da555e6ce803bfbe92a171ac37d35560eb2",
+};
+
+const REDACTION_CORPUS = [
+  "cat /home/alice/src/demo/models/x.yaml /home/alice/notes /home/alicebob/x",
+  "ls /tmp/nix-shell.ABC/claude-1000/demo/s1/scratchpad/x.txt ~/.claude/projects/demo/s.jsonl",
+  "cat /home/alice/.codex/sessions/2026/x.jsonl",
+  "git show 0123456789abcdef0123456789abcdef01234567",
+  "curl https://x/?k=0123456789abcdef0123456789abcdef01234567",
+  "docker pull img@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "curl -H 'Authorization: Bearer abcdefghijklmnop' -H 'X-Api-Key: k1' -H 'Cookie: a=1; b=2'",
+  `curl -d '{"password":"p","token":"t"}' -b sid=1 -u bob:pw https://u:p@h/x`,
+  "mysql -psecret && sshpass -p pw ssh h && gh auth login <<< ghp_abcdefghijklmnopqrstuvwxyz0123",
+  "aws configure set aws_secret_access_key x && gh secret set N --body v && vault kv put s a=1 b=2",
+  "run --password x --client-secret 'y' DB_PASSWORD=\"two words\" AUTH=z",
+  "key AKIAABCDEFGHIJKLMNOP sk-ant-abcdefghijkl xoxb-abcdefghijkl glpat-abcdefghijklmnopqrstu",
+  "mail jane@example.com bob@3m.com josé@example.com jane@пример.рф jane@example.भारत",
+  "mail jane%40example.com jane%2540example.com jane&#64;example.com jane&#x40;example.com",
+  'mail jane\\@example.com jane\\u0040example.com jane＠example.com "jane doe"@example.com',
+  "mail mary.o'neil@example.com a&b@example.com jane@example.com-fix x@example.com_v2",
+  "ssh alice@10.0.2.2 josé@10.0.0.1 jane@[192.168.0.1] foo@[cafe]",
+  "npm i zod@4.6.7 foo@1.2.3-beta.1 foo@1.0.0-rc.alpha && git show HEAD@{1}",
+  "git commit -m 'it'\\''s done' && gh pr create --title \"T\" --body 'B' && echo \"x\" # note",
+  "python3 -c 'print(1)' && node -e \"x\" && sudo -u root git commit -am 'msg'",
+  "cat > f.yaml <<'EOF' && echo done\nsecret body\nEOF\nls",
+  "cat <<A\nunterminated body",
+  "ls #‹text, 5 chars› && echo $((1<<4))",
+  "ls #‹te…",
+  "ls #‹te…\nls",
+];
+
+Deno.test("REDACTION_VERSION moves whenever a redaction rule does", async () => {
+  const outputs = REDACTION_CORPUS.map((c) => [
+    redact(c, CTX),
+    elideQuotedText(stripHeredocs(c)),
+    elideQuotedText(c, { stored: true }),
+  ]);
+  const bytes = new TextEncoder().encode(JSON.stringify(outputs));
+  const digest = [
+    ...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)),
+  ].map((b) => b.toString(16).padStart(2, "0")).join("");
+  assertEquals(
+    REDACTION_PINS[REDACTION_VERSION],
+    digest,
+    "The redaction rules changed: bump REDACTION_VERSION in redact.ts and pin the new version to this digest, so import redacts stored records again.",
+  );
+  assertEquals(
+    new Set(Object.values(REDACTION_PINS)).size,
+    Object.keys(REDACTION_PINS).length,
+    "Each REDACTION_VERSION pins a different digest.",
+  );
 });

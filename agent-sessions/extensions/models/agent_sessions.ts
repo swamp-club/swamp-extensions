@@ -5,12 +5,14 @@ import {
 } from "./_lib/contract/session_record.ts";
 import { defaultProjectsDir } from "./_lib/claude_code/discover.ts";
 import { defaultCodexDir } from "./_lib/codex/discover.ts";
-import { expandHome } from "./_lib/sessions/place.ts";
+import { expandHome, NoTranscriptsError } from "./_lib/sessions/place.ts";
 import {
+  type DataHandle,
   type ImportContext,
   ImportIndexSchema,
   importSessions,
 } from "./_lib/importer.ts";
+import { rescrubSessions } from "./_lib/rescrub.ts";
 import { swampWhoami } from "./_lib/whoami.ts";
 import { installId, machineKey } from "./_lib/machine.ts";
 import { assessSessions } from "./_lib/assess/assess.ts";
@@ -71,7 +73,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.25.1";
+export const VERSION = "2026.11.25.2";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -169,7 +171,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.25.1",
+  version: "2026.11.25.2",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -235,6 +237,12 @@ export const model = {
       toVersion: "2026.11.25.1",
       description:
         "Mask emails in every shape a call can hold: domains starting with a digit, non-ASCII addresses, escaped or URL-encoded at signs, quoted local parts and logins at a bracketed IP; every session is imported again once, rewriting records that held one (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.25.2",
+      description:
+        "Import also applies the current redaction to stored session records it cannot import again, such as those whose transcripts are gone, once per redaction change; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -325,20 +333,69 @@ export const model = {
           projectsDir,
           codexDir,
         );
-        const { dataHandles } = await importSessions(ctx, {
-          repoDir: ctx.repoDir,
-          projectsDir,
-          ...(codexDir ? { codexDir } : {}),
-          repos: args.repos,
-          all: args.all,
-          exclude: args.exclude,
-          worktreeGlobs: args.worktreeGlobs.map((g) => expandHome(g, home)),
-          ...(args.since ? { since: sinceDate(args.since) } : {}),
-          ...(home ? { home } : {}),
-          machine,
-          importerVersion: VERSION,
-          whoami: () => swampWhoami(),
-        });
+        // With no transcript root at all the stored records are still
+        // redacted: a machine whose transcripts are all gone is the case
+        // swamp-club#5069 is about. If that rewrote any, the run succeeds with
+        // a warning, so its writes belong to a successful run; otherwise it
+        // fails saying so, as before.
+        let dataHandles: DataHandle[] = [];
+        let noTranscripts: NoTranscriptsError | undefined;
+        try {
+          ({ dataHandles } = await importSessions(ctx, {
+            repoDir: ctx.repoDir,
+            projectsDir,
+            ...(codexDir ? { codexDir } : {}),
+            repos: args.repos,
+            all: args.all,
+            exclude: args.exclude,
+            worktreeGlobs: args.worktreeGlobs.map((g) => expandHome(g, home)),
+            ...(args.since ? { since: sinceDate(args.since) } : {}),
+            ...(home ? { home } : {}),
+            machine,
+            importerVersion: VERSION,
+            whoami: () => swampWhoami(),
+          }));
+        } catch (error) {
+          if (!(error instanceof NoTranscriptsError)) throw error;
+          noTranscripts = error;
+        }
+        // Stored records import cannot rewrite from a transcript get the
+        // current redaction too (swamp-club#5069).
+        const queryData = ctx.queryData;
+        const behaviorName = ctx.definition?.name;
+        if (!queryData || !behaviorName) {
+          ctx.logger.warn(
+            "This host offers no data queries, so stored session records were not checked against the current redaction. Run import locally to do it.",
+          );
+        } else {
+          const scrub = await rescrubSessions(
+            {
+              logger: ctx.logger,
+              writeResource: (spec, name, data, overrides) =>
+                ctx.writeResource(spec, name, data, overrides),
+              readResource: (name) => ctx.readResource(name),
+              queryData: (predicate, select) => queryData(predicate, select),
+            },
+            behaviorName,
+            // As import redacts: no cwd (stored paths are already relative),
+            // home and both transcript roots.
+            {
+              cwd: "",
+              logDirs: [projectsDir, ...(codexDir ? [codexDir] : [])],
+              ...(home ? { home } : {}),
+            },
+            // What this run just imported is already current.
+            new Set(dataHandles.map((h) => h.name)),
+          );
+          dataHandles = [...dataHandles, ...scrub.dataHandles];
+          if (noTranscripts && scrub.rewritten > 0) {
+            ctx.logger.warn(
+              `${noTranscripts.message} Stored session records were still redacted again.`,
+            );
+            return { dataHandles };
+          }
+        }
+        if (noTranscripts) throw noTranscripts;
         return { dataHandles };
       },
     },

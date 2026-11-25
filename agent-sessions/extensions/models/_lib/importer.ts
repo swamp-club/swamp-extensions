@@ -56,6 +56,7 @@ import {
   type Resolved,
 } from "./sessions/resolve.ts";
 import { linkSubagents } from "./claude_code/subagents.ts";
+import { REDACTION_TAG, REDACTION_VERSION } from "./redact.ts";
 import { type Coverage, CoverageReader } from "./classify/coverage.ts";
 import { findingsFor } from "./classify/findings.ts";
 import type { CallAction } from "./classify/action.ts";
@@ -79,6 +80,25 @@ export function importIndexName(machine: string): string {
 
 /** The tag naming a session's repo, so a list can filter by it. */
 export const REPO_TAG = "repo";
+
+/**
+ * The tags a session record is written with, every one derived from the
+ * record itself: the contract's tags, its repo, the redaction it was written
+ * under, and its user (the identity it was imported as). Import and the
+ * redaction pass both write these, so a record's tags always agree with it.
+ */
+export function sessionRecordTags(
+  record: AgentSessionRecord,
+): Record<string, string> {
+  return {
+    ...agentSessionTags(record),
+    [REPO_TAG]: record.repo,
+    [REDACTION_TAG]: REDACTION_VERSION,
+    ...(record.swampUserId !== undefined
+      ? { [AGENT_SESSION_USER_ID_TAG]: record.swampUserId }
+      : {}),
+  };
+}
 
 // Bumped when how a directory resolves to a repo changes, which drops the
 // index's resolved transcripts.
@@ -871,15 +891,7 @@ export async function importSessions(
             "session",
             agentSessionDataName(harness, record.id),
             record as unknown as Record<string, unknown>,
-            {
-              tags: {
-                ...agentSessionTags(record),
-                [REPO_TAG]: record.repo,
-                ...(identity
-                  ? { [AGENT_SESSION_USER_ID_TAG]: identity.swampUserId }
-                  : {}),
-              },
-            },
+            { tags: sessionRecordTags(record) },
           ),
         );
       }

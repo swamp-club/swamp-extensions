@@ -27,6 +27,7 @@ import {
   type ImportSettings,
 } from "./_lib/importer.ts";
 import { NoTranscriptsError } from "./_lib/sessions/place.ts";
+import { REDACTION_TAG, REDACTION_VERSION } from "./_lib/redact.ts";
 import {
   CANARY,
   DEMO_REMOTE,
@@ -262,6 +263,7 @@ gitTest(
       const tags = h.writes.find((w) => w.name === name(a1))!.tags!;
       assertEquals(tags.parentSessionId, SESSION_ID);
       assertEquals(tags.type, undefined, "type comes from the output spec");
+      assertEquals(tags[REDACTION_TAG], REDACTION_VERSION);
       const parentSummary = readAgentSessionSummary(
         h.writes.find((w) => w.name === name(SESSION_ID))!.tags!.summary,
       );
@@ -1422,4 +1424,169 @@ Deno.test("probeIdentity: the login, home folder name and host are masked names"
     [...id.names].sort(),
     ["alice", "alice-home", "box", "box.example.org"],
   );
+});
+
+/** A stored session record holding an address an older redaction missed. */
+function leakedRecord(): Record<string, unknown> {
+  return {
+    schemaVersion: 2,
+    id: "gone",
+    repo: "demo",
+    harness: "claude-code",
+    startedAt: "2026-10-30T10:00:00.000Z",
+    invocation: "interactive",
+    importerVersion: "2026.11.03.1",
+    turns: [{
+      n: 1,
+      start: 0,
+      end: 10,
+      tokens: { input: 1, output: 1, cacheRead: 0, cacheWrite: 0 },
+      calls: [{
+        id: "c1",
+        tool: "Bash",
+        toolKind: "shell",
+        start: 0,
+        end: 10,
+        ok: true,
+        text: "swamp behavior run crm push --input email=bob@3m.com",
+        label: "unlabeled",
+      }],
+    }],
+    findings: [],
+  };
+}
+
+/**
+ * Runs the import method in an empty transcript root, with one stored
+ * record whose transcript is gone. HOME points at the temp dir, so no real
+ * transcripts, rollouts or swamp identity are read.
+ */
+async function importWithStoredRecord(
+  withQueries: boolean,
+  noRoots = false,
+) {
+  const root = await Deno.makeTempDir();
+  const saved = {
+    HOME: Deno.env.get("HOME"),
+    CLAUDE_CONFIG_DIR: Deno.env.get("CLAUDE_CONFIG_DIR"),
+    CODEX_HOME: Deno.env.get("CODEX_HOME"),
+    XDG_CONFIG_HOME: Deno.env.get("XDG_CONFIG_HOME"),
+  };
+  try {
+    Deno.env.set("HOME", root);
+    for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"]) {
+      Deno.env.delete(k);
+    }
+    const projectsDir = join(root, "projects");
+    if (!noRoots) await Deno.mkdir(projectsDir);
+    const NAME = "agent-session-claude-code_gone";
+    const store = new Map<string, Record<string, unknown>>([
+      [NAME, leakedRecord()],
+    ]);
+    const tags = new Map<string, Record<string, string>>([
+      [NAME, { type: "agent-session", repo: "demo" }],
+    ]);
+    const logs: string[] = [];
+    const ctx = {
+      repoDir: root,
+      definition: { name: "sessions" },
+      logger: {
+        info: (m: string) => logs.push(`info ${m}`),
+        warn: (m: string) => logs.push(`warn ${m}`),
+      },
+      writeResource: (
+        _spec: string,
+        name: string,
+        data: Record<string, unknown>,
+        overrides?: { tags?: Record<string, string> },
+      ) => {
+        store.set(name, structuredClone(data));
+        if (overrides?.tags) tags.set(name, overrides.tags);
+        return Promise.resolve({ name } as DataHandle);
+      },
+      readResource: (name: string) => Promise.resolve(store.get(name) ?? null),
+      ...(withQueries
+        ? {
+          queryData: () =>
+            Promise.resolve(
+              [...tags].filter(([, t]) => t.type === "agent-session").map((
+                [name, t],
+              ) => ({ name, tags: t })),
+            ),
+        }
+        : {}),
+    };
+    const args = model.methods.import.arguments.parse({ projectsDir });
+    let dataHandles: DataHandle[] = [];
+    let error: unknown;
+    try {
+      ({ dataHandles } = await model.methods.import.execute(args, ctx));
+    } catch (e) {
+      error = e;
+    }
+    return {
+      dataHandles,
+      error,
+      logs,
+      record: store.get(NAME)!,
+      tags: tags.get(NAME)!,
+    };
+  } finally {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) Deno.env.delete(k);
+      else Deno.env.set(k, v);
+    }
+    await Deno.remove(root, { recursive: true });
+  }
+}
+
+Deno.test("model: import redacts a stored record whose transcript is gone", async () => {
+  const { dataHandles, record, tags } = await importWithStoredRecord(true);
+  const calls = (record as { turns: { calls: { text: string }[] }[] })
+    .turns[0].calls;
+  assertEquals(
+    calls[0].text,
+    "swamp behavior run crm push --input email=‹email›",
+  );
+  assertEquals(tags.repo, "demo");
+  assertEquals(tags[REDACTION_TAG], REDACTION_VERSION);
+  assertEquals(tags.startedAt, "2026-10-30T10:00:00.000Z");
+  assert(
+    dataHandles.some((h) => h.name === "agent-session-claude-code_gone"),
+  );
+});
+
+Deno.test("model: import on a host without data queries leaves stored records and warns", async () => {
+  const { logs, record } = await importWithStoredRecord(false);
+  assertEquals(record, leakedRecord());
+  assert(
+    logs.some((l) => l.startsWith("warn This host offers no data queries")),
+  );
+});
+
+Deno.test("model: import with no transcript root still redacts stored records, and warns instead of failing", async () => {
+  const { dataHandles, error, logs, record, tags } =
+    await importWithStoredRecord(true, true);
+  assertEquals(error, undefined);
+  assert(
+    dataHandles.some((h) => h.name === "agent-session-claude-code_gone"),
+  );
+  assert(
+    logs.some((l) =>
+      l.startsWith("warn No coding-agent transcripts") &&
+      l.endsWith("Stored session records were still redacted again.")
+    ),
+  );
+  const calls = (record as { turns: { calls: { text: string }[] }[] })
+    .turns[0].calls;
+  assertEquals(
+    calls[0].text,
+    "swamp behavior run crm push --input email=‹email›",
+  );
+  assertEquals(tags[REDACTION_TAG], REDACTION_VERSION);
+});
+
+Deno.test("model: import with no transcript root and nothing to redact fails as before", async () => {
+  const { error } = await importWithStoredRecord(false, true);
+  assert(error instanceof NoTranscriptsError);
 });

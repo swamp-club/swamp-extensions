@@ -568,16 +568,25 @@ skipped and writes nothing. Pulling or removing an extension relabels that
 repo's sessions on the next import. A changed one is
 rewritten under the same name, and swamp keeps one version of it. A new
 version of this extension re-imports every session, so a fix reaches records
-already written. A redaction fix reaches only sessions whose transcripts are
-still on disk, and the record's earlier version stays in this repo's data
-until `swamp data gc` runs, so run it after the first import on a new version.
-A session that does not fit the record is reported once and
+already written. A redaction fix also reaches records import cannot rewrite
+from a transcript: once per change to the redaction rules, the import applies
+the current rules to every stored session record written under older ones
+(each carries the version in its `redaction` tag), whether its transcript is
+gone or it was imported on another machine. A record it cannot read is left
+as it was, with a warning naming it. A rewritten record's earlier version
+stays in this repo's data until `swamp data gc` runs, so run it after the
+first import on a new version. It runs even when no transcripts are found
+at all; the import then fails saying so, or, if it redacted any stored
+records, warns instead. A record that changes while being redacted is left
+for the next import. A host with no data queries
+skips this step with a warning. A session that does not fit the record is reported once and
 tried again only when its files or the extension change; one whose files
 could not be read is tried again on the next import. When a subagent's
 transcript is gone, or it is placed under a different parent, the record its
 old id left behind is removed. A session that could not be written is tried
 again next import; the others keep their place. When a session's transcript
-is gone, its records stay but the import stops tracking it. A resumed Codex
+is gone, its records stay, redacted as above, but the import stops tracking
+it. A resumed Codex
 session adds to its rollout, so the next import rewrites it with the new
 turns.
 

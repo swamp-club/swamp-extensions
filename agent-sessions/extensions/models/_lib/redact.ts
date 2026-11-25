@@ -23,6 +23,19 @@ export interface RedactContext {
 
 const REDACTED = "‹redacted›";
 
+/**
+ * The version of the redaction rules, bumped whenever a rule changes (and
+ * only then). A session record carries it in its `redaction` tag; import
+ * re-applies the rules to every stored record whose tag is absent or older,
+ * so one whose transcript is gone is not left holding what an older rule
+ * missed (swamp-club#5069). CalVer, compared part by part as numbers
+ * (2026.11.25.1 is newer than 2026.11.3.1), never as strings.
+ */
+export const REDACTION_VERSION = "2026.11.25.1";
+
+/** Tag key that carries the redaction version a session record was written under. */
+export const REDACTION_TAG = "redaction";
+
 // A heredoc and its body, as the prototype's strip_heredocs matches it: the
 // body is file content, so only the marker and the rest of its line stay. An
 // empty body matches too. `<<<` is a here-string, not a heredoc.
@@ -458,6 +471,12 @@ const WRAPPER_VALUE_OPTIONS: ReadonlyMap<string, ReadonlySet<string>> = new Map(
   ],
 );
 const ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
+// What elision leaves of a comment, so eliding stored text again keeps it: a
+// whole placeholder, or, only where the comment runs to the end of the text,
+// any start of one the cap cut, then its ellipsis (#‹te…, #…).
+const ELIDED = /^‹text, \d+ chars›$/;
+const ELIDED_CUT =
+  /^(?:‹(?:t(?:e(?:x(?:t(?:,(?: (?:\d+(?: (?:c(?:h(?:a(?:r(?:s(?:›)?)?)?)?)?)?)?)?)?)?)?)?)?)?)?…$/;
 const REDIRECT = /^(\d*[<>]{1,2}|&>{1,2})$/;
 const SHORT_CLUSTER = /^-[A-Za-z]+$/;
 
@@ -512,8 +531,13 @@ function freshCommand(): CommandState {
  * well. A quoted string may span lines; one left open runs to the end of the
  * text, so an unbalanced quote is dropped rather than kept. Unquoted words,
  * redirect targets and the commands of `sh -c` are kept: they are targets.
+ * With `stored`, for a record's stored text redacted again, a comment that is
+ * already a placeholder (whole, or cut by the cap) is kept as it is.
  */
-export function elideQuotedText(text: string): string {
+export function elideQuotedText(
+  text: string,
+  options: { readonly stored?: boolean } = {},
+): string {
   let out = "";
   let i = 0;
   const stack: CommandState[] = [];
@@ -611,7 +635,15 @@ export function elideQuotedText(text: string): string {
       endWord();
       let j = i + 1;
       while (j < text.length && text[j] !== "\n") j++;
-      out += j > i + 1 ? `#${placeholder(j - i - 1)}` : "#";
+      const body = text.slice(i + 1, j);
+      // In stored text redacted again, a comment already elided stays. Only
+      // there: a raw command's comment is always elided, whatever it says.
+      out += options.stored &&
+          (ELIDED.test(body) || (j === text.length && ELIDED_CUT.test(body)))
+        ? `#${body}`
+        : j > i + 1
+        ? `#${placeholder(j - i - 1)}`
+        : "#";
       i = j;
       continue;
     }
