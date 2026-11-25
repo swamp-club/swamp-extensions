@@ -52,9 +52,203 @@ const GlobalArgsSchema = z.object({
     description: z.string().optional(),
     value: z.string(),
   })).describe("The variants of the flag").optional(),
-  environments: z.record(z.string(), z.unknown()).describe(
-    "The configuration for the flag in different environments",
-  ).optional(),
+  environments: z.object({
+    production: z.object({
+      active: z.boolean(),
+      reuse: z.object({
+        active: z.boolean(),
+        environment: z.string(),
+      }).optional(),
+      targets: z.record(z.string(), z.unknown()).optional(),
+      pausedOutcome: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      rules: z.array(z.object({
+        id: z.string(),
+        conditions: z.array(z.object({
+          lhs: z.object({
+            type: z.string(),
+          }),
+          cmp: z.enum([
+            "eq",
+            "!eq",
+            "oneOf",
+            "!oneOf",
+            "containsAllOf",
+            "containsAnyOf",
+            "containsNoneOf",
+            "startsWith",
+            "!startsWith",
+            "endsWith",
+            "!endsWith",
+            "contains",
+            "!contains",
+            "ex",
+            "!ex",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "regex",
+            "!regex",
+            "before",
+            "after",
+          ]),
+          rhs: z.object({
+            type: z.enum(["list/inline", "list"]),
+            items: z.array(z.object({
+              label: z.string().optional(),
+              note: z.string().optional(),
+              value: z.number(),
+            })),
+          }).optional(),
+          cmpOptions: z.object({
+            ignoreCase: z.boolean().optional(),
+          }).optional(),
+        })),
+        outcome: z.object({
+          type: z.string(),
+          variantId: z.string(),
+        }),
+      })),
+      fallthrough: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      revision: z.number().optional(),
+    }),
+    preview: z.object({
+      active: z.boolean(),
+      reuse: z.object({
+        active: z.boolean(),
+        environment: z.string(),
+      }).optional(),
+      targets: z.record(z.string(), z.unknown()).optional(),
+      pausedOutcome: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      rules: z.array(z.object({
+        id: z.string(),
+        conditions: z.array(z.object({
+          lhs: z.object({
+            type: z.string(),
+          }),
+          cmp: z.enum([
+            "eq",
+            "!eq",
+            "oneOf",
+            "!oneOf",
+            "containsAllOf",
+            "containsAnyOf",
+            "containsNoneOf",
+            "startsWith",
+            "!startsWith",
+            "endsWith",
+            "!endsWith",
+            "contains",
+            "!contains",
+            "ex",
+            "!ex",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "regex",
+            "!regex",
+            "before",
+            "after",
+          ]),
+          rhs: z.object({
+            type: z.enum(["list/inline", "list"]),
+            items: z.array(z.object({
+              label: z.string().optional(),
+              note: z.string().optional(),
+              value: z.number(),
+            })),
+          }).optional(),
+          cmpOptions: z.object({
+            ignoreCase: z.boolean().optional(),
+          }).optional(),
+        })),
+        outcome: z.object({
+          type: z.string(),
+          variantId: z.string(),
+        }),
+      })),
+      fallthrough: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      revision: z.number().optional(),
+    }),
+    development: z.object({
+      active: z.boolean(),
+      reuse: z.object({
+        active: z.boolean(),
+        environment: z.string(),
+      }).optional(),
+      targets: z.record(z.string(), z.unknown()).optional(),
+      pausedOutcome: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      rules: z.array(z.object({
+        id: z.string(),
+        conditions: z.array(z.object({
+          lhs: z.object({
+            type: z.string(),
+          }),
+          cmp: z.enum([
+            "eq",
+            "!eq",
+            "oneOf",
+            "!oneOf",
+            "containsAllOf",
+            "containsAnyOf",
+            "containsNoneOf",
+            "startsWith",
+            "!startsWith",
+            "endsWith",
+            "!endsWith",
+            "contains",
+            "!contains",
+            "ex",
+            "!ex",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "regex",
+            "!regex",
+            "before",
+            "after",
+          ]),
+          rhs: z.object({
+            type: z.enum(["list/inline", "list"]),
+            items: z.array(z.object({
+              label: z.string().optional(),
+              note: z.string().optional(),
+              value: z.number(),
+            })),
+          }).optional(),
+          cmpOptions: z.object({
+            ignoreCase: z.boolean().optional(),
+          }).optional(),
+        })),
+        outcome: z.object({
+          type: z.string(),
+          variantId: z.string(),
+        }),
+      })),
+      fallthrough: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      revision: z.number().optional(),
+    }),
+  }).optional(),
   seed: z.number().min(0).max(100000).describe(
     "A random seed to prevent split points in different flags from having the same targets",
   ).optional(),
@@ -127,7 +321,203 @@ const InputsSchema = z.object({
     description: z.string().optional(),
     value: z.string(),
   })).optional(),
-  environments: z.record(z.string(), z.unknown()).optional(),
+  environments: z.object({
+    production: z.object({
+      active: z.boolean(),
+      reuse: z.object({
+        active: z.boolean(),
+        environment: z.string(),
+      }).optional(),
+      targets: z.record(z.string(), z.unknown()).optional(),
+      pausedOutcome: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      rules: z.array(z.object({
+        id: z.string(),
+        conditions: z.array(z.object({
+          lhs: z.object({
+            type: z.string(),
+          }),
+          cmp: z.enum([
+            "eq",
+            "!eq",
+            "oneOf",
+            "!oneOf",
+            "containsAllOf",
+            "containsAnyOf",
+            "containsNoneOf",
+            "startsWith",
+            "!startsWith",
+            "endsWith",
+            "!endsWith",
+            "contains",
+            "!contains",
+            "ex",
+            "!ex",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "regex",
+            "!regex",
+            "before",
+            "after",
+          ]),
+          rhs: z.object({
+            type: z.enum(["list/inline", "list"]),
+            items: z.array(z.object({
+              label: z.string().optional(),
+              note: z.string().optional(),
+              value: z.number(),
+            })),
+          }).optional(),
+          cmpOptions: z.object({
+            ignoreCase: z.boolean().optional(),
+          }).optional(),
+        })),
+        outcome: z.object({
+          type: z.string(),
+          variantId: z.string(),
+        }),
+      })),
+      fallthrough: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      revision: z.number().optional(),
+    }),
+    preview: z.object({
+      active: z.boolean(),
+      reuse: z.object({
+        active: z.boolean(),
+        environment: z.string(),
+      }).optional(),
+      targets: z.record(z.string(), z.unknown()).optional(),
+      pausedOutcome: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      rules: z.array(z.object({
+        id: z.string(),
+        conditions: z.array(z.object({
+          lhs: z.object({
+            type: z.string(),
+          }),
+          cmp: z.enum([
+            "eq",
+            "!eq",
+            "oneOf",
+            "!oneOf",
+            "containsAllOf",
+            "containsAnyOf",
+            "containsNoneOf",
+            "startsWith",
+            "!startsWith",
+            "endsWith",
+            "!endsWith",
+            "contains",
+            "!contains",
+            "ex",
+            "!ex",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "regex",
+            "!regex",
+            "before",
+            "after",
+          ]),
+          rhs: z.object({
+            type: z.enum(["list/inline", "list"]),
+            items: z.array(z.object({
+              label: z.string().optional(),
+              note: z.string().optional(),
+              value: z.number(),
+            })),
+          }).optional(),
+          cmpOptions: z.object({
+            ignoreCase: z.boolean().optional(),
+          }).optional(),
+        })),
+        outcome: z.object({
+          type: z.string(),
+          variantId: z.string(),
+        }),
+      })),
+      fallthrough: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      revision: z.number().optional(),
+    }),
+    development: z.object({
+      active: z.boolean(),
+      reuse: z.object({
+        active: z.boolean(),
+        environment: z.string(),
+      }).optional(),
+      targets: z.record(z.string(), z.unknown()).optional(),
+      pausedOutcome: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      rules: z.array(z.object({
+        id: z.string(),
+        conditions: z.array(z.object({
+          lhs: z.object({
+            type: z.string(),
+          }),
+          cmp: z.enum([
+            "eq",
+            "!eq",
+            "oneOf",
+            "!oneOf",
+            "containsAllOf",
+            "containsAnyOf",
+            "containsNoneOf",
+            "startsWith",
+            "!startsWith",
+            "endsWith",
+            "!endsWith",
+            "contains",
+            "!contains",
+            "ex",
+            "!ex",
+            "gt",
+            "gte",
+            "lt",
+            "lte",
+            "regex",
+            "!regex",
+            "before",
+            "after",
+          ]),
+          rhs: z.object({
+            type: z.enum(["list/inline", "list"]),
+            items: z.array(z.object({
+              label: z.string().optional(),
+              note: z.string().optional(),
+              value: z.number(),
+            })),
+          }).optional(),
+          cmpOptions: z.object({
+            ignoreCase: z.boolean().optional(),
+          }).optional(),
+        })),
+        outcome: z.object({
+          type: z.string(),
+          variantId: z.string(),
+        }),
+      })),
+      fallthrough: z.object({
+        type: z.string(),
+        variantId: z.string(),
+      }),
+      revision: z.number().optional(),
+    }),
+  }).optional(),
   seed: z.number().min(0).max(100000).optional(),
   description: z.string().optional(),
   state: z.enum(["active", "archived"]).optional(),
@@ -143,7 +533,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Flags. Registered at `@swamp/vercel/feature-flags/flags`. */
 export const model = {
   type: "@swamp/vercel/feature-flags/flags",
-  version: "2026.10.23.1",
+  version: "2026.11.25.1",
   upgrades: [
     {
       toVersion: "2026.08.02.2",
@@ -240,6 +630,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.25.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -278,10 +673,10 @@ export const model = {
         const endpoint = "/v1/projects/" +
           encodeURIComponent(g.projectIdOrName) + "/feature-flags/flags";
         const body: Record<string, unknown> = {};
+        if (g.environments !== undefined) body.environments = g.environments;
         if (g.resourceSlug !== undefined) body.slug = g.resourceSlug;
         if (g.kind !== undefined) body.kind = g.kind;
         if (g.variants !== undefined) body.variants = g.variants;
-        if (g.environments !== undefined) body.environments = g.environments;
         if (g.seed !== undefined) body.seed = g.seed;
         if (g.description !== undefined) body.description = g.description;
         if (g.state !== undefined) body.state = g.state;

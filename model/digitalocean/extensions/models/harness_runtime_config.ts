@@ -162,6 +162,7 @@ const ResourceSchema = z.object({
         provider: z.string().optional(),
         ref: z.string().optional(),
         value: z.string().optional(),
+        actor: z.string().optional(),
         env: z.boolean().optional(),
       })).optional(),
       defaults: z.object({
@@ -217,7 +218,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean harness runtime config. Registered at `@swamp/digitalocean/harness-runtime-config`. */
 export const model = {
   type: "@swamp/digitalocean/harness-runtime-config",
-  version: "2026.11.18.1",
+  version: "2026.11.25.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.25.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

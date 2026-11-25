@@ -59,6 +59,7 @@ const SourceConfigurationSchema = z.object({
     "LOGICAL_MODEL",
     "MODELIZE_IT",
     "AWS_DISCOVERY_COLLECTOR",
+    "MIGRATION_PLANNING_ARTIFACTS",
   ]).describe("The source environment type."),
   SourceS3Configuration: SourceS3ConfigurationSchema.describe(
     "S3 configuration for source network data.",
@@ -288,7 +289,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MGN NetworkMigrationDefinition. Registered at `@swamp/aws/mgn/network-migration-definition`. */
 export const model = {
   type: "@swamp/aws/mgn/network-migration-definition",
-  version: "2026.11.24.1",
+  version: "2026.11.25.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -313,6 +314,11 @@ export const model = {
     {
       toVersion: "2026.11.24.1",
       description: "Added: VpcProvisioningStrategy, CidrMappings",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.25.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

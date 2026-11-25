@@ -28,7 +28,7 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, tryRead } from "./_lib/vercel.ts";
+import { create, listAll, read, tryRead } from "./_lib/vercel.ts";
 
 const GlobalArgsSchema = z.object({
   teamId: z.string().optional().describe("Vercel team ID"),
@@ -64,7 +64,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Token. Registered at `@swamp/vercel/edge-config/token`. */
 export const model = {
   type: "@swamp/vercel/edge-config/token",
-  version: "2026.10.23.1",
+  version: "2026.11.25.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -126,6 +126,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.25.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -133,6 +138,16 @@ export const model = {
     state: {
       description: "Token resource state",
       schema: ResourceSchema,
+      lifetime: "infinite",
+      garbageCollection: 10,
+    },
+    lookupResult: {
+      description: "Outcome of the most recent lookup",
+      schema: z.object({
+        found: z.boolean(),
+        filters: z.record(z.string(), z.string()),
+        id: z.string().optional(),
+      }),
       lifetime: "infinite",
       garbageCollection: 10,
     },
@@ -191,6 +206,95 @@ export const model = {
           result,
         );
         return { dataHandles: [handle] };
+      },
+    },
+    lookup: {
+      description:
+        "Look up an existing Token by matching global argument values and import it into state",
+      arguments: z.object({
+        allowMissing: z.boolean().optional().describe(
+          "Succeed and record found: false in lookupResult when nothing matches, instead of failing",
+        ),
+      }),
+      execute: async (args: { allowMissing?: boolean }, context: any) => {
+        const g = context.globalArgs;
+        const endpoint = "/v1/global-config/" +
+          encodeURIComponent(g.edgeConfigId) + "/token";
+        const filters: [string, string][] = [];
+        if (g.label !== undefined) filters.push(["label", String(g.label)]);
+        if (g.createdAt !== undefined) {
+          filters.push(["createdAt", String(g.createdAt)]);
+        }
+        if (g.id !== undefined) filters.push(["id", String(g.id)]);
+        if (g.partialToken !== undefined) {
+          filters.push(["partialToken", String(g.partialToken)]);
+        }
+        if (filters.length === 0) {
+          throw new Error(
+            "At least one global argument must be set to filter by",
+          );
+        }
+        const items = await listAll(endpoint, "none", { token: g.token }, {
+          teamId: g.teamId,
+          slug: g.slug,
+        }, undefined);
+        const matches = items.filter((item) => {
+          for (const [key, val] of filters) {
+            if (String((item as Record<string, unknown>)[key]) !== val) {
+              return false;
+            }
+          }
+          return true;
+        });
+        const resultName = `lookup-${
+          (g.label?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, "")
+        }`;
+        if (matches.length === 0) {
+          if (args.allowMissing) {
+            const missHandle = await context.writeResource(
+              "lookupResult",
+              resultName,
+              { found: false, filters: Object.fromEntries(filters) },
+            );
+            return { dataHandles: [missHandle] };
+          }
+          const filterDesc = filters.map(([k, v]) =>
+            `${k}=${JSON.stringify(v)}`
+          ).join(", ");
+          throw new Error(`No token found matching filters: ${filterDesc}`);
+        }
+        if (matches.length > 1) {
+          const filterDesc = filters.map(([k, v]) =>
+            `${k}=${JSON.stringify(v)}`
+          ).join(", ");
+          throw new Error(
+            `Expected exactly 1 match, found ${matches.length} for filters: ${filterDesc}`,
+          );
+        }
+        const result = matches[0] as ResourceData;
+        const instanceName =
+          (g.label?.toString() ?? result.id?.toString() ?? "current").replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        const resultHandle = await context.writeResource(
+          "lookupResult",
+          resultName,
+          {
+            found: true,
+            filters: Object.fromEntries(filters),
+            id: result.id?.toString(),
+          },
+        );
+        return { dataHandles: [handle, resultHandle] };
       },
     },
     adopt: {

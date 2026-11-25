@@ -36,7 +36,7 @@ const GlobalArgsSchema = z.object({
     "Vercel team slug (alternative to teamId)",
   ),
   projectIdOrName: z.string().describe("The project id or name"),
-  sdkKeyType: z.enum(["server", "mobile", "client"]).optional(),
+  sdkKeyType: z.enum(["server"]).optional(),
   environment: z.string().optional(),
   label: z.string().optional(),
   token: z.string().meta({ sensitive: true }).describe(
@@ -65,7 +65,7 @@ const InputsSchema = z.object({
   teamId: z.string().optional(),
   slug: z.string().optional(),
   projectIdOrName: z.string().optional(),
-  sdkKeyType: z.enum(["server", "mobile", "client"]).optional(),
+  sdkKeyType: z.enum(["server"]).optional(),
   environment: z.string().optional(),
   label: z.string().optional(),
   token: z.string().meta({ sensitive: true }).optional(),
@@ -74,7 +74,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Sdk Keys. Registered at `@swamp/vercel/feature-flags/sdk-keys`. */
 export const model = {
   type: "@swamp/vercel/feature-flags/sdk-keys",
-  version: "2026.10.23.1",
+  version: "2026.11.25.1",
   upgrades: [
     {
       toVersion: "2026.08.02.2",
@@ -143,6 +143,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.25.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

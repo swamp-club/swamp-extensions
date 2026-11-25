@@ -126,6 +126,7 @@ const GlobalArgsSchema = z.object({
 
 const ResourceSchema = z.object({
   allowFallbackFromFast: z.boolean().nullable().optional(),
+  autoRouterDefaultVersion: z.number().nullable().optional(),
   baseUrl: z.string().nullable().optional(),
   byokCredentialIds: z.array(z.string()).nullable().optional(),
   caching: z.string().nullable().optional(),
@@ -158,6 +159,7 @@ const ResourceSchema = z.object({
   selector: z.string().nullable().optional(),
   selectorOptions: z.object({
     cost: z.record(z.string(), z.unknown()).optional(),
+    intelligence: z.record(z.string(), z.unknown()).optional(),
     tps: z.record(z.string(), z.unknown()).optional(),
     ttft: z.record(z.string(), z.unknown()).optional(),
   }).nullable().optional(),
@@ -228,7 +230,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Virtual Model Configs. Registered at `@swamp/vercel/ai-gateway/virtual-model-configs`. */
 export const model = {
   type: "@swamp/vercel/ai-gateway/virtual-model-configs",
-  version: "2026.11.17.1",
+  version: "2026.11.25.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.25.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -402,6 +411,12 @@ export const model = {
         }
         if (g.virtualModelSlug !== undefined) {
           filters.push(["virtualModelSlug", String(g.virtualModelSlug)]);
+        }
+        if (g.autoRouterDefaultVersion !== undefined) {
+          filters.push([
+            "autoRouterDefaultVersion",
+            String(g.autoRouterDefaultVersion),
+          ]);
         }
         if (g.baseUrl !== undefined) {
           filters.push(["baseUrl", String(g.baseUrl)]);

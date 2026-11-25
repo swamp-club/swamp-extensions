@@ -651,9 +651,13 @@ const ResourceSchema = z.object({
       direction: z.string().optional(),
     }).optional(),
     buildMachineSelection: z.string().optional(),
-    buildMachineType: z.string().optional(),
     buildQueue: z.object({
       configuration: z.string().optional(),
+    }).optional(),
+    elasticBuildMachine: z.object({
+      cores: z.number().optional(),
+      label: z.string().optional(),
+      memory: z.number().optional(),
     }).optional(),
     elasticConcurrencyEnabled: z.boolean().optional(),
     enableFunctionsBeta: z.boolean().optional(),
@@ -663,11 +667,7 @@ const ResourceSchema = z.object({
     functionDefaultTimeout: z.number().optional(),
     functionZeroConfigFailover: z.boolean().optional(),
     isNSNBDisabled: z.boolean().optional(),
-    elasticBuildMachine: z.object({
-      cores: z.number().optional(),
-      label: z.string().optional(),
-      memory: z.number().optional(),
-    }).optional(),
+    buildMachineType: z.string().optional(),
   }).nullable().optional(),
   deploymentExpiration: z.object({
     deploymentsToKeep: z.number().optional(),
@@ -1253,9 +1253,13 @@ const ResourceSchema = z.object({
       direction: z.string().optional(),
     }).optional(),
     buildMachineSelection: z.string().optional(),
-    buildMachineType: z.string().optional(),
     buildQueue: z.object({
       configuration: z.string().optional(),
+    }).optional(),
+    elasticBuildMachine: z.object({
+      cores: z.number().optional(),
+      label: z.string().optional(),
+      memory: z.number().optional(),
     }).optional(),
     elasticConcurrencyEnabled: z.boolean().optional(),
     enableFunctionsBeta: z.boolean().optional(),
@@ -1265,11 +1269,7 @@ const ResourceSchema = z.object({
     functionDefaultTimeout: z.number().optional(),
     functionZeroConfigFailover: z.boolean().optional(),
     isNSNBDisabled: z.boolean().optional(),
-    elasticBuildMachine: z.object({
-      cores: z.number().optional(),
-      label: z.string().optional(),
-      memory: z.number().optional(),
-    }).optional(),
+    buildMachineType: z.string().optional(),
   }).nullable().optional(),
   rollbackDescription: z.object({
     createdAt: z.number().optional(),
@@ -1777,7 +1777,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Vercel Projects. Registered at `@swamp/vercel/projects/projects`. */
 export const model = {
   type: "@swamp/vercel/projects/projects",
-  version: "2026.11.18.1",
+  version: "2026.11.25.1",
   upgrades: [
     {
       toVersion: "2026.08.02.1",
@@ -2081,6 +2081,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.25.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
