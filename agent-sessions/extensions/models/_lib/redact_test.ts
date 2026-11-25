@@ -121,6 +121,172 @@ Deno.test("redact: emails are masked", () => {
   );
 });
 
+// Every shape an address can take in a call target is masked, wherever it
+// sits in the command (swamp-club#4508).
+Deno.test("redact: emails of every shape are masked", () => {
+  const shapes = [
+    "jane@example.com",
+    "jane_doe@example.com",
+    // A domain whose first label starts with a digit.
+    "bob@3m.com",
+    "ops@1password.com",
+    "x@8x8.com",
+    "jane@123mail.com",
+    // Non-ASCII local parts and domains, precomposed and decomposed.
+    "josé@example.com",
+    "josé@example.com",
+    "jane@exämple.de",
+    "jane@пример.рф",
+    "jane@xn--80ak6aa92e.com",
+    // A TLD in punycode, or written with vowel signs (combining marks).
+    "jane@example.xn--p1ai",
+    "jane@example.भारत",
+    "jane@example.இந்தியா",
+    // An encoded or escaped at sign.
+    "jane%40example.com",
+    "jane%2Btag%40example.com",
+    "JANE%40EXAMPLE.COM",
+    "jane\\@example.com",
+    "jane\\\\@example.com",
+    // Other ways to write an at sign.
+    "jane%2540example.com",
+    "jane&#64;example.com",
+    "jane&#x40;example.com",
+    "jane\\u0040example.com",
+    "jane＠example.com",
+    // Punctuation inside a local part.
+    "mary.o'neil@example.com",
+    "a&b@example.com",
+    "a~b@example.com",
+    "a!b@example.com",
+    "a#b@example.com",
+    // A quoted local part.
+    '"jane doe"@example.com',
+  ];
+  for (const addr of shapes) {
+    assertEquals(
+      redact(`swamp behavior run crm push --input email=${addr}`, CTX),
+      "swamp behavior run crm push --input email=‹email›",
+      addr,
+    );
+    assertEquals(
+      redact(`for e in ${addr} kim@example.org; do echo $e; done`, CTX),
+      "for e in ‹email› ‹email›; do echo $e; done",
+      addr,
+    );
+  }
+  assertEquals(
+    redact("curl 'https://x/api?email=jane%40example.com&n=1'", CTX),
+    "curl 'https://x/api?email=‹email›&n=1'",
+  );
+});
+
+Deno.test("redact: a login at an IP address is masked in every shape", () => {
+  assertEquals(
+    redact("mail jane@[192.168.0.1] bob@[IPv6:2001:db8::1]", CTX),
+    "mail ‹email› ‹email›",
+  );
+  assertEquals(
+    redact("ssh josé@10.0.0.1 jane%40[10.0.0.1] jane\\@10.0.0.1", CTX),
+    "ssh ‹email› ‹email› ‹email›",
+  );
+  // A word in brackets is not an IP literal.
+  assertEquals(redact("echo foo@[cafe]", CTX), "echo foo@[cafe]");
+});
+
+Deno.test("callText: every address in one shell command is masked", () => {
+  assertEquals(
+    claudeText("Bash", {
+      command:
+        "for e in alice@example.com bob@3m.com josé@example.com; do swamp behavior run crm push --input email=$e --input cc=ops@1password.com; done",
+    }, CTX).text,
+    "for e in ‹email› ‹email› ‹email›; do swamp behavior run crm push --input email=$e --input cc=‹email›; done",
+  );
+});
+
+Deno.test("redact: the email mask keeps quotes, keys and a sentence's dot", () => {
+  assertEquals(
+    redact("swamp x --input 'email=jane@example.com'", CTX),
+    "swamp x --input 'email=‹email›'",
+  );
+  assertEquals(
+    redact(`notify "jane@example.com" 'bob@3m.com'`, CTX),
+    `notify "‹email›" '‹email›'`,
+  );
+  assertEquals(redact("mail jane@example.com.", CTX), "mail ‹email›.");
+  // A hyphen after the address, as in a branch name, ends it.
+  assertEquals(
+    redact("git checkout -b jane@example.com-fix", CTX),
+    "git checkout -b ‹email›-fix",
+  );
+  assertEquals(
+    redact("git push origin jane@mail.example.com-x", CTX),
+    "git push origin ‹email›-x",
+  );
+  // So do an underscore or a digit, as in a file name.
+  assertEquals(
+    redact("ls export_jane@example.com_v2 bob@example.com2", CTX),
+    "ls ‹email›_v2 ‹email›2",
+  );
+});
+
+Deno.test("redact: a quoted local part never spans two quoted arguments", () => {
+  for (
+    const s of [
+      `curl -H "Content-Type: application/json" -d "@body.json" https://x`,
+      `swamp x --title "Fix it" --input-file "@plan.md"`,
+      `az rest --url "https://x/" --body "@body.json"`,
+    ]
+  ) {
+    assertEquals(redact(s, CTX), s);
+  }
+  assertEquals(
+    redact(`mail --to "jane doe"@example.com`, CTX),
+    "mail --to ‹email›",
+  );
+  // After a quote, a bracket, a semicolon or an escaped quote too.
+  assertEquals(
+    redact(`mail '"jane doe"@example.com'`, CTX),
+    "mail '‹email›'",
+  );
+  assertEquals(redact(`["jane"@example.com]`, CTX), "[‹email›]");
+  assertEquals(redact(`x;"j"@example.com`, CTX), "x;‹email›");
+  assertEquals(
+    redact('\\"jane\\"@example.com', CTX),
+    "\\‹email›",
+  );
+});
+
+Deno.test("redact: refs and specifiers ending in a number are not emails", () => {
+  for (
+    const s of [
+      "npm i foo@1.2.3-beta.1",
+      "uses: actions/checkout@v4",
+      "git show HEAD@{1}",
+      "docker pull image@sha256:abc",
+      "npx foo@latest",
+    ]
+  ) {
+    assertEquals(redact(s, CTX), s);
+  }
+  // A version whose last part is all letters reads as an email. Masking it
+  // costs only readability; a missed address would be a leak.
+  assertEquals(redact("npm i foo@1.0.0-rc.alpha", CTX), "npm i ‹email›");
+});
+
+Deno.test("redact: the email rule stays fast on long runs of address characters", () => {
+  // The rule is quadratic on a long run with no at sign, as it was before
+  // swamp-club#4508 (tens of milliseconds at the redaction input bound); the
+  // bound only catches a regression far beyond that.
+  for (
+    const s of ["a".repeat(4000), "%".repeat(4000), "a@".repeat(2000)]
+  ) {
+    const start = performance.now();
+    redact(s, CTX);
+    assert(performance.now() - start < 2000);
+  }
+});
+
 Deno.test("stripHeredocs: drops the body and keeps the rest of the line", () => {
   const cmd = "cat > f.yaml <<'EOF' && echo done\nsecret body\nmore\nEOF\nls";
   assertEquals(stripHeredocs(cmd), "cat > f.yaml <<EOF … EOF && echo done\nls");

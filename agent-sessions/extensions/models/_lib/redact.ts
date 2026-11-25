@@ -132,13 +132,43 @@ const PROVIDER_TOKEN =
 // /home/alicebob is not the cwd or the home it starts with.
 const PATH_END = "(?![\\w.-])";
 
-// The domain must start with a letter and end in a letter TLD, so a versioned
-// specifier such as zod@4.6.7 or @std/path@1.1.4 is not an email.
-const EMAIL = /[\w.+-]+@[A-Za-z][\w-]*(?:\.[\w-]+)*\.[A-Za-z]{2,}\b/g;
+// An email in any script (swamp-club#4508). A local part is a run of letters,
+// marks and digits in any script and ._%+-, with ' & ~ ! # allowed between
+// two of them (mary.o'neil). It leaves out quotes, = and /, so a quoted
+// address keeps its quotes and email=<address> keeps its key. A quoted local
+// part ("jane doe") must not follow a local-part character, and its text must
+// neither start nor end with a space, so it never runs from one quoted
+// argument's closing quote to the next one's opening quote.
+const LOCAL_CHAR = String.raw`[\p{L}\p{M}\p{N}._%+-]`;
+const EMAIL_LOCAL = String
+  .raw`(?:(?<!${LOCAL_CHAR})"(?:[^"\s]|[^"\s][^"\n]{0,62}[^"\s])"|${LOCAL_CHAR}+(?:['&~!#]${LOCAL_CHAR}+)*)`;
+// An at sign: plain, escaped by backslashes (\@), URL-encoded once or more
+// (%40, %2540), an HTML entity (&#64;, &#x40;), a \u0040 escape, or
+// fullwidth (＠).
+const EMAIL_AT = String
+  .raw`(?:\\*@|%(?:25)*40|&#(?:0*64|x0*40);|\\+u0040|[＠﹫])`;
+// The domain's labels may start with a digit (3m.com), but its TLD is
+// punycode or a letter then letters and marks (.com, .рф, .भारत). That TLD is
+// what keeps a versioned specifier such as zod@4.6.7 or @std/path@1.1.4 from
+// reading as an email. A hyphen, an underscore or a digit may follow the TLD,
+// as in a branch named jane@example.com-fix or a file named
+// export_jane@example.com_v2.
+const EMAIL_LABEL = String.raw`[\p{L}\p{M}\p{N}_-]+`;
+const EMAIL = new RegExp(
+  String
+    .raw`${EMAIL_LOCAL}${EMAIL_AT}(?:${EMAIL_LABEL}\.)+(?:xn--[a-z0-9-]+|\p{L}[\p{L}\p{M}]+)(?![\p{L}\p{M}])`,
+  "giu",
+);
 
-// A login at an IP address (ssh user@10.0.2.2), which names a local user as
-// an email names a person.
-const USER_AT_IP = /[\w.+-]+@(?:\d{1,3}\.){3}\d{1,3}\b/g;
+// A login at an IP address (ssh user@10.0.2.2), bare or as a bracketed
+// literal (user@[192.168.0.1], user@[IPv6:2001:db8::1]), which names a local
+// user as an email names a person. Its local part and at sign are an email's;
+// a bracketed literal holds a dot or a colon, so foo@[cafe] is kept.
+const USER_AT_IP = new RegExp(
+  String
+    .raw`${EMAIL_LOCAL}${EMAIL_AT}(?:(?:\d{1,3}\.){3}\d{1,3}\b|\[(?:IPv6:)?[0-9A-F]*[.:][0-9A-F:.]*\])`,
+  "giu",
+);
 
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

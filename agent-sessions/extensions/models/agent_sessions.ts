@@ -71,7 +71,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.14.3";
+export const VERSION = "2026.11.25.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -169,7 +169,7 @@ interface MethodContext extends ImportContext {
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.14.3",
+  version: "2026.11.25.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -229,6 +229,12 @@ export const model = {
       toVersion: "2026.11.14.3",
       description:
         "compare writes comparison v3: the model tokens of a run's agent-runner steps, the latest successful run beside the first, build cost across later fixing sessions, and occurrences with no calls reported apart; a prompt unit's chore time counts overlapping calls once; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.25.1",
+      description:
+        "Mask emails in every shape a call can hold: domains starting with a digit, non-ASCII addresses, escaped or URL-encoded at signs, quoted local parts and logins at a bracketed IP; every session is imported again once, rewriting records that held one (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

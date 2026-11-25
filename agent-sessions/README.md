@@ -451,12 +451,14 @@ The target is redacted before it is written:
 | `-u` credentials, passwords in URLs, `-p` passwords for mysql, `docker login` and `sshpass`, here-strings (`<<< x`) | `curl -u ‹redacted›` |
 | Positional secrets: `configure set <secret-name> x`, `config set …:_authToken x`, `gh secret set NAME --body x`, every `k=v` of `vault kv put` / `vault write` | `aws configure set aws_secret_access_key ‹redacted›` |
 | Known token shapes (`ghp_`, `github_pat_`, `sk-ant-`, `sk-`, `xox?-`, `AKIA`, `glpat-`) | `‹redacted›` |
-| Emails, and logins at an IP address (`user@` and an IPv4 address) | `‹email›` |
+| Emails in any script, including domains that start with a digit (`bob@3m.com`), non-ASCII addresses, punctuation inside the name (`mary.o'neil@`), quoted names (`"jane doe"@`), and an at sign written escaped, encoded or fullwidth (`\@`, `%40`, `%2540`, `&#64;`, `\u0040`, `＠`); logins at an IP address in the same shapes (`user@` and an IPv4 address, or a bracketed IP literal) | `‹email›` |
 | Heredoc bodies, empty or left unterminated too | `<<EOF … EOF` |
 | Quoted free text in a shell command: `git commit`/`git tag` `-m` and `--message`; `gh` `--body`, `--title` and `--notes`; `python -c`, `node -e`/`--eval`/`-p`, `deno eval`, `ruby -e`, `perl -e`; every quoted argument of `echo` and `printf`. A quote left open drops the rest of the command. The commands of `sh -c` are kept | `git commit -m ‹text, 27 chars›` |
 
 A versioned specifier such as `zod@4.6.7` or `jsr:@std/path@1.1.4` is not an
-email, and is kept.
+email, and is kept: an address's domain must end in letters. A version that
+does end in letters, such as `foo@1.0.0-rc.alpha`, is masked. A login at a
+host name with no domain (`deploy@prod-db`) is not an email, and is kept.
 
 ### What a call's text can still contain
 
@@ -566,7 +568,10 @@ skipped and writes nothing. Pulling or removing an extension relabels that
 repo's sessions on the next import. A changed one is
 rewritten under the same name, and swamp keeps one version of it. A new
 version of this extension re-imports every session, so a fix reaches records
-already written. A session that does not fit the record is reported once and
+already written. A redaction fix reaches only sessions whose transcripts are
+still on disk, and the record's earlier version stays in this repo's data
+until `swamp data gc` runs, so run it after the first import on a new version.
+A session that does not fit the record is reported once and
 tried again only when its files or the extension change; one whose files
 could not be read is tried again on the next import. When a subagent's
 transcript is gone, or it is placed under a different parent, the record its
