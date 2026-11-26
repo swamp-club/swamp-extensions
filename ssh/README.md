@@ -313,7 +313,8 @@ that probe succeeds (key exchange and authentication), records the presented key
 as a new `hostKeyPin` version with `previousFingerprints`, logs old and new
 fingerprints, and closes the host's existing ControlMaster so no later call
 multiplexes over a connection authenticated under the old key. It also replaces
-an unreadable pin.
+an unreadable pin. The probe runs `exit 0`, which every remote login shell
+accepts — POSIX shells and Windows OpenSSH's `cmd.exe` and PowerShell alike.
 
 **First contact is trust-on-first-use.** The call that pins a host runs its
 command against whatever key the host presented — that is what tofu means; use

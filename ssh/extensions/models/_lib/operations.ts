@@ -1729,12 +1729,22 @@ export async function runCollectHostPublicKey(
 // ---------------------------------------------------------------------------
 
 /**
+ * The remote command repin runs to prove key exchange and authentication
+ * succeeded. ssh hands it verbatim to the remote login shell, so it must exit
+ * 0 in every shell a host might have: `exit 0` does in sh, bash, zsh, fish,
+ * cmd.exe and PowerShell. `true` does not exist in cmd.exe or PowerShell, so
+ * on a Windows OpenSSH host the probe exited 1 and the new pin was discarded
+ * (swamp-club #4910).
+ */
+const REPIN_PROBE_COMMAND = "exit 0";
+
+/**
  * Replace the tofu pin of each selected host with the key it presents now.
  * The only way a pin changes — a mismatch on a normal call fails closed.
  *
- * Connects with accept-new against an empty per-call file and runs `true`,
- * bypassing ControlMaster so an existing master cannot answer for the key
- * being re-pinned. Writes a new hostKeyPin version that records the previous
+ * Connects with accept-new against an empty per-call file and runs
+ * {@link REPIN_PROBE_COMMAND}, bypassing ControlMaster so an existing master
+ * cannot answer for the key being re-pinned. Writes a new hostKeyPin version that records the previous
  * fingerprints.
  */
 export async function runRepin(
@@ -1761,7 +1771,7 @@ export async function runRepin(
       const actx = await argvContextFor(g, host, args.env, prepared);
       plans.push({
         host,
-        argv: buildExecArgv(host, "true", {
+        argv: buildExecArgv(host, REPIN_PROBE_COMMAND, {
           ...actx,
           controlPath: undefined,
           noMultiplex: true,

@@ -1289,6 +1289,75 @@ Deno.test("repin: a probe that fails auth does not replace the pin", async () =>
   }
 });
 
+/** The remote command of an ssh request: its last argv element. */
+function remoteCommand(req: ExecRequest): string | undefined {
+  return req.args.at(-1);
+}
+
+Deno.test("repin: persists the new pin on a host whose shell is cmd.exe (swamp-club #4910)", async () => {
+  const pin = await pinFor("10.0.0.1", 22, KEY_A_B64);
+  const h = harness(fleet({ hostKeyPolicy: "tofu" }), {
+    [pin.name]: pin.data,
+  });
+  const inner = acceptNew(KEY_B_B64);
+  // Windows OpenSSH runs the remote command under cmd.exe, which has no
+  // `true` command; its builtins (such as `exit`) work.
+  setExecutor(async (req) => {
+    await inner(req);
+    if (remoteCommand(req) === "true") {
+      return {
+        code: 1,
+        signal: null,
+        stdout: "",
+        stderr:
+          "'true' is not recognized as an internal or external command,\r\n" +
+          "operable program or batch file.\r\n",
+      };
+    }
+    return ok();
+  });
+  try {
+    await model.methods.repin.execute(
+      model.methods.repin.arguments.parse({ hosts: "all" }),
+      h.ctx,
+    );
+    const write = h.writes.find((w) => w.specName === "hostKeyPin")!;
+    assertEquals(
+      (write.data.keys as { fingerprint: string }[])[0].fingerprint,
+      await computeFingerprint(KEY_B_B64),
+    );
+    assertEquals(write.data.previousFingerprints, [
+      await computeFingerprint(KEY_A_B64),
+    ]);
+    assert(h.warns.some((w) => w.includes("repinned")));
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("repin: probes with `exit 0`, which every remote shell runs (swamp-club #4910)", async () => {
+  const pin = await pinFor("10.0.0.1", 22, KEY_A_B64);
+  const h = harness(fleet({ hostKeyPolicy: "tofu" }), {
+    [pin.name]: pin.data,
+  });
+  const requests: ExecRequest[] = [];
+  setExecutor(acceptNew(KEY_B_B64, requests));
+  try {
+    await model.methods.repin.execute(
+      model.methods.repin.arguments.parse({ hosts: "all" }),
+      h.ctx,
+    );
+    // Pinned to the literal: a POSIX-only probe (`true`, `:`) would break
+    // repin on Windows hosts again.
+    const probes = requests.filter((r) =>
+      opt(r, "StrictHostKeyChecking") === "accept-new"
+    );
+    assertEquals(probes.map(remoteCommand), ["exit 0"]);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
 Deno.test("identityContent agent: warns when it overrides a configured identityAgent", async () => {
   const h = harness(
     fleet({ identityContent: PEM_1, identityAgent: "/run/user/agent.sock" }),

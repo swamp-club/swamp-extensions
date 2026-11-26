@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/ssh"
-version: "2026.11.15.2"
+version: "2026.11.26.1"
 license: "AGPL-3.0-or-later"
 description: |
   Run commands, copy files, and open port forwards across a declared set of
