@@ -82,7 +82,7 @@ const InputsSchema = z.object({});
 /** Swamp extension model for a Tailscale user. Registered at `@swamp/tailscale/user`. */
 export const model = {
   type: "@swamp/tailscale/user",
-  version: "2026.10.23.1",
+  version: "2026.11.26.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -91,6 +91,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.26.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -223,7 +228,7 @@ export const model = {
           "billing-admin",
           "auditor",
         ]).describe(
-          "The role of the user. Learn more about [user roles](/docs/reference/user-roles).",
+          "The role of the user. Learn more about [user roles](/docs/reference/user-roles).\nA pending user cannot be made the owner until they are approved.",
         ).optional(),
       }),
       execute: async (args: { id?: string; role?: string }, context: any) => {

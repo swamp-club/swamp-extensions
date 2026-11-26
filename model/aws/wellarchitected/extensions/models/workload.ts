@@ -73,6 +73,9 @@ const GlobalArgsSchema = z.object({
   NonAwsRegions: z.array(z.string().min(3).max(25)).describe(
     "The list of non-Amazon Web Services Regions associated with the workload.",
   ).optional(),
+  PillarPriorities: z.array(z.string().min(1).max(64)).describe(
+    "The priorities of the pillars, which are used to order items in the improvement plan. Each pillar is represented by its pillar ID.",
+  ).optional(),
   ArchitecturalDesign: z.string().max(2048).regex(
     new RegExp("^(|(https?|ftp):\\/\\/[^\\s/$.?#].[^\\s]*)$"),
   ).describe("The URL of the architectural design for the workload.")
@@ -101,6 +104,14 @@ const GlobalArgsSchema = z.object({
       "The mode to use for identifying resources associated with the workload.",
     ).optional(),
   }).describe("Discovery configuration associated to the workload.").optional(),
+  ProfileArns: z.array(
+    z.string().min(0).max(2084).regex(
+      new RegExp(
+        "^arn:aws[-a-z]*:wellarchitected:[a-z]{2}(-gov)?-[a-z]+-\\d:\\d{12}:profile/[a-z0-9]+$",
+      ),
+    ),
+  ).describe("The list of profile ARNs associated with the workload.")
+    .optional(),
   Tags: z.array(z.object({
     Key: z.string().min(1).max(128),
     Value: z.string().min(0).max(256),
@@ -116,6 +127,7 @@ const StateSchema = z.object({
   AccountIds: z.array(z.string()).optional(),
   AwsRegions: z.array(z.string()).optional(),
   NonAwsRegions: z.array(z.string()).optional(),
+  PillarPriorities: z.array(z.string()).optional(),
   ArchitecturalDesign: z.string().optional(),
   ReviewOwner: z.string().optional(),
   IndustryType: z.string().optional(),
@@ -127,6 +139,7 @@ const StateSchema = z.object({
     TrustedAdvisorIntegrationStatus: z.string(),
     WorkloadResourceDefinition: z.array(z.string()),
   }).partial().optional(),
+  ProfileArns: z.array(z.string()).optional(),
   Tags: z.array(
     z.object({
       Key: z.string(),
@@ -162,6 +175,9 @@ const InputsSchema = z.object({
   NonAwsRegions: z.array(z.string().min(3).max(25)).describe(
     "The list of non-Amazon Web Services Regions associated with the workload.",
   ).optional(),
+  PillarPriorities: z.array(z.string().min(1).max(64)).describe(
+    "The priorities of the pillars, which are used to order items in the improvement plan. Each pillar is represented by its pillar ID.",
+  ).optional(),
   ArchitecturalDesign: z.string().max(2048).regex(
     new RegExp("^(|(https?|ftp):\\/\\/[^\\s/$.?#].[^\\s]*)$"),
   ).describe("The URL of the architectural design for the workload.")
@@ -190,6 +206,14 @@ const InputsSchema = z.object({
       "The mode to use for identifying resources associated with the workload.",
     ).optional(),
   }).describe("Discovery configuration associated to the workload.").optional(),
+  ProfileArns: z.array(
+    z.string().min(0).max(2084).regex(
+      new RegExp(
+        "^arn:aws[-a-z]*:wellarchitected:[a-z]{2}(-gov)?-[a-z]+-\\d:\\d{12}:profile/[a-z0-9]+$",
+      ),
+    ),
+  ).describe("The list of profile ARNs associated with the workload.")
+    .optional(),
   Tags: z.array(z.object({
     Key: z.string().min(1).max(128).optional(),
     Value: z.string().min(0).max(256).optional(),
@@ -215,7 +239,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for WellArchitected Workload. Registered at `@swamp/aws/wellarchitected/workload`. */
 export const model = {
   type: "@swamp/aws/wellarchitected/workload",
-  version: "2026.11.08.2",
+  version: "2026.11.26.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -245,6 +269,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.26.1",
+      description: "Added: PillarPriorities, ProfileArns",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -361,7 +390,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["Lenses"],
+          ["Lenses", "ProfileArns"],
           credentials,
         );
         const handle = await context.writeResource(

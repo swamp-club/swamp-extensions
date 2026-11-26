@@ -195,6 +195,25 @@ const CapacityProviderVolumeConfigurationSchema = z.object({
   ).describe("Mount path for filesystem configuration"),
 });
 
+const S3BucketMountConfigurationSchema = z.object({
+  Bucket: z.string().min(3).max(63).describe("Name of the S3 bucket to mount"),
+  MountPath: z.string().min(6).max(200).regex(
+    new RegExp("^/mnt/[a-zA-Z0-9._-]+/?$"),
+  ).describe("Mount path for filesystem configuration"),
+  Prefix: z.string().min(1).max(1024).regex(
+    new RegExp("^[a-zA-Z0-9{][a-zA-Z0-9!_.*'()/{}-]*$"),
+  ).describe(
+    "S3 key prefix to mount. A trailing / is added if missing. May contain the {runtimeSessionId} placeholder, which is replaced with the session ID; that session ID must be 33-256 letters, digits, - or _, starting with a letter or digit. If omitted, the whole bucket is mounted",
+  ).optional(),
+  S3BucketOwner: z.string().regex(new RegExp("^[0-9]{12}$")).describe(
+    "AWS account ID of the expected bucket owner. Defaults to the runtime's account",
+  ).optional(),
+  S3BucketRegion: z.string().min(1).max(32).regex(
+    new RegExp("^([a-z]+-){2,3}\\d+$"),
+  ).describe("Region of the S3 bucket. Defaults to the runtime's region")
+    .optional(),
+});
+
 const FilesystemConfigurationSchema = z.object({
   SessionStorage: SessionStorageConfigurationSchema.describe(
     "Configuration for session storage",
@@ -207,6 +226,9 @@ const FilesystemConfigurationSchema = z.object({
   ).optional(),
   CapacityProviderVolume: CapacityProviderVolumeConfigurationSchema.describe(
     "Configuration for a CapacityProvider-managed volume to mount into the agent runtime",
+  ).optional(),
+  S3BucketMount: S3BucketMountConfigurationSchema.describe(
+    "Configuration for mounting an S3 bucket into the session with Mountpoint for Amazon S3",
   ).optional(),
 });
 
@@ -327,11 +349,20 @@ const CapacityProviderVolumeConfigurationStateSchema = z.object({
   MountPath: z.string(),
 }).partial();
 
+const S3BucketMountConfigurationStateSchema = z.object({
+  Bucket: z.string(),
+  MountPath: z.string(),
+  Prefix: z.string(),
+  S3BucketOwner: z.string(),
+  S3BucketRegion: z.string(),
+}).partial();
+
 const FilesystemConfigurationStateSchema = z.object({
   SessionStorage: SessionStorageConfigurationStateSchema,
   EfsAccessPoint: EfsAccessPointConfigurationStateSchema,
   S3FilesAccessPoint: S3FilesAccessPointConfigurationStateSchema,
   CapacityProviderVolume: CapacityProviderVolumeConfigurationStateSchema,
+  S3BucketMount: S3BucketMountConfigurationStateSchema,
 }).partial();
 
 const HttpPostLifecycleHookActionStateSchema = z.object({
@@ -609,7 +640,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Runtime. Registered at `@swamp/aws/bedrockagentcore/runtime`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/runtime",
-  version: "2026.11.22.1",
+  version: "2026.11.26.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -723,6 +754,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.22.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.26.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -150,6 +150,12 @@ const GlobalArgsSchema = z.object({
     affected_locations: z.array(z.string()).optional(),
     airport_code: z.array(z.string()).optional(),
     alert_trigger_preferences: z.array(z.string()).optional(),
+    alert_trigger_preferences_long_window: z.array(z.string()).optional(),
+    alert_trigger_preferences_minimum_threshold: z.array(z.string()).optional(),
+    alert_trigger_preferences_operator: z.array(
+      z.enum(["<", ">", "<=", ">=", "==", "!="]),
+    ).optional(),
+    alert_trigger_preferences_short_window: z.array(z.string()).optional(),
     alert_trigger_preferences_value: z.array(z.string()).optional(),
     check_id: z.array(z.string()).optional(),
     enabled: z.array(z.string()).optional(),
@@ -157,6 +163,7 @@ const GlobalArgsSchema = z.object({
     event: z.array(z.string()).optional(),
     event_source: z.array(z.string()).optional(),
     event_type: z.array(z.string()).optional(),
+    execution_interval: z.array(z.string()).optional(),
     group_by: z.array(z.string()).optional(),
     health_check_id: z.array(z.string()).optional(),
     incident_impact: z.array(
@@ -186,6 +193,7 @@ const GlobalArgsSchema = z.object({
     selectors: z.array(z.string()).optional(),
     services: z.array(z.string()).optional(),
     slo: z.array(z.string()).optional(),
+    source: z.array(z.enum(["workers_analytics_engine", "sql_api"])).optional(),
     status: z.array(z.string()).optional(),
     target_hostname: z.array(z.string()).optional(),
     target_ip: z.array(z.string()).optional(),
@@ -239,6 +247,10 @@ const ResourceSchema = z.object({
     affected_locations: z.array(z.string()).optional(),
     airport_code: z.array(z.string()).optional(),
     alert_trigger_preferences: z.array(z.string()).optional(),
+    alert_trigger_preferences_long_window: z.array(z.string()).optional(),
+    alert_trigger_preferences_minimum_threshold: z.array(z.string()).optional(),
+    alert_trigger_preferences_operator: z.array(z.string()).optional(),
+    alert_trigger_preferences_short_window: z.array(z.string()).optional(),
     alert_trigger_preferences_value: z.array(z.string()).optional(),
     check_id: z.array(z.string()).optional(),
     enabled: z.array(z.string()).optional(),
@@ -246,6 +258,7 @@ const ResourceSchema = z.object({
     event: z.array(z.string()).optional(),
     event_source: z.array(z.string()).optional(),
     event_type: z.array(z.string()).optional(),
+    execution_interval: z.array(z.string()).optional(),
     group_by: z.array(z.string()).optional(),
     health_check_id: z.array(z.string()).optional(),
     incident_impact: z.array(z.string()).optional(),
@@ -268,6 +281,7 @@ const ResourceSchema = z.object({
     selectors: z.array(z.string()).optional(),
     services: z.array(z.string()).optional(),
     slo: z.array(z.string()).optional(),
+    source: z.array(z.string()).optional(),
     status: z.array(z.string()).optional(),
     target_hostname: z.array(z.string()).optional(),
     target_ip: z.array(z.string()).optional(),
@@ -404,6 +418,12 @@ const InputsSchema = z.object({
     affected_locations: z.array(z.string()).optional(),
     airport_code: z.array(z.string()).optional(),
     alert_trigger_preferences: z.array(z.string()).optional(),
+    alert_trigger_preferences_long_window: z.array(z.string()).optional(),
+    alert_trigger_preferences_minimum_threshold: z.array(z.string()).optional(),
+    alert_trigger_preferences_operator: z.array(
+      z.enum(["<", ">", "<=", ">=", "==", "!="]),
+    ).optional(),
+    alert_trigger_preferences_short_window: z.array(z.string()).optional(),
     alert_trigger_preferences_value: z.array(z.string()).optional(),
     check_id: z.array(z.string()).optional(),
     enabled: z.array(z.string()).optional(),
@@ -411,6 +431,7 @@ const InputsSchema = z.object({
     event: z.array(z.string()).optional(),
     event_source: z.array(z.string()).optional(),
     event_type: z.array(z.string()).optional(),
+    execution_interval: z.array(z.string()).optional(),
     group_by: z.array(z.string()).optional(),
     health_check_id: z.array(z.string()).optional(),
     incident_impact: z.array(
@@ -440,6 +461,7 @@ const InputsSchema = z.object({
     selectors: z.array(z.string()).optional(),
     services: z.array(z.string()).optional(),
     slo: z.array(z.string()).optional(),
+    source: z.array(z.enum(["workers_analytics_engine", "sql_api"])).optional(),
     status: z.array(z.string()).optional(),
     target_hostname: z.array(z.string()).optional(),
     target_ip: z.array(z.string()).optional(),
@@ -473,7 +495,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Policies. Registered at `@swamp/cloudflare/alerting/policies`. */
 export const model = {
   type: "@swamp/cloudflare/alerting/policies",
-  version: "2026.11.11.1",
+  version: "2026.11.26.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -527,6 +549,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.26.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
