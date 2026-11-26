@@ -32,7 +32,12 @@ import {
 import type { TokenCredential } from "npm:@azure/core-auth@1.9.0";
 import { SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
 import { Attr, getTracer } from "./_lib/tracing.ts";
-import { AzureKvOperationError, wrapAzureKvError } from "./azure_kv_errors.ts";
+import {
+  AzureKvOperationError,
+  isAzureSecretNotFound,
+  SECRET_NOT_FOUND_CODE,
+  wrapAzureKvError,
+} from "./azure_kv_errors.ts";
 
 export interface VaultPutOptions {
   tags?: Record<string, string>;
@@ -275,7 +280,19 @@ class AzureKvVaultProvider
         }
 
         return secret.value;
-      } catch (err) {
+      } catch (caught) {
+        // swamp reads `code` on the rejection itself, not on its cause.
+        const err = isAzureSecretNotFound(caught)
+          ? new AzureKvOperationError(
+            `Secret '${secretKey}' not found in vault '${this.name}'`,
+            {
+              name: "SecretNotFound",
+              cause: caught,
+              httpStatusCode: 404,
+              code: SECRET_NOT_FOUND_CODE,
+            },
+          )
+          : caught;
         if (err instanceof Error) {
           span.setStatus({ code: SpanStatusCode.ERROR, message: err.message });
           span.recordException(err);

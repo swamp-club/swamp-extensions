@@ -25,9 +25,17 @@ export const GrpcStatus = {
   UNAUTHENTICATED: 16,
 } as const;
 
+/**
+ * The `code` swamp reads on a vault `get()` rejection to tell a key that does
+ * not exist from every other failure (credentials, permissions, network).
+ */
+export const SECRET_NOT_FOUND_CODE = "secret_not_found";
+
 export class GcpSmOperationError extends Error {
   override readonly name: string;
   readonly grpcCode: number | undefined;
+  /** {@link SECRET_NOT_FOUND_CODE} when get() found no such secret. */
+  readonly code: string | undefined;
 
   constructor(
     message: string,
@@ -35,12 +43,34 @@ export class GcpSmOperationError extends Error {
       name: string;
       cause: unknown;
       grpcCode: number | undefined;
+      code?: string;
     },
   ) {
     super(message, { cause: opts.cause });
     this.name = opts.name;
     this.grpcCode = opts.grpcCode;
+    this.code = opts.code;
   }
+}
+
+/**
+ * Marks a failed accessSecretVersion call as secret_not_found when Secret
+ * Manager answered NOT_FOUND: the secret does not exist, or has no version to
+ * read. Every other error is returned unchanged.
+ */
+export function asSecretNotFound(err: unknown): unknown {
+  if (
+    !(err instanceof GcpSmOperationError) ||
+    err.grpcCode !== GrpcStatus.NOT_FOUND
+  ) {
+    return err;
+  }
+  return new GcpSmOperationError(err.message, {
+    name: err.name,
+    cause: err.cause,
+    grpcCode: err.grpcCode,
+    code: SECRET_NOT_FOUND_CODE,
+  });
 }
 
 export type GcpCredentialErrorKind =

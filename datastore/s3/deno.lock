@@ -8,8 +8,7 @@
     "jsr:@std/path@1": "1.1.6",
     "jsr:@std/path@^1.1.4": "1.1.6",
     "jsr:@std/path@^1.1.5": "1.1.6",
-    "jsr:@swamp-club/swamp-testing@0.20261030.67": "0.20261030.67",
-    "jsr:@systeminit/swamp-testing@0.20260331.5": "0.20260331.5",
+    "jsr:@swamp-club/swamp-testing@0.20261120.73": "0.20261120.73",
     "npm:@aws-sdk/client-s3@3.1177.0": "3.1177.0",
     "npm:@marcbachmann/cel-js@7.6.1": "7.6.1",
     "npm:@opentelemetry/api@1.9.0": "1.9.0",
@@ -39,19 +38,13 @@
         "jsr:@std/internal@^1.0.14"
       ]
     },
-    "@swamp-club/swamp-testing@0.20261030.67": {
-      "integrity": "b4bd0b70335292ce4cb4a3598262cc50342293b0534ecfe3237f38d18d81f289",
+    "@swamp-club/swamp-testing@0.20261120.73": {
+      "integrity": "7674dc89301bce7e251564417c7001aed9912edec4d932c6f501c62973771792",
       "dependencies": [
         "jsr:@std/assert",
         "jsr:@std/path@^1.1.4",
         "npm:@marcbachmann/cel-js",
         "npm:zod@^4.6.7"
-      ]
-    },
-    "@systeminit/swamp-testing@0.20260331.5": {
-      "integrity": "7f336df3a10433f2218c998b1b9757cba134585f44d53776ed82420b12b04df7",
-      "dependencies": [
-        "jsr:@std/assert"
       ]
     }
   },
@@ -322,8 +315,7 @@
     "dependencies": [
       "jsr:@std/fs@1",
       "jsr:@std/path@1",
-      "jsr:@swamp-club/swamp-testing@0.20261030.67",
-      "jsr:@systeminit/swamp-testing@0.20260331.5",
+      "jsr:@swamp-club/swamp-testing@0.20261120.73",
       "npm:@aws-sdk/client-s3@3.1177.0",
       "npm:@opentelemetry/api@1.9.0",
       "npm:zod@4.6.7"

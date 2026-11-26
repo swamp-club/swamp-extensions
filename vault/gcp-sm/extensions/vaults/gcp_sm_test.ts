@@ -19,7 +19,11 @@ import {
   assertRejects,
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
-import { assertVaultExportConformance } from "@systeminit/swamp-testing";
+import {
+  assertVaultConformance,
+  assertVaultExportConformance,
+  isSecretNotFoundError,
+} from "@swamp-club/swamp-testing";
 import {
   _createTestProvider,
   createVaultAnnotation,
@@ -350,6 +354,47 @@ function withMockGcp(
       await server.shutdown();
     }
   };
+}
+
+// --- get() on a missing key: the secret_not_found contract ---
+
+Deno.test(
+  "gcp-sm: passes full VaultProvider conformance",
+  withMockGcp(async (provider) => {
+    await assertVaultConformance(provider);
+  }),
+);
+
+Deno.test(
+  "get: NOT_FOUND → secret_not_found code",
+  withMockGcp(async (provider) => {
+    const err = await assertRejects(() => provider.get("missing-key"));
+    assert(err instanceof GcpSmOperationError);
+    assert(isSecretNotFoundError(err));
+    assertEquals(err.name, "NOT_FOUND");
+    assertEquals(err.grpcCode, 5);
+  }),
+);
+
+for (
+  const [status, grpcStatus] of [
+    [403, "PERMISSION_DENIED"],
+    [401, "UNAUTHENTICATED"],
+    [400, "FAILED_PRECONDITION"],
+  ] as const
+) {
+  Deno.test(
+    `get: ${grpcStatus} is not secret_not_found`,
+    withMockGcp(async (provider) => {
+      const err = await assertRejects(() => provider.get("some-key"));
+      assertEquals(isSecretNotFoundError(err), false);
+    }, {
+      accessSecretVersion: {
+        status,
+        body: { error: { code: status, message: "nope", status: grpcStatus } },
+      },
+    }),
+  );
 }
 
 // --- Core CRUD Tests ---

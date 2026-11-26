@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { assertLockConformance } from "@systeminit/swamp-testing";
+import { assertLockConformance } from "@swamp-club/swamp-testing";
 import { LockTimeoutError, S3Lock } from "./s3_lock.ts";
 import { IfMatchUnsupportedError, S3OperationError } from "./s3_client.ts";
 import type { S3Client } from "./s3_client.ts";

@@ -19,7 +19,7 @@ analysis tailored to this repo, covering:
    publish pipeline. Quantify where possible. Issue #45 is the precedent:
    one codegen template edit affecting 249 AWS services.
 4. **Cross-scope ripple**: does this change pass through `codegen/shared/`
-   or a shared test helper like `@systeminit/swamp-testing`? If yes, name
+   or a shared test helper like `@swamp-club/swamp-testing`? If yes, name
    every scope that will be touched when the change lands.
 
 Keep this field under ~1000 characters. The goal is a crisp orientation
@@ -76,9 +76,9 @@ the modified contract:
 - `assertDatastoreExportConformance(...)` for datastore extensions.
 
 If the change adds behavior not covered by an existing conformance
-assertion, either extend the helper upstream in `@systeminit/swamp-testing`
+assertion, either extend the helper upstream in `@swamp-club/swamp-testing`
 (out-of-repo; file a separate issue with
-`swamp issue feature --title "..." --extension @systeminit/swamp-testing`)
+`swamp issue feature --title "..." --extension @swamp-club/swamp-testing`)
 or add a direct assertion in the extension test with a comment
 explaining why no conformance helper applies.
 
@@ -149,7 +149,7 @@ the plan. Typical entries for this repo:
 
 - "Schema drift since last `fetch-schema:<provider>` run — fix may need
   re-tuning when regenerated against a newer schema."
-- "The `@systeminit/swamp-testing` conformance helper version pinned in
+- "The `@swamp-club/swamp-testing` conformance helper version pinned in
   this extension may predate the contract change being tested."
 - "Registry size/name validation may surface additional failures beyond
   the ones named in the issue."

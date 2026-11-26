@@ -23,7 +23,8 @@ import {
 import {
   assertVaultConformance,
   assertVaultExportConformance,
-} from "@systeminit/swamp-testing";
+  isSecretNotFoundError,
+} from "@swamp-club/swamp-testing";
 import {
   createVaultAnnotation,
   vault,
@@ -751,6 +752,61 @@ Deno.test({
     });
   },
 });
+
+Deno.test({
+  name:
+    "aws-sm vault: get on ResourceNotFoundException → secret_not_found code, SDK name kept",
+  sanitizeResources: false,
+  fn: async () => {
+    await withMockAws(async () => {
+      const provider = vault.createProvider("test", { region: "us-east-1" });
+      const err = await assertRejects(() => provider.get("missing-key"));
+      assert(err instanceof AwsSmOperationError);
+      assert(isSecretNotFoundError(err));
+      assertEquals(err.code, "secret_not_found");
+      assertEquals(err.name, "ResourceNotFoundException");
+      assertEquals(err.httpStatusCode, 400);
+    }, {
+      GetSecretValue: {
+        status: 400,
+        body: JSON.stringify({
+          __type: "ResourceNotFoundException",
+          Message: "Secrets Manager can't find the specified secret.",
+        }),
+      },
+    });
+  },
+});
+
+for (
+  const [type, status] of [
+    ["AccessDeniedException", 400],
+    ["ExpiredTokenException", 400],
+    ["InvalidRequestException", 400],
+    ["DecryptionFailure", 400],
+  ] as const
+) {
+  Deno.test({
+    name: `aws-sm vault: get on ${type} is not secret_not_found`,
+    sanitizeResources: false,
+    fn: async () => {
+      await withMockAws(async () => {
+        const provider = vault.createProvider("test", {
+          region: "us-east-1",
+        });
+        const err = await assertRejects(() => provider.get("some-key"));
+        assert(err instanceof AwsSmOperationError);
+        assertEquals(isSecretNotFoundError(err), false);
+        assertEquals(err.code, type);
+      }, {
+        GetSecretValue: {
+          status,
+          body: JSON.stringify({ __type: type, Message: "nope" }),
+        },
+      });
+    },
+  });
+}
 
 // Regression guard for the instanceof → name migration in put(): the
 // previous implementation used `error instanceof ResourceNotFoundException`

@@ -24,7 +24,7 @@ import {
 import {
   assertDatastoreExportConformance,
   assertVerifierConformance,
-} from "@systeminit/swamp-testing";
+} from "@swamp-club/swamp-testing";
 import {
   assertReplicaPathConformance,
   assertReplicaTargetConformance,

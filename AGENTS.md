@@ -34,7 +34,7 @@ rather than author a swamp workflow.
 - Restore all env vars in a `finally` block.
 - Tests that create SDK clients with connection pooling need
   `sanitizeResources: false` with a comment explaining why.
-- Use `@systeminit/swamp-testing` conformance helpers
+- Use `@swamp-club/swamp-testing` conformance helpers
   (`assertVaultExportConformance`, `assertDatastoreExportConformance`, etc.).
 - Canonical test example: `vault/aws-sm/extensions/vaults/aws_sm_test.ts`
 

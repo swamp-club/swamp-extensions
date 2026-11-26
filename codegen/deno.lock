@@ -5,22 +5,23 @@
     "jsr:@cliffy/flags@1.0.0": "1.0.0",
     "jsr:@cliffy/internal@1.0.0": "1.0.0",
     "jsr:@cliffy/table@1.0.0": "1.0.0",
-    "jsr:@std/assert@1": "1.0.19",
     "jsr:@std/assert@1.0.13": "1.0.13",
     "jsr:@std/assert@1.0.19": "1.0.19",
     "jsr:@std/assert@^1.0.17": "1.0.19",
-    "jsr:@std/async@^1.1.0": "1.2.0",
-    "jsr:@std/data-structures@^1.0.10": "1.0.10",
+    "jsr:@std/async@^1.1.0": "1.5.1",
+    "jsr:@std/data-structures@^1.0.10": "1.1.3",
     "jsr:@std/fmt@^1.0.9": "1.0.9",
-    "jsr:@std/fs@^1.0.22": "1.0.23",
-    "jsr:@std/internal@^1.0.12": "1.0.12",
-    "jsr:@std/internal@^1.0.6": "1.0.12",
+    "jsr:@std/fs@^1.0.22": "1.0.24",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "jsr:@std/internal@^1.0.14": "1.0.14",
+    "jsr:@std/internal@^1.0.6": "1.0.14",
     "jsr:@std/path@1.1.4": "1.1.4",
     "jsr:@std/path@^1.1.4": "1.1.4",
+    "jsr:@std/path@^1.1.5": "1.1.6",
     "jsr:@std/semver@^1.0.8": "1.0.8",
     "jsr:@std/testing@1.0.17": "1.0.17",
     "jsr:@std/text@^1.0.17": "1.0.17",
-    "jsr:@swamp-club/swamp-testing@0.20261030.67": "0.20261030.67",
+    "jsr:@swamp-club/swamp-testing@0.20261120.73": "0.20261120.73",
     "jsr:@zip-js/zip-js@2.8.22": "2.8.22",
     "npm:@apidevtools/json-schema-ref-parser@11.9.3": "11.9.3",
     "npm:@aws-sdk/client-acm@3.1147.0": "3.1147.0",
@@ -95,28 +96,34 @@
         "jsr:@std/internal@^1.0.12"
       ]
     },
-    "@std/async@1.2.0": {
-      "integrity": "c059c6f6d95ca7cc012ae8e8d7164d1697113d54b0b679e4372b354b11c2dee5"
+    "@std/async@1.5.1": {
+      "integrity": "c82455dc70cab29a0adf3ac8075db934785bffdd3902af5afcf25d21a74cfd86"
     },
-    "@std/data-structures@1.0.10": {
-      "integrity": "f574f86b0e07c69b9edc555fcc814b57d29258bad39fd5a34ba8a80ecf033cfe"
+    "@std/data-structures@1.1.3": {
+      "integrity": "a5ec67199e79ee5b29123474d93fa9a47701ec08a4ef3bd1b623a36476306c5b"
     },
     "@std/fmt@1.0.9": {
       "integrity": "2487343e8899fb2be5d0e3d35013e54477ada198854e52dd05ed0422eddcabe0"
     },
-    "@std/fs@1.0.23": {
-      "integrity": "3ecbae4ce4fee03b180fa710caff36bb5adb66631c46a6460aaad49515565a37",
+    "@std/fs@1.0.24": {
+      "integrity": "f3061b45b81673a2bece689da041df32d174be064c89eb6397fb5718d3fb7877",
       "dependencies": [
-        "jsr:@std/path@^1.1.4"
+        "jsr:@std/path@^1.1.5"
       ]
     },
-    "@std/internal@1.0.12": {
-      "integrity": "972a634fd5bc34b242024402972cd5143eac68d8dffaca5eaa4dba30ce17b027"
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
     },
     "@std/path@1.1.4": {
       "integrity": "1d2d43f39efb1b42f0b1882a25486647cb851481862dc7313390b2bb044314b5",
       "dependencies": [
         "jsr:@std/internal@^1.0.12"
+      ]
+    },
+    "@std/path@1.1.6": {
+      "integrity": "c68485c2a4dfbb5ae3cc74fae4e8c4e5d874cf8a8ed12927917235c758b46cbe",
+      "dependencies": [
+        "jsr:@std/internal@^1.0.14"
       ]
     },
     "@std/semver@1.0.8": {
@@ -136,8 +143,8 @@
     "@std/text@1.0.17": {
       "integrity": "4b2c4ef67ae5b6c1dfd447c81c83a43718f52e3c7e748d8b33f694aba9895f95"
     },
-    "@swamp-club/swamp-testing@0.20261030.67": {
-      "integrity": "b4bd0b70335292ce4cb4a3598262cc50342293b0534ecfe3237f38d18d81f289",
+    "@swamp-club/swamp-testing@0.20261120.73": {
+      "integrity": "7674dc89301bce7e251564417c7001aed9912edec4d932c6f501c62973771792",
       "dependencies": [
         "jsr:@std/assert@1.0.19",
         "jsr:@std/path@^1.1.4",
@@ -1148,7 +1155,7 @@
       "jsr:@std/assert@1.0.13",
       "jsr:@std/path@1.1.4",
       "jsr:@std/testing@1.0.17",
-      "jsr:@swamp-club/swamp-testing@0.20261030.67",
+      "jsr:@swamp-club/swamp-testing@0.20261120.73",
       "jsr:@zip-js/zip-js@2.8.22",
       "npm:@apidevtools/json-schema-ref-parser@11.9.3",
       "npm:pluralize@8.0.0",

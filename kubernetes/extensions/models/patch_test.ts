@@ -7,7 +7,7 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1";
-import { createModelTestContext } from "@systeminit/swamp-testing";
+import { createModelTestContext } from "@swamp-club/swamp-testing";
 import type { K8sContext } from "./_lib/helpers.ts";
 import {
   type FakeApiServer,

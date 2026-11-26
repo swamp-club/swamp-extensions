@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
-import { assertLockConformance } from "@systeminit/swamp-testing";
+import { assertLockConformance } from "@swamp-club/swamp-testing";
 import { GcsLock, LockTimeoutError } from "./gcs_lock.ts";
 import {
   GcsClient,

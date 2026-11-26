@@ -11894,7 +11894,7 @@ Deno.test("swamp-club#3193: after a later full pull, a no-op push arms commitSeq
 // datastore-wide root refuses every remote data operation before it writes
 // anything, unnamespaced and namespaced alike.
 //
-// These are direct assertions: no @systeminit/swamp-testing conformance
+// These are direct assertions: no @swamp-club/swamp-testing conformance
 // helper covers a sync service refusing a datastore by its format marker.
 // The provider's export contract is unchanged, and
 // assertDatastoreExportConformance still runs in the provider's own test.

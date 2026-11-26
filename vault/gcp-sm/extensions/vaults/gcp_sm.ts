@@ -17,7 +17,7 @@
 
 import { z } from "npm:zod@4.6.7";
 import { SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
-import { wrapGcpSmError } from "./gcp_sm_errors.ts";
+import { asSecretNotFound, wrapGcpSmError } from "./gcp_sm_errors.ts";
 import { Attr, getTracer } from "./_lib/tracing.ts";
 import { authenticatedFetch, resolveProjectId } from "./_lib/gcp_auth.ts";
 
@@ -352,12 +352,16 @@ export class GcpSmVaultProvider
       try {
         await this.ensureProjectId();
         const sid = this.encodedSecretId(secretKey);
+        // Only this call's NOT_FOUND means the key is missing; a failure
+        // resolving the project above is never read as one.
         const data = await this.apiCallJson(
           "GET",
           `projects/${this.projectId}/secrets/${sid}/versions/latest:access`,
           undefined,
           "accessSecretVersion",
-        ) as { payload?: { data?: string } };
+        ).catch((err: unknown) => {
+          throw asSecretNotFound(err);
+        }) as { payload?: { data?: string } };
         if (data?.payload?.data == null) {
           throw new Error(`Secret '${secretKey}' not found or has no value`);
         }

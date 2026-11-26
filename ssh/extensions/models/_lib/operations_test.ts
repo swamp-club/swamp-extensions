@@ -30,7 +30,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
-import { createModelTestContext } from "@systeminit/swamp-testing";
+import { createModelTestContext } from "@swamp-club/swamp-testing";
 import {
   type DataHandle,
   type FleetContext,

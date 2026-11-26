@@ -47,7 +47,7 @@ Judge tests by reading them; verify-build has already run them.
 - Environment variables must be restored in a `finally` block.
 - Tests that create SDK clients with connection pooling need `sanitizeResources: false`
   with a comment explaining why.
-- Extensions should use `@systeminit/swamp-testing` conformance helpers
+- Extensions should use `@swamp-club/swamp-testing` conformance helpers
   (`assertVaultExportConformance`, `assertDatastoreExportConformance`, etc.).
 - New functionality in vault/ or datastore/ extensions should have corresponding tests.
 

@@ -13,7 +13,7 @@
   },
   "imports": {
     "zod": "npm:zod@4.6.7",
-    "@systeminit/swamp-testing": "jsr:@systeminit/swamp-testing@0.20260519.14",
+    "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261120.73",
     "@opentelemetry/api": "npm:@opentelemetry/api@1.9.0",
     "@std/tar": "jsr:@std/tar@0.1.10"
   }

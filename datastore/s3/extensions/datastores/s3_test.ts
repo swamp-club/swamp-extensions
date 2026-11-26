@@ -24,7 +24,7 @@ import {
 import {
   assertDatastoreExportConformance,
   assertVerifierConformance,
-} from "@systeminit/swamp-testing";
+} from "@swamp-club/swamp-testing";
 import type { DatastoreHealthResult } from "./_lib/interfaces.ts";
 import {
   assertReplicaPathConformance,

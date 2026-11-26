@@ -14,14 +14,17 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import {
+  assert,
   assertEquals,
   assertRejects,
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
 import {
+  assertVaultConformance,
   assertVaultExportConformance,
+  isSecretNotFoundError,
   withMockedCommand,
-} from "@systeminit/swamp-testing";
+} from "@swamp-club/swamp-testing";
 import { vault, VaultAnnotation } from "./onepassword.ts";
 
 Deno.test("vault export conforms to VaultProvider contract", () => {
@@ -1058,7 +1061,7 @@ interface CapturedEnvCall {
 
 /**
  * Replaces Deno.Command with a stub that records each call's env option.
- * withMockedCommand from @systeminit/swamp-testing drops the options object,
+ * withMockedCommand from @swamp-club/swamp-testing drops the options object,
  * so it cannot assert what env reaches the child (swamp-club #3090). Remove
  * this helper once withMockedCommand captures env.
  */
@@ -1694,3 +1697,58 @@ Deno.test("1password vault: a sign-in failure is not hidden by a field value op 
     },
   );
 });
+
+// --- get() on a missing key: the secret_not_found contract ---
+
+Deno.test("1password vault: passes full VaultProvider conformance", async () => {
+  await withMockedCommand(createOpMock(), async () => {
+    // One read: the mock never makes a missing item appear, so retrying only
+    // slows the test down.
+    const provider = vault.createProvider("test", {
+      op_vault: "Engineering",
+      read_retry_attempts: 1,
+    });
+    await assertVaultConformance(provider);
+  });
+});
+
+Deno.test("1password vault: get on a missing item → secret_not_found, op message kept", async () => {
+  await withMockedCommand(createOpMock(), async () => {
+    const provider = vault.createProvider("test", {
+      op_vault: "Engineering",
+      read_retry_attempts: 1,
+    });
+    const err = await assertRejects(() => provider.get("nonexistent"));
+    assert(isSecretNotFoundError(err));
+    assert(err instanceof Error);
+    assertEquals(err.name, "SecretNotFoundError");
+    assert(
+      err.message.includes("isn't an item"),
+      `expected op's message, got: ${err.message}`,
+    );
+  });
+});
+
+for (
+  const [label, stderr] of [
+    [
+      "a missing vault",
+      `[ERROR] could not read secret 'op://BadVault/fresh/password': "BadVault" isn't a vault in this account`,
+    ],
+    [
+      "a signed-out CLI",
+      "[ERROR] could not read secret 'op://Engineering/fresh/password': You are not currently signed in. Please run `op signin --help` for instructions",
+    ],
+  ] as const
+) {
+  Deno.test(`1password vault: get on ${label} is not secret_not_found`, async () => {
+    await withMockedCommand(createFailingOpMock(stderr), async () => {
+      const provider = vault.createProvider("test", {
+        op_vault: "Engineering",
+        read_retry_attempts: 1,
+      });
+      const err = await assertRejects(() => provider.get("fresh"));
+      assertEquals(isSecretNotFoundError(err), false);
+    });
+  });
+}

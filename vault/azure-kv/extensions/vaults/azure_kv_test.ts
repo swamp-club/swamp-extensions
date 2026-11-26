@@ -14,13 +14,18 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import {
+  assert,
   assertEquals,
   assertExists,
   assertInstanceOf,
   assertRejects,
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
-import { assertVaultExportConformance } from "@systeminit/swamp-testing";
+import {
+  assertVaultConformance,
+  assertVaultExportConformance,
+  isSecretNotFoundError,
+} from "@swamp-club/swamp-testing";
 import {
   _annotationToTags,
   _createTestProvider,
@@ -561,6 +566,19 @@ function createStatefulMockServer(): {
 
   const server = Deno.serve({ port: 0, onListen: () => {} }, async (req) => {
     const url = new URL(req.url);
+    if (req.method === "GET" && /^\/secrets\/?$/.test(url.pathname)) {
+      return new Response(
+        JSON.stringify({
+          value: [...secrets.entries()].map(([name, secret]) => ({
+            id: `${url.origin}/secrets/${name}`,
+            attributes: { enabled: true },
+            tags: secret.tags,
+          })),
+          nextLink: null,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    }
     const match = url.pathname.match(/^\/secrets\/([^/]+)\/?$/);
     if (!match) {
       return new Response(
@@ -1202,3 +1220,97 @@ Deno.test({
     }
   },
 });
+
+// --- get() on a missing key: the secret_not_found contract ---
+
+function fakeAzureCredential() {
+  return {
+    getToken: () =>
+      Promise.resolve({
+        token: "fake-token",
+        expiresOnTimestamp: Date.now() + 3600000,
+      }),
+  };
+}
+
+Deno.test({
+  name: "azure-kv: passes full VaultProvider conformance",
+  // Azure SDK connection pool leaks resources in Deno
+  sanitizeResources: false,
+  fn: async () => {
+    const { server, port } = createStatefulMockServer();
+    try {
+      const provider = _createTestProvider(
+        "test-vault",
+        { vault_url: `http://localhost:${port}` },
+        fakeAzureCredential(),
+        INSECURE_CLIENT_OPTIONS,
+      );
+      await assertVaultConformance(provider);
+    } finally {
+      await server.shutdown();
+    }
+  },
+});
+
+Deno.test({
+  name: "azure-kv: get on 404 SecretNotFound → secret_not_found code",
+  // Azure SDK connection pool leaks resources in Deno
+  sanitizeResources: false,
+  fn: async () => {
+    const { server, port } = createStatefulMockServer();
+    try {
+      const provider = _createTestProvider(
+        "test-vault",
+        { vault_url: `http://localhost:${port}` },
+        fakeAzureCredential(),
+        INSECURE_CLIENT_OPTIONS,
+      );
+      const err = await assertRejects(() => provider.get("missing-key"));
+      assertInstanceOf(err, AzureKvOperationError);
+      assert(isSecretNotFoundError(err));
+      assertEquals(err.name, "SecretNotFound");
+      assertEquals(err.httpStatusCode, 404);
+      assertEquals(
+        err.message,
+        "Secret 'missing-key' not found in vault 'test-vault'",
+      );
+    } finally {
+      await server.shutdown();
+    }
+  },
+});
+
+for (
+  const [status, code] of [
+    [404, "NotFound"],
+    [403, "Forbidden"],
+    [401, "Unauthorized"],
+  ] as const
+) {
+  Deno.test({
+    name: `azure-kv: get on ${status} ${code} is not secret_not_found`,
+    // Azure SDK connection pool leaks resources in Deno
+    sanitizeResources: false,
+    fn: async () => {
+      const { server, port } = createMockServer(() =>
+        new Response(
+          JSON.stringify({ error: { code, message: "nope" } }),
+          { status, headers: { "content-type": "application/json" } },
+        )
+      );
+      try {
+        const provider = _createTestProvider(
+          "test-vault",
+          { vault_url: `http://localhost:${port}` },
+          fakeAzureCredential(),
+          INSECURE_CLIENT_OPTIONS,
+        );
+        const err = await assertRejects(() => provider.get("some-key"));
+        assertEquals(isSecretNotFoundError(err), false);
+      } finally {
+        await server.shutdown();
+      }
+    },
+  });
+}

@@ -43,7 +43,11 @@ import {
 // every installed copy.
 import { fromIni } from "npm:@aws-sdk/credential-providers@3.1177.0";
 import { SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
-import { AwsSmOperationError, wrapAwsSmError } from "./aws_sm_errors.ts";
+import {
+  AwsSmOperationError,
+  wrapAwsSmError,
+  wrapAwsSmGetError,
+} from "./aws_sm_errors.ts";
 import { Attr, getTracer } from "./_lib/tracing.ts";
 
 /**
@@ -314,7 +318,7 @@ class AwsSmVaultProvider
           !(err instanceof Error) ||
           !err.message.startsWith("Secret '")
         ) {
-          throw wrapAwsSmError("GetSecretValue", err, this.profile);
+          throw wrapAwsSmGetError(err, this.profile);
         }
         throw err;
       } finally {

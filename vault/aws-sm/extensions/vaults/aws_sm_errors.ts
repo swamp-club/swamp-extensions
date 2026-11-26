@@ -35,6 +35,12 @@ export {
 } from "./_lib/aws_credentials.ts";
 
 /**
+ * The `code` swamp reads on a vault `get()` rejection to tell a key that does
+ * not exist from every other failure (credentials, permissions, network).
+ */
+export const SECRET_NOT_FOUND_CODE = "secret_not_found";
+
+/**
  * Error thrown by the aws-sm vault for SDK failures. Preserves the
  * original SDK error's `name` (so existing checks like
  * `error.name === "ResourceNotFoundException"` keep working), sets `cause`
@@ -172,5 +178,29 @@ export function wrapAwsSmError(
     httpStatusCode: status,
     code,
     requestId,
+  });
+}
+
+/**
+ * Wraps a GetSecretValue failure. A ResourceNotFoundException means the key
+ * has no readable value (the secret is absent, or has no AWSCURRENT version),
+ * so its `code` becomes {@link SECRET_NOT_FOUND_CODE}; the `name` stays the
+ * SDK's, so `error.name === "ResourceNotFoundException"` checks keep working.
+ * Every other failure is wrapped as {@link wrapAwsSmError} does.
+ */
+export function wrapAwsSmGetError(err: unknown, profile?: string): Error {
+  const wrapped = wrapAwsSmError("GetSecretValue", err, profile);
+  if (
+    !(wrapped instanceof AwsSmOperationError) ||
+    wrapped.code !== "ResourceNotFoundException"
+  ) {
+    return wrapped;
+  }
+  return new AwsSmOperationError(wrapped.message, {
+    name: wrapped.name,
+    cause: wrapped.cause,
+    httpStatusCode: wrapped.httpStatusCode,
+    code: SECRET_NOT_FOUND_CODE,
+    requestId: wrapped.requestId,
   });
 }

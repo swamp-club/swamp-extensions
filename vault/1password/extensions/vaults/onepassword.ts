@@ -169,6 +169,30 @@ function isItemMissing(err: unknown): boolean {
     err.message.includes("isn't an item");
 }
 
+/**
+ * The `code` swamp reads on a vault `get()` rejection to tell a key that does
+ * not exist from every other failure (credentials, permissions, network).
+ */
+export const SECRET_NOT_FOUND_CODE = "secret_not_found";
+
+/**
+ * Thrown by get() when op reports the item missing from the vault, after the
+ * read retries run out. Keeps op's own message; the original error is the
+ * cause. A missing vault or a sign-in failure is never this error.
+ */
+export class SecretNotFoundError extends Error {
+  readonly code: typeof SECRET_NOT_FOUND_CODE = SECRET_NOT_FOUND_CODE;
+
+  constructor(
+    readonly vaultName: string,
+    readonly key: string,
+    options: { message: string; cause: unknown },
+  ) {
+    super(options.message, { cause: options.cause });
+    this.name = "SecretNotFoundError";
+  }
+}
+
 type OpErrorKind = "auth" | "vault_missing" | "other";
 
 function escapeRegExp(value: string): string {
@@ -337,7 +361,15 @@ class OnePasswordVaultProvider implements VaultProvider {
         if (this.opAccount) {
           args.push("--account", this.opAccount);
         }
-        const result = await this.readWithRetry(args, span);
+        const result = await this.readWithRetry(args, span).catch(
+          (err: unknown) => {
+            if (!isItemMissing(err)) throw err;
+            throw new SecretNotFoundError(this.name, secretKey, {
+              message: (err as Error).message,
+              cause: err,
+            });
+          },
+        );
         return result.replace(/\n$/, "");
       } catch (err) {
         if (err instanceof Error) {
