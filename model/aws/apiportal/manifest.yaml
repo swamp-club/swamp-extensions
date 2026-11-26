@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/apiportal"
-version: "2026.11.24.1"
+version: "2026.11.26.1"
 license: "AGPL-3.0-or-later"
 description: "AWS APIPORTAL infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -10,8 +10,6 @@ labels:
   - apiportal
   - cloud
   - infrastructure
-releaseNotes: |
-  - Added: discovery_configuration, discovery_enablement, managed_api, organization_discovery_configuration, portal, portal_publication, product, product_api_page, product_display_order, product_managed_api_association, product_page, product_sharing_policy
 models:
   - discovery_configuration.ts
   - discovery_enablement.ts

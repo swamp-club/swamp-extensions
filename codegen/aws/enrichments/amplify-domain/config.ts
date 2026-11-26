@@ -5,7 +5,7 @@ export const enrichment: AwsEnrichment = {
   // The custom methods read AppId and DomainName from the global arguments.
   requiredGlobalArgs: ["AppId", "DomainName"],
   npmImports: {
-    "@aws-sdk/client-amplify": "npm:@aws-sdk/client-amplify@3.1161.0",
+    "@aws-sdk/client-amplify": "npm:@aws-sdk/client-amplify@3.1177.0",
     "@smithy/node-http-handler": "npm:@smithy/node-http-handler@4.9.7",
   },
   customMethods: {

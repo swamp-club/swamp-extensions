@@ -45,7 +45,7 @@ import {
   ListStackInstancesCommand,
   ListStackSetOperationsCommand,
   type StackInstanceFilter,
-} from "npm:@aws-sdk/client-cloudformation@3.1161.0";
+} from "npm:@aws-sdk/client-cloudformation@3.1177.0";
 
 const DeploymentTargetsSchema = z.object({
   Accounts: z.array(z.string().regex(new RegExp("^[0-9]{12}$"))).describe(
@@ -722,7 +722,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudFormation StackSet. Registered at `@swamp/aws/cloudformation/stack-set`. */
 export const model = {
   type: "@swamp/aws/cloudformation/stack-set",
-  version: "2026.11.08.2",
+  version: "2026.11.26.1",
   upgrades: [
     {
       toVersion: "2026.08.24.1",
@@ -776,6 +776,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.26.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

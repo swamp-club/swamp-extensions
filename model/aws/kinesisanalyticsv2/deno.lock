@@ -1,13 +1,13 @@
 {
   "version": "5",
   "specifiers": {
-    "npm:@aws-sdk/client-cloudcontrol@3.1161.0": "3.1161.0",
+    "npm:@aws-sdk/client-cloudcontrol@3.1177.0": "3.1177.0",
     "npm:fast-json-patch@3.1.1": "3.1.1",
     "npm:zod@4.6.7": "4.6.7"
   },
   "npm": {
-    "@aws-sdk/client-cloudcontrol@3.1161.0": {
-      "integrity": "sha512-URZ+LA2k/Z7YVWZ7FF69Z2OvYXTgCBmFn5813DsRy9vykm9eFi2n3L2CF/UfzqmAB4TGkHe/CrlbjZdp46U/WQ==",
+    "@aws-sdk/client-cloudcontrol@3.1177.0": {
+      "integrity": "sha512-E0f83ImPJdUUEBl1EuVSDkqY8OSwvaMF0xSQyHhjJ1eRwUprxnRiJdeagqTuJ1wwRVWUYv+BRwlIEOR+HWWpxA==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/credential-provider-node",
@@ -19,8 +19,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/core@3.981.0": {
-      "integrity": "sha512-Mnu7gaDrC5UCdyH8uLxLfB2eWbjE/HbjKX1U1J2VQxG3TTATUDObW2wU3I8iH3e9YH5NN2CY6w1mlAIe2XJ3jg==",
+    "@aws-sdk/core@3.981.2": {
+      "integrity": "sha512-N3XKZdfa+Dcm7Kl8NJnaaHLx860Ts3QYHOraj/wuKOYHqqCApQBIKwzSxrpwZdwrqfbPt7BvJdYVhVMPpsRoGA==",
       "dependencies": [
         "@aws-sdk/types",
         "@aws-sdk/xml-builder",
@@ -32,8 +32,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-env@3.972.84": {
-      "integrity": "sha512-akZJetiMVeLRHsKzYh3LamDCo74ZUCeo0XoyRKMEMZT5qP7ReM6LhpioBCyuqKP5Vav5gEOeCmaQV0VVQr1Meg==",
+    "@aws-sdk/credential-provider-env@3.972.86": {
+      "integrity": "sha512-ZFIkIzLAiOLOakfrzUuOz938+AF+q4nc/MYINYwFlgBbl8CsI8ofJ8Ueh0/Pp7hXMJfpq10eJdnQ7aaE6kfikQ==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/types",
@@ -42,8 +42,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-http@3.972.86": {
-      "integrity": "sha512-U4mHaDRPWAn63yhl7FXIzbppNmW1F+4dSLeuiUpej2v3Xb6rGwvayEJ8SdlrdMV+/mZtd+GStTEP2HqurEzXtw==",
+    "@aws-sdk/credential-provider-http@3.972.88": {
+      "integrity": "sha512-92dpM3lwCyDjcDI3R+olUI2IG8R+qfUdnMQgxWZB4XM37P+N+oBaRd5xGc7uOH7FqMQY03XsrVKQeuWbPfIrKg==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/types",
@@ -54,8 +54,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-ini@3.973.30": {
-      "integrity": "sha512-r6r6499GWoGN943NA5YEhBEQ6TEOGTf7tTOBhHd/zw0UbNvSzd1/zPCNcDkPmRarA+e24X7KgxutqxjoWcskBg==",
+    "@aws-sdk/credential-provider-ini@3.973.32": {
+      "integrity": "sha512-MdIAf70d701Hj04Yo7AKqI1RfjTW5dFf+tEvUirYFMbs3NRHWiwqQj/C9wGFptZtmX+z/c57H3gQfzTt5Bsn8A==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/credential-provider-env",
@@ -72,8 +72,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-login@3.972.92": {
-      "integrity": "sha512-96bcp9Pe/Xd60OEwncZ+kAQTQSu+fJnpUGz1qE6ghF5jnETmrk8XMU86mIP3lolvnCgR61XbZ+Ht6hdBjiQOmQ==",
+    "@aws-sdk/credential-provider-login@3.972.94": {
+      "integrity": "sha512-sSq1PxdXT1kqR11/dRvE5AC2dEWMbYJCXzRU03Ulu4stu6vv08zju8uUNhVdqiIX+OrMIcEHHT1maLrUZDBGDA==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/nested-clients",
@@ -83,8 +83,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-node@3.972.97": {
-      "integrity": "sha512-E4a0IXXJVsIdo/K9roX4JAEfI0JJr7KTPymkbKgETRDqEcLygE4ZlLTe24+7Qkh8Dl5YpnPd+Tt0DOPJDFXIwA==",
+    "@aws-sdk/credential-provider-node@3.972.99": {
+      "integrity": "sha512-AgS2qV8P9XmT4M44LfGcFtKbbt/yLgBydETKxPvqN9y7gMnKYv8GY+QfH7JsNvu6eQgDl600uAjvzC6K7ilkJQ==",
       "dependencies": [
         "@aws-sdk/credential-provider-env",
         "@aws-sdk/credential-provider-http",
@@ -99,8 +99,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-process@3.972.84": {
-      "integrity": "sha512-199C6OpNejd0nq9GFAkEFIKids1FL0R6LJtL9c1OTiDOXki7S1OduuPxW4+hE0LwndcYJ7YHOuYTlqScfpCocA==",
+    "@aws-sdk/credential-provider-process@3.972.86": {
+      "integrity": "sha512-9x/+gtSDNxMQrRXgwIdwdNCVGxzUZtTZArjEeLfsn9xDvyXdsgs4my1g7JN5wKxT61ZLx4bKPREaDXnO8j7gkg==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/types",
@@ -109,8 +109,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-sso@3.973.28": {
-      "integrity": "sha512-bGg7wH8wVDJQIcJggO9lg1ZYbG7l+PbLwHuM3Bi/e1TlCZhU712JS1W3tdRpyptdJD1UGyhBNGO/YrhrQCHKbg==",
+    "@aws-sdk/credential-provider-sso@3.973.30": {
+      "integrity": "sha512-sMvwUIaKQEeprbMT5LXrI6nhM1IUEBDRpJAydEkAMrI7brrsRl7pxnOAJ6nweg/Hn5pJOVS7JgieJIv6CvJ7Sw==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/nested-clients",
@@ -121,8 +121,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/credential-provider-web-identity@3.972.90": {
-      "integrity": "sha512-duLeE3xlf0viHeH+1RM4z5duR3b32BCZTWVMu+MbxFPjQBxy7hmIGEqt5hekuFPRuXoyhMovjNl+PNNsb5oiGQ==",
+    "@aws-sdk/credential-provider-web-identity@3.972.92": {
+      "integrity": "sha512-AKaUwpy1wPN3B/byFWuvL6v+Qk8Gm840InZJw/bA1A+ciCL3zkzBUyEgxdeghJPEe79VKLs6BvbME74MQa3YKg==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/nested-clients",
@@ -132,8 +132,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/nested-clients@3.998.3": {
-      "integrity": "sha512-acHTTzMB13CU6dU4sxABYExMI3PQM2zStWH2MiUwJp/7QKTrLg2f7mbzSXoegW2kYOk2tdqQYagsZrWB8Xv7eA==",
+    "@aws-sdk/nested-clients@3.998.5": {
+      "integrity": "sha512-9w5mkwVLOuGqlJkPR1uhod6ZP+TOtaxrKtvK2pY9G/+FEx0e8wYRLIDeg30dYQjFDx27jHGSzEA+OaMqxeyTPg==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/signature-v4-multi-region",
@@ -154,8 +154,8 @@
         "tslib"
       ]
     },
-    "@aws-sdk/token-providers@3.1166.0": {
-      "integrity": "sha512-ngJ8mxXqtQ9mnp7QV6TWKJCxkpjVfPWxKQSc2FYhCyCfOVFIGdFv7P+/RqVffFrJAorwBPpktnv32gNlcEgF4g==",
+    "@aws-sdk/token-providers@3.1177.0": {
+      "integrity": "sha512-KFQ/2YqE7OIGNu05hys6y9ZUyoNxxLJVHM7NCvjfyjV0Mki0u0Euwjduj5M/HMurdbZJfBV0NjMNQQkGlJEQqg==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/nested-clients",
@@ -182,8 +182,8 @@
     "@aws/lambda-invoke-store@0.3.0": {
       "integrity": "sha512-sl4Bm6yiMNYrZKkqqDFWN0UfnWhlS8ivKxrYl+6t0gCLrqr8y3B2IqZZbFRkfaVVp7C/baApyh71P+LeE1A2sQ=="
     },
-    "@smithy/core@3.40.0": {
-      "integrity": "sha512-DssGno52pzZ5m6RlDtyKuBIpZNPg9pqgs0CnNDKz9IatxCsmvNmJNn5Zn6rf77MthZo9wf89OvZFhTY/RwxhxQ==",
+    "@smithy/core@3.41.1": {
+      "integrity": "sha512-24LyiHSY0R/MLcbTylurWXU6Uy4lzI6KJgsdzxkNnjT9/OLWc2zGPb/3k5AM1f0vcgCGrExanUG339t+TBiIrA==",
       "dependencies": [
         "@smithy/types",
         "tslib"
@@ -227,8 +227,8 @@
         "tslib"
       ]
     },
-    "bowser@2.15.0": {
-      "integrity": "sha512-xic6KSZglg/I4ymp45fdM4GWfYpBK79Fxd/TOvJktlaPgQqqDxvmGwOPZl2V0dyeS3Lj5c180bLhXF43iyAjZQ=="
+    "bowser@2.15.1": {
+      "integrity": "sha512-ma47ABeUiTsmG4McKDtGCgQSiTCatM97Mlbn13K42N1kPSFE14oN3WFMjtyL4KubhGvQTqYheKl4Qx2bJtMXLQ=="
     },
     "fast-json-patch@3.1.1": {
       "integrity": "sha512-vf6IHUX2SBcA+5/+4883dsIjpBTqmfBjmYiWK1savxQmFk4JfBMLa7ynTYOs1Rolp/T1betJxHiGD3g1Mn8lUQ=="
@@ -242,7 +242,7 @@
   },
   "workspace": {
     "dependencies": [
-      "npm:@aws-sdk/client-cloudcontrol@3.1161.0",
+      "npm:@aws-sdk/client-cloudcontrol@3.1177.0",
       "npm:fast-json-patch@3.1.1",
       "npm:zod@4.6.7"
     ]

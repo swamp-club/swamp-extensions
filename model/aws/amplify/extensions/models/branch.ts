@@ -43,7 +43,7 @@ import {
   type JobSummary,
   ListJobsCommand,
   type Step,
-} from "npm:@aws-sdk/client-amplify@3.1161.0";
+} from "npm:@aws-sdk/client-amplify@3.1177.0";
 import { NodeHttpHandler } from "npm:@smithy/node-http-handler@4.9.7";
 
 const EnvironmentVariableSchema = z.object({
@@ -504,7 +504,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Amplify Branch. Registered at `@swamp/aws/amplify/branch`. */
 export const model = {
   type: "@swamp/aws/amplify/branch",
-  version: "2026.11.08.2",
+  version: "2026.11.26.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -583,6 +583,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.26.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

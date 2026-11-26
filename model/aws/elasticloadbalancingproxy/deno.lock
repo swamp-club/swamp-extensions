@@ -1,13 +1,13 @@
 {
   "version": "5",
   "specifiers": {
-    "npm:@aws-sdk/client-cloudcontrol@3.1161.0": "3.1161.0",
+    "npm:@aws-sdk/client-cloudcontrol@3.1177.0": "3.1177.0",
     "npm:fast-json-patch@3.1.1": "3.1.1",
     "npm:zod@4.6.7": "4.6.7"
   },
   "npm": {
-    "@aws-sdk/client-cloudcontrol@3.1161.0": {
-      "integrity": "sha512-URZ+LA2k/Z7YVWZ7FF69Z2OvYXTgCBmFn5813DsRy9vykm9eFi2n3L2CF/UfzqmAB4TGkHe/CrlbjZdp46U/WQ==",
+    "@aws-sdk/client-cloudcontrol@3.1177.0": {
+      "integrity": "sha512-E0f83ImPJdUUEBl1EuVSDkqY8OSwvaMF0xSQyHhjJ1eRwUprxnRiJdeagqTuJ1wwRVWUYv+BRwlIEOR+HWWpxA==",
       "dependencies": [
         "@aws-sdk/core",
         "@aws-sdk/credential-provider-node",
@@ -242,7 +242,7 @@
   },
   "workspace": {
     "dependencies": [
-      "npm:@aws-sdk/client-cloudcontrol@3.1161.0",
+      "npm:@aws-sdk/client-cloudcontrol@3.1177.0",
       "npm:fast-json-patch@3.1.1",
       "npm:zod@4.6.7"
     ]
