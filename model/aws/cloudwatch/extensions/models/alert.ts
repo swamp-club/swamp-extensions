@@ -98,6 +98,73 @@ const TelemetryRuleSchema = z.object({
   ).optional(),
 });
 
+const SloBurnRateConditionSchema = z.object({
+  WindowMinutes: z.number().int().min(5).max(10080).describe(
+    "The burn-rate window, in minutes. A multiple of 5, from 5 through 10080 (7 days). WindowMinutes x 60 must be at least Evaluation IntervalSeconds.",
+  ),
+  ShortWindowMinutes: z.number().int().min(5).max(10080).describe(
+    "The short window of a pair, in minutes. A multiple of 5, from 5 through 10080, and shorter than WindowMinutes. Omit for a single window. Recommended pairs: 60/5, 360/30, 1440/60 and 4320/360.",
+  ).optional(),
+  WarningThreshold: z.number().describe(
+    "The alert is WARNING when the burn rate reaches this multiple of the sustainable rate. Greater than 0.",
+  ).optional(),
+  CriticalThreshold: z.number().describe(
+    "The alert is CRITICAL when the burn rate reaches this multiple of the sustainable rate. Greater than 0, and greater than WarningThreshold when both are set.",
+  ).optional(),
+});
+
+const SloErrorBudgetConditionSchema = z.object({
+  WarningThreshold: z.number().max(1).describe(
+    "The alert is WARNING when the used share reaches this value. Greater than 0, at most 1.",
+  ).optional(),
+  CriticalThreshold: z.number().max(1).describe(
+    "The alert is CRITICAL when the used share reaches this value. Greater than 0, at most 1, and greater than WarningThreshold when both are set.",
+  ).optional(),
+});
+
+const SloAlertConditionSchema = z.object({
+  BurnRate: SloBurnRateConditionSchema.describe(
+    "A burn-rate condition. With one window, the burn rate over WindowMinutes is compared with the thresholds. With ShortWindowMinutes as well, the lower of the two burn rates is compared, so the alert changes state only when both windows breach. Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value.",
+  ).optional(),
+  ErrorBudget: SloErrorBudgetConditionSchema.describe(
+    "An error-budget condition on the share of the error budget used over the SLO's window, from 0 to 1. Specify at least one of WarningThreshold and CriticalThreshold. Each is breached at or above its value. A CriticalThreshold of 1 is breached when the SLO misses its target.",
+  ).optional(),
+});
+
+const SloEvaluationSchema = z.object({
+  IntervalSeconds: z.union([
+    z.literal(60),
+    z.literal(120),
+    z.literal(300),
+    z.literal(600),
+    z.literal(900),
+    z.literal(1800),
+    z.literal(3600),
+  ]).describe(
+    "The time between evaluations, in seconds. Valid values: 60, 120, 300, 600, 900, 1800, 3600.",
+  ),
+  PendingDurationSeconds: z.number().int().describe(
+    "How long a threshold breach must last before the alert changes state, in seconds. Must be a multiple of IntervalSeconds. 0 changes state immediately.",
+  ).optional(),
+  RecoveryDurationSeconds: z.number().int().describe(
+    "How long the result must stay within its thresholds before the alert returns to OK, in seconds. Must be a multiple of IntervalSeconds. 0 returns to OK immediately.",
+  ).optional(),
+});
+
+const SloRuleSchema = z.object({
+  SloId: z.string().min(32).max(32).regex(new RegExp("^[0-9a-f]{32}$"))
+    .describe("The ID of the SLO. It must be in the same space as the alert."),
+  Condition: SloAlertConditionSchema.describe(
+    "What changes the alert's state. Specify exactly one of BurnRate and ErrorBudget.",
+  ),
+  Evaluation: SloEvaluationSchema.describe(
+    "How often the alert is evaluated, and how long a change must last before the state changes.",
+  ),
+  NoData: NoDataSchema.describe(
+    "How the alert behaves when an evaluation returns no data. If omitted, the alert reports NODATA.",
+  ).optional(),
+});
+
 const TriggerSchema = z.object({
   StateValues: z.array(z.enum(["OK", "WARNING", "CRITICAL", "NODATA"]))
     .describe(
@@ -106,14 +173,14 @@ const TriggerSchema = z.object({
 });
 
 const TargetSchema = z.object({
-  Type: z.enum(["sns", "slack", "pagerduty"]).describe(
-    "The target type. Valid values: sns, slack, pagerduty.",
+  Type: z.enum(["sns", "slack", "pagerduty", "investigation"]).describe(
+    "The target type. Valid values: sns, slack, pagerduty, investigation.",
   ),
   Arn: z.string().min(1).max(1024).regex(new RegExp("^arn:.+$")).describe(
-    "The ARN of the target. For sns, the ARN of the Amazon SNS topic. For slack and pagerduty, the ARN of a CloudWatch Omni integration.",
+    "The ARN of the target. For sns, the ARN of the Amazon SNS topic. For slack and pagerduty, the ARN of a CloudWatch Omni integration. For investigation, the ARN of an external agent integration in the same account and Region; the rule's StateValues must list one or more of WARNING, CRITICAL and NODATA.",
   ),
   Metadata: z.record(z.string(), z.string().max(1024)).describe(
-    "Settings specific to the target, as key-value pairs (up to 20). The keys depend on the integration type. Not used for sns targets.",
+    "Settings specific to the target, as key-value pairs (up to 20). The keys depend on the integration type. Not used for sns and investigation targets.",
   ).optional(),
 });
 
@@ -156,6 +223,36 @@ const TelemetryRuleStateSchema = z.object({
   Query: QueryStateSchema,
   Condition: ConditionStateSchema,
   Evaluation: EvaluationStateSchema,
+  NoData: NoDataStateSchema,
+}).partial();
+
+const SloBurnRateConditionStateSchema = z.object({
+  WindowMinutes: z.number(),
+  ShortWindowMinutes: z.number(),
+  WarningThreshold: z.number(),
+  CriticalThreshold: z.number(),
+}).partial();
+
+const SloErrorBudgetConditionStateSchema = z.object({
+  WarningThreshold: z.number(),
+  CriticalThreshold: z.number(),
+}).partial();
+
+const SloAlertConditionStateSchema = z.object({
+  BurnRate: SloBurnRateConditionStateSchema,
+  ErrorBudget: SloErrorBudgetConditionStateSchema,
+}).partial();
+
+const SloEvaluationStateSchema = z.object({
+  IntervalSeconds: z.number(),
+  PendingDurationSeconds: z.number(),
+  RecoveryDurationSeconds: z.number(),
+}).partial();
+
+const SloRuleStateSchema = z.object({
+  SloId: z.string(),
+  Condition: SloAlertConditionStateSchema,
+  Evaluation: SloEvaluationStateSchema,
   NoData: NoDataStateSchema,
 }).partial();
 
@@ -215,8 +312,13 @@ const GlobalArgsSchema = z.object({
   Rule: z.object({
     TelemetryRule: TelemetryRuleSchema.describe(
       "A rule that queries telemetry, evaluates the result against a condition, and sets how missing data is handled.",
-    ),
-  }).describe("The rule that defines how the alert is evaluated.").optional(),
+    ).optional(),
+    SloRule: SloRuleSchema.describe(
+      "A rule on the burn rate or the error budget of a service level objective (SLO) in the same space as the alert.",
+    ).optional(),
+  }).describe(
+    "The rule that defines how the alert is evaluated. Specify exactly one of TelemetryRule and SloRule. An alert cannot change from one to the other: an update that does so fails. To change the kind, give the alert a new logical ID, so that CloudFormation creates a new alert and deletes the old one.",
+  ).optional(),
   NotificationsEnabled: z.boolean().describe(
     "Whether the alert sends notifications. When false, the alert is still evaluated and records its state, but sends nothing. Defaults to true.",
   ).optional(),
@@ -235,6 +337,7 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   Rule: z.object({
     TelemetryRule: TelemetryRuleStateSchema,
+    SloRule: SloRuleStateSchema,
   }).partial().optional(),
   NotificationsEnabled: z.boolean().optional(),
   NotificationRules: z.array(NotificationRuleStateSchema).optional(),
@@ -275,7 +378,12 @@ const InputsSchema = z.object({
     TelemetryRule: TelemetryRuleSchema.describe(
       "A rule that queries telemetry, evaluates the result against a condition, and sets how missing data is handled.",
     ).optional(),
-  }).describe("The rule that defines how the alert is evaluated.").optional(),
+    SloRule: SloRuleSchema.describe(
+      "A rule on the burn rate or the error budget of a service level objective (SLO) in the same space as the alert.",
+    ).optional(),
+  }).describe(
+    "The rule that defines how the alert is evaluated. Specify exactly one of TelemetryRule and SloRule. An alert cannot change from one to the other: an update that does so fails. To change the kind, give the alert a new logical ID, so that CloudFormation creates a new alert and deletes the old one.",
+  ).optional(),
   NotificationsEnabled: z.boolean().describe(
     "Whether the alert sends notifications. When false, the alert is still evaluated and records its state, but sends nothing. Defaults to true.",
   ).optional(),
@@ -306,7 +414,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudWatch Alert. Registered at `@swamp/aws/cloudwatch/alert`. */
 export const model = {
   type: "@swamp/aws/cloudwatch/alert",
-  version: "2026.11.10.1",
+  version: "2026.11.27.1",
+  upgrades: [
+    {
+      toVersion: "2026.11.27.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

@@ -48,7 +48,9 @@ const GlobalArgsSchema = z.object({
     field: z.enum(["to"]).optional(),
     type: z.enum(["all", "literal"]),
     value: z.string().max(90).optional(),
-  })).describe("Matching patterns to forward to your actions.").optional(),
+  })).describe(
+    "Matching patterns to forward to your actions. Creating or updating a rule requires exactly one matcher.",
+  ).optional(),
   name: z.string().max(256).describe("Routing rule name.").optional(),
   owner_worker_tag: z.string().max(32).describe(
     "Public tag (script_tag) of the Worker that owns this rule. Required when\n`source` is `wrangler`.\n",
@@ -113,7 +115,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Rules. Registered at `@swamp/cloudflare/email/rules`. */
 export const model = {
   type: "@swamp/cloudflare/email/rules",
-  version: "2026.10.23.1",
+  version: "2026.11.27.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -167,6 +169,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.27.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
