@@ -159,6 +159,12 @@ const GlobalArgsSchema = z.object({
         source: z.enum(["all", "sitemaps", "links"]).optional(),
       }).optional(),
       parse_options: z.object({
+        browser_rendering_wait_until: z.enum([
+          "load",
+          "domcontentloaded",
+          "networkidle0",
+          "networkidle2",
+        ]).optional(),
         content_selector: z.array(z.object({
           path: z.string().min(1).max(200),
           selector: z.string().min(1).max(200),
@@ -312,6 +318,7 @@ const ResourceSchema = z.object({
         source: z.string().optional(),
       }).optional(),
       parse_options: z.object({
+        browser_rendering_wait_until: z.string().optional(),
         content_selector: z.array(z.object({
           path: z.string().optional(),
           selector: z.string().optional(),
@@ -442,6 +449,12 @@ const InputsSchema = z.object({
         source: z.enum(["all", "sitemaps", "links"]).optional(),
       }).optional(),
       parse_options: z.object({
+        browser_rendering_wait_until: z.enum([
+          "load",
+          "domcontentloaded",
+          "networkidle0",
+          "networkidle2",
+        ]).optional(),
         content_selector: z.array(z.object({
           path: z.string().min(1).max(200),
           selector: z.string().min(1).max(200),
@@ -483,7 +496,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Instances. Registered at `@swamp/cloudflare/ai-search/instances`. */
 export const model = {
   type: "@swamp/cloudflare/ai-search/instances",
-  version: "2026.11.18.1",
+  version: "2026.11.28.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -607,6 +620,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.28.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
