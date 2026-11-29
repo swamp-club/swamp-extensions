@@ -309,7 +309,7 @@ function detectChanges(g: GlobalArgs, current: Current) {
  */
 export const model = {
   type: "@swamp/cfgmgmt/apt_repository",
-  version: "2026.11.20.2",
+  version: "2026.11.29.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -358,6 +358,11 @@ export const model = {
       toVersion: "2026.11.20.2",
       description:
         "No input changes; state reports gpgKeyPathBlockedBy, and a key under a directory apt cannot enter is reported by check and refused by apply",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.29.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -131,7 +131,8 @@ records container output. That is their purpose: the data is there for CEL
 expressions and workflows to use. It is stored like any other resource, not as a
 secret, so do not point these models at secrets (a key file, `/etc/shadow`, a
 command that prints a token). Log lines never include it. Commands themselves
-are stored in the `exec` state, so do not write secrets into the command text.
+are stored in the `exec` state, and a container's command in the
+`docker_container` state, so do not write secrets into the command text.
 
 ## Reports
 
@@ -2456,23 +2457,86 @@ drift.
 
 ### Fields
 
-| Field             | Type     | Default | Required | Notes                                                     |
-| ----------------- | -------- | ------- | -------- | --------------------------------------------------------- |
-| `name`            | string   | —       | yes      | Container name                                            |
-| `image`           | string   | —       | yes      | Docker image (e.g. `nginx:1.25`)                          |
-| `ensure`          | enum     | —       | yes      | `"running"`, `"stopped"`, or `"absent"`                   |
-| `ports`           | string[] | —       | no       | Port mappings (e.g. `["8080:80"]`)                        |
-| `environment`     | string[] | —       | no       | Environment variables (e.g. `["FOO=bar"]`)                |
-| `volumes`         | string[] | —       | no       | Volume mounts (e.g. `["/host:/container"]`)               |
-| `restart`         | enum     | —       | no       | `"no"`, `"always"`, `"unless-stopped"`, or `"on-failure"` |
-| `command`         | string   | —       | no       | Override container command                                |
-| `network`         | string   | —       | no       | Docker network to connect to                              |
-| _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                     |
-| _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)  |
+| Field             | Type               | Default | Required | Notes                                                                                     |
+| ----------------- | ------------------ | ------- | -------- | ----------------------------------------------------------------------------------------- |
+| `name`            | string             | —       | yes      | Container name                                                                            |
+| `image`           | string             | —       | yes      | Docker image (e.g. `nginx:1.25`)                                                          |
+| `ensure`          | enum               | —       | yes      | `"running"`, `"stopped"`, or `"absent"`                                                   |
+| `ports`           | string[]           | —       | no       | Port mappings (e.g. `["8080:80"]`)                                                        |
+| `environment`     | string[]           | —       | no       | Environment variables (e.g. `["FOO=bar"]`)                                                |
+| `volumes`         | string[]           | —       | no       | Volume mounts (e.g. `["/host:/container"]`)                                               |
+| `restart`         | enum               | —       | no       | `"no"`, `"always"`, `"unless-stopped"`, or `"on-failure"`                                 |
+| `command`         | string or string[] | —       | no       | Override container command (see [Command](#command))                                      |
+| `network`         | string             | —       | no       | Docker network to connect to                                                              |
+| `init`            | boolean            | —       | no       | `true` runs an init process as PID 1 (`--init`); `false` turns it off (`--init=false`)    |
+| `extraArgs`       | string[]           | —       | no       | Extra `docker create` flags (see [Extra docker create flags](#extra-docker-create-flags)) |
+| _(SSH fields)_    |                    |         |          | See [SSH connection](#ssh-connection)                                                     |
+| _(become fields)_ |                    |         |          | See [Privilege escalation](#privilege-escalation-become)                                  |
 
-When configuration drift is detected (image, ports, environment, volumes, or
-restart policy changed), the container is recreated (stop → remove → create →
-start).
+When configuration drift is detected (image, ports, environment, volumes,
+restart policy, command, network, `init` or `extraArgs` changed), the container
+is recreated (stop → remove → create → start). A field left out is not managed:
+removing it from the definition leaves the container as it is.
+
+### Command
+
+`command` is a string or a list of arguments. A string is split on spaces, and
+each word is passed to `docker create` as its own argument, so
+`command: "tini -- myapp"` runs `tini` with the arguments `--` and `myapp`. A
+string cannot contain quotes or backslashes; use the list form for an argument
+that contains spaces, e.g. `command: ["sh", "-c", "echo hi"]`. An empty command
+is refused.
+
+Before `2026.11.29.1`, a string was passed as one argument, so a command with
+spaces only worked on an image whose entrypoint splits its argument itself (such
+as `sh -c`). Upgrading turns a stored command string with quotes or backslashes
+into a one-element list, so it keeps passing that one argument, and drops an
+empty one. Any other string is split into words from then on; to keep it as one
+argument, give it as a one-element list: `command: ["echo hi"]`. A stored
+command with a line break is refused after upgrading and must be edited by hand.
+A changed command recreates the container, so a container whose command now
+splits is recreated once after upgrading. `check` and `apply` warn when that is
+the reason, without logging the command.
+
+`network` is compared by network name with the networks the container is on.
+Docker's `name=<net>,alias=...` form is compared by its `name=` value, Podman's
+`<net>:ip=...` form by the part before the colon, and Podman's `net1,net2` list
+by each name. A value that does not reduce to plain network names is not
+compared, so it never reads as drift: an empty `network`, a network id,
+`container:<name>` (Docker reports the other container's id), and Podman's
+`ns:<path>`, `private` and `default`.
+
+### Extra docker create flags
+
+`extraArgs` passes flags the other fields do not cover, such as `--cap-add`,
+`--device`, `--sysctl`, `--ulimit` or `--security-opt`. Each element is one
+argument, quoted on its own, and they go after the other flags and before the
+image:
+
+```yaml
+extraArgs: ["--cap-add", "NET_ADMIN", "--ulimit", "nofile=65536:65536"]
+```
+
+- Flags another field sets are refused: `--name`, `-p`/`--publish`,
+  `-e`/`--env`, `-v`/`--volume`, `--restart`, `--network`/`--net` and `--init`,
+  and `--rm` (a container removed when it stops cannot be kept stopped). Use the
+  field instead. A short flag is found inside combined short flags too
+  (`-itp 8080:80`, `-tv /a:/b`), so an argument that starts with `-` and holds
+  `p`, `e` or `v` before a value-taking letter is refused even as another flag's
+  value; use the `--flag=value` form for such a value.
+- While `volumes` is set, `--mount` and `--volumes-from` are refused too: their
+  mounts would read as volume drift on every run. This includes
+  `--mount type=tmpfs`; use `--tmpfs` for that.
+- Docker cannot report most flags back, so the container is labelled
+  `swamp.cfgmgmt.extra-args` with a SHA-256 digest of the list. A different list
+  recreates the container. `extraArgs: []` removes flags set earlier. Leaving
+  `extraArgs` out does not remove them by itself, but a container recreated for
+  another change is created without them.
+- `extraArgs` is stored and reported like the other arguments. Put secrets in
+  `environment`, which is marked sensitive.
+
+The model runs the `docker` command. Podman works through its Docker-compatible
+command.
 
 ### Methods
 
@@ -2491,22 +2555,27 @@ The `logs` method accepts one argument:
 
 ### Output — `state`
 
-| Field                     | Type     | Description                                          |
-| ------------------------- | -------- | ---------------------------------------------------- |
-| `name`                    | string   | Container name                                       |
-| `ensure`                  | string   | Desired state                                        |
-| `status`                  | enum     | `compliant`, `non_compliant`, `applied`, or `failed` |
-| `current.containerExists` | boolean  | Whether the container exists                         |
-| `current.containerStatus` | string?  | Container status (running, exited, etc.)             |
-| `current.imageId`         | string?  | Current image ID                                     |
-| `current.currentImage`    | string?  | Current image name                                   |
-| `current.ports`           | string[] | Current port mappings                                |
-| `current.env`             | string[] | Current environment variables                        |
-| `current.volumes`         | string[] | Current volume mounts                                |
-| `current.restartPolicy`   | string?  | Current restart policy                               |
-| `changes`                 | string[] | List of changes detected or applied                  |
-| `error`                   | string?  | Error message if status is `failed`                  |
-| `timestamp`               | string   | ISO 8601 timestamp                                   |
+| Field                     | Type      | Description                                          |
+| ------------------------- | --------- | ---------------------------------------------------- |
+| `name`                    | string    | Container name                                       |
+| `ensure`                  | string    | Desired state                                        |
+| `status`                  | enum      | `compliant`, `non_compliant`, `applied`, or `failed` |
+| `current.containerExists` | boolean   | Whether the container exists                         |
+| `current.containerStatus` | string?   | Container status (running, exited, etc.)             |
+| `current.imageId`         | string?   | Current image ID                                     |
+| `current.currentImage`    | string?   | Current image name                                   |
+| `current.ports`           | string[]  | Current port mappings                                |
+| `current.env`             | string[]  | Current environment variables                        |
+| `current.volumes`         | string[]  | Current volume mounts                                |
+| `current.restartPolicy`   | string?   | Current restart policy                               |
+| `current.init`            | boolean   | Whether the container runs an init process           |
+| `current.extraArgsDigest` | string?   | Digest of the `extraArgs` it was created with        |
+| `current.command`         | string[]? | Current command (`Config.Cmd`)                       |
+| `current.network`         | string?   | Current network mode                                 |
+| `current.networks`        | string[]  | Networks the container is on                         |
+| `changes`                 | string[]  | List of changes detected or applied                  |
+| `error`                   | string?   | Error message if status is `failed`                  |
+| `timestamp`               | string    | ISO 8601 timestamp                                   |
 
 ### Output — `logs`
 
@@ -2529,6 +2598,8 @@ globalArguments:
   environment: ["NODE_ENV=production"]
   volumes: ["/data/app:/app/data"]
   restart: unless-stopped
+  init: true
+  extraArgs: ["--cap-add", "NET_ADMIN"]
   nodeHost: "192.0.2.50"
   nodeUser: deploy
   become: true

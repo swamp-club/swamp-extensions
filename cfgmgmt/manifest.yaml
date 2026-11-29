@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cfgmgmt"
-version: "2026.11.20.2"
+version: "2026.11.29.1"
 license: "AGPL-3.0-or-later"
 description: |
   SSH-based configuration management for Linux, with package and command
@@ -43,7 +43,7 @@ description: |
   - **@swamp/cfgmgmt/firewall** — Manage firewall rules (ufw/firewalld/iptables)
   - **@swamp/cfgmgmt/selinux** — Manage SELinux mode and booleans
   - **@swamp/cfgmgmt/docker_image** — Manage Docker images
-  - **@swamp/cfgmgmt/docker_container** — Manage Docker containers
+  - **@swamp/cfgmgmt/docker_container** — Manage Docker containers, with an init process and extra `docker create` flags
   - **@swamp/cfgmgmt/git** — Manage git repository checkouts
   - **@swamp/cfgmgmt/archive** — Extract archives idempotently
   - **@swamp/cfgmgmt/copy_file** — Copy a local file to remote hosts via SCP

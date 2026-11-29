@@ -269,3 +269,447 @@ Deno.test("docker_container: an image's anonymous volume is not drift", async ()
     );
   });
 });
+
+// --- init, extraArgs, command and network (swamp-club #5188, #5203) ---
+
+interface InspectPatch {
+  Config?: Record<string, unknown>;
+  HostConfig?: Record<string, unknown>;
+  NetworkSettings?: Record<string, unknown>;
+  Mounts?: unknown[];
+}
+
+/** The INSPECT fixture with some of its sections overridden or extended. */
+function inspectWith(patch: InspectPatch): string {
+  const [c] = JSON.parse(INSPECT);
+  return JSON.stringify([{
+    ...c,
+    Config: { ...c.Config, ...patch.Config },
+    HostConfig: { ...c.HostConfig, ...patch.HostConfig },
+    NetworkSettings: patch.NetworkSettings ?? c.NetworkSettings,
+    Mounts: patch.Mounts ?? c.Mounts,
+  }]);
+}
+
+async function sha256(args: string[]): Promise<string> {
+  const hash = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(JSON.stringify(args)),
+  );
+  return Array.from(
+    new Uint8Array(hash),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
+}
+
+function labelled(digest: string): string {
+  return inspectWith({
+    Config: { Labels: { "swamp.cfgmgmt.extra-args": digest } },
+  });
+}
+
+async function checkChanges(
+  inspect: string,
+  overrides: Record<string, unknown>,
+): Promise<string[]> {
+  let changes: string[] = [];
+  await withFakeSsh(
+    [{ match: "docker inspect", stdout: inspect }],
+    async () => {
+      const ctx = fakeContext(args(overrides));
+      await model.methods.check.execute({}, ctx);
+      changes = ctx.writes[0].data.changes as string[];
+    },
+  );
+  return changes;
+}
+
+async function createCommand(overrides: Record<string, unknown>) {
+  let create = "";
+  await withFakeSsh([
+    { match: "docker inspect", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args(overrides));
+    await model.methods.apply.execute({}, ctx);
+    create = (await fake.commands()).find((c) => c.includes("docker create")) ??
+      "";
+  });
+  return create;
+}
+
+/** Asserts each part appears in `text`, in this order. */
+function assertInOrder(text: string, parts: string[]) {
+  let from = 0;
+  for (const part of parts) {
+    const at = text.indexOf(part, from);
+    assertEquals(at >= 0, true, `missing or out of order: ${part}\n${text}`);
+    from = at + part.length;
+  }
+}
+
+Deno.test("docker_container apply: init, extraArgs, the digest label and command words reach docker create in order", async () => {
+  const extraArgs = ["--cap-add", "NET_ADMIN", "--label=a; touch /tmp/x"];
+  const create = await createCommand({
+    init: true,
+    extraArgs,
+    command: "tini -- myapp --flag",
+  });
+  assertInOrder(create, [
+    "--init",
+    "'--cap-add' 'NET_ADMIN' '--label=a; touch /tmp/x'",
+    `--label 'swamp.cfgmgmt.extra-args=${await sha256(extraArgs)}'`,
+    "'nginx:1.25'",
+    "'tini' '--' 'myapp' '--flag'",
+  ]);
+});
+
+Deno.test("docker_container apply: init false turns init off, and an array command keeps each element whole", async () => {
+  const create = await createCommand({
+    init: false,
+    command: ["sh", "-c", "echo hi"],
+  });
+  assertInOrder(create, [
+    "--init=false",
+    "'nginx:1.25'",
+    "'sh' '-c' 'echo hi'",
+  ]);
+  assertEquals(create.includes("swamp.cfgmgmt.extra-args"), false);
+});
+
+Deno.test("docker_container check: extraArgs matching the label is compliant, different is drift", async () => {
+  const extraArgs = ["--cap-add", "NET_ADMIN"];
+  const inspect = labelled(await sha256(extraArgs));
+  assertEquals(await checkChanges(inspect, { extraArgs }), []);
+  assertEquals(
+    await checkChanges(inspect, { extraArgs: ["--cap-add", "SYS_ADMIN"] }),
+    ["extraArgs changed", "recreate container"],
+  );
+});
+
+Deno.test("docker_container check: unset extraArgs is unmanaged, an empty list clears them", async () => {
+  const inspect = labelled(await sha256(["--cap-add", "NET_ADMIN"]));
+  assertEquals(await checkChanges(inspect, {}), []);
+  assertEquals(await checkChanges(inspect, { extraArgs: [] }), [
+    "extraArgs changed",
+    "recreate container",
+  ]);
+  assertEquals(await checkChanges(INSPECT, { extraArgs: [] }), []);
+});
+
+Deno.test("docker_container check: an existing container lacking the label is drift once extraArgs is set", async () => {
+  assertEquals(
+    await checkChanges(INSPECT, { extraArgs: ["--cap-add", "NET_ADMIN"] }),
+    [
+      "extraArgs changed",
+      "recreate container",
+    ],
+  );
+});
+
+Deno.test("docker_container check: init is compared with HostConfig.Init only when set", async () => {
+  const off = inspectWith({ HostConfig: { Init: null } });
+  const on = inspectWith({ HostConfig: { Init: true } });
+  assertEquals(await checkChanges(off, { init: true }), [
+    "init: false -> true",
+    "recreate container",
+  ]);
+  assertEquals(await checkChanges(on, { init: true }), []);
+  assertEquals(await checkChanges(on, {}), []);
+  assertEquals(await checkChanges(on, { init: false }), [
+    "init: true -> false",
+    "recreate container",
+  ]);
+});
+
+Deno.test("docker_container check: command is compared with Config.Cmd only when set", async () => {
+  const inspect = inspectWith({ Config: { Cmd: ["tini", "--", "myapp"] } });
+  assertEquals(
+    await checkChanges(inspect, { command: "tini  --   myapp" }),
+    [],
+  );
+  assertEquals(
+    await checkChanges(inspect, { command: ["tini", "--", "myapp"] }),
+    [],
+  );
+  assertEquals(await checkChanges(inspect, { command: "myapp" }), [
+    "command changed",
+    "recreate container",
+  ]);
+  assertEquals(await checkChanges(inspect, {}), []);
+});
+
+Deno.test("docker_container check: an existing single-word command stays compliant", async () => {
+  const inspect = inspectWith({ Config: { Cmd: ["nginx"] } });
+  assertEquals(await checkChanges(inspect, { command: "nginx" }), []);
+});
+
+Deno.test("docker_container check: network matches docker's NetworkMode or podman's Networks", async () => {
+  const docker = inspectWith({
+    HostConfig: { NetworkMode: "appnet" },
+    NetworkSettings: { Networks: { appnet: {} } },
+  });
+  const podman = inspectWith({
+    HostConfig: { NetworkMode: "bridge" },
+    NetworkSettings: { Networks: { appnet: {} } },
+  });
+  const dockerDefault = inspectWith({
+    HostConfig: { NetworkMode: "bridge" },
+    NetworkSettings: { Networks: { bridge: {} } },
+  });
+  assertEquals(await checkChanges(docker, { network: "appnet" }), []);
+  assertEquals(await checkChanges(podman, { network: "appnet" }), []);
+  assertEquals(await checkChanges(dockerDefault, { network: "bridge" }), []);
+  assertEquals(await checkChanges(dockerDefault, { network: "appnet" }), [
+    "network: bridge -> appnet",
+    "recreate container",
+  ]);
+  assertEquals(await checkChanges(dockerDefault, {}), []);
+});
+
+Deno.test("docker_container check: a container: network is not compared", async () => {
+  const inspect = inspectWith({
+    HostConfig: { NetworkMode: `container:${"ab".repeat(32)}` },
+    NetworkSettings: { Networks: {} },
+  });
+  assertEquals(await checkChanges(inspect, { network: "container:db" }), []);
+});
+
+Deno.test("docker_container check: an extra mount is not drift while volumes is unset", async () => {
+  const extraArgs = ["--mount", "type=bind,src=/a,dst=/b"];
+  const [c] = JSON.parse(INSPECT);
+  const inspect = inspectWith({
+    Config: { Labels: { "swamp.cfgmgmt.extra-args": await sha256(extraArgs) } },
+    Mounts: [
+      ...c.Mounts,
+      { Type: "bind", Source: "/a", Destination: "/b", RW: true },
+    ],
+  });
+  assertEquals(await checkChanges(inspect, { extraArgs }), []);
+});
+
+function accepts(overrides: Record<string, unknown>): boolean {
+  return model.globalArguments.safeParse({ ...base, ...overrides }).success;
+}
+
+Deno.test("docker_container: extraArgs refuses flags the model manages, in every spelling", () => {
+  for (
+    const flags of [
+      ["--name", "x"],
+      ["--publish=1:1"],
+      ["-p", "8080:80"],
+      ["-p8080:80"],
+      ["-eFOO=bar"],
+      ["--env", "FOO=bar"],
+      ["-v/a:/b"],
+      ["--volume=/a:/b"],
+      ["--restart=always"],
+      ["--network", "host"],
+      ["--net=host"],
+      ["--rm"],
+      ["--init"],
+      ["--cap-add", "NET_ADMIN\nX"],
+      ["--cap-add\u0000"],
+    ]
+  ) {
+    assertEquals(accepts({ extraArgs: flags }), false, flags.join(" "));
+  }
+  for (
+    const flags of [
+      ["--cap-add", "NET_ADMIN"],
+      ["-P"],
+      ["--env-file", "/etc/app.env"],
+      ["--network-alias", "web"],
+      ["--volume-driver", "local"],
+      ["--sysctl", "net.ipv4.ip_forward=1"],
+    ]
+  ) {
+    assertEquals(accepts({ extraArgs: flags }), true, flags.join(" "));
+  }
+});
+
+Deno.test("docker_container: --mount and --volumes-from are refused only alongside volumes", () => {
+  const mounts = [
+    ["--mount", "type=bind,src=/a,dst=/b"],
+    ["--mount=type=bind,src=/a,dst=/b"],
+    ["--volumes-from=other"],
+  ];
+  for (const extraArgs of mounts) {
+    assertEquals(accepts({ extraArgs }), true, extraArgs.join(" "));
+    assertEquals(
+      accepts({ extraArgs, volumes: ["/c:/d"] }),
+      false,
+      extraArgs.join(" "),
+    );
+    assertEquals(
+      accepts({ extraArgs, volumes: [] }),
+      false,
+      extraArgs.join(" "),
+    );
+  }
+});
+
+Deno.test("docker_container: command must be a non-empty string without quotes, or a non-empty list", () => {
+  assertEquals(accepts({ command: "tini -- myapp" }), true);
+  assertEquals(accepts({ command: ["sh", "-c", "echo 'hi'"] }), true);
+  assertEquals(accepts({ command: "sh -c 'echo hi'" }), false);
+  assertEquals(accepts({ command: 'echo "hi"' }), false);
+  assertEquals(accepts({ command: "a\\ b" }), false);
+  assertEquals(accepts({ command: "" }), false);
+  assertEquals(accepts({ command: "   " }), false);
+  assertEquals(accepts({ command: [] }), false);
+  assertEquals(accepts({ command: ["a\nb"] }), false);
+});
+
+Deno.test("docker_container upgrade to 2026.11.29.1: a command the new rules refuse keeps its old argument", () => {
+  const upgrade = model.upgrades.find((u) => u.toVersion === "2026.11.29.1");
+  if (!upgrade) throw new Error("no 2026.11.29.1 upgrade");
+  const up = upgrade.upgradeAttributes;
+  assertEquals(up({ ...base, command: "sh -c 'echo hi'" }), {
+    ...base,
+    command: ["sh -c 'echo hi'"],
+  });
+  assertEquals(up({ ...base, command: "a\\ b" }), {
+    ...base,
+    command: ["a\\ b"],
+  });
+  assertEquals(up({ ...base, command: "" }), { ...base });
+  assertEquals(up({ ...base, command: "  " }), { ...base });
+  assertEquals(up({ ...base, command: "tini -- myapp" }), {
+    ...base,
+    command: "tini -- myapp",
+  });
+  assertEquals(up({ ...base }), { ...base });
+  for (const command of ["sh -c 'echo hi'", "", "tini -- myapp"]) {
+    assertEquals(accepts(up({ ...base, command })), true, command);
+  }
+});
+
+Deno.test("docker_container check: a network with options is compared by its name, and an empty one is not managed", async () => {
+  const docker = inspectWith({
+    HostConfig: { NetworkMode: "appnet" },
+    NetworkSettings: { Networks: { appnet: {} } },
+  });
+  const podman = inspectWith({
+    HostConfig: { NetworkMode: "bridge" },
+    NetworkSettings: { Networks: { appnet: {} } },
+  });
+  const pasta = inspectWith({
+    HostConfig: { NetworkMode: "pasta" },
+    NetworkSettings: { Networks: {} },
+  });
+  for (
+    const network of [
+      "name=appnet,alias=web",
+      "name=appnet,ip6=2001:db8::1",
+    ]
+  ) {
+    assertEquals(await checkChanges(docker, { network }), [], network);
+  }
+  assertEquals(
+    await checkChanges(podman, { network: "appnet:ip=10.88.0.10" }),
+    [],
+  );
+  assertEquals(await checkChanges(pasta, { network: "pasta:-T,8080" }), []);
+  assertEquals(await checkChanges(docker, { network: "" }), []);
+  assertEquals(await checkChanges(docker, { network: "alias=web" }), []);
+  assertEquals(
+    await checkChanges(docker, { network: "name=other,alias=web" }),
+    ["network: appnet -> name=other,alias=web", "recreate container"],
+  );
+});
+
+Deno.test("docker_container: extraArgs refuses a managed short flag inside combined short flags", () => {
+  for (
+    const flags of [["-tv", "/a:/b"], ["-itp", "8080:80"], ["-ite", "A=b"]]
+  ) {
+    assertEquals(accepts({ extraArgs: flags }), false, flags.join(" "));
+  }
+  for (const flags of [["-it"], ["-lfoo=p"], ["-Pi"], ["-u", "1000"]]) {
+    assertEquals(accepts({ extraArgs: flags }), true, flags.join(" "));
+  }
+});
+
+Deno.test("docker_container check: podman's ns:, private and default networks are not compared", async () => {
+  const inspect = inspectWith({
+    HostConfig: { NetworkMode: "ns:/proc/123/ns/net" },
+    NetworkSettings: { Networks: {} },
+  });
+  const pasta = inspectWith({
+    HostConfig: { NetworkMode: "pasta" },
+    NetworkSettings: { Networks: { podman: {} } },
+  });
+  assertEquals(
+    await checkChanges(inspect, { network: "ns:/proc/123/ns/net" }),
+    [],
+  );
+  assertEquals(await checkChanges(pasta, { network: "private" }), []);
+  assertEquals(await checkChanges(pasta, { network: "default" }), []);
+});
+
+Deno.test("docker_container check: a command that now splits warns without logging the command", async () => {
+  const command = "echo hi && sleep 10";
+  await withFakeSsh([
+    {
+      match: "docker inspect",
+      stdout: inspectWith({ Config: { Cmd: [command] } }),
+    },
+  ], async () => {
+    const ctx = fakeContext(args({ command }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, [
+      "command changed",
+      "recreate container",
+    ]);
+    const warnings = ctx.logs.filter((l) => l.level === "warn");
+    assertEquals(warnings.length, 1);
+    assertEquals(warnings[0].message.includes("split into words"), true);
+    assertEquals(logText(ctx).includes("sleep 10"), false);
+  });
+  await withFakeSsh([
+    {
+      match: "docker inspect",
+      stdout: inspectWith({ Config: { Cmd: ["other"] } }),
+    },
+  ], async () => {
+    const ctx = fakeContext(args({ command }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.logs.filter((l) => l.level === "warn").length, 0);
+  });
+});
+
+Deno.test("docker_container check: a podman network list needs every name, and an id or unmappable value is not compared", async () => {
+  const podman = inspectWith({
+    HostConfig: { NetworkMode: "bridge" },
+    NetworkSettings: { Networks: { net1: {}, net2: {} } },
+  });
+  assertEquals(await checkChanges(podman, { network: "net1,net2" }), []);
+  assertEquals(await checkChanges(podman, { network: "net1,net3" }), [
+    "network: bridge -> net1,net3",
+    "recreate container",
+  ]);
+  for (
+    const network of [
+      "0123456789ab",
+      "a".repeat(64),
+      "net1,net2:ip=10.0.0.2",
+      "name=bad name",
+    ]
+  ) {
+    assertEquals(await checkChanges(podman, { network }), [], network);
+  }
+});
+
+Deno.test("docker_container check: no split-command warning when the container is to be removed", async () => {
+  const command = "echo hi && sleep 10";
+  await withFakeSsh([
+    {
+      match: "docker inspect",
+      stdout: inspectWith({ Config: { Cmd: [command] } }),
+    },
+  ], async () => {
+    const ctx = fakeContext(args({ command, ensure: "absent" }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, ["remove container"]);
+    assertEquals(ctx.logs.filter((l) => l.level === "warn").length, 0);
+  });
+});

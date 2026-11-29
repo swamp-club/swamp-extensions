@@ -140,7 +140,7 @@ function notRun(
  */
 export const model = {
   type: "@swamp/cfgmgmt/exec",
-  version: "2026.11.20.2",
+  version: "2026.11.29.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -186,6 +186,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.20.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.29.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
