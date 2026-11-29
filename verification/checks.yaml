@@ -182,6 +182,25 @@ groups:
           check: extensions/models/typesafe_ai.ts
           paths: extensions/models/
           testFlags: --allow-env --allow-net
+      # The first app extension: a Bun/Vite app, not Deno code. Every group
+      # command is replaced, since a target's commands merge with the group's.
+      # The build lives in serve-hub/deno.json's tasks. These commands run
+      # concurrently in verify-build's fresh worktree, which has no
+      # node_modules or .swamp-platform, so only check installs and builds in
+      # place: install, build, then fail on any difference from the committed
+      # dist/ (push ships dist/ and never builds), then tsc. test runs the bun
+      # tests in a temporary copy with its own install and build, and
+      # lockfile checks both lockfiles without writing. Needs bun through
+      # mise and a host swamp that includes serve federation Unit 4.1;
+      # SWAMP_EXPERIMENTAL_FEDERATION is set in the tasks because app.yaml asks
+      # for federation:read.
+      - dir: serve-hub
+        commands:
+          check: deno task check
+          lint: deno task lint
+          fmt: deno task fmt:check
+          test: deno task test
+          lockfile: deno task lockfile
 
   vaults:
     commands:

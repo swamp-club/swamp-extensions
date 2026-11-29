@@ -1,0 +1,5 @@
+# Verification trusts this file (MISE_TRUSTED_CONFIG_PATHS) so mise runs
+# without a prompt in a fresh worktree. Keep it to tool versions only: no env,
+# hooks or tasks.
+[tools]
+bun = "1.4.3"

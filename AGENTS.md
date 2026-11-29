@@ -23,7 +23,8 @@ rather than author a swamp workflow.
 - Only touch what's necessary — don't refactor adjacent code.
 - TypeScript strict mode, no `any` types in hand-written code (generated code
   may use `any`).
-- Named exports only, no default exports.
+- Named exports only, no default exports (except where a tool loads one, as Vite
+  does `vite.config.ts`).
 - Pin all npm dependencies to exact versions (no ranges).
 - `deno.lock` is committed — run `deno install --frozen` to verify.
 
@@ -50,6 +51,22 @@ deno fmt extensions/<type>/
 deno test <flags> extensions/<type>/
 deno install --frozen
 ```
+
+### App extensions (run from extension directory)
+
+Swamp apps (`serve-hub/`) are Bun and Vite projects, not Deno code, so
+`deno test` does not apply. Their `deno.json` tasks wrap the Bun toolchain,
+and `verification/checks.yaml` calls the same tasks:
+
+```bash
+cd serve-hub
+deno task build       # swamp app build; commit dist/, which push ships as is
+deno task check       # rebuilds, fails if the committed dist/ is stale, then tsc
+deno task test        # bun test, in a temporary copy of the app
+```
+
+See `serve-hub/README.md` for what an app build needs (bun through mise, a
+recent swamp).
 
 ### Code generation (run from codegen/)
 

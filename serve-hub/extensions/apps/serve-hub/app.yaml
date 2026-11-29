@@ -1,0 +1,8 @@
+name: "@swamp/serve-hub"
+title: "Serve hub"
+entry: dist/index.html
+bridge: 1
+platform: "1.6"
+capabilities: [federation:read, data:read]
+run: []
+methods: []

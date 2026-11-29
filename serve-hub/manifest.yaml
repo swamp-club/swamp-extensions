@@ -1,0 +1,38 @@
+manifestVersion: 1
+name: "@swamp/serve-hub"
+version: "2026.11.29.2"
+license: "AGPL-3.0-or-later"
+description: |
+  A read-only dashboard app for a serve federation hub. Opened from the hub's
+  dashboard, it shows the serves that have joined it: a fleet map you can pan
+  and zoom, with the hub in the centre and members in rings by status; a table
+  of members you can filter by name, status, version, deployment mode, auth
+  mode, TLS and remote-only; and a panel per member with its configuration,
+  instances, last check-ins and runtime facts, extensions, worker counts and
+  a history timeline built from the data versions of its record.
+
+  **Preview:** serve federation is new, and both the app and the federation
+  surface may change between versions. The app needs a hub: a serve whose
+  version 2 `serve.yaml` sets `federation.role: hub`.
+
+  The app asks for `federation:read` (the hub's live member view) and
+  `data:read` (member history and change notifications). The only
+  other request it sends is `server.version`, for the hub's own version. It
+  writes nothing. Viewers also need `read` on
+  `access:swamp/federation`, and data read on `swamp/serve-member` to see
+  history.
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+apps:
+  - serve-hub
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms: []
+
+labels:
+  - serve
+  - federation
+  - dashboard
