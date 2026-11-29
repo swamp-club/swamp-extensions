@@ -35,10 +35,19 @@ import type {
   BuildArgs,
   BuildxBuildArgs,
   ExportFormat,
+  InspectDetails,
   LoginArgs,
   PushArgs,
   RunArgs,
 } from "./schemas.ts";
+import {
+  findAppleContainer,
+  firstInspectEntry,
+  inspectEntryName,
+  parseAppleContainer,
+  parseDockerInspect,
+  parsePsNames,
+} from "./inspect.ts";
 
 // ---------------------------------------------------------------------------
 // Command executor seam (same pattern as @swamp/ssh)
@@ -156,6 +165,10 @@ export function runBuildCommand(
 export function buildRunArgv(binary: Binary, args: RunArgs): string[] {
   const argv: string[] = [binary, "run", "--rm"];
   if (args.privileged) argv.push("--privileged");
+  if (args.name) argv.push("--name", args.name);
+  if (args.readOnly) argv.push("--read-only");
+  if (args.memory) argv.push("--memory", args.memory);
+  if (args.cpus) argv.push("--cpus", args.cpus);
   if (args.entrypoint) argv.push("--entrypoint", args.entrypoint);
   if (args.network) argv.push("--network", args.network);
   if (args.env) {
@@ -187,6 +200,151 @@ export function runRunCommand(
   const argv = buildRunArgv(binary, args);
   const [bin, ...rest] = argv;
   return exec({ bin, args: rest, signal });
+}
+
+// ---------------------------------------------------------------------------
+// Inspect
+// ---------------------------------------------------------------------------
+
+/**
+ * Lists containers (running or not) to decide presence. Docker and Podman
+ * pre-filter by name; the filter is an unanchored regex, so the caller
+ * still compares names exactly. Podman also lists containers created
+ * outside libpod (e.g. buildah), which `container inspect` can resolve.
+ */
+export function buildPresenceArgv(binary: Binary, name: string): string[] {
+  if (binary === "container") {
+    return ["container", "list", "--all", "--format", "json"];
+  }
+  return [
+    binary,
+    "ps",
+    "--all",
+    ...(binary === "podman" ? ["--external"] : []),
+    "--filter",
+    `name=${name}`,
+    "--format",
+    "{{.Names}}",
+  ];
+}
+
+export function buildInspectArgv(binary: Binary, name: string): string[] {
+  return [binary, "container", "inspect", name];
+}
+
+export type InspectOutcome =
+  | { exists: false }
+  | { exists: true; details: InspectDetails };
+
+/**
+ * Whether the container exists, and its details when it does. A missing
+ * container is a result, not an error; a runtime that cannot list
+ * containers (daemon down, permission denied) throws, so an unreachable
+ * runtime is never reported as an absent container.
+ */
+export async function runInspectCommand(
+  binary: Binary,
+  name: string,
+  signal?: AbortSignal,
+): Promise<InspectOutcome> {
+  if (binary === "container") {
+    // `container list` carries the same document as `container inspect`,
+    // so one call decides presence and reads details.
+    const entry = await listApple(name, signal);
+    return entry === undefined
+      ? { exists: false }
+      : { exists: true, details: parseAppleContainer(entry) };
+  }
+
+  if (!(await psHasName(binary, name, signal))) return { exists: false };
+
+  const [bin, ...rest] = buildInspectArgv(binary, name);
+  const result = await exec({ bin, args: rest, signal });
+  if (result.exitCode !== 0) {
+    // The container may have gone between the two calls (e.g. --rm).
+    return await goneOrThrow(
+      binary,
+      name,
+      `${binary} container inspect ${name} failed (exit ${result.exitCode}): ` +
+        result.stderr.trim(),
+      signal,
+    );
+  }
+  // A container that exists but cannot be read is an error, not a present
+  // container with no settings: an audit must not see empty fields.
+  const entry = firstInspectEntry(result.stdout);
+  if (entry === undefined) {
+    throw new Error(
+      `${binary} container inspect ${name} returned output that is not a ` +
+        "JSON array of container documents",
+    );
+  }
+  // inspect resolves its argument by ID prefix when no name matches, so a
+  // container removed after the listing can resolve to another container.
+  const entryName = inspectEntryName(entry);
+  if (entryName !== undefined && entryName !== name) {
+    return await goneOrThrow(
+      binary,
+      name,
+      `${binary} container inspect ${name} returned container ${entryName}`,
+      signal,
+    );
+  }
+  return { exists: true, details: parseDockerInspect(entry) };
+}
+
+/**
+ * After an inspect that did not return the named container: absent when a
+ * fresh listing no longer has it, otherwise throw `problem`. A listing that
+ * also fails throws with both messages.
+ */
+async function goneOrThrow(
+  binary: Binary,
+  name: string,
+  problem: string,
+  signal?: AbortSignal,
+): Promise<InspectOutcome> {
+  let present: boolean;
+  try {
+    present = await psHasName(binary, name, signal);
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const listing = error instanceof Error ? error.message : String(error);
+    throw new Error(`${problem}; then ${listing}`);
+  }
+  if (!present) return { exists: false };
+  throw new Error(problem);
+}
+
+async function psHasName(
+  binary: Binary,
+  name: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const [bin, ...rest] = buildPresenceArgv(binary, name);
+  const result = await exec({ bin, args: rest, signal });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `${binary} could not list containers (exit ${result.exitCode}): ` +
+        result.stderr.trim(),
+    );
+  }
+  return parsePsNames(result.stdout).includes(name);
+}
+
+async function listApple(
+  name: string,
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const [bin, ...rest] = buildPresenceArgv("container", name);
+  const result = await exec({ bin, args: rest, signal });
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `container could not list containers (exit ${result.exitCode}): ` +
+        result.stderr.trim(),
+    );
+  }
+  return findAppleContainer(result.stdout, name);
 }
 
 // ---------------------------------------------------------------------------

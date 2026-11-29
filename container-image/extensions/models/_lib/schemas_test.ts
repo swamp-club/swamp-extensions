@@ -17,7 +17,9 @@ import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
 import {
   BuildArgsSchema,
   BuildxBuildArgsSchema,
+  ContainerNameSchema,
   GlobalArgsSchema,
+  InspectArgsSchema,
   LoginArgsSchema,
   RunArgsSchema,
 } from "./schemas.ts";
@@ -109,6 +111,79 @@ Deno.test("RunArgsSchema - rejects newlines in volume mounts", () => {
       volumes: ["/host:/container\nevil"],
     });
   });
+});
+
+Deno.test("RunArgsSchema - accepts isolation inputs", () => {
+  const result = RunArgsSchema.parse({
+    image: "alpine",
+    name: "restore-check.1",
+    readOnly: true,
+    memory: "512m",
+    cpus: "1.5",
+  });
+  assertEquals(result.name, "restore-check.1");
+  assertEquals(result.readOnly, true);
+  assertEquals(result.memory, "512m");
+  assertEquals(result.cpus, "1.5");
+});
+
+Deno.test("RunArgsSchema - rejects empty memory and cpus", () => {
+  assertThrows(() => RunArgsSchema.parse({ image: "a", memory: "" }));
+  assertThrows(() => RunArgsSchema.parse({ image: "a", cpus: "" }));
+});
+
+Deno.test("RunArgsSchema - rejects newlines in memory and cpus", () => {
+  assertThrows(() => RunArgsSchema.parse({ image: "a", memory: "1g\n-x" }));
+  assertThrows(() => RunArgsSchema.parse({ image: "a", cpus: "1\n-x" }));
+});
+
+Deno.test("ContainerNameSchema - accepts runtime container names", () => {
+  for (
+    const name of [
+      "db",
+      "DB_1",
+      "restore-check.v2",
+      "0abc",
+      "a1",
+      "a".repeat(63),
+    ]
+  ) {
+    assertEquals(ContainerNameSchema.parse(name), name);
+  }
+});
+
+Deno.test("ContainerNameSchema - rejects names that could inject or break", () => {
+  const bad = [
+    "",
+    "a",
+    "7",
+    "-x",
+    "--privileged",
+    "_db",
+    ".db",
+    "db name",
+    "db\n",
+    "db\x00",
+    "db.*",
+    "^db$",
+    "db/x",
+    "db..old",
+    "a".repeat(64),
+  ];
+  for (const name of bad) {
+    assertThrows(
+      () => ContainerNameSchema.parse(name),
+      Error,
+      undefined,
+      `accepted ${JSON.stringify(name)}`,
+    );
+  }
+});
+
+Deno.test("InspectArgsSchema - name is required and validated", () => {
+  assertThrows(() => InspectArgsSchema.parse({}));
+  assertThrows(() => InspectArgsSchema.parse({ name: "-rf" }));
+  assertEquals(InspectArgsSchema.parse({ name: "db" }).name, "db");
 });
 
 Deno.test("LoginArgsSchema - password has sensitive meta", () => {

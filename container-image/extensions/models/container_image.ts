@@ -30,6 +30,8 @@ import {
   BuildxBuildArgsSchema,
   BuildxResultSchema,
   GlobalArgsSchema,
+  InspectArgsSchema,
+  InspectResultSchema,
   LoginArgsSchema,
   LoginResultSchema,
   PushArgsSchema,
@@ -42,6 +44,7 @@ import {
 import type {
   BuildArgs,
   BuildxBuildArgs,
+  InspectArgs,
   LoginArgs,
   PushArgs,
   RunArgs,
@@ -50,6 +53,7 @@ import {
   type ContainerContext,
   runBuild,
   runBuildxBuild,
+  runInspect,
   runLogin,
   runPush,
   runRun,
@@ -65,7 +69,7 @@ import {
 
 export const model = {
   type: "@swamp/container-image",
-  version: "2026.11.29.1",
+  version: "2026.11.29.2",
   globalArguments: GlobalArgsSchema,
 
   upgrades: [
@@ -111,6 +115,14 @@ export const model = {
         "(manifest push --digestfile) and Apple Containers (image inspect).",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.11.29.2",
+      description: "Add name, readOnly, memory, and cpus inputs to run, and " +
+        "record the run's non-secret isolation settings on runResult. Add " +
+        "an inspect method that reports whether a named container exists " +
+        "and its allow-listed isolation details.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
 
   resources: {
@@ -131,8 +143,19 @@ export const model = {
     },
     runResult: {
       description:
-        "Outcome of a `run` invocation — image, exit code, stdout, and stderr.",
+        "Outcome of a `run` invocation — image, requested isolation " +
+        "settings, exit code, stdout, and stderr. Environment variables and " +
+        "extraArgs contents are never persisted.",
       schema: RunResultSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 50,
+    },
+    inspectResult: {
+      description:
+        "Outcome of an `inspect` invocation — whether the named container " +
+        "exists, and its state, image, networks, read-only root, limits, " +
+        "and mounts. Environment, command, and labels are never persisted.",
+      schema: InspectResultSchema,
       lifetime: "infinite" as const,
       garbageCollection: 50,
     },
@@ -167,7 +190,14 @@ export const model = {
       description:
         "Ensures the configured container runtime binary is on PATH.",
       labels: ["policy"],
-      appliesTo: ["build", "run", "login", "push", "multi-platform-build"],
+      appliesTo: [
+        "build",
+        "run",
+        "login",
+        "push",
+        "multi-platform-build",
+        "inspect",
+      ],
       execute: (ctx: CheckContext, probe?: BinaryProbe) =>
         checkRuntimeAvailable(ctx, probe),
     },
@@ -204,6 +234,16 @@ export const model = {
         "Run a container image with --rm. Captures stdout and stderr.",
       arguments: RunArgsSchema,
       execute: (args: RunArgs, ctx: ContainerContext) => runRun(args, ctx),
+    },
+    inspect: {
+      description:
+        "Report whether a named container exists and read its isolation " +
+        "settings (state, image, networks, read-only root, limits, " +
+        "mounts). Read-only. A missing container succeeds with exists " +
+        "false; a runtime that cannot list containers fails.",
+      arguments: InspectArgsSchema,
+      execute: (args: InspectArgs, ctx: ContainerContext) =>
+        runInspect(args, ctx),
     },
     login: {
       description:

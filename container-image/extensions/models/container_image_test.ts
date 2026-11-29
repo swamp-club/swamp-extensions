@@ -13,16 +13,33 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
+import {
+  assert,
+  assertEquals,
+  assertFalse,
+  assertRejects,
+} from "jsr:@std/assert@1.0.19";
 import type { ContainerContext } from "./_lib/operations.ts";
 import {
   runBuild,
   runBuildxBuild,
+  runInspect,
   runLogin,
   runPush,
   runRun,
   runValidate,
 } from "./_lib/operations.ts";
+import {
+  InspectResultSchema,
+  RunResultSchema,
+  ValidateResultSchema,
+} from "./_lib/schemas.ts";
+import {
+  APPLE_RUNNING,
+  DOCKER_RUNNING,
+  FIXTURE_SECRET,
+  PODMAN_RUNNING,
+} from "./_lib/inspect_fixtures.ts";
 import {
   type ExecRequest,
   resetCommandExecutor,
@@ -344,6 +361,228 @@ Deno.test("run - extraArgs pass through to executor before image", async () => {
   assert(capAddIdx !== -1, "--cap-add should be in args");
   assert(imageIdx !== -1, "image should be in args");
   assert(capAddIdx < imageIdx, "--cap-add should come before image");
+});
+
+Deno.test("run - records requested isolation settings on runResult", async () => {
+  const h = makeHarness({ name: "myapp", binary: "docker" });
+  installMockExecutor(h);
+
+  try {
+    await runRun(
+      {
+        image: "postgres:17",
+        name: "restore-check",
+        network: "none",
+        readOnly: true,
+        memory: "512m",
+        cpus: "1.5",
+        volumes: ["/srv/restore:/data:ro"],
+        ports: ["5432:5432"],
+      },
+      h.ctx,
+    );
+  } finally {
+    resetCommandExecutor();
+  }
+
+  // The harness does not validate writes; parse as swamp would.
+  const result = RunResultSchema.parse(h.writes[0].data);
+  assertEquals(result.name, "restore-check");
+  assertEquals(result.isolation, {
+    network: "none",
+    readOnly: true,
+    autoRemove: true,
+    privileged: false,
+    volumes: ["/srv/restore:/data:ro"],
+    ports: ["5432:5432"],
+    memory: "512m",
+    cpus: "1.5",
+    extraArgsUsed: false,
+  });
+});
+
+Deno.test("run - minimal run records defaults for isolation", async () => {
+  const h = makeHarness({ name: "myapp", binary: "podman" });
+  installMockExecutor(h);
+
+  try {
+    await runRun({ image: "alpine" }, h.ctx);
+  } finally {
+    resetCommandExecutor();
+  }
+
+  const result = RunResultSchema.parse(h.writes[0].data);
+  assertEquals(result.name, undefined);
+  assertEquals(result.isolation?.readOnly, false);
+  assertEquals(result.isolation?.autoRemove, true);
+  assertEquals(result.isolation?.privileged, false);
+  assertEquals(result.isolation?.extraArgsUsed, false);
+});
+
+Deno.test("run - env values and extraArgs contents never reach runResult", async () => {
+  const h = makeHarness({ name: "myapp", binary: "docker" });
+  installMockExecutor(h);
+
+  try {
+    await runRun(
+      {
+        image: "postgres:17",
+        env: { PGPASSWORD: FIXTURE_SECRET },
+        extraArgs: ["-e", `API_TOKEN=${FIXTURE_SECRET}`, "--cap-drop", "ALL"],
+      },
+      h.ctx,
+    );
+  } finally {
+    resetCommandExecutor();
+  }
+
+  const result = RunResultSchema.parse(h.writes[0].data);
+  assertEquals(result.isolation?.extraArgsUsed, true);
+  const text = JSON.stringify(h.writes[0].data);
+  assertFalse(text.includes(FIXTURE_SECRET), text);
+  assertFalse(text.includes("PGPASSWORD"), text);
+  assertFalse(text.includes("API_TOKEN"), text);
+  assertFalse(text.includes("--cap-drop"), text);
+});
+
+// ---------------------------------------------------------------------------
+// Inspect
+// ---------------------------------------------------------------------------
+
+function installScriptedExecutor(
+  harness: Harness,
+  responses: { exitCode: number; stdout: string; stderr: string }[],
+): void {
+  setCommandExecutor((req: ExecRequest) => {
+    harness.execRequests.push(req);
+    const next = responses.shift();
+    if (!next) throw new Error(`unexpected call: ${req.bin} ${req.args}`);
+    return Promise.resolve(next);
+  });
+}
+
+const ok = (stdout: string) => ({ exitCode: 0, stdout, stderr: "" });
+
+for (
+  const [binary, fixture] of [
+    ["docker", DOCKER_RUNNING],
+    ["podman", PODMAN_RUNNING],
+  ] as const
+) {
+  Deno.test(`inspect - ${binary} present container writes typed details`, async () => {
+    const h = makeHarness({ name: "myapp", binary });
+    installScriptedExecutor(h, [
+      ok("swamp-4451-fixture-old\nswamp-4451-fixture\n"),
+      ok(JSON.stringify([fixture])),
+    ]);
+
+    try {
+      await runInspect({ name: "swamp-4451-fixture" }, h.ctx);
+    } finally {
+      resetCommandExecutor();
+    }
+
+    assertEquals(h.execRequests.map((r) => [r.bin, ...r.args]), [
+      [
+        binary,
+        "ps",
+        "--all",
+        ...(binary === "podman" ? ["--external"] : []),
+        "--filter",
+        "name=swamp-4451-fixture",
+        "--format",
+        "{{.Names}}",
+      ],
+      [binary, "container", "inspect", "swamp-4451-fixture"],
+    ]);
+    assertEquals(h.writes.length, 1);
+    assertEquals(h.writes[0].specName, "inspectResult");
+    assertEquals(h.writes[0].name, "inspect-swamp-4451-fixture");
+    const result = InspectResultSchema.parse(h.writes[0].data);
+    assertEquals(result.exists, true);
+    assertEquals(result.binary, binary);
+    assertEquals(result.running, true);
+    assertEquals(result.readOnly, true);
+    assertEquals(result.networkMode, "none");
+    assertEquals(result.memoryBytes, 268435456);
+    assertEquals(result.cpus, 1.5);
+    assertEquals(result.mounts?.[0].readOnly, true);
+    assertFalse(JSON.stringify(h.writes[0].data).includes(FIXTURE_SECRET));
+  });
+}
+
+Deno.test("inspect - Apple Containers reads presence and details from one list", async () => {
+  const h = makeHarness({ name: "myapp", binary: "container" });
+  installScriptedExecutor(h, [
+    ok(JSON.stringify([{ ...APPLE_RUNNING, id: "other" }, APPLE_RUNNING])),
+  ]);
+
+  try {
+    await runInspect({ name: "swamp-4451-fixture" }, h.ctx);
+  } finally {
+    resetCommandExecutor();
+  }
+
+  assertEquals(h.execRequests.length, 1);
+  const result = InspectResultSchema.parse(h.writes[0].data);
+  assertEquals(result.exists, true);
+  assertEquals(result.binary, "container");
+  assertEquals(result.status, "running");
+  assertEquals(result.readOnly, true);
+  assertEquals(result.cpus, 2);
+  assertFalse(JSON.stringify(h.writes[0].data).includes(FIXTURE_SECRET));
+});
+
+for (const binary of ["docker", "podman", "container"] as const) {
+  Deno.test(`inspect - ${binary} absent container succeeds with exists false`, async () => {
+    const h = makeHarness({ name: "myapp", binary });
+    installScriptedExecutor(h, [ok(binary === "container" ? "[]" : "")]);
+
+    try {
+      await runInspect({ name: "restore-check" }, h.ctx);
+    } finally {
+      resetCommandExecutor();
+    }
+
+    const result = InspectResultSchema.parse(h.writes[0].data);
+    assertEquals(result, { name: "restore-check", exists: false, binary });
+  });
+}
+
+Deno.test("inspect - unreadable inspect output throws and writes nothing", async () => {
+  const h = makeHarness({ name: "myapp", binary: "podman" });
+  installScriptedExecutor(h, [ok("restore-check\n"), ok("garbage")]);
+
+  try {
+    await assertRejects(
+      () => runInspect({ name: "restore-check" }, h.ctx),
+      Error,
+      "not a JSON array",
+    );
+  } finally {
+    resetCommandExecutor();
+  }
+  assertEquals(h.writes.length, 0);
+});
+
+Deno.test("inspect - unreachable runtime throws and writes nothing", async () => {
+  const h = makeHarness({ name: "myapp", binary: "docker" });
+  installScriptedExecutor(h, [{
+    exitCode: 1,
+    stdout: "",
+    stderr: "Cannot connect to the Docker daemon",
+  }]);
+
+  try {
+    await assertRejects(
+      () => runInspect({ name: "restore-check" }, h.ctx),
+      Error,
+      "could not list containers",
+    );
+  } finally {
+    resetCommandExecutor();
+  }
+  assertEquals(h.writes.length, 0);
 });
 
 // ---------------------------------------------------------------------------
@@ -1365,4 +1604,6 @@ Deno.test("validate - writes validateResult on missing runtime", async () => {
   assertEquals(methods.login, false);
   assertEquals(methods.push, false);
   assertEquals(methods["multi-platform-build"], false);
+  assertEquals(methods.inspect, false);
+  ValidateResultSchema.parse(data);
 });

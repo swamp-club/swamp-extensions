@@ -61,6 +61,31 @@ export const BinaryEnum = z.enum(["docker", "podman", "container"]);
 export type Binary = z.infer<typeof BinaryEnum>;
 
 // ---------------------------------------------------------------------------
+// Container name
+// ---------------------------------------------------------------------------
+
+const CONTAINER_NAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/;
+
+/**
+ * A container name all three runtimes accept: Docker's grammar, which also
+ * needs at least two characters, and at most 63 characters, which Apple
+ * Containers (1.7.1 and later) enforces as a DNS label. The leading
+ * character rules out flag injection (`--name -x`) and the character class
+ * rules out filter/regex syntax. `..` is refused because
+ * the name becomes part of a swamp data artifact name (`inspect-<name>`),
+ * which must not contain it.
+ */
+export const ContainerNameSchema = z.string()
+  .max(63, { message: "container name must be at most 63 characters" })
+  .regex(CONTAINER_NAME_RE, {
+    message: "container name must be at least two characters, start with " +
+      "a letter or digit, and contain only letters, digits, '_', '.', and '-'",
+  })
+  .refine((s) => !s.includes(".."), {
+    message: "container name must not contain '..'",
+  });
+
+// ---------------------------------------------------------------------------
 // Output type
 // ---------------------------------------------------------------------------
 
@@ -159,6 +184,21 @@ export const RunArgsSchema = z.object({
     "Run the container in privileged mode (--privileged). " +
       "Required for operations like losetup/mount inside the container.",
   ),
+  name: ContainerNameSchema.optional().describe(
+    "Container name (--name). Lets the inspect method find the container " +
+      "by name while it runs.",
+  ),
+  readOnly: z.boolean().optional().describe(
+    "Mount the container's root filesystem read-only (--read-only).",
+  ),
+  memory: safeOptionValue("memory").min(1).optional().describe(
+    "Memory limit (--memory), e.g. '512m'. Apple Containers rounds to " +
+      "MiB.",
+  ),
+  cpus: safeOptionValue("cpus").min(1).optional().describe(
+    "CPU limit (--cpus), e.g. '1.5'. Apple Containers accepts whole CPUs " +
+      "only.",
+  ),
   extraArgs: z.array(safeOptionValue("extraArgs")).optional().describe(
     "Additional docker/podman/container run flags passed before the " +
       "image argument. Each element is a single flag or flag=value " +
@@ -167,6 +207,12 @@ export const RunArgsSchema = z.object({
 });
 
 export type RunArgs = z.infer<typeof RunArgsSchema>;
+
+export const InspectArgsSchema = z.object({
+  name: ContainerNameSchema.describe("Name of the container to inspect."),
+});
+
+export type InspectArgs = z.infer<typeof InspectArgsSchema>;
 
 export const LoginArgsSchema = z.object({
   server: safeOptionValue("server").optional().describe(
@@ -264,9 +310,40 @@ export const BuildResultSchema = z.object({
 
 export type BuildResult = z.infer<typeof BuildResultSchema>;
 
+/**
+ * The isolation settings a `run` requested through its first-class inputs.
+ * Environment variables and `extraArgs` contents are never recorded: either
+ * can carry secrets.
+ */
+export const RunIsolationSchema = z.object({
+  network: z.string().optional(),
+  readOnly: z.boolean(),
+  autoRemove: z.boolean().describe(
+    "Always true: run passes --rm unconditionally.",
+  ),
+  privileged: z.boolean(),
+  volumes: z.array(z.string()).optional(),
+  ports: z.array(z.string()).optional(),
+  memory: z.string().optional().describe(
+    "Requested memory limit as given (e.g. '512m').",
+  ),
+  cpus: z.string().optional().describe(
+    "Requested CPU limit as given (e.g. '1.5').",
+  ),
+  extraArgsUsed: z.boolean().describe(
+    "True when extraArgs were passed. They can change the effective " +
+      "settings, so this record may not be complete; the inspect method " +
+      "reads what the runtime applied.",
+  ),
+});
+
+export type RunIsolation = z.infer<typeof RunIsolationSchema>;
+
 export const RunResultSchema = z.object({
   image: z.string(),
+  name: z.string().optional(),
   command: z.array(z.string()).optional(),
+  isolation: RunIsolationSchema.optional(),
   exitCode: z.number().int(),
   stdout: z.string(),
   stderr: z.string(),
@@ -274,6 +351,60 @@ export const RunResultSchema = z.object({
 });
 
 export type RunResult = z.infer<typeof RunResultSchema>;
+
+export const InspectMountSchema = z.object({
+  type: z.string().optional(),
+  source: z.string().optional(),
+  destination: z.string(),
+  readOnly: z.boolean().optional().describe(
+    "Unset when the runtime does not report the mount's access mode.",
+  ),
+});
+
+export type InspectMount = z.infer<typeof InspectMountSchema>;
+
+/**
+ * An allow-listed subset of a container's inspect document. Nothing outside
+ * these fields is read, so environment, command, arguments, and labels can
+ * never be persisted. Every detail field is unset when the runtime does not
+ * report it.
+ */
+export const InspectDetailsSchema = z.object({
+  id: z.string().optional(),
+  image: z.string().optional(),
+  status: z.string().optional(),
+  running: z.boolean().optional(),
+  exitCode: z.number().int().optional().describe(
+    "Exit code; set only once the container has exited.",
+  ),
+  networkMode: z.string().optional().describe(
+    "Docker/Podman network mode (bridge, host, none, container:<id>).",
+  ),
+  networks: z.array(z.string()).optional().describe(
+    "Names of the networks the container is attached to.",
+  ),
+  readOnly: z.boolean().optional(),
+  privileged: z.boolean().optional(),
+  autoRemove: z.boolean().optional(),
+  memoryBytes: z.number().int().optional().describe(
+    "Memory limit in bytes as the runtime reports it; unset when no limit.",
+  ),
+  cpus: z.number().optional().describe(
+    "CPU limit as the runtime reports it: --cpus, or --cpu-quota divided " +
+      "by --cpu-period on Docker/Podman. Unset when no limit.",
+  ),
+  mounts: z.array(InspectMountSchema).optional(),
+});
+
+export type InspectDetails = z.infer<typeof InspectDetailsSchema>;
+
+export const InspectResultSchema = InspectDetailsSchema.extend({
+  name: z.string(),
+  exists: z.boolean(),
+  binary: BinaryEnum,
+});
+
+export type InspectResult = z.infer<typeof InspectResultSchema>;
 
 export const LoginResultSchema = z.object({
   server: z.string().optional(),
@@ -330,6 +461,7 @@ export const ValidateResultSchema = z.object({
     login: z.boolean(),
     push: z.boolean(),
     "multi-platform-build": z.boolean(),
+    inspect: z.boolean(),
   }),
 });
 

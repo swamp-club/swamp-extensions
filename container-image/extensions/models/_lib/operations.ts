@@ -24,9 +24,12 @@ import {
   type BuildArgs,
   type BuildxBuildArgs,
   GlobalArgsSchema,
+  type InspectArgs,
+  type InspectResult,
   type LoginArgs,
   type PushArgs,
   type RunArgs,
+  type RunIsolation,
 } from "./schemas.ts";
 import {
   type ExecResult,
@@ -34,6 +37,7 @@ import {
   runBuildCommand,
   runBuildxCommand,
   runExportCommand,
+  runInspectCommand,
   runLoginCommand,
   runPushCommand,
   runRunCommand,
@@ -166,6 +170,7 @@ export async function runValidate(
     login: runtimeFound,
     push: runtimeFound && daemonReachable,
     "multi-platform-build": runtimeFound && daemonReachable && buildxAvailable,
+    inspect: runtimeFound && daemonReachable,
   };
 
   const data = {
@@ -293,9 +298,24 @@ export async function runRun(
 
   const result = await runRunCommand(g.binary, args, ctx.signal);
 
+  // Env and extraArgs contents are never recorded: either can carry secrets.
+  const isolation: RunIsolation = {
+    network: args.network,
+    readOnly: args.readOnly ?? false,
+    autoRemove: true,
+    privileged: args.privileged ?? false,
+    volumes: args.volumes,
+    ports: args.ports,
+    memory: args.memory,
+    cpus: args.cpus,
+    extraArgsUsed: (args.extraArgs?.length ?? 0) > 0,
+  };
+
   const handle = await ctx.writeResource("runResult", `run-${g.name}`, {
     image: args.image,
+    name: args.name,
     command: args.command,
+    isolation,
     exitCode: result.exitCode,
     stdout: result.stdout,
     stderr: result.stderr,
@@ -308,6 +328,36 @@ export async function runRun(
     );
   }
 
+  return { dataHandles: [handle] };
+}
+
+// ---------------------------------------------------------------------------
+// Inspect
+// ---------------------------------------------------------------------------
+
+export async function runInspect(
+  args: InspectArgs,
+  ctx: ContainerContext,
+): Promise<{ dataHandles: DataHandle[] }> {
+  const g = GlobalArgsSchema.parse(ctx.globalArgs);
+  ctx.logger.info(`Inspecting container ${args.name} with ${g.binary}`);
+
+  const outcome = await runInspectCommand(g.binary, args.name, ctx.signal);
+  const data: InspectResult = {
+    ...(outcome.exists ? outcome.details : {}),
+    name: args.name,
+    exists: outcome.exists,
+    binary: g.binary,
+  };
+  ctx.logger.info(
+    `Container ${args.name}: ${outcome.exists ? "present" : "absent"}`,
+  );
+
+  const handle = await ctx.writeResource(
+    "inspectResult",
+    `inspect-${args.name}`,
+    data,
+  );
   return { dataHandles: [handle] };
 }
 

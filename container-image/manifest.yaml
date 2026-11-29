@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/container-image"
-version: "2026.11.29.1"
+version: "2026.11.29.2"
 license: "AGPL-3.0-or-later"
 description: |
   Build, run, and push container images via Docker, Podman, or Apple
@@ -17,6 +17,7 @@ description: |
   | `login`                | `docker login`     | `podman login`                  | `container registry login`        |
   | `push`                 | `docker push`      | `podman push`                   | `container image push`            |
   | `multi-platform-build` | `docker buildx build` | `podman build --platform` + push | `container build --platform` + push |
+  | `inspect`              | `docker ps --all` + `docker container inspect` | `podman ps --all --external` + `podman container inspect` | `container list --all` |
 
   ## Methods
 
@@ -24,16 +25,20 @@ description: |
   | ---------------------- | ------------ |
   | `validate`             | Check runtime, daemon, and multi-platform support. Fail fast on missing deps. |
   | `build`                | Build a container image from a Dockerfile. Optional OCI/Docker archive export. |
-  | `run`                  | Run a container with `--rm`. Captures stdout and stderr. |
+  | `run`                  | Run a container with `--rm`. Captures stdout and stderr, and records the requested isolation settings (network, read-only root, mounts, ports, limits). |
   | `login`                | Log into a registry. Password piped via `--password-stdin`, never in argv. |
   | `push`                 | Push a container image to a registry. Captures the pushed manifest digest. |
   | `multi-platform-build` | Multi-platform build and optional push, with optional OCI annotations. Captures the pushed index digest. |
+  | `inspect`              | Read-only. Report whether a named container exists, and its state, image, networks, read-only root, limits, and mounts. |
 
   ## Security
 
   - `login` password is annotated with `sensitive: true` and piped via
     `--password-stdin`. It never appears in argv, resources, or logs.
   - User-controlled strings are guarded against newline and NUL injection.
+  - `run` never records environment variables or `extraArgs` contents;
+    `inspect` reads an allow-list of fields, never the container's
+    environment, command, or labels.
 
   ## Usage
 

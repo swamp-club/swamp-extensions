@@ -13,14 +13,20 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
+import {
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "jsr:@std/assert@1.0.19";
 import {
   applePlatformBlocker,
   buildBuildArgv,
   buildBuildxArgv,
   buildExportArgv,
+  buildInspectArgv,
   buildLoginArgv,
   buildPodmanManifestPushArgv,
+  buildPresenceArgv,
   buildPushArgv,
   buildRunArgv,
   type ExecRequest,
@@ -32,6 +38,7 @@ import {
   readMetadataDigest,
   resetCommandExecutor,
   runBuildxCommand,
+  runInspectCommand,
   runPushCommand,
   setCommandExecutor,
 } from "./runner.ts";
@@ -252,6 +259,248 @@ Deno.test("buildRunArgv - extraArgs with podman", () => {
     "label=disable",
     "alpine",
   ]);
+});
+
+for (const binary of ["docker", "podman", "container"] as const) {
+  Deno.test(`buildRunArgv - ${binary} isolation flags before extraArgs`, () => {
+    const argv = buildRunArgv(binary, {
+      image: "alpine",
+      name: "restore-check",
+      readOnly: true,
+      memory: "512m",
+      cpus: "2",
+      extraArgs: ["--cap-drop", "ALL"],
+    });
+    assertEquals(argv, [
+      binary,
+      "run",
+      "--rm",
+      "--name",
+      "restore-check",
+      "--read-only",
+      "--memory",
+      "512m",
+      "--cpus",
+      "2",
+      "--cap-drop",
+      "ALL",
+      "alpine",
+    ]);
+  });
+}
+
+Deno.test("buildRunArgv - readOnly false omits flag", () => {
+  const argv = buildRunArgv("docker", { image: "alpine", readOnly: false });
+  assertEquals(argv, ["docker", "run", "--rm", "alpine"]);
+});
+
+// ---------------------------------------------------------------------------
+// Inspect
+// ---------------------------------------------------------------------------
+
+Deno.test("buildPresenceArgv - docker lists all with a name filter", () => {
+  assertEquals(buildPresenceArgv("docker", "db"), [
+    "docker",
+    "ps",
+    "--all",
+    "--filter",
+    "name=db",
+    "--format",
+    "{{.Names}}",
+  ]);
+});
+
+Deno.test("buildPresenceArgv - podman also lists external containers", () => {
+  assertEquals(buildPresenceArgv("podman", "db"), [
+    "podman",
+    "ps",
+    "--all",
+    "--external",
+    "--filter",
+    "name=db",
+    "--format",
+    "{{.Names}}",
+  ]);
+});
+
+Deno.test("buildPresenceArgv - Apple Containers lists all as JSON", () => {
+  assertEquals(buildPresenceArgv("container", "db"), [
+    "container",
+    "list",
+    "--all",
+    "--format",
+    "json",
+  ]);
+});
+
+Deno.test("buildInspectArgv - container inspect by name", () => {
+  assertEquals(buildInspectArgv("podman", "db"), [
+    "podman",
+    "container",
+    "inspect",
+    "db",
+  ]);
+});
+
+function scripted(
+  responses: ExecResult[],
+  seen: ExecRequest[],
+): void {
+  setCommandExecutor((req) => {
+    seen.push(req);
+    const next = responses.shift();
+    if (!next) throw new Error(`unexpected call: ${req.bin} ${req.args}`);
+    return Promise.resolve(next);
+  });
+}
+
+const OK = (stdout: string): ExecResult => ({
+  exitCode: 0,
+  stdout,
+  stderr: "",
+});
+
+Deno.test("runInspectCommand - a longer name from the filter is not a match", async () => {
+  const seen: ExecRequest[] = [];
+  scripted([OK("db-old\ndb-replica\n")], seen);
+  try {
+    assertEquals(await runInspectCommand("docker", "db"), { exists: false });
+  } finally {
+    resetCommandExecutor();
+  }
+  assertEquals(seen.length, 1, "no inspect call for an absent container");
+});
+
+Deno.test("runInspectCommand - list failure throws instead of reporting absent", async () => {
+  scripted([{
+    exitCode: 1,
+    stdout: "",
+    stderr: "Cannot connect to the Docker daemon\n",
+  }], []);
+  try {
+    const err = await assertRejects(() => runInspectCommand("docker", "db"));
+    assertStringIncludes(String(err), "could not list containers");
+    assertStringIncludes(String(err), "Cannot connect to the Docker daemon");
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("runInspectCommand - container gone before inspect is absent", async () => {
+  const seen: ExecRequest[] = [];
+  scripted([
+    OK("db\n"),
+    { exitCode: 125, stdout: "", stderr: "no such container db" },
+    OK(""),
+  ], seen);
+  try {
+    assertEquals(await runInspectCommand("podman", "db"), { exists: false });
+  } finally {
+    resetCommandExecutor();
+  }
+  assertEquals(seen.map((r) => r.args[0]), ["ps", "container", "ps"]);
+});
+
+Deno.test("runInspectCommand - inspect failure on a present container throws", async () => {
+  scripted([
+    OK("db\n"),
+    { exitCode: 125, stdout: "", stderr: "permission denied" },
+    OK("db\n"),
+  ], []);
+  try {
+    const err = await assertRejects(() => runInspectCommand("podman", "db"));
+    assertStringIncludes(String(err), "permission denied");
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+for (const stdout of ["", "[]", "not json", "WARN: something\n[]"]) {
+  Deno.test(`runInspectCommand - unreadable inspect output throws (${JSON.stringify(stdout)})`, async () => {
+    scripted([OK("db\n"), OK(stdout)], []);
+    try {
+      const err = await assertRejects(() => runInspectCommand("docker", "db"));
+      assertStringIncludes(String(err), "not a JSON array");
+    } finally {
+      resetCommandExecutor();
+    }
+  });
+}
+
+Deno.test("runInspectCommand - an ID-prefix match on another container after removal is absent", async () => {
+  const seen: ExecRequest[] = [];
+  scripted([
+    OK("abc123\n"),
+    // abc123 was removed; inspect resolved the name as an ID prefix.
+    OK('[{"Id":"abc123ff","Name":"/web","State":{"Status":"running"}}]'),
+    OK(""),
+  ], seen);
+  try {
+    assertEquals(await runInspectCommand("docker", "abc123"), {
+      exists: false,
+    });
+  } finally {
+    resetCommandExecutor();
+  }
+  assertEquals(seen.length, 3, "re-listed after the name mismatch");
+});
+
+Deno.test("runInspectCommand - a name mismatch while still listed throws", async () => {
+  scripted([
+    OK("abc123\n"),
+    OK('[{"Id":"abc123ff","Name":"web"}]'),
+    OK("abc123\n"),
+  ], []);
+  try {
+    const err = await assertRejects(() =>
+      runInspectCommand("podman", "abc123")
+    );
+    assertStringIncludes(String(err), "returned container web");
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("runInspectCommand - matching name with Docker's slash is present", async () => {
+  scripted([
+    OK("db\n"),
+    OK('[{"Id":"1","Name":"/db","State":{"Status":"running","Running":true}}]'),
+  ], []);
+  try {
+    const outcome = await runInspectCommand("docker", "db");
+    assertEquals(outcome.exists, true);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("runInspectCommand - inspect and re-list both failing keep both messages", async () => {
+  scripted([
+    OK("db\n"),
+    { exitCode: 125, stdout: "", stderr: "permission denied" },
+    { exitCode: 1, stdout: "", stderr: "daemon went away" },
+  ], []);
+  try {
+    const err = await assertRejects(() => runInspectCommand("podman", "db"));
+    assertStringIncludes(String(err), "permission denied");
+    assertStringIncludes(String(err), "daemon went away");
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+Deno.test("runInspectCommand - Apple list failure throws", async () => {
+  scripted([{
+    exitCode: 1,
+    stdout: "",
+    stderr: "XPC connection error: Connection invalid",
+  }], []);
+  try {
+    const err = await assertRejects(() => runInspectCommand("container", "db"));
+    assertStringIncludes(String(err), "XPC connection error");
+  } finally {
+    resetCommandExecutor();
+  }
 });
 
 // ---------------------------------------------------------------------------

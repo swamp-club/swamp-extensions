@@ -57,6 +57,7 @@ globalArguments:
 | `login`                | `docker login`        | `podman login`                   | `container registry login` |
 | `push`                 | `docker push`         | `podman push`                    | `container image push`     |
 | `multi-platform-build` | `docker buildx build` | `podman build --platform` + push | `container build --platform` + `container image push` |
+| `inspect`              | `docker ps --all` + `docker container inspect` | `podman ps --all --external` + `podman container inspect` | `container list --all` |
 
 Apple Containers builds non-host and multi-platform images with
 `--platform` (Rosetta for `linux/amd64` on Apple Silicon). This needs
@@ -165,7 +166,25 @@ Run a container with `--rm`. Captures stdout and stderr into the resource.
 | `network`    | string                | No       | Network name (`--network`) |
 | `entrypoint` | string                | No       | Override entrypoint (`--entrypoint`) |
 | `privileged` | boolean               | No       | Run in privileged mode (`--privileged`, default: `false`) |
+| `name`       | string                | No       | Container name (`--name`); lets `inspect` find it while it runs |
+| `readOnly`   | boolean               | No       | Read-only root filesystem (`--read-only`, default: `false`) |
+| `memory`     | string                | No       | Memory limit (`--memory`), e.g. `512m`; Apple Containers rounds to MiB |
+| `cpus`       | string                | No       | CPU limit (`--cpus`), e.g. `1.5`; Apple Containers takes whole CPUs |
 | `extraArgs`  | string[]              | No       | Additional run flags passed before the image argument |
+
+A container name is 2 to 63 characters (Apple Containers 1.7.1 and later
+refuses longer names), starts with a letter or digit, contains only letters, digits, `_`, `.`, and `-`, and must not
+contain `..`. `memory` and `cpus` must not be empty.
+
+`runResult` records the isolation settings the run requested in an
+`isolation` object: `network`, `readOnly`, `autoRemove` (always `true`,
+since `run` always passes `--rm`), `privileged`, `volumes`, `ports`,
+`memory`, `cpus`, and `extraArgsUsed`. `memory` and `cpus` are the values
+as given (`"512m"`, `"1.5"`). Environment variables and the contents of
+`extraArgs` are never recorded, because either can carry secrets.
+`extraArgsUsed` is `true` when `extraArgs` were passed: they can override
+the recorded settings (a second `--network`, say), so use `inspect` to read
+what the runtime actually applied.
 
 **Examples:**
 
@@ -192,6 +211,82 @@ swamp model method run myapp run \
 swamp model method run myapp run \
   --input image=alpine:latest \
   --input extraArgs='["--cap-add","SYS_ADMIN","--device","/dev/loop0"]' --json
+
+# Run isolated: named, no network, read-only root, limited, read-only data
+swamp model method run myapp run \
+  --input image=postgres:17 \
+  --input name=restore-check \
+  --input network=none \
+  --input readOnly=true \
+  --input memory=512m \
+  --input cpus=1 \
+  --input volumes='["/srv/restore:/data:ro"]' --json
+```
+
+### `inspect`
+
+Report whether a named container exists and read its isolation settings.
+Read-only: it never starts, stops, or changes a container.
+
+| Argument | Type   | Required | Description |
+| -------- | ------ | -------- | ----------- |
+| `name`   | string | Yes      | Container name (same rules as `run`'s `name`) |
+
+Presence is decided by listing every container, running or not, and
+comparing names exactly. A missing container is a result, not an error:
+the method succeeds with `exists: false`. A runtime that cannot list
+containers (daemon down, permission denied) makes the method fail, so an
+unreachable runtime is never reported as an absent container. If the
+container disappears between the list and the inspect call, the result is
+`exists: false`. Docker and Podman resolve an inspect argument by ID
+prefix when no name matches, so the returned document's name is checked:
+a different container is treated the same way. If the container is present
+but its inspect output cannot be read, the method fails rather than report
+a present container with no settings.
+
+The `inspectResult` resource (`inspect-<container name>`) carries a fixed
+set of fields; anything the runtime does not report is left unset:
+
+| Field         | Docker / Podman                         | Apple Containers |
+| ------------- | --------------------------------------- | ---------------- |
+| `id`          | `Id`                                    | `id` (0.x: `configuration.id`) |
+| `image`       | `Config.Image`                          | `configuration.image.reference` |
+| `status`      | `State.Status`                          | `status.state` (0.x: `status`) |
+| `running`     | `State.Running`                         | `status.state == "running"` |
+| `exitCode`    | `State.ExitCode`, only once exited      | — |
+| `networkMode` | `HostConfig.NetworkMode`                | — |
+| `networks`    | `NetworkSettings.Networks` names        | `configuration.networks` names |
+| `readOnly`    | `HostConfig.ReadonlyRootfs`             | `configuration.readOnly` |
+| `privileged`  | `HostConfig.Privileged`                 | — |
+| `autoRemove`  | `HostConfig.AutoRemove`                 | — |
+| `memoryBytes` | `HostConfig.Memory` (unset when 0)      | `configuration.resources.memoryInBytes` |
+| `cpus`        | `HostConfig.NanoCpus` / 1e9; else `CpuQuota` / `CpuPeriod` (period 0 means the kernel default, 100000); unset when neither is set | `configuration.resources.cpus` |
+| `mounts`      | `Mounts` (type, source, destination, read-only from `RW`) | `configuration.mounts` (read-only from an `ro` option) |
+
+A mount's `readOnly` is unset when the runtime does not report its access
+mode. `memoryBytes` and `cpus` are what the runtime reports, in bytes and CPUs;
+`runResult.isolation.memory` and `.cpus` are the strings `run` was given.
+Mount sources are host paths: not secret, but they show the host's
+directory layout. The container's environment, command, arguments, and
+labels are never read, so they cannot be persisted.
+
+A container started by `run` is removed when it exits (`--rm`), so
+`inspect` is for containers started some other way — or, after a `run`,
+for confirming the container is gone.
+
+```bash
+swamp model method run myapp inspect --input name=restore-check --json
+```
+
+```yaml
+# Assert in a workflow that the restore container ran isolated
+- model: myapp
+  method: inspect
+  input:
+    name: restore-check
+# then, via CEL:
+#   data.latest("myapp", "inspect-restore-check").attributes.exists
+#   data.latest("myapp", "inspect-restore-check").attributes.readOnly
 ```
 
 ### `login`
@@ -458,7 +553,8 @@ Each method writes a named resource for workflow chaining via CEL:
 | Resource Name                    | Spec                       | Key Fields |
 | -------------------------------- | -------------------------- | ---------- |
 | `build-<name>`                   | `buildResult`              | tag, exitCode, stdout, stderr, exportFormat, exportPath |
-| `run-<name>`                     | `runResult`                | image, command, exitCode, stdout, stderr |
+| `run-<name>`                     | `runResult`                | image, name, command, isolation (requested settings), exitCode, stdout, stderr |
+| `inspect-<container name>`       | `inspectResult`            | name, exists, status, running, image, networkMode, networks, readOnly, privileged, autoRemove, memoryBytes, cpus, mounts |
 | `login-<name>`                   | `loginResult`              | server, username, exitCode |
 | `push-<name>`                    | `pushResult`               | image, digest (pushed manifest digest), exitCode, stdout, stderr |
 | `multi-platform-build-<name>`    | `multiPlatformBuildResult` | platforms, tags, digest (Docker: buildx metadata file; Podman and Apple Containers push: index digest), exitCode, push |
@@ -472,6 +568,10 @@ Each method writes a named resource for workflow chaining via CEL:
 - **Input validation**: All user-controlled strings are guarded against
   newline and NUL byte injection at schema validation time, preventing
   CLI flag smuggling through option values.
+- **No environment persisted**: `run` never records environment
+  variables or `extraArgs` contents, and `inspect` reads only an
+  allow-list of fields, never the container's environment, command, or
+  labels.
 - **Binary enum**: The `binary` field is a strict enum (`docker`, `podman`,
   `container`), preventing arbitrary command execution.
 
