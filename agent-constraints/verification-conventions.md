@@ -48,6 +48,11 @@ or failed.
 4. **Model upgrade gate** (`scripts/check_upgrades.ts`) — for every model whose
    own `version` the change bumps, generated or hand-written. The gate reads the
    model files, not `manifest.yaml`: instances pin the model's `version`.
+   - Reading the version: a quoted CalVer literal, or a top-level string const
+     in the same file (`version: VERSION` with `const VERSION = "..."`). A
+     changed file that exports a model whose version cannot be read (an
+     imported const, a const in an inner scope, any other shape), at HEAD or
+     at the merge base, fails the gate rather than being skipped.
    - Static check: the last `upgrades` entry's `toVersion` equals the new
      version, and the new version is newer.
    - Dynamic check: the upgrade path from `implementation-conventions.md` — an
@@ -350,7 +355,9 @@ Each check prints a `CHECK: <dir> <check> passed|failed` summary line.
 - **Review blocking findings**: address each finding and explain the change to
   the user. A `missing` or `provider-error` verdict means the review did not run
   — fix auth or retry, do not treat it as a pass.
-- **Upgrade gate failure**: add the missing `upgrades` entry.
+- **Upgrade gate failure**: add the missing `upgrades` entry. If the gate
+  cannot read a model's version, make it a quoted CalVer literal or a
+  top-level string const in the same file.
 - **Codegen idempotency failure**: fix the non-deterministic template.
 
 Commit the fixes, then re-run **both** workflows on the new SHA. Repeat until

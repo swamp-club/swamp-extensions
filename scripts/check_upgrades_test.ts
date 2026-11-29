@@ -25,6 +25,7 @@ import {
   checkChange,
   compareVersions,
   DEFAULT_CONCURRENCY,
+  definesModel,
   extensionDirOf,
   firstDescribedMethod,
   hostSwampDirs,
@@ -39,6 +40,7 @@ import {
   parseConcurrency,
   parseModel,
   pathTestTarget,
+  readChange,
   registryTarget,
   runPooled,
   runUpgradeMethod,
@@ -81,6 +83,135 @@ Deno.test("parseModel: reads type, version, upgrade entries and a method", () =>
 
 Deno.test("parseModel: a file that defines no model is not a model", () => {
   assertEquals(parseModel("export function helper() {}"), null);
+});
+
+/** A model whose `version` is the identifier `ref`, after `preamble`. */
+function constModel(preamble: string, ref = "VERSION"): string {
+  return `${preamble}
+export const model = {
+  type: "@swamp/agent-sessions",
+  version: ${ref},
+  upgrades: [
+    { toVersion: "2026.10.30.1", upgradeAttributes: (o: unknown) => o },
+  ],
+  methods: {
+    import: { description: "import" },
+  },
+};
+`;
+}
+
+Deno.test("parseModel: a version set from a top-level const in the same file", () => {
+  // The agent_sessions.ts shape that went unchecked (swamp-club#4215).
+  for (
+    const preamble of [
+      `export const VERSION = "2026.10.30.1";`,
+      `const VERSION = "2026.10.30.1";`,
+      `export const VERSION: string = '2026.10.30.1';`,
+      `const VERSION = "2026.10.30.1" as const;`,
+    ]
+  ) {
+    assertEquals(parseModel(constModel(preamble))?.version, "2026.10.30.1");
+  }
+});
+
+Deno.test("parseModel: a version it cannot resolve is unreadable, not guessed", () => {
+  // Imported from another module: not followed.
+  assertEquals(
+    parseModel(constModel(`import { VERSION } from "./_lib/version.ts";`)),
+    null,
+  );
+  // Declared only in an inner scope.
+  assertEquals(
+    parseModel(
+      constModel(`function f() {\n  const VERSION = "2026.10.30.1";\n}`),
+    ),
+    null,
+  );
+  // A const that is not CalVer.
+  assertEquals(parseModel(constModel(`const VERSION = "1.0.0";`)), null);
+  // A member expression.
+  assertEquals(
+    parseModel(
+      constModel(`const pkg = { version: "2026.10.30.1" };`, "pkg.version"),
+    ),
+    null,
+  );
+});
+
+Deno.test("parseModel: the model's own version key decides, not a later literal", () => {
+  const source = SOURCE.replace(
+    `version: "2026.09.25.1",`,
+    `version: "1.0.0",\n  meta: { version: "2026.09.25.1" },`,
+  );
+  assertEquals(parseModel(source), null);
+});
+
+Deno.test("definesModel: any export of a model, readable or not", () => {
+  assertEquals(definesModel(SOURCE), true);
+  assertEquals(definesModel("export const model: ModelDef = {};"), true);
+  assertEquals(definesModel("export const model = build();"), true);
+  assertEquals(definesModel("export function helper() {}"), false);
+  assertEquals(definesModel("export const models = [];"), false);
+  assertEquals(definesModel("export const extension = {};"), false);
+});
+
+const PATH = "agent-sessions/extensions/models/agent_sessions.ts";
+const UNREADABLE = constModel(`import { VERSION } from "./_lib/version.ts";`);
+
+Deno.test("readChange: a file that defines no model is skipped", () => {
+  assertEquals(readChange(PATH, "export function helper() {}", null), null);
+  assertEquals(readChange(PATH, null, SOURCE), null);
+});
+
+Deno.test("readChange: a model whose version cannot be read at HEAD fails", () => {
+  const result = readChange(PATH, UNREADABLE, SOURCE);
+  assertEquals(result !== null && "kind" in result && result.kind, "error");
+  if (result && "kind" in result) {
+    assertEquals(result.path, PATH);
+    assertStringIncludes(result.message, "at HEAD");
+    assertStringIncludes(result.message, "same file");
+  }
+});
+
+Deno.test("readChange: a model whose version cannot be read at the merge base fails", () => {
+  const result = readChange(PATH, SOURCE, UNREADABLE);
+  assertEquals(result !== null && "kind" in result && result.kind, "error");
+  if (result && "kind" in result) {
+    assertStringIncludes(result.message, "at the merge base");
+  }
+});
+
+Deno.test("readChange: a file absent, or not a model, at the merge base is a new model", () => {
+  for (const base of [null, "export function helper() {}"]) {
+    const result = readChange(PATH, SOURCE, base);
+    assertEquals(result !== null && !("kind" in result) && result.base, null);
+  }
+});
+
+Deno.test("readChange: a switch from a const to a literal version is a checked bump", () => {
+  // The db010eaeb5 shape, once reported as a new model (swamp-club#4215).
+  const base = constModel(`export const VERSION = "2026.09.25.1";`);
+  const result = readChange(PATH, SOURCE, base);
+  if (result === null || "kind" in result) {
+    throw new Error(`expected a model change, got ${JSON.stringify(result)}`);
+  }
+  assertEquals(result.base?.version, "2026.09.25.1");
+  assertEquals(result.head.version, "2026.09.25.1");
+  assertEquals(checkChange(result).kind, "unchanged");
+
+  const bumped = readChange(
+    PATH,
+    SOURCE,
+    constModel(`export const VERSION = "2026.07.28.1";`),
+  );
+  if (bumped === null || "kind" in bumped) throw new Error("expected a change");
+  assertEquals(checkChange(bumped), {
+    kind: "bumped",
+    path: PATH,
+    from: "2026.07.28.1",
+    to: "2026.09.25.1",
+  });
 });
 
 Deno.test("compareVersions: compares CalVer numerically", () => {

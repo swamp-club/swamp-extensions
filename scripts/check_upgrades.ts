@@ -57,6 +57,11 @@
  * Every model it examined is printed, so a run that checked nothing says so
  * rather than passing in silence.
  *
+ * A model's `version` is read as a quoted CalVer literal or as a top-level
+ * string const in the same file. A changed file that exports a model whose
+ * version cannot be read, at HEAD or at the merge base, fails the gate rather
+ * than being skipped, so a bump is never left unchecked.
+ *
  * Usage (from the repository root):
  *   deno run --allow-read --allow-write --allow-env --allow-run \
  *     scripts/check_upgrades.ts --base origin/main [--path-test] \
@@ -74,20 +79,58 @@ export interface ModelDefinition {
   firstMethod?: string;
 }
 
+const CALVER = String.raw`\d{4}\.\d{2}\.\d{2}\.\d+`;
+const CALVER_RE = new RegExp(`^${CALVER}$`);
+
+/**
+ * The model's own `version`, from the first `version:` key in its body: a
+ * quoted CalVer literal, or an identifier naming a top-level (unindented)
+ * `const` in the same file whose value is one. Anything else — an import, a
+ * const in an inner scope, a member expression — is unreadable (undefined).
+ */
+function modelVersion(source: string, body: string): string | undefined {
+  const key = body.match(/\bversion:\s*/);
+  if (key?.index === undefined) return undefined;
+  const value = body.slice(key.index + key[0].length);
+  const literal = value.match(/^["']([^"']*)["']/)?.[1];
+  if (literal !== undefined) {
+    return CALVER_RE.test(literal) ? literal : undefined;
+  }
+  const ident = value.match(/^([A-Za-z_$][\w$]*)\s*[,}\n]/)?.[1];
+  if (!ident) return undefined;
+  const name = ident.replace(/\$/g, "\\$");
+  return source.match(
+    new RegExp(
+      String
+        .raw`^(?:export\s+)?const\s+${name}\s*(?::\s*string\s*)?=\s*["'](${CALVER})["']`,
+      "m",
+    ),
+  )?.[1];
+}
+
+/**
+ * Whether a source exports a model at all, in any shape — wider than what
+ * {@link parseModel} reads, so a model it cannot read is told apart from a
+ * file that defines none.
+ */
+export function definesModel(source: string): boolean {
+  return /\bexport\s+const\s+model\b/.test(source);
+}
+
 /**
  * Reads the upgrade-relevant fields out of a model file's source.
  *
  * Deliberately textual: importing the module would execute it, and at the base
  * commit its imports may not resolve. Returns null for files that define no
- * model (libraries, reports, vaults, datastores).
+ * model (libraries, reports, vaults, datastores), and for a model whose type or
+ * version it cannot read — {@link definesModel} tells the two apart.
  */
 export function parseModel(source: string): ModelDefinition | null {
   const start = source.search(/export const model\s*=\s*\{/);
   if (start < 0) return null;
   const body = source.slice(start);
   const type = body.match(/\btype:\s*["']([^"']+)["']/)?.[1];
-  const version = body.match(/\bversion:\s*["'](\d{4}\.\d{2}\.\d{2}\.\d+)["']/)
-    ?.[1];
+  const version = modelVersion(source, body);
   if (!type || !version) return null;
   const toVersions = [...body.matchAll(/\btoVersion:\s*["']([^"']+)["']/g)]
     .map((m) => m[1]);
@@ -213,6 +256,37 @@ export type Verdict =
   | { kind: "unchanged"; path: string; version: string }
   | { kind: "bumped"; path: string; from: string; to: string }
   | { kind: "error"; path: string; message: string };
+
+/**
+ * The model change one changed file makes, from its source at HEAD and at the
+ * merge base (null where the file does not exist). Null when HEAD defines no
+ * model. A model whose version cannot be read, on either side, is an error
+ * rather than a skip, so a bump is never left unchecked; a file absent at the
+ * merge base, or not a model there, is a new model.
+ */
+export function readChange(
+  path: string,
+  headSource: string | null,
+  baseSource: string | null,
+): ModelChange | Extract<Verdict, { kind: "error" }> | null {
+  const unreadable = (where: string): Extract<Verdict, { kind: "error" }> => ({
+    kind: "error",
+    path,
+    message: `defines a model whose type or version cannot be read ${where}; ` +
+      "the upgrade gate reads an `export const model = { ... }` object " +
+      "literal whose version is a quoted CalVer literal or a top-level " +
+      "string const in the same file",
+  });
+  if (headSource === null || !definesModel(headSource)) return null;
+  const head = parseModel(headSource);
+  if (!head) return unreadable("at HEAD");
+  let base: ModelDefinition | null = null;
+  if (baseSource !== null && definesModel(baseSource)) {
+    base = parseModel(baseSource);
+    if (!base) return unreadable("at the merge base");
+  }
+  return { path, base, head, headNoOps: noOpVersions(headSource) };
+}
 
 /** The static verdict for one changed model file. */
 export function checkChange(change: ModelChange): Verdict {
@@ -945,17 +1019,14 @@ async function main(): Promise<number> {
     `${mergeBase}...${args.head}`,
   ])).split("\0").filter(isModelFile);
 
-  const changes: ModelChange[] = [];
+  const changes: (ModelChange | Extract<Verdict, { kind: "error" }>)[] = [];
   for (const path of changed) {
-    const source = await showAt(args.head, path) ?? "";
-    const head = parseModel(source);
-    if (!head) continue;
-    changes.push({
+    const change = readChange(
       path,
-      base: parseModel(await showAt(mergeBase, path) ?? ""),
-      head,
-      headNoOps: noOpVersions(source),
-    });
+      await showAt(args.head, path),
+      await showAt(mergeBase, path),
+    );
+    if (change) changes.push(change);
   }
 
   if (changes.length === 0) {
@@ -967,6 +1038,12 @@ async function main(): Promise<number> {
   const bumpedByExtension = new Map<string, ModelChange[]>();
   console.log(`Examined ${changes.length} changed model definition(s):`);
   for (const change of changes) {
+    // An unreadable model is its own verdict: nothing to check it against.
+    if ("kind" in change) {
+      console.log(`  ${change.path}: ${change.message}`);
+      errors.push(`${change.path}: ${change.message}`);
+      continue;
+    }
     const verdict = checkChange(change);
     switch (verdict.kind) {
       case "new":
