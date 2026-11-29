@@ -65,7 +65,7 @@ import {
 
 export const model = {
   type: "@swamp/container-image",
-  version: "2026.10.28.1",
+  version: "2026.11.29.1",
   globalArguments: GlobalArgsSchema,
 
   upgrades: [
@@ -97,6 +97,18 @@ export const model = {
       toVersion: "2026.10.28.1",
       description: "Add pull input to build and multi-platform-build to " +
         "refresh base images before building.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.11.29.1",
+      description: "push records the pushed manifest digest (pullable as " +
+        "image@digest) instead of the first sha256 in the output, which on " +
+        "Podman was a layer blob. Podman reads --digestfile, Docker reads " +
+        "the tag digest line, Apple Containers reads the index digest from " +
+        "image inspect (none when CONTAINER_DEFAULT_PLATFORM is set or the " +
+        "tag changes during the push). A push without a digest warns why. " +
+        "multi-platform-build records the pushed index digest on Podman " +
+        "(manifest push --digestfile) and Apple Containers (image inspect).",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

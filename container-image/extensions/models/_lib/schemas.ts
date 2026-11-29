@@ -289,7 +289,11 @@ export const BuildxResultSchema = z.object({
   platforms: z.array(z.string()),
   tags: z.array(z.string()),
   push: z.boolean(),
-  digest: z.string().optional(),
+  digest: z.string().optional().describe(
+    "Index or manifest digest. Docker: from the buildx metadata file. " +
+      "Podman and Apple Containers with push: the pushed index digest. " +
+      "Unset when the runtime reports none.",
+  ),
   exitCode: z.number().int(),
   stdout: z.string(),
   stderr: z.string(),
@@ -300,7 +304,10 @@ export type BuildxResult = z.infer<typeof BuildxResultSchema>;
 
 export const PushResultSchema = z.object({
   image: z.string(),
-  digest: z.string().optional(),
+  digest: z.string().optional().describe(
+    "Pushed manifest digest (the index digest for a multi-platform image), " +
+      "pullable as image@digest. Unset when the runtime reports none.",
+  ),
   exitCode: z.number().int(),
   stdout: z.string(),
   stderr: z.string(),

@@ -234,7 +234,8 @@ Each runtime routes through its own login subcommand:
 
 ### `push`
 
-Push a locally-built image to a registry. Captures the pushed digest.
+Push a locally-built image to a registry. Captures the pushed manifest
+digest.
 
 | Argument | Type   | Required | Description |
 | -------- | ------ | -------- | ----------- |
@@ -254,6 +255,22 @@ Each runtime routes through its own push subcommand:
 - Docker: `docker push`
 - Podman: `podman push`
 - Apple Containers: `container image push`
+
+The recorded `digest` is the pushed manifest digest, the one that
+`image@sha256:...` pulls. Push output also lists layer and config blob
+digests, so it is not read for the first `sha256:` it contains:
+
+- Docker: the `<tag>: digest: sha256:... size: N` line of the push output.
+- Podman: the file written by `podman push --digestfile`.
+- Apple Containers: the local index digest from `container image inspect`
+  (`configuration.descriptor.digest`), read before and after the push. The push
+  sends that index unchanged, so it is the pushed digest. No digest is recorded
+  when `CONTAINER_DEFAULT_PLATFORM` is set (the push then sends a new
+  single-platform index) or when the tag names a different index after the
+  push than before it (another build retagged it meanwhile).
+
+When a push succeeds without a digest from its source, `digest` is left unset
+and a warning says why. It is never filled with a guess.
 
 ### `multi-platform-build`
 
@@ -302,7 +319,14 @@ a multi-platform build, whether or not the image is pushed. It is not the local
 image ID: a `push: false` build records the manifest or index digest, which
 differs from the `sha256:` ID that `docker images` shows. If buildx writes no
 metadata, the digest falls back to the first `sha256:` digest in the build
-output, as on Podman and Apple Containers.
+output.
+
+On Podman with `push: true` the digest is the pushed index digest, read from
+`podman manifest push --digestfile`. On Podman without push it is the first
+`sha256:` digest in the build output. On Apple Containers with `push: true` it
+is the pushed index digest, read from `container image inspect` of the first
+tag, with the same exceptions as `push`. When a push succeeds without a digest,
+a warning says why.
 
 **Examples:**
 
@@ -436,8 +460,8 @@ Each method writes a named resource for workflow chaining via CEL:
 | `build-<name>`                   | `buildResult`              | tag, exitCode, stdout, stderr, exportFormat, exportPath |
 | `run-<name>`                     | `runResult`                | image, command, exitCode, stdout, stderr |
 | `login-<name>`                   | `loginResult`              | server, username, exitCode |
-| `push-<name>`                    | `pushResult`               | image, digest, exitCode, stdout, stderr |
-| `multi-platform-build-<name>`    | `multiPlatformBuildResult` | platforms, tags, digest (Docker: buildx metadata file), exitCode, push |
+| `push-<name>`                    | `pushResult`               | image, digest (pushed manifest digest), exitCode, stdout, stderr |
+| `multi-platform-build-<name>`    | `multiPlatformBuildResult` | platforms, tags, digest (Docker: buildx metadata file; Podman and Apple Containers push: index digest), exitCode, push |
 
 ## Security
 

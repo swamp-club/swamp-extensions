@@ -30,7 +30,7 @@ import {
 } from "./schemas.ts";
 import {
   type ExecResult,
-  parseDigest,
+  type PushDigest,
   runBuildCommand,
   runBuildxCommand,
   runExportCommand,
@@ -408,6 +408,13 @@ export async function runBuildxBuild(
   );
 
   const result = await runBuildxCommand(g.binary, args, ctx.signal);
+  if (args.push && result.exitCode === 0 && result.digest === undefined) {
+    warnNoDigest(
+      ctx,
+      `${g.binary} multi-platform push of ${args.tags[0]}`,
+      result,
+    );
+  }
 
   const handle = await ctx.writeResource(
     "multiPlatformBuildResult",
@@ -437,6 +444,19 @@ export async function runBuildxBuild(
 // Push
 // ---------------------------------------------------------------------------
 
+/** Warn that a successful push left its digest unset, and why. */
+function warnNoDigest(
+  ctx: ContainerContext,
+  what: string,
+  result: PushDigest,
+): void {
+  ctx.logger.warn(
+    `${what} succeeded but recorded no manifest digest: ` +
+      `${result.noDigestReason ?? "the runtime reported none"}. ` +
+      `The digest is left unset.`,
+  );
+}
+
 export async function runPush(
   args: PushArgs,
   ctx: ContainerContext,
@@ -445,7 +465,10 @@ export async function runPush(
   ctx.logger.info(`Pushing ${args.image} with ${g.binary}`);
 
   const result = await runPushCommand(g.binary, args, ctx.signal);
-  const digest = parseDigest(result.stdout + result.stderr);
+  const digest = result.digest;
+  if (result.exitCode === 0 && digest === undefined) {
+    warnNoDigest(ctx, `${g.binary} push of ${args.image}`, result);
+  }
 
   const handle = await ctx.writeResource("pushResult", `push-${g.name}`, {
     image: args.image,

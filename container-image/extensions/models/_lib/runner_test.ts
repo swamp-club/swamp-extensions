@@ -15,6 +15,7 @@
 
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import {
+  applePlatformBlocker,
   buildBuildArgv,
   buildBuildxArgv,
   buildExportArgv,
@@ -23,10 +24,15 @@ import {
   buildPushArgv,
   buildRunArgv,
   type ExecRequest,
+  type ExecResult,
+  parseAppleInspectDigest,
   parseDigest,
+  parseDockerPushDigest,
+  readDigestFile,
   readMetadataDigest,
   resetCommandExecutor,
   runBuildxCommand,
+  runPushCommand,
   setCommandExecutor,
 } from "./runner.ts";
 
@@ -355,6 +361,29 @@ Deno.test("buildPushArgv - podman tlsVerify=false", () => {
   assertEquals(argv, ["podman", "push", "--tls-verify=false", "app:latest"]);
 });
 
+Deno.test("buildPushArgv - podman --digestfile goes before the image ref", () => {
+  const argv = buildPushArgv("podman", {
+    image: "app:latest",
+    tlsVerify: false,
+  }, "/tmp/digest.txt");
+  assertEquals(argv, [
+    "podman",
+    "push",
+    "--tls-verify=false",
+    "--digestfile",
+    "/tmp/digest.txt",
+    "app:latest",
+  ]);
+});
+
+Deno.test("buildPushArgv - docker ignores digestFile", () => {
+  const argv = buildPushArgv("docker", {
+    image: "app:latest",
+    tlsVerify: true,
+  }, "/tmp/digest.txt");
+  assertEquals(argv, ["docker", "push", "app:latest"]);
+});
+
 Deno.test("buildPushArgv - Apple Containers uses 'image push'", () => {
   const argv = buildPushArgv("container", {
     image: "app:latest",
@@ -560,6 +589,18 @@ Deno.test("buildBuildxArgv - podman passes --annotation", () => {
     "--annotation",
     "org.example.plain=yes",
     ".",
+  ]);
+});
+
+Deno.test("buildPodmanManifestPushArgv - --digestfile goes before the tag", () => {
+  const argv = buildPodmanManifestPushArgv("app:latest", "/tmp/digest.txt");
+  assertEquals(argv, [
+    "podman",
+    "manifest",
+    "push",
+    "--digestfile",
+    "/tmp/digest.txt",
+    "app:latest",
   ]);
 });
 
@@ -836,4 +877,312 @@ Deno.test("readMetadataDigest - missing file returns undefined", async () => {
     await readMetadataDigest("/nonexistent/buildx-metadata.json"),
     undefined,
   );
+});
+
+// ---------------------------------------------------------------------------
+// Push manifest digest (swamp-club #5189)
+// ---------------------------------------------------------------------------
+
+const PUSH_MANIFEST =
+  "sha256:3333333333333333333333333333333333333333333333333333333333333333";
+const PUSH_LAYER =
+  "sha256:4444444444444444444444444444444444444444444444444444444444444444";
+
+Deno.test("parseDockerPushDigest - reads the tag digest line, not an earlier sha256", () => {
+  const output = `The push refers to repository [localhost:5000/app]
+${PUSH_LAYER}: Layer already exists
+5f70bf18a086: Pushed
+v1: digest: ${PUSH_MANIFEST} size: 1234
+`;
+  assertEquals(parseDockerPushDigest(output), PUSH_MANIFEST);
+});
+
+Deno.test("parseDockerPushDigest - takes the last digest line", () => {
+  const output =
+    `a: digest: ${PUSH_LAYER} size: 1\nb: digest: ${PUSH_MANIFEST} size: 2\n`;
+  assertEquals(parseDockerPushDigest(output), PUSH_MANIFEST);
+});
+
+Deno.test("parseDockerPushDigest - no digest line returns undefined", () => {
+  assertEquals(parseDockerPushDigest(`pushed ${PUSH_LAYER}`), undefined);
+});
+
+Deno.test("readDigestFile - trims a trailing newline", async () => {
+  const path = await Deno.makeTempFile();
+  try {
+    await Deno.writeTextFile(path, `${PUSH_MANIFEST}\n`);
+    assertEquals(await readDigestFile(path), PUSH_MANIFEST);
+  } finally {
+    await Deno.remove(path);
+  }
+});
+
+Deno.test("readDigestFile - empty, malformed, or missing returns undefined", async () => {
+  const path = await Deno.makeTempFile();
+  try {
+    assertEquals(await readDigestFile(path), undefined);
+    await Deno.writeTextFile(path, "not a digest");
+    assertEquals(await readDigestFile(path), undefined);
+  } finally {
+    await Deno.remove(path);
+  }
+  assertEquals(await readDigestFile("/nonexistent/digest.txt"), undefined);
+});
+
+Deno.test("runPushCommand - podman with no digestfile written returns no digest", async () => {
+  setCommandExecutor(() =>
+    Promise.resolve({
+      exitCode: 0,
+      stdout: "",
+      stderr: `Copying blob ${PUSH_LAYER}\n`,
+    })
+  );
+  try {
+    const result = await runPushCommand("podman", {
+      image: "app:latest",
+      tlsVerify: true,
+    });
+    assertEquals(result.exitCode, 0);
+    assertEquals(result.digest, undefined);
+  } finally {
+    resetCommandExecutor();
+  }
+});
+
+/** Run fn with CONTAINER_DEFAULT_PLATFORM set to value (or unset), then restore. */
+async function withAppleDefaultPlatform(
+  value: string | undefined,
+  fn: () => Promise<void>,
+): Promise<void> {
+  const saved = Deno.env.get("CONTAINER_DEFAULT_PLATFORM");
+  if (value === undefined) Deno.env.delete("CONTAINER_DEFAULT_PLATFORM");
+  else Deno.env.set("CONTAINER_DEFAULT_PLATFORM", value);
+  try {
+    await fn();
+  } finally {
+    if (saved === undefined) Deno.env.delete("CONTAINER_DEFAULT_PLATFORM");
+    else Deno.env.set("CONTAINER_DEFAULT_PLATFORM", saved);
+  }
+}
+
+/** Mock Apple push and inspect; returns the requests it saw. */
+function installAppleExecutor(
+  opts: { pushExit?: number; inspect: ExecResult },
+): ExecRequest[] {
+  const requests: ExecRequest[] = [];
+  setCommandExecutor((req: ExecRequest) => {
+    requests.push(req);
+    if (req.args[1] === "inspect") return Promise.resolve(opts.inspect);
+    return Promise.resolve({
+      exitCode: opts.pushExit ?? 0,
+      stdout: `Pushing image app:latest ${PUSH_LAYER}\n`,
+      stderr: "",
+    });
+  });
+  return requests;
+}
+
+function appleInspect(digest: unknown): string {
+  return JSON.stringify([{
+    id: "x",
+    configuration: { name: "app:latest", descriptor: { digest } },
+    variants: [],
+  }]);
+}
+
+Deno.test("runPushCommand - Apple Containers digest is the inspected index digest", () =>
+  withAppleDefaultPlatform(undefined, async () => {
+    const requests = installAppleExecutor({
+      inspect: { exitCode: 0, stdout: appleInspect(PUSH_MANIFEST), stderr: "" },
+    });
+    try {
+      const result = await runPushCommand("container", {
+        image: "app:latest",
+        tlsVerify: true,
+      });
+      assertEquals(result.digest, PUSH_MANIFEST);
+    } finally {
+      resetCommandExecutor();
+    }
+    assertEquals(
+      requests.map((r) => r.args.join(" ")),
+      [
+        "image inspect app:latest",
+        "image push app:latest",
+        "image inspect app:latest",
+      ],
+    );
+  }));
+
+Deno.test("runPushCommand - Apple Containers inspect failure or bad JSON gives no digest", () =>
+  withAppleDefaultPlatform(undefined, async () => {
+    for (
+      const inspect of [
+        { exitCode: 1, stdout: "", stderr: "not found" },
+        { exitCode: 0, stdout: "not json", stderr: "" },
+        { exitCode: 0, stdout: appleInspect("sha256:short"), stderr: "" },
+      ]
+    ) {
+      installAppleExecutor({ inspect });
+      try {
+        const result = await runPushCommand("container", {
+          image: "app:latest",
+          tlsVerify: true,
+        });
+        assertEquals(result.exitCode, 0);
+        assertEquals(result.digest, undefined);
+      } finally {
+        resetCommandExecutor();
+      }
+    }
+  }));
+
+Deno.test("runPushCommand - Apple Containers push failure skips the second inspect", () =>
+  withAppleDefaultPlatform(undefined, async () => {
+    const requests = installAppleExecutor({
+      pushExit: 1,
+      inspect: { exitCode: 0, stdout: appleInspect(PUSH_MANIFEST), stderr: "" },
+    });
+    try {
+      const result = await runPushCommand("container", {
+        image: "app:latest",
+        tlsVerify: true,
+      });
+      assertEquals(result.exitCode, 1);
+      assertEquals(result.digest, undefined);
+      assertEquals(result.noDigestReason, undefined);
+    } finally {
+      resetCommandExecutor();
+    }
+    assertEquals(requests.map((r) => r.args[1]), ["inspect", "push"]);
+  }));
+
+Deno.test("runPushCommand - Apple Containers rethrows a cancellation during inspect", () =>
+  withAppleDefaultPlatform(undefined, async () => {
+    const controller = new AbortController();
+    setCommandExecutor((req: ExecRequest) => {
+      if (req.args[1] === "push") {
+        controller.abort();
+        return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
+      }
+      if (controller.signal.aborted) {
+        return Promise.reject(new DOMException("aborted", "AbortError"));
+      }
+      return Promise.resolve({
+        exitCode: 0,
+        stdout: appleInspect(PUSH_MANIFEST),
+        stderr: "",
+      });
+    });
+    try {
+      await assertRejects(
+        () =>
+          runPushCommand(
+            "container",
+            { image: "app:latest", tlsVerify: true },
+            controller.signal,
+          ),
+        DOMException,
+        "aborted",
+      );
+    } finally {
+      resetCommandExecutor();
+    }
+  }));
+
+Deno.test("runPushCommand - Apple Containers inspect that throws without a cancel gives no digest", () =>
+  withAppleDefaultPlatform(undefined, async () => {
+    setCommandExecutor((req: ExecRequest) =>
+      req.args[1] === "inspect"
+        ? Promise.reject(new Error("spawn failed"))
+        : Promise.resolve({ exitCode: 0, stdout: "", stderr: "" })
+    );
+    try {
+      const result = await runPushCommand("container", {
+        image: "app:latest",
+        tlsVerify: true,
+      });
+      assertEquals(result.digest, undefined);
+      assertEquals(
+        result.noDigestReason,
+        "container image inspect gave no index digest for app:latest",
+      );
+    } finally {
+      resetCommandExecutor();
+    }
+  }));
+
+Deno.test("applePlatformBlocker - unset, set, and unreadable", () => {
+  assertEquals(applePlatformBlocker(() => undefined), undefined);
+  assertEquals(applePlatformBlocker(() => ""), undefined);
+  assertEquals(
+    applePlatformBlocker(() => "linux/arm64")?.startsWith(
+      "CONTAINER_DEFAULT_PLATFORM=linux/arm64 limits the push",
+    ),
+    true,
+  );
+  // The child still inherits the variable, so an unreadable value must
+  // rule the digest out rather than count as unset.
+  assertEquals(
+    applePlatformBlocker(() => {
+      throw new Deno.errors.NotCapable("env access denied");
+    })?.includes("could not be read"),
+    true,
+  );
+});
+
+Deno.test("runPushCommand - Apple Containers with CONTAINER_DEFAULT_PLATFORM skips inspect", () =>
+  withAppleDefaultPlatform("linux/arm64", async () => {
+    const requests = installAppleExecutor({
+      inspect: { exitCode: 0, stdout: appleInspect(PUSH_MANIFEST), stderr: "" },
+    });
+    try {
+      const result = await runPushCommand("container", {
+        image: "app:latest",
+        tlsVerify: true,
+      });
+      assertEquals(result.digest, undefined);
+    } finally {
+      resetCommandExecutor();
+    }
+    assertEquals(requests.length, 1);
+  }));
+
+Deno.test("parseAppleInspectDigest - reads configuration.descriptor.digest only", () => {
+  assertEquals(
+    parseAppleInspectDigest(appleInspect(PUSH_MANIFEST)),
+    PUSH_MANIFEST,
+  );
+  assertEquals(parseAppleInspectDigest("{}"), undefined);
+  assertEquals(parseAppleInspectDigest("[]"), undefined);
+  assertEquals(parseAppleInspectDigest("[null]"), undefined);
+  assertEquals(parseAppleInspectDigest(appleInspect(42)), undefined);
+  assertEquals(
+    parseAppleInspectDigest(
+      JSON.stringify([{ index: { digest: PUSH_MANIFEST } }]),
+    ),
+    undefined,
+  );
+});
+
+Deno.test("runPushCommand - podman without a writable temp dir pushes without --digestfile", async () => {
+  const requests: ExecRequest[] = [];
+  setCommandExecutor((req: ExecRequest) => {
+    requests.push(req);
+    return Promise.resolve({ exitCode: 0, stdout: "", stderr: "" });
+  });
+  const saved = Deno.env.get("TMPDIR");
+  Deno.env.set("TMPDIR", "/nonexistent/swamp-container-image-test");
+  try {
+    const result = await runPushCommand("podman", {
+      image: "app:latest",
+      tlsVerify: true,
+    });
+    assertEquals(result.digest, undefined);
+  } finally {
+    if (saved === undefined) Deno.env.delete("TMPDIR");
+    else Deno.env.set("TMPDIR", saved);
+    resetCommandExecutor();
+  }
+  assertEquals(requests[0].args, ["push", "app:latest"]);
 });

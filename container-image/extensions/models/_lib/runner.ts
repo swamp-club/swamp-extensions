@@ -303,15 +303,21 @@ export async function readMetadataDigest(
   }
 }
 
-export function buildPodmanManifestPushArgv(tag: string): string[] {
-  return ["podman", "manifest", "push", tag];
+export function buildPodmanManifestPushArgv(
+  tag: string,
+  digestFile?: string,
+): string[] {
+  const argv = ["podman", "manifest", "push"];
+  if (digestFile) argv.push("--digestfile", digestFile);
+  argv.push(tag);
+  return argv;
 }
 
 export async function runBuildxCommand(
   binary: Binary,
   args: BuildxBuildArgs,
   signal?: AbortSignal,
-): Promise<ExecResult & { digest?: string }> {
+): Promise<ExecResult & PushDigest> {
   // Podman's --manifest flag fails if the tag already exists as a regular
   // image (not a manifest list). Remove any stale image or manifest first.
   if (binary === "podman") {
@@ -354,45 +360,41 @@ export async function runBuildxCommand(
   if (result.exitCode !== 0) return result;
 
   if (binary === "podman" && args.push) {
-    const pushArgv = buildPodmanManifestPushArgv(args.tags[0]);
-    const [pushBin, ...pushRest] = pushArgv;
-    const pushResult = await exec({ bin: pushBin, args: pushRest, signal });
-    if (pushResult.exitCode !== 0) {
+    // The copy output lists per-platform image digests before the list
+    // itself, so the index digest comes from --digestfile only.
+    const digestFile = await makeDigestFile();
+    try {
+      const pushArgv = buildPodmanManifestPushArgv(args.tags[0], digestFile);
+      const [pushBin, ...pushRest] = pushArgv;
+      const pushResult = await exec({ bin: pushBin, args: pushRest, signal });
+      if (pushResult.exitCode !== 0) {
+        return {
+          exitCode: pushResult.exitCode,
+          stdout: result.stdout + pushResult.stdout,
+          stderr: result.stderr + pushResult.stderr,
+        };
+      }
       return {
-        exitCode: pushResult.exitCode,
+        ...result,
         stdout: result.stdout + pushResult.stdout,
         stderr: result.stderr + pushResult.stderr,
+        ...await podmanDigest(digestFile),
       };
+    } finally {
+      if (digestFile) await Deno.remove(digestFile).catch(() => {});
     }
-    const digest = parseDigest(pushResult.stdout + pushResult.stderr);
-    return {
-      ...result,
-      stdout: result.stdout + pushResult.stdout,
-      stderr: result.stderr + pushResult.stderr,
-      digest,
-    };
   }
 
   if (binary === "container" && args.push) {
-    // Every tag names the same index, so the first push's digest is the
-    // index digest.
-    let stdout = result.stdout;
-    let stderr = result.stderr;
-    let digest: string | undefined;
-    for (const tag of args.tags) {
-      const [pushBin, ...pushRest] = buildPushArgv(binary, {
-        image: tag,
-        tlsVerify: true,
-      });
-      const pushResult = await exec({ bin: pushBin, args: pushRest, signal });
-      stdout += pushResult.stdout;
-      stderr += pushResult.stderr;
-      if (pushResult.exitCode !== 0) {
-        return { exitCode: pushResult.exitCode, stdout, stderr };
-      }
-      digest ??= parseDigest(pushResult.stdout + pushResult.stderr);
-    }
-    return { ...result, stdout, stderr, digest };
+    const pushed = await pushAppleWithDigest(
+      args.tags.map((tag) => ({ image: tag, tlsVerify: true })),
+      signal,
+    );
+    return {
+      ...pushed,
+      stdout: result.stdout + pushed.stdout,
+      stderr: result.stderr + pushed.stderr,
+    };
   }
 
   const digest = parseDigest(result.stdout + result.stderr);
@@ -403,7 +405,11 @@ export async function runBuildxCommand(
 // Push
 // ---------------------------------------------------------------------------
 
-export function buildPushArgv(binary: Binary, args: PushArgs): string[] {
+export function buildPushArgv(
+  binary: Binary,
+  args: PushArgs,
+  digestFile?: string,
+): string[] {
   // Apple Containers: 'container image push <ref>'
   // Docker/Podman: '<binary> push <ref>'
   if (binary === "container") {
@@ -414,18 +420,229 @@ export function buildPushArgv(binary: Binary, args: PushArgs): string[] {
   }
   const argv = [binary, "push"];
   if (binary === "podman" && !args.tlsVerify) argv.push("--tls-verify=false");
+  if (binary === "podman" && digestFile) argv.push("--digestfile", digestFile);
   argv.push(args.image);
   return argv;
 }
 
-export function runPushCommand(
+/**
+ * Where a push's digest came from: the digest, or why there is none.
+ * A missing digest is never filled with a guess.
+ */
+export interface PushDigest {
+  digest?: string;
+  noDigestReason?: string;
+}
+
+/**
+ * Push an image and capture its manifest digest — the digest that
+ * `<image>@<digest>` pulls. Push output lists layer and config blob
+ * digests too, so the first `sha256:` in it is not a usable source:
+ *
+ *   podman    → `--digestfile`; the output never names the manifest.
+ *   docker    → the `<tag>: digest: sha256:… size: N` line.
+ *   container → the local index digest from `container image inspect`,
+ *               which the push sends unchanged (see pushAppleWithDigest).
+ *
+ * A failed push returns no digest and no reason.
+ */
+export async function runPushCommand(
   binary: Binary,
   args: PushArgs,
   signal?: AbortSignal,
-): Promise<ExecResult> {
-  const argv = buildPushArgv(binary, args);
-  const [bin, ...rest] = argv;
-  return exec({ bin, args: rest, signal });
+): Promise<ExecResult & PushDigest> {
+  if (binary === "podman") {
+    const digestFile = await makeDigestFile();
+    try {
+      const [bin, ...rest] = buildPushArgv(binary, args, digestFile);
+      const result = await exec({ bin, args: rest, signal });
+      if (result.exitCode !== 0) return result;
+      return { ...result, ...await podmanDigest(digestFile) };
+    } finally {
+      if (digestFile) await Deno.remove(digestFile).catch(() => {});
+    }
+  }
+
+  if (binary === "container") return pushAppleWithDigest([args], signal);
+
+  const [bin, ...rest] = buildPushArgv(binary, args);
+  const result = await exec({ bin, args: rest, signal });
+  if (result.exitCode !== 0) return result;
+  const digest = parseDockerPushDigest(result.stdout + result.stderr);
+  return digest ? { ...result, digest } : {
+    ...result,
+    noDigestReason: "the docker push output has no '<tag>: digest:' line",
+  };
+}
+
+async function podmanDigest(digestFile?: string): Promise<PushDigest> {
+  if (!digestFile) {
+    return { noDigestReason: "no writable temp dir for podman --digestfile" };
+  }
+  const digest = await readDigestFile(digestFile);
+  return digest
+    ? { digest }
+    : { noDigestReason: "podman wrote no digest to --digestfile" };
+}
+
+/**
+ * Apple Containers: push each of `pushes` in turn (all naming the same
+ * local index), then record that index's digest from
+ * `container image inspect` of the first. The push sends the local index
+ * unchanged, so its digest is the pushed one, provided that:
+ *
+ * - CONTAINER_DEFAULT_PLATFORM is unset. When set, the push sends a new
+ *   single-platform index instead.
+ * - The tag names the same index before and after the push. A build that
+ *   retags it meanwhile would make the inspected digest name something
+ *   other than what was pushed.
+ */
+async function pushAppleWithDigest(
+  pushes: PushArgs[],
+  signal?: AbortSignal,
+): Promise<ExecResult & PushDigest> {
+  const ref = pushes[0].image;
+  const blocker = applePlatformBlocker();
+  const before = blocker
+    ? undefined
+    : await inspectAppleIndexDigest(ref, signal);
+
+  let stdout = "";
+  let stderr = "";
+  for (const push of pushes) {
+    const [bin, ...rest] = buildPushArgv("container", push);
+    const result = await exec({ bin, args: rest, signal });
+    stdout += result.stdout;
+    stderr += result.stderr;
+    if (result.exitCode !== 0) {
+      return { exitCode: result.exitCode, stdout, stderr };
+    }
+  }
+  const pushed = { exitCode: 0, stdout, stderr };
+
+  if (blocker) return { ...pushed, noDigestReason: blocker };
+  const after = await inspectAppleIndexDigest(ref, signal);
+  if (!before || !after) {
+    return {
+      ...pushed,
+      noDigestReason: `container image inspect gave no index digest for ${ref}`,
+    };
+  }
+  if (before !== after) {
+    return {
+      ...pushed,
+      noDigestReason: `${ref} changed during the push (${before} before, ` +
+        `${after} after), so the pushed index is unknown`,
+    };
+  }
+  return { ...pushed, digest: after };
+}
+
+/**
+ * Why CONTAINER_DEFAULT_PLATFORM rules out the inspected digest, or
+ * undefined when it is unset. `container image push` with no `--platform`
+ * limits itself to that platform and sends a new single-platform index.
+ * The child process inherits the variable even when this process may not
+ * read it, so an unreadable value rules the digest out too.
+ */
+export function applePlatformBlocker(
+  read: () => string | undefined = () =>
+    Deno.env.get("CONTAINER_DEFAULT_PLATFORM"),
+): string | undefined {
+  let platform: string | undefined;
+  try {
+    platform = read();
+  } catch {
+    return "CONTAINER_DEFAULT_PLATFORM could not be read, so a " +
+      "platform-limited push cannot be ruled out";
+  }
+  return platform
+    ? `CONTAINER_DEFAULT_PLATFORM=${platform} limits the push to one ` +
+      `platform, so the local index digest is not the pushed one`
+    : undefined;
+}
+
+/**
+ * The local index digest from `container image inspect`. Undefined when
+ * inspect fails or its output has another shape. A cancellation is
+ * rethrown rather than read as a missing digest.
+ */
+async function inspectAppleIndexDigest(
+  ref: string,
+  signal?: AbortSignal,
+): Promise<string | undefined> {
+  let result: ExecResult;
+  try {
+    result = await exec({
+      bin: "container",
+      args: ["image", "inspect", ref],
+      signal,
+    });
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return undefined;
+  }
+  if (result.exitCode !== 0) return undefined;
+  return parseAppleInspectDigest(result.stdout);
+}
+
+/**
+ * `[0].configuration.descriptor.digest` from `container image inspect`
+ * JSON. Undefined for any other shape.
+ */
+export function parseAppleInspectDigest(stdout: string): string | undefined {
+  try {
+    const parsed: unknown = JSON.parse(stdout);
+    if (!Array.isArray(parsed)) return undefined;
+    const configuration = field(parsed[0], "configuration");
+    const digest = field(field(configuration, "descriptor"), "digest");
+    return typeof digest === "string" && DIGEST_ONLY_RE.test(digest)
+      ? digest
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function field(value: unknown, key: string): unknown {
+  return typeof value === "object" && value !== null
+    ? (value as Record<string, unknown>)[key]
+    : undefined;
+}
+
+/** Temp file for podman `--digestfile`; undefined without a writable temp dir. */
+function makeDigestFile(): Promise<string | undefined> {
+  return Deno.makeTempFile({ prefix: "push-digest-", suffix: ".txt" })
+    .catch(() => undefined);
+}
+
+/**
+ * Read the digest podman wrote to `--digestfile`. Returns undefined when
+ * the file is missing, empty, or holds no `sha256:` digest.
+ */
+export async function readDigestFile(
+  path: string,
+): Promise<string | undefined> {
+  try {
+    const content = (await Deno.readTextFile(path)).trim();
+    return DIGEST_ONLY_RE.test(content) ? content : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+const DOCKER_PUSH_DIGEST_RE = /: digest: (sha256:[a-f0-9]{64}) size: \d+/g;
+
+/**
+ * The manifest digest from `docker push` output: the last
+ * `<tag>: digest: sha256:… size: N` line. Undefined when there is none.
+ */
+export function parseDockerPushDigest(output: string): string | undefined {
+  let digest: string | undefined;
+  for (const match of output.matchAll(DOCKER_PUSH_DIGEST_RE)) {
+    digest = match[1];
+  }
+  return digest;
 }
 
 // ---------------------------------------------------------------------------
@@ -491,6 +708,7 @@ export function runExportCommand(
 // ---------------------------------------------------------------------------
 
 const DIGEST_RE = /sha256:[a-f0-9]{64}/;
+const DIGEST_ONLY_RE = /^sha256:[a-f0-9]{64}$/;
 
 export function parseDigest(output: string): string | undefined {
   const match = output.match(DIGEST_RE);
