@@ -1,0 +1,21 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/aws/credentialbroker"
+version: "2026.11.30.1"
+license: "AGPL-3.0-or-later"
+description: "AWS CREDENTIALBROKER infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - aws
+  - credentialbroker
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: credential_provider, credential_provider_pool
+models:
+  - credential_provider.ts
+  - credential_provider_pool.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -1,0 +1,467 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/aws/ecr/public-premium-repository
+// Do not edit manually. Re-generate with: deno task generate:aws
+
+// deno-lint-ignore-file no-explicit-any
+
+/**
+ * Swamp extension model for ECR PublicPremiumRepository (AWS::ECR::PublicPremiumRepository).
+ *
+ * Wraps the CloudFormation resource type as a swamp model so create,
+ * get, update, delete, sync, and list can be driven through `swamp model`.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  createResource,
+  deleteResource,
+  isResourceNotFoundError,
+  listResources,
+  readResource,
+  updateResource,
+} from "./_lib/aws.ts";
+import type { AwsCredentials } from "./_lib/aws.ts";
+
+const TagSchema = z.object({
+  Key: z.string().min(1).max(127).describe(
+    "The key name of the tag. You can specify a value that is 1 to 127 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+  Value: z.string().min(1).max(255).describe(
+    "The value for the tag. You can specify a value that is 1 to 255 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+});
+
+const TagStateSchema = z.object({
+  Key: z.string(),
+  Value: z.string(),
+}).partial();
+
+const GlobalArgsSchema = z.object({
+  accessKeyId: z.string().meta({ sensitive: true }).describe(
+    "AWS access key ID; overrides AWS_ACCESS_KEY_ID environment variable. Wire with a vault.get(...) expression to source it from a vault.",
+  ).optional(),
+  secretAccessKey: z.string().meta({ sensitive: true }).describe(
+    "AWS secret access key; overrides AWS_SECRET_ACCESS_KEY environment variable. Wire with a vault.get(...) expression to source it from a vault.",
+  ).optional(),
+  sessionToken: z.string().meta({ sensitive: true }).describe(
+    "AWS session token for temporary credentials; overrides AWS_SESSION_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
+  ).optional(),
+  region: z.string().describe(
+    "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
+  ).optional(),
+  RepositoryName: z.string().min(2).max(205).regex(
+    new RegExp(
+      "^(?=.{2,205}$)[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*$",
+    ),
+  ).describe(
+    "The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.",
+  ),
+  MarketplaceProducts: z.array(
+    z.string().min(1).max(255).regex(new RegExp("^[A-Za-z0-9_-]+$")),
+  ).describe(
+    "The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.",
+  ).optional(),
+  State: z.enum(["DRAFT", "AVAILABLE", "HIDDEN"]).describe(
+    "The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.",
+  ).optional(),
+  RepositoryPolicyText: z.record(z.string(), z.unknown()).describe(
+    "The JSON repository policy text to apply to the premium repository. The policy controls access for the publisher's principals. It doesn't control which buyers can pull images; their AWS Marketplace entitlements do. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-policy-examples.html in the Amazon ECR Public User Guide.",
+  ).optional(),
+  RepositoryCatalogData: z.object({
+    RepositoryDescription: z.string().max(1024).describe(
+      "The description of the premium repository.",
+    ).optional(),
+    Architectures: z.array(z.string().min(1).max(50)).describe(
+      "Select the system architectures that the images in your repository are compatible with.",
+    ).optional(),
+    OperatingSystems: z.array(z.string().min(1).max(50)).describe(
+      "Select the operating systems that the images in your repository are compatible with.",
+    ).optional(),
+    Categories: z.array(
+      z.enum([
+        "BASE_IMAGES",
+        "APPLICATION_RUNTIMES",
+        "DATABASES",
+        "AI_ML",
+        "NETWORKING",
+        "SECURITY",
+        "MONITORING",
+        "CI_CD_TOOLS",
+        "KUBERNETES_EXTENSIONS",
+        "WEB_SERVERS",
+        "STREAMING",
+      ]),
+    ).describe(
+      "Select up to three categories that describe the images in your repository. Categories help buyers find the repository in the Amazon ECR Public Gallery.",
+    ).optional(),
+    AboutText: z.string().max(25600).describe(
+      "Provide a detailed description of the repository. Identify what is included in the repository, any licensing details, or other relevant information.",
+    ).optional(),
+    UsageText: z.string().max(25600).describe(
+      "Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.",
+    ).optional(),
+  }).describe(
+    "The details about the premium repository that are displayed in the Amazon ECR Public Gallery.",
+  ).optional(),
+  Tags: z.array(TagSchema).describe(
+    "An array of key-value pairs to apply to this resource.",
+  ).optional(),
+});
+
+const StateSchema = z.object({
+  RepositoryName: z.string(),
+  MarketplaceProducts: z.array(z.string()).optional(),
+  State: z.string().optional(),
+  RepositoryPolicyText: z.union([z.string(), z.record(z.string(), z.unknown())])
+    .optional(),
+  RepositoryCatalogData: z.object({
+    RepositoryDescription: z.string(),
+    Architectures: z.array(z.string()),
+    OperatingSystems: z.array(z.string()),
+    Categories: z.array(z.string()),
+    AboutText: z.string(),
+    UsageText: z.string(),
+  }).partial().optional(),
+  Tags: z.array(TagStateSchema).optional(),
+  Arn: z.string().optional(),
+  RepositoryUri: z.string().optional(),
+}).passthrough();
+
+type StateData = Record<string, unknown>;
+
+const InputsSchema = z.object({
+  accessKeyId: z.string().meta({ sensitive: true }).optional(),
+  secretAccessKey: z.string().meta({ sensitive: true }).optional(),
+  sessionToken: z.string().meta({ sensitive: true }).optional(),
+  region: z.string().optional(),
+  RepositoryName: z.string().min(2).max(205).regex(
+    new RegExp(
+      "^(?=.{2,205}$)[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*$",
+    ),
+  ).describe(
+    "The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.",
+  ).optional(),
+  MarketplaceProducts: z.array(
+    z.string().min(1).max(255).regex(new RegExp("^[A-Za-z0-9_-]+$")),
+  ).describe(
+    "The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.",
+  ).optional(),
+  State: z.enum(["DRAFT", "AVAILABLE", "HIDDEN"]).describe(
+    "The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.",
+  ).optional(),
+  RepositoryPolicyText: z.record(z.string(), z.unknown()).describe(
+    "The JSON repository policy text to apply to the premium repository. The policy controls access for the publisher's principals. It doesn't control which buyers can pull images; their AWS Marketplace entitlements do. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-policy-examples.html in the Amazon ECR Public User Guide.",
+  ).optional(),
+  RepositoryCatalogData: z.object({
+    RepositoryDescription: z.string().max(1024).describe(
+      "The description of the premium repository.",
+    ).optional(),
+    Architectures: z.array(z.string().min(1).max(50)).describe(
+      "Select the system architectures that the images in your repository are compatible with.",
+    ).optional(),
+    OperatingSystems: z.array(z.string().min(1).max(50)).describe(
+      "Select the operating systems that the images in your repository are compatible with.",
+    ).optional(),
+    Categories: z.array(
+      z.enum([
+        "BASE_IMAGES",
+        "APPLICATION_RUNTIMES",
+        "DATABASES",
+        "AI_ML",
+        "NETWORKING",
+        "SECURITY",
+        "MONITORING",
+        "CI_CD_TOOLS",
+        "KUBERNETES_EXTENSIONS",
+        "WEB_SERVERS",
+        "STREAMING",
+      ]),
+    ).describe(
+      "Select up to three categories that describe the images in your repository. Categories help buyers find the repository in the Amazon ECR Public Gallery.",
+    ).optional(),
+    AboutText: z.string().max(25600).describe(
+      "Provide a detailed description of the repository. Identify what is included in the repository, any licensing details, or other relevant information.",
+    ).optional(),
+    UsageText: z.string().max(25600).describe(
+      "Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.",
+    ).optional(),
+  }).describe(
+    "The details about the premium repository that are displayed in the Amazon ECR Public Gallery.",
+  ).optional(),
+  Tags: z.array(TagSchema).describe(
+    "An array of key-value pairs to apply to this resource.",
+  ).optional(),
+});
+
+const _credentialKeys = new Set([
+  "accessKeyId",
+  "secretAccessKey",
+  "sessionToken",
+  "region",
+]);
+
+function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
+  return {
+    accessKeyId: g.accessKeyId as string | undefined,
+    secretAccessKey: g.secretAccessKey as string | undefined,
+    sessionToken: g.sessionToken as string | undefined,
+    region: g.region as string | undefined,
+  };
+}
+
+/** Swamp extension model for ECR PublicPremiumRepository. Registered at `@swamp/aws/ecr/public-premium-repository`. */
+export const model = {
+  type: "@swamp/aws/ecr/public-premium-repository",
+  version: "2026.11.30.1",
+  globalArguments: GlobalArgsSchema,
+  inputsSchema: InputsSchema,
+  resources: {
+    state: {
+      description: "ECR PublicPremiumRepository resource state",
+      schema: StateSchema,
+      lifetime: "infinite",
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description: "Create a ECR PublicPremiumRepository",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const missing = ["MarketplaceProducts", "RepositoryName"].filter((k) =>
+          g[k] === undefined
+        );
+        if (missing.length > 0) {
+          throw new Error(
+            "create requires global arguments: " + missing.join(", "),
+          );
+        }
+        const credentials = _buildCredentials(g);
+        const desiredState: Record<string, unknown> = {};
+        for (const [key, value] of Object.entries(g)) {
+          if (_credentialKeys.has(key)) continue;
+          if (value !== undefined) desiredState[key] = value;
+        }
+        const result = await createResource(
+          "AWS::ECR::PublicPremiumRepository",
+          desiredState,
+          credentials,
+        ) as StateData;
+        const instanceName =
+          ((result.RepositoryName ?? g.RepositoryName)?.toString() ?? "current")
+            .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    get: {
+      description: "Get a ECR PublicPremiumRepository",
+      arguments: z.object({
+        identifier: z.string().describe(
+          "The primary identifier of the ECR PublicPremiumRepository",
+        ),
+      }),
+      execute: async (args: { identifier: string }, context: any) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const result = await readResource(
+          "AWS::ECR::PublicPremiumRepository",
+          args.identifier,
+          credentials,
+        ) as StateData;
+        const instanceName =
+          ((result.RepositoryName ?? context.globalArgs.RepositoryName)
+            ?.toString() ?? args.identifier).replace(/[\/\\]/g, "_").replace(
+              /\.\./g,
+              "_",
+            ).replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    update: {
+      description: "Update a ECR PublicPremiumRepository",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const credentials = _buildCredentials(g);
+        const instanceName = (g.RepositoryName?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          instanceName,
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        const identifier = existing.RepositoryName?.toString();
+        if (!identifier) {
+          throw new Error("No identifier found in existing state");
+        }
+        const currentState = await readResource(
+          "AWS::ECR::PublicPremiumRepository",
+          identifier,
+          credentials,
+        ) as StateData;
+        const desiredState: Record<string, unknown> = { ...currentState };
+        for (const [key, value] of Object.entries(g)) {
+          if (_credentialKeys.has(key)) continue;
+          if (value !== undefined) desiredState[key] = value;
+        }
+        const result = await updateResource(
+          "AWS::ECR::PublicPremiumRepository",
+          identifier,
+          currentState,
+          desiredState,
+          ["RepositoryName"],
+          credentials,
+        );
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    delete: {
+      description: "Delete a ECR PublicPremiumRepository",
+      arguments: z.object({
+        identifier: z.string().describe(
+          "The primary identifier of the ECR PublicPremiumRepository",
+        ),
+      }),
+      execute: async (args: { identifier: string }, context: any) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const { existed } = await deleteResource(
+          "AWS::ECR::PublicPremiumRepository",
+          args.identifier,
+          credentials,
+        );
+        const instanceName =
+          (context.globalArgs.RepositoryName?.toString() ?? args.identifier)
+            .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource("state", instanceName, {
+          identifier: args.identifier,
+          existed,
+          status: existed ? "deleted" : "not_found",
+          deletedAt: new Date().toISOString(),
+        });
+        return { dataHandles: [handle] };
+      },
+    },
+    sync: {
+      description: "Sync ECR PublicPremiumRepository state from AWS",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const credentials = _buildCredentials(g);
+        const instanceName = (g.RepositoryName?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          instanceName,
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        const identifier = existing.RepositoryName?.toString();
+        if (!identifier) {
+          throw new Error("No identifier found in existing state");
+        }
+        try {
+          const result = await readResource(
+            "AWS::ECR::PublicPremiumRepository",
+            identifier,
+            credentials,
+          ) as StateData;
+          const handle = await context.writeResource(
+            "state",
+            instanceName,
+            result,
+          );
+          return { dataHandles: [handle] };
+        } catch (error: unknown) {
+          if (isResourceNotFoundError(error)) {
+            const handle = await context.writeResource("state", instanceName, {
+              identifier,
+              status: "not_found",
+              syncedAt: new Date().toISOString(),
+            });
+            return { dataHandles: [handle] };
+          }
+          throw error;
+        }
+      },
+    },
+    list: {
+      description: "List ECR PublicPremiumRepository resources",
+      arguments: z.object({
+        maxPages: z.number().describe(
+          "Maximum number of pages to fetch (default: 10)",
+        ).optional(),
+        resourceModel: z.string().describe(
+          "JSON resource model for parent-scoped listing (e.g. parent identifier)",
+        ).optional(),
+      }),
+      execute: async (
+        args: { maxPages?: number; resourceModel?: string },
+        context: any,
+      ) => {
+        const credentials = _buildCredentials(context.globalArgs);
+        const { items, nextToken } = await listResources(
+          "AWS::ECR::PublicPremiumRepository",
+          {
+            resourceModel: args.resourceModel,
+            maxPages: args.maxPages,
+            credentials,
+          },
+        );
+        const dataHandles = [];
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const instanceName =
+            (item.properties?.RepositoryName?.toString() ?? item.identifier)
+              .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
+          const handle = await context.writeResource("state", instanceName, {
+            ...item.properties,
+            _identifier: item.identifier,
+          });
+          dataHandles.push(handle);
+        }
+        return {
+          dataHandles,
+          result: { count: items.length, nextPageToken: nextToken },
+        };
+      },
+    },
+  },
+};
