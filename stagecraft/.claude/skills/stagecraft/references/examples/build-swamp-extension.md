@@ -363,14 +363,13 @@ The reviewer writes its result file:
 }
 ```
 
-Record it from the file, as written, with the reviewer's usage from the harness
-on the same write:
+This time the reviewer's file is in before the harness has reported its usage.
+Record it now, as written, without `dispatchId` or `usage`; never wait for the
+usage. The write closes the stage's only open dispatch:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
   --input-file <result-path> --input name=plan-review \
-  --input dispatchId=4 \
-  --input 'usage=[{"subagent":1,"totalTokens":49659,"toolUses":8,"durationMs":61000,"model":"claude-opus-5-5"}]' \
   --input expectedStage=plan-review --input expectedCycle=2 --input expectedEra=<era>
 ```
 
@@ -401,6 +400,21 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 2
 took 'approve' to stage 'implement' cycle 1
 team-1 (Add a list method): active at stage 'implement' cycle 1
   ...
+```
+
+The reviewer's usage arrives now (the task notification's `<usage>` block).
+Record it with `record_usage`: it takes no expectation, so the item having moved
+on does not matter:
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
+  --input dispatchId=4 --input subagent=1 \
+  --input totalTokens=49659 --input toolUses=8 \
+  --input durationMs=61000 --input model=claude-opus-5-5
+```
+
+```text
+recorded usage for dispatch 4: complete (subagent 1)
 ```
 
 ## implement

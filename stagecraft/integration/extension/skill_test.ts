@@ -668,9 +668,10 @@ Deno.test("skill: the worked example runs as written, from start to done", async
     assert(!review.includes('name == "evidence-quality"'), review);
     assert(review.includes("Not recorded for this work item"), review);
     // Each reviewer's usage is the harness's one total, carried on its
-    // review's write as the example records it, and the attested total is
-    // their sum.
-    const reported = commands.filter((c) =>
+    // review's write or, when it arrived after the review was recorded,
+    // given to record_usage after the item moved on (swamp-club #5292), as
+    // the example records it; the attested total is their sum.
+    const onWrite = commands.filter((c) =>
       c.words.includes("record_artifact") &&
       c.words.some((w) => w.startsWith("usage="))
     ).map((c) => {
@@ -679,9 +680,20 @@ Deno.test("skill: the worked example runs as written, from start to done", async
       ) as { totalTokens: number }[];
       return usage[0].totalTokens;
     });
-    assertEquals(reported.length, 3);
+    const late = commands.filter((c) => c.words.includes("record_usage"))
+      .map((c) =>
+        Number(
+          c.words.find((w) => w.startsWith("totalTokens="))!.slice(12),
+        )
+      );
+    assertEquals([onWrite.length, late.length], [2, 1]);
+    const reported = [...onWrite, ...late];
     const usages = run.dispatches.flatMap((d) => d.subagentUsage ?? []);
-    assertEquals(usages.map((u) => u.totalTokens), reported);
+    const byValue = (a: number, b: number) => a - b;
+    assertEquals(
+      usages.map((u) => u.totalTokens ?? 0).sort(byValue),
+      [...reported].sort(byValue),
+    );
     assert(usages.every((u) => u.inputTokens === undefined));
     const metrics = await repo.data(key, "metrics") as unknown as Metrics;
     assertEquals(

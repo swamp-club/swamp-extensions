@@ -126,10 +126,12 @@ export interface DispatchUsage {
   /** complete: every subagent has reported (or the one record is in);
    * partial: some subagents have not. */
   coverage: "complete" | "partial";
-  /** A partial dispatch that has an outcome: its missing subagents will
-   * never report, so its figure is what it ended with, not one still to
-   * come. */
-  ended: boolean;
+  /** A partial dispatch that has an outcome. Its missing subagents' reports
+   * may still come: a driver records the product as soon as the result is
+   * in, which closes the dispatch, and adds usage when the harness reports
+   * it (swamp-club #5292). So closed says nothing about the figure being
+   * final. */
+  closed: boolean;
   /** Subagents that have reported, and how many the dispatch sent; both 0
    * for a dispatch with no subagent prompts or a single record. */
   reported: number;
@@ -156,7 +158,7 @@ export function dispatchUsage(dispatch: Dispatch): DispatchUsage | undefined {
     return {
       usage: dispatch.usage,
       coverage: "complete",
-      ended: false,
+      closed: false,
       reported: 0,
       expected: 0,
       records: [dispatch.usage],
@@ -195,21 +197,21 @@ export function dispatchUsage(dispatch: Dispatch): DispatchUsage | undefined {
   return {
     usage,
     coverage,
-    ended: coverage === "partial" && dispatch.outcome !== undefined,
+    closed: coverage === "partial" && dispatch.outcome !== undefined,
     reported,
     expected,
     records,
   };
 }
 
-/** The usage line for a dispatch after a write: "complete", "partial:
- * r of n subagents reported", or, once the dispatch has ended, "partial
- * (dispatch ended): r of n subagents reported". */
+/** The usage line for a dispatch after a write: "complete", or "partial:
+ * r of n subagents reported, usage still to come", open or closed alike,
+ * since a closed dispatch's missing reports may still be recorded. */
 export function coverageText(u: DispatchUsage): string {
   return u.coverage === "complete"
     ? "complete"
-    : `partial${u.ended ? " (dispatch ended)" : ""}: ${u.reported} of ` +
-      `${u.expected} subagents reported`;
+    : `partial: ${u.reported} of ${u.expected} subagents reported, ` +
+      "usage still to come";
 }
 
 /**

@@ -3752,6 +3752,52 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-12-01: record a dispatch's product as soon as its result is in; usage follows with record_usage (swamp-club #5292)
+
+**Decided.** The skill told drivers to wait until every subagent had handed
+back, then record the product with `dispatchId` and `usage` on one write
+(#4949). Usage comes from the harness's report (in Claude Code, a task
+notification's `<usage>` block), and when that is late or never arrives, after
+a compaction say, the driver kept waiting and the work item stalled; one sat
+idle for 15 hours. Now the skill records the product as soon as the result is
+in, carries whatever usage is already reported, and records each later report
+with `record_usage` when it arrives, whatever stage the item is at by then. A
+driver never ends a turn waiting for usage. A report known to be lost is
+recorded as nothing, never estimated, and the dispatch stays partial.
+
+The engine already allowed this order, so its behaviour is unchanged. A product
+write without `dispatchId` or `usage` is accepted and closes the entry's only
+open dispatch (#5032). `record_usage` takes no expectation and attaches to a
+dispatch that is closed or that the item has left.
+
+**How it fits #4949 and #5032.** Usage is still kept per subagent, each
+subagent takes it once, and a dispatch is complete only when every subagent has
+reported, whenever the reports arrive. A product write still closes its
+dispatch, and `record_usage` still never closes. So a dispatch can now be
+closed with its usage still partial. A sent-back subagent still gets one entry
+with its reports added together, recorded once its fixed product is accepted
+and its last report is in.
+
+**Wording.** `partial (dispatch ended)` claimed that a closed dispatch's
+missing subagents would never report. Under this order they usually will, so
+every partial dispatch, open or closed, now reads `partial: r of n subagents
+reported, usage still to come`, in the write line and the summary.
+`DispatchUsage.ended` is renamed `closed`. The metrics field
+`dispatchesPartialEnded` keeps its name, since it is a stored record that
+queries may read, and is documented as the partial dispatches that are closed.
+
+**Considered.** A `next:` line pointing at missing usage: `next:` is about
+moving the work, and a nag for a report that may never come would be noise. The
+summary already shows partial dispatches. Letting a product write name its
+`dispatchId` without usage, so that with two dispatches open a usage-less write
+still closes the right one: that belongs to #5061. Until then the skill says to
+carry any usage already in, which names the dispatch, and otherwise that
+dispatch stays open until the item moves on.
+
+**Compatibility.** No schema or argument change, and the model version is
+unchanged. Only method descriptions and output wording change. Run records read
+as before.
+
 ### 2026-11-24: stage re-reads an open dispatch; the product write that finishes the work closes it (swamp-club #5032)
 
 **Decided.** The report asked `dispatch` to re-print an open dispatch instead of
@@ -3798,7 +3844,9 @@ product write carries its dispatch's usage (#4949) and may now also close it;
 `record_outcome` stays for `failed`, `interrupted`, and work whose products the
 rule above does not see. A late `record_usage` still attaches to a closed
 dispatch, and `partial (dispatch ended)` keeps its meaning: an outcome is
-recorded and not every subagent has reported.
+recorded and not every subagent has reported. (Since #5292, 2026-12-01, the
+product is recorded before its usage when the usage is late, `record_usage`
+takes the rest, and the wording is `usage still to come`.)
 
 **Considered.** Re-printing the open dispatch by default (the report's fix),
 with `supersedes` or `record_outcome` to start another: it changes what
@@ -4065,7 +4113,9 @@ plain text, so only a definition that uses it needs the newer stagecraft).
    `subagentsReported`, `subagentsExpected`) and the write's own line say so,
    and never show a partial figure as final. A partial dispatch that has an
    outcome reads `partial (dispatch ended)` rather than not final, since its
-   missing subagents will never report. Status is unchanged.
+   missing subagents will never report. Status is unchanged. (#5292,
+   2026-12-01, retired that wording: a closed dispatch's reports may still
+   come, so every partial dispatch reads `usage still to come`.)
 3. `onBehalfOf` is stored trimmed and lowercased, as swamp usernames are, and
    the summary reads older entries the same way; they are never rewritten. A
    person's decision written without it (approve, decline, grant_override,

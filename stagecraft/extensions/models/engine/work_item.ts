@@ -82,15 +82,16 @@ const productArguments = z.object({
   payload: PayloadInput,
   ...ExpectedInputs,
   dispatchId: z.coerce.number().int().positive().optional().describe(
-    "The dispatch whose work this product is, when the write carries its " +
-      "usage; give usage with it",
+    "The dispatch whose work this product is, when the write carries " +
+      "usage; give usage with it, or leave both out and record_usage later",
   ),
   usage: z.union([
     z.array(z.record(z.string(), z.unknown())),
     z.record(z.string(), z.unknown()),
     z.string(),
   ]).optional().describe(
-    "The dispatch's usage, recorded with the product: one object " +
+    "The usage already reported for the dispatch, recorded with the " +
+      "product (record_usage takes the rest when it arrives): one object " +
       "(totalTokens, or inputTokens and outputTokens; toolUses, durationMs, " +
       "model), or a list with one per subagent, each naming its subagent " +
       "(1, 2, ...), as JSON",
@@ -379,10 +380,11 @@ export const model = {
     },
     record_usage: {
       description:
-        "Attach reported token usage to a dispatch that records no product " +
-        "(a product write carries its own): totalTokens, or inputTokens and " +
-        "outputTokens, or all three; once per dispatch, or once per " +
-        "subagent, naming it, when the dispatch sent several",
+        "Attach reported token usage to a dispatch, whenever it arrives: " +
+        "after its product was recorded (even once the item has moved on), " +
+        "or for a dispatch that records no product. totalTokens, or " +
+        "inputTokens and outputTokens, or all three; once per dispatch, or " +
+        "once per subagent, naming it, when the dispatch sent several",
       arguments: z.object({
         dispatchId: z.coerce.number().int().positive(),
         subagent: z.coerce.number().int().positive().optional().describe(

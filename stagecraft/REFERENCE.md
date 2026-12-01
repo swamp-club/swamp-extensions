@@ -799,9 +799,12 @@ again.
 
 ### Usage
 
-A dispatch's token usage is recorded on its product write: `record_artifact` or
-`record_evidence` with `dispatchId` and `usage`, which commit with the product or
-not at all. `usage` is JSON: one object for a dispatch that sent one prompt or
+A dispatch's token usage is recorded whenever the harness reports it: on its
+product write when it is already in, and with `record_usage` when it arrives
+later. A product write needs no usage; record the product as soon as its result
+is in. On the product write, `record_artifact` or `record_evidence` takes
+`dispatchId` and `usage` together (`dispatchId` alone is refused), which commit
+with the product or not at all. `usage` is JSON: one object for a dispatch that sent one prompt or
 none, or a list with one object per subagent, each naming its `subagent` (1 to
 the number of prompts the dispatch printed). Each object takes `totalTokens`, or
 `inputTokens` and `outputTokens` (or all three), and optionally `toolUses`,
@@ -810,8 +813,9 @@ cycle. A payload its schema rejects records no usage; a refused usage writes no
 product.
 
 `record_usage` takes the same figures as inputs (`dispatchId`, `subagent`,
-`totalTokens`, ...) for a dispatch that records no product, any dispatch, with no
-expectation. A dispatch that sent two or more prompts takes one record per
+`totalTokens`, ...) for any dispatch, with no expectation: usage that arrived
+after the product was recorded, even once the dispatch is closed and the work
+item has moved on, or a dispatch that records no product. A dispatch that sent two or more prompts takes one record per
 subagent, each naming it: a record with no `subagent` is refused. Each subagent,
 and each dispatch with no subagents, takes usage once.
 
@@ -820,9 +824,10 @@ duration the longest (they run side by side), the input/output split only when
 every subagent gave it. It is complete once every subagent has reported, and
 partial until then. The summary and metrics count partial dispatches apart
 (`dispatchesPartial`, `dispatchesPartialEnded`, `subagentsReported`,
-`subagentsExpected`): a partial dispatch still open is not final, and one that
-has an outcome reads `partial (dispatch ended)`, since its missing subagents
-will never report. A dispatch recorded before usage was kept per subagent
+`subagentsExpected`). A partial dispatch reads `partial: r of n subagents
+reported, usage still to come`, open or closed: a closed one's missing reports
+may still be recorded. `dispatchesPartialEnded` counts the partial dispatches
+that are closed; the name is kept for queries written against it. A dispatch recorded before usage was kept per subagent
 has one record and counts as complete.
 
 ### What is waiting on a person

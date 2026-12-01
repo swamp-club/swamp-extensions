@@ -611,12 +611,16 @@ records each part, not only the wrapper:
 
 See DESIGN.md, "Parallel work inside one stage", for the rule and the pattern.
 
-Record a dispatch's usage with its product, on the same write. The number comes
-from the harness's report of each subagent, not from anything the subagent says:
-a subagent cannot see its own token count, so never ask one (a reviewer
-included) to report it. In Claude Code the report is the `<usage>` block of the
-subagent's task notification, or of the Agent tool result when the call was
-synchronous: `subagent_tokens` is `totalTokens`, and `tool_uses` and
+Record a dispatch's product as soon as the hand-back has the result, and its
+usage when the harness reports it. Never end a turn, or hold a write, waiting
+for usage: a late or lost report would stall the work item for as long as you
+wait.
+
+The number comes from the harness's report of each subagent, not from anything
+the subagent says: a subagent cannot see its own token count, so never ask one
+(a reviewer included) to report it. In Claude Code the report is the `<usage>`
+block of the subagent's task notification, or of the Agent tool result when the
+call was synchronous: `subagent_tokens` is `totalTokens`, and `tool_uses` and
 `duration_ms` are `toolUses` and `durationMs`. That is one total, with no
 input/output split; give `inputTokens` and `outputTokens` too only when the
 harness reports them. Take `model` from the model the Agent call resolved to.
@@ -625,10 +629,11 @@ Each subagent's report is its own entry, numbered as the dispatch printed its
 prompts (`subagent 1 of 2` is `"subagent": 1`). Never add them up yourself and
 never estimate: the engine adds them (tokens and tool uses summed, duration the
 longest, since the subagents run side by side), and a dispatch whose subagents
-have not all reported is shown as partial, never as final. Wait until every
-subagent has handed back, including any you sent back to fix its file, and add a
-sent-back subagent's reports together into its one entry. Then record the
-product with `dispatchId` and `usage`:
+have not all reported is shown as partial, usage still to come, never as final.
+
+When the result is in, record the product. If some subagents' reports are
+already in, carry them on that write with `dispatchId` and `usage`; that also
+names the dispatch the product belongs to:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-inputs \
@@ -638,21 +643,12 @@ swamp behavior run @swamp/stagecraft/work-item record_artifact <key> --literal-i
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 ```
 
-A dispatch that sent one prompt takes one entry, with or without `subagent`. A
-stage with several products carries the usage on one of them. The product and
-its usage are written together or not at all: a payload its schema rejects
-records no usage (send the subagent back, and carry the usage on the fixed
-write), and a refused usage writes no product. The write's line says whether the
-dispatch's usage is now complete or partial.
-
-Before, a two-reviewer dispatch took two writes after the subagents: the joined
-`record_artifact`, then `record_usage` with a total you added up. Now it is the
-one `record_artifact` above.
-
-`record_usage` stays for a dispatch that records no product (its subagent
-failed, or it was interrupted). It takes no expectation, since usage arrives
-after the item may have moved on, and names the subagent when the dispatch sent
-several; each subagent, and each dispatch with no subagents, takes usage once:
+If none is in yet, leave out both `dispatchId` and `usage` (`dispatchId` alone
+is refused); the write closes the stage's only open dispatch, as below. Then, as
+each missing report arrives, record it with `record_usage`, naming the subagent
+when the dispatch sent several. It takes no expectation, and takes usage for a
+dispatch that is closed or that the work item has already left, so record it
+whenever the report comes, even several stages later:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
@@ -660,6 +656,22 @@ swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input totalTokens=<tokens> --input toolUses=<tool-uses> \
   --input durationMs=<duration-ms> --input model=<model>
 ```
+
+Each subagent, and each dispatch with no subagents, takes usage once. A dispatch
+that sent one prompt takes one entry, with or without `subagent`. A stage with
+several products carries usage on one of them. A subagent you sent back to fix
+its file gets one entry with its reports added together: record it once its
+product is accepted and its last report is in. A payload its schema rejects
+records no usage, and a refused usage writes no product. Each write's line says
+whether the dispatch's usage is now complete or partial.
+
+When you know a report will never come (it was lost in a compaction, or the
+session that held it is gone), record nothing for that subagent. Do not
+estimate, and do not record a sent-back subagent's first report alone as its
+entry. The dispatch stays partial, and the summary shows it.
+
+`record_usage` is also how a dispatch that records no product (its subagent
+failed, or it was interrupted) gets its usage.
 
 Interactive work (your own planning, implementing and checking) has no usage you
 can see, so do not record any: the summary counts those dispatches as without
@@ -784,8 +796,9 @@ payload's other fields come from the first file:
 jq -s '.[0] + {payload: (.[0].payload + {findings: map(.payload.findings) | add})}' <result-path-1> <result-path-2> > <joined-path>
 ```
 
-A subagent's product write also carries its dispatch's usage, once every
-subagent has handed back: add `dispatchId` and `usage` to it, as above.
+Record the joined file as soon as every subagent's file is in; do not wait for
+their usage. Carry the reports already in with `dispatchId` and `usage`, and
+record the rest with `record_usage` as they arrive, as above.
 
 Recording the same name again makes a new version; gates and let values read the
 latest. A `findings` artifact (a review) holds

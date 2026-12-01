@@ -552,6 +552,96 @@ Deno.test("cli: one product write records the product and every subagent's usage
   });
 });
 
+// The result is in before the harness reports usage: the product is
+// recorded at once with no usage, closing the dispatch, and each subagent's
+// usage is recorded later with record_usage, after the item moved on
+// (swamp-club #5292).
+Deno.test("cli: a product recorded before its usage closes the dispatch; record_usage per subagent after the item moved on completes it (#5292)", async () => {
+  await withRepo(async (repo) => {
+    const definition = await buildDefinition();
+    const review = (definition.stages as Record<string, unknown>[])
+      .find((s) => s.id === "plan-review");
+    assert(review !== undefined);
+    review.work = {
+      ...(review.work as Record<string, unknown>),
+      skills: ["change-review", "adversarial-review"],
+    };
+    await repo.factory("team", definition);
+    const key = await repo.newKey("team");
+    await repo.workItem(key, "start", { factory: "team" });
+    const { record, go, approve } = driver(repo, key);
+    await record("artifact", "plan", PLAN);
+    await go("submit");
+    const resultDir = join(repo.dir, "results");
+    await Deno.mkdir(resultDir);
+    await repo.workItem(key, "dispatch", {
+      resultDir,
+      ...await repo.expected(key),
+    });
+    const recorded = await repo.workItem(key, "record_artifact", {
+      name: "plan-review",
+      payload: JSON.stringify({ findings: [] }),
+      ...await repo.expected(key),
+    });
+    assert(
+      recorded.output.includes("recorded artifact 'plan-review' version 1\n"),
+      recorded.output,
+    );
+    let run = await repo.run(key);
+    assertEquals(run.dispatches[0].outcome?.value, "succeeded");
+    await approve("plan-approval");
+    await go("approve");
+    assertEquals((await repo.run(key)).stage, "implement");
+    const first = await repo.workItem(key, "record_usage", {
+      dispatchId: "1",
+      subagent: "1",
+      totalTokens: "70000",
+      toolUses: "20",
+    });
+    assert(
+      first.output.includes(
+        "recorded usage for dispatch 1: partial: 1 of 2 subagents reported, " +
+          "usage still to come (subagent 1)",
+      ),
+      first.output,
+    );
+    let summary = await repo.workItem(key, "summary");
+    assert(
+      summary.output.includes(
+        "70000 over 1 dispatch(es), 1 partial: 1 of 2 subagents reported, " +
+          "usage still to come",
+      ),
+      summary.output,
+    );
+    let metrics = await repo.data(key, "metrics") as unknown as Metrics;
+    assertEquals(metrics.summary.usage.dispatchesPartial, 1);
+    assertEquals(metrics.summary.usage.dispatchesPartialEnded, 1);
+    const second = await repo.workItem(key, "record_usage", {
+      dispatchId: "1",
+      subagent: "2",
+      totalTokens: "65095",
+      toolUses: "23",
+    });
+    assert(
+      second.output.includes(
+        "recorded usage for dispatch 1: complete (subagent 2)",
+      ),
+      second.output,
+    );
+    summary = await repo.workItem(key, "summary");
+    assert(
+      summary.output.includes("135095 over 1 dispatch(es); 43 tool uses"),
+      summary.output,
+    );
+    run = await repo.run(key);
+    assertEquals(run.dispatches[0].subagentUsage?.length, 2);
+    metrics = await repo.data(key, "metrics") as unknown as Metrics;
+    assertEquals(metrics.summary.usage.totalTokens, 135095);
+    assertEquals(metrics.summary.usage.dispatchesPartial, 0);
+    assertEquals(metrics.summary.usage.dispatchesPartialEnded, 0);
+  });
+});
+
 // A dispatch's output scrolls away; stage prints its subagent prompts as
 // sent, so a driver re-reads them without dispatching again, and the
 // product write that finishes the work closes the dispatch (#5032).

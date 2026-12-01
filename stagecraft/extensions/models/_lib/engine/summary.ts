@@ -211,20 +211,13 @@ function summaryLines(summary: Summary): string[] {
 }
 
 /**
- * The partial dispatches in the tokens line. One still running is not final;
- * one that ended will never be completed, so it says so rather than promise
- * more.
+ * The partial dispatches in the tokens line. Open or closed, their missing
+ * reports may still be recorded (swamp-club #5292), so none is final.
  */
 function partialText(u: Summary["usage"]): string {
   if (u.dispatchesPartial === 0) return "";
-  const open = u.dispatchesPartial - u.dispatchesPartialEnded;
-  const head = `, ${u.dispatchesPartial} partial`;
-  const counts = `${u.subagentsReported} of ${u.subagentsExpected} ` +
-    "subagents reported";
-  if (open === 0) return `${head} (dispatch ended): ${counts}`;
-  if (u.dispatchesPartialEnded === 0) return `${head}: ${counts}, so not final`;
-  return `${head}: ${counts}; ${open} not final, ` +
-    `${u.dispatchesPartialEnded} dispatch(es) ended`;
+  return `, ${u.dispatchesPartial} partial: ${u.subagentsReported} of ` +
+    `${u.subagentsExpected} subagents reported, usage still to come`;
 }
 
 /** The outcomes worth a reader's attention, once there are any. */

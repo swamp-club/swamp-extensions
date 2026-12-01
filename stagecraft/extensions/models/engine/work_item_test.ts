@@ -2603,7 +2603,7 @@ Deno.test("usage: recorded before every subagent finishes, the dispatch is parti
   assert(
     summary.includes(
       "70000 over 1 dispatch(es), 1 partial: 1 of 2 subagents reported, " +
-        "so not final",
+        "usage still to come",
     ),
     summary,
   );
@@ -2890,7 +2890,87 @@ Deno.test("onBehalfOf: a person's decision written without it says so; the drive
   );
 });
 
-Deno.test("usage: a dispatch that ended with subagents missing reads partial (dispatch ended), not 'not final'", async () => {
+Deno.test("usage: a product recorded with no usage closes its dispatch; record_usage per subagent after the item moved on makes it complete (#5292)", async () => {
+  const swamp = await atTwoReviewers();
+  // The result is in before either subagent's usage: record it at once.
+  await call(swamp, "record_artifact", {
+    name: "plan-review",
+    payload: FINDINGS,
+    ...await expected(swamp),
+  });
+  assertEquals(
+    lastLines(swamp)[0],
+    "recorded artifact 'plan-review' version 1",
+  );
+  let run = await runOf(swamp);
+  assertEquals(run.dispatches[0].outcome?.value, "succeeded");
+  assertEquals(run.dispatches[0].subagentUsage, undefined);
+  await call(swamp, "approve", {
+    gateId: "plan-approval",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "approve",
+    ...await expected(swamp),
+  });
+  assertEquals((await runOf(swamp)).stage, "implement");
+  // The first report comes late: the dispatch is closed and left, and its
+  // usage is partial, never final.
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "1",
+    totalTokens: "70000",
+    toolUses: "20",
+  });
+  assertEquals(
+    lastLines(swamp)[0],
+    "recorded usage for dispatch 1: partial: 1 of 2 subagents reported, " +
+      "usage still to come (subagent 1)",
+  );
+  await call(swamp, "summary");
+  let summary = String(swamp.logs.at(-1)?.props?.summary);
+  assert(
+    summary.includes(
+      "70000 over 1 dispatch(es), 1 partial: 1 of 2 subagents reported, " +
+        "usage still to come",
+    ),
+    summary,
+  );
+  assert(!summary.includes("dispatch ended"), summary);
+  run = await runOf(swamp);
+  let metrics = computeMetrics(
+    run,
+    parseDefinitionOrThrow(await buildDefinition()),
+  );
+  assertEquals(metrics.summary.usage.dispatchesPartial, 1);
+  assertEquals(metrics.summary.usage.dispatchesPartialEnded, 1);
+  // The second report completes it.
+  await call(swamp, "record_usage", {
+    dispatchId: "1",
+    subagent: "2",
+    totalTokens: "65095",
+    toolUses: "23",
+  });
+  assertEquals(
+    lastLines(swamp)[0],
+    "recorded usage for dispatch 1: complete (subagent 2)",
+  );
+  await call(swamp, "summary");
+  summary = String(swamp.logs.at(-1)?.props?.summary);
+  assert(summary.includes("135095 over 1 dispatch(es); 43 tool uses"), summary);
+  assert(!summary.includes("1 partial"), summary);
+  run = await runOf(swamp);
+  assertEquals(run.dispatches[0].outcome?.value, "succeeded");
+  metrics = computeMetrics(
+    run,
+    parseDefinitionOrThrow(await buildDefinition()),
+  );
+  assertEquals(metrics.summary.usage.totalTokens, 135095);
+  assertEquals(metrics.summary.usage.dispatchesPartial, 0);
+  assertEquals(metrics.summary.usage.dispatchesPartialEnded, 0);
+});
+
+Deno.test("usage: a closed dispatch with reports missing reads usage still to come, never final", async () => {
   const swamp = await atTwoReviewers();
   await call(swamp, "record_usage", {
     dispatchId: "1",
@@ -2902,13 +2982,13 @@ Deno.test("usage: a dispatch that ended with subagents missing reads partial (di
   const summary = String(swamp.logs.at(-1)?.props?.summary);
   assert(
     summary.includes(
-      "70000 over 1 dispatch(es), 1 partial (dispatch ended): 1 of 2 " +
-        "subagents reported",
+      "70000 over 1 dispatch(es), 1 partial: 1 of 2 subagents reported, " +
+        "usage still to come",
     ),
     summary,
   );
-  assert(!summary.includes("not final"), summary);
-  // A later write for the ended dispatch says so too.
+  assert(!summary.includes("dispatch ended"), summary);
+  // A later report for the closed dispatch still completes it.
   await call(swamp, "record_usage", {
     dispatchId: "1",
     subagent: "2",

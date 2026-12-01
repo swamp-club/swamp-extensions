@@ -2342,7 +2342,7 @@ export async function recordProductMethod(
         (usage !== undefined
           ? `\nIts usage for dispatch ${usage.dispatchId} was not recorded: ` +
             "carry it on the fixed write, adding any further work, or " +
-            "record_usage if the work is dispatched again"
+            "record_usage once the fix's usage is in"
           : ""),
     );
   }

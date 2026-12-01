@@ -121,14 +121,14 @@ swamp behavior run @swamp/stagecraft/work-item status <key>
    one attempt and counts against the stage's dispatch cap: when its output has
    scrolled away, read it again with `stage --input detail=full` (it prints the
    prompts as sent), never by dispatching again.
-3. Record each product the packet lists (the stage's work). Once every subagent
-   has handed back, the product write carries the dispatch's usage, one entry
-   per subagent with the count the harness reported for it: `dispatchId` and
-   `usage` on the same `record_artifact` or `record_evidence` (see
-   `references/driving.md`). `record_usage` is only for a dispatch that records
-   no product. The write that records the work's products closes the dispatch as
-   succeeded; one that ends any other way (failed, abandoned) you close with
-   `record_outcome`.
+3. Record each product the packet lists (the stage's work) as soon as the result
+   is in. Never wait for usage: carry the reports the harness has already given
+   (`dispatchId` and `usage`, one entry per subagent, on the same
+   `record_artifact` or `record_evidence`), and record each later one with
+   `record_usage` when it arrives, even after the item has moved on (see
+   `references/driving.md`). The write that records the work's products closes
+   the dispatch as succeeded; one that ends any other way (failed, abandoned)
+   you close with `record_outcome`.
 4. Read the status the last write printed and apply rule 5: `advance`, or stop
    and ask the person.
 
@@ -167,7 +167,7 @@ the short one, and a dispatch's whole packet.
 | `dispatch`        | `resultDir` (optional, for a dispatch stage), expect                                               |                  |
 | `record_artifact` | `name`, `payload` (JSON), expect; or `--input-file <result-path>`, `name`, expect                  |                  |
 | `record_evidence` | `name`, `payload` (JSON), expect                                                                   |                  |
-|                   | either one, with its dispatch's usage: `dispatchId`, `usage` (JSON, per subagent)                  |                  |
+|                   | either one, with the usage already reported: `dispatchId`, `usage` (JSON, per subagent)            |                  |
 | `record_usage`    | `dispatchId`, `subagent`, `totalTokens`, `toolUses`, `durationMs`, `model`                         |                  |
 | `record_outcome`  | `dispatchId`, `outcome` (`failed` or `interrupted`; a product write records `succeeded`), `reason` |                  |
 | `advance`         | `transition`, expect                                                                               |                  |
@@ -250,7 +250,7 @@ with the expectations; writes publish to the new tracker from then on. See
 | `... was not stored as received`                           | Record it again with `--literal-inputs`, before anything else.                                                                                                                                                                                                                                  |
 | `onBehalfOf names a person, but ...`                       | Record it without `onBehalfOf`: only evidence a person records takes it.                                                                                                                                                                                                                        |
 | `... so each usage record names its subagent`              | Give each subagent's own count, naming it (`subagent`, or one `usage` entry each); never one total for several.                                                                                                                                                                                 |
-| `... already has usage for subagent <n>`                   | That subagent's usage is in: leave it out of this write (a send-back's count goes on the write after it, added together).                                                                                                                                                                       |
+| `... already has usage for subagent <n>`                   | That subagent's usage is in: leave it out (a sent-back subagent's reports go in its one entry, added together).                                                                                                                                                                                 |
 | `transition ... is not ready`                              | Do what the failures name, or ask the person about a human gate.                                                                                                                                                                                                                                |
 | `transition ... is manual`                                 | Ask the person; `confirm=true` only on their word.                                                                                                                                                                                                                                              |
 | cycle limit, `runaway loop suspected`                      | Stop and lay out every exit; an override is one, on their word. A refused dispatch parks the item and publishes the park. An open dispatch nobody is working (one dispatched only to re-read it) is not an attempt: close it with `record_outcome` `outcome=interrupted`, which frees its slot. |

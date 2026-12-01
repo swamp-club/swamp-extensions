@@ -107,9 +107,10 @@ export interface Usage {
   /** Of dispatchesWithUsage, those where some subagents have not reported
    * yet: their figures are in the totals but are not final. */
   dispatchesPartial: number;
-  /** Of dispatchesPartial, those that have ended (an outcome is recorded):
-   * their missing subagents will never report, so their figures are final
-   * as far as they go. The rest are still to be completed. */
+  /** Of dispatchesPartial, those that are closed (an outcome is recorded)
+   * while reports are missing. Their missing reports may still come, since
+   * a driver records the product first and usage when it arrives
+   * (swamp-club #5292); the name is kept for queries written against it. */
   dispatchesPartialEnded: number;
   /** Over the partial dispatches: subagents that have reported, and how
    * many those dispatches sent. */
@@ -612,7 +613,7 @@ function summarize(
     s.usage.dispatchesWithUsage++;
     if (reported.coverage === "partial") {
       s.usage.dispatchesPartial++;
-      if (reported.ended) s.usage.dispatchesPartialEnded++;
+      if (reported.closed) s.usage.dispatchesPartialEnded++;
       s.usage.subagentsReported += reported.reported;
       s.usage.subagentsExpected += reported.expected;
     }
