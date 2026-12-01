@@ -1,0 +1,25 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/aws/amplifygen3"
+version: "2026.12.01.1"
+license: "AGPL-3.0-or-later"
+description: "AWS AMPLIFYGEN3 infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - aws
+  - amplifygen3
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: app, domain_association, environment, integration_configuration, integration_connection, network_connector
+models:
+  - app.ts
+  - domain_association.ts
+  - environment.ts
+  - integration_configuration.ts
+  - integration_connection.ts
+  - network_connector.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

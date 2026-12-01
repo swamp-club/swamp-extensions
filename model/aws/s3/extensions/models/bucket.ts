@@ -1038,6 +1038,7 @@ const GlobalArgsSchema = z.object({
     "Specifies the S3 Inventory configuration for an Amazon S3 bucket. For more information, see [GET Bucket inventory](https://docs.aws.amazon.com/AmazonS3/latest/API/RESTBucketGETInventoryConfig.html) in the *Amazon S3 API Reference*.",
   ).optional(),
   BucketNamePrefix: z.string().optional(),
+  DefaultStorageClass: z.enum(["STANDARD", "INTELLIGENT_TIERING"]).optional(),
   WebsiteConfiguration: z.object({
     IndexDocument: z.string().describe(
       "The name of the index document for the website.",
@@ -1226,6 +1227,7 @@ const StateSchema = z.object({
   InventoryConfigurations: z.array(InventoryConfigurationStateSchema)
     .optional(),
   BucketNamePrefix: z.string().optional(),
+  DefaultStorageClass: z.string().optional(),
   WebsiteConfiguration: z.object({
     IndexDocument: z.string(),
     RedirectAllRequestsTo: RedirectAllRequestsToStateSchema,
@@ -1317,6 +1319,7 @@ const InputsSchema = z.object({
     "Specifies the S3 Inventory configuration for an Amazon S3 bucket. For more information, see [GET Bucket inventory](https://docs.aws.amazon.com/AmazonS3/latest/API/RESTBucketGETInventoryConfig.html) in the *Amazon S3 API Reference*.",
   ).optional(),
   BucketNamePrefix: z.string().optional(),
+  DefaultStorageClass: z.enum(["STANDARD", "INTELLIGENT_TIERING"]).optional(),
   WebsiteConfiguration: z.object({
     IndexDocument: z.string().describe(
       "The name of the index document for the website.",
@@ -1520,7 +1523,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for S3 Bucket. Registered at `@swamp/aws/s3/bucket`. */
 export const model = {
   type: "@swamp/aws/s3/bucket",
-  version: "2026.11.08.1",
+  version: "2026.12.01.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1620,6 +1623,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.01.1",
+      description: "Added: DefaultStorageClass",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

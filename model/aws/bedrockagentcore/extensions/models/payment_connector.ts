@@ -47,6 +47,9 @@ const PaymentCredentialProviderConfigurationSchema = z.object({
 const CredentialsProviderConfigurationSchema = z.object({
   CoinbaseCDP: PaymentCredentialProviderConfigurationSchema.optional(),
   StripePrivy: PaymentCredentialProviderConfigurationSchema.optional(),
+  Stripe: PaymentCredentialProviderConfigurationSchema.optional(),
+  PayPal: PaymentCredentialProviderConfigurationSchema.optional(),
+  AmazonPay: PaymentCredentialProviderConfigurationSchema.optional(),
 });
 
 const PaymentCredentialProviderConfigurationStateSchema = z.object({
@@ -56,6 +59,9 @@ const PaymentCredentialProviderConfigurationStateSchema = z.object({
 const CredentialsProviderConfigurationStateSchema = z.object({
   CoinbaseCDP: PaymentCredentialProviderConfigurationStateSchema,
   StripePrivy: PaymentCredentialProviderConfigurationStateSchema,
+  Stripe: PaymentCredentialProviderConfigurationStateSchema,
+  PayPal: PaymentCredentialProviderConfigurationStateSchema,
+  AmazonPay: PaymentCredentialProviderConfigurationStateSchema,
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -82,8 +88,14 @@ const GlobalArgsSchema = z.object({
   Description: z.string().min(1).max(4096).regex(
     new RegExp("^[a-zA-Z0-9\\s]+$"),
   ).describe("A description of the payment connector").optional(),
-  ConnectorType: z.enum(["CoinbaseCDP", "StripePrivy", "AwsBilling"])
-    .optional(),
+  ConnectorType: z.enum([
+    "CoinbaseCDP",
+    "StripePrivy",
+    "Stripe",
+    "PayPal",
+    "AmazonPay",
+    "AwsBilling",
+  ]).optional(),
   ProvisionMode: z.enum(["MANUAL", "QUICK_CREATE"]).describe(
     "The provision mode for creating the connector. MANUAL requires CredentialProviderConfigurations; QUICK_CREATE orchestrates OAuth consent and credential provisioning.",
   ).optional(),
@@ -128,8 +140,14 @@ const InputsSchema = z.object({
   Description: z.string().min(1).max(4096).regex(
     new RegExp("^[a-zA-Z0-9\\s]+$"),
   ).describe("A description of the payment connector").optional(),
-  ConnectorType: z.enum(["CoinbaseCDP", "StripePrivy", "AwsBilling"])
-    .optional(),
+  ConnectorType: z.enum([
+    "CoinbaseCDP",
+    "StripePrivy",
+    "Stripe",
+    "PayPal",
+    "AmazonPay",
+    "AwsBilling",
+  ]).optional(),
   ProvisionMode: z.enum(["MANUAL", "QUICK_CREATE"]).describe(
     "The provision mode for creating the connector. MANUAL requires CredentialProviderConfigurations; QUICK_CREATE orchestrates OAuth consent and credential provisioning.",
   ).optional(),
@@ -159,7 +177,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore PaymentConnector. Registered at `@swamp/aws/bedrockagentcore/payment-connector`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/payment-connector",
-  version: "2026.11.19.1",
+  version: "2026.12.01.1",
   upgrades: [
     {
       toVersion: "2026.06.06.1",
@@ -213,6 +231,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.19.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.01.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

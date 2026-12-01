@@ -112,12 +112,20 @@ const GlobalArgsSchema = z.object({
   ).describe("The IDs of the security groups associated with the proxy.")
     .optional(),
   ConfigurationFile: z.object({
-    ConfigurationBytes: z.string().describe(
+    ConfigurationBytes: z.string().regex(
+      new RegExp(
+        "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$(?![\\s\\S])",
+      ),
+    ).describe(
       "The base64-encoded contents of the proxy configuration file. The decoded contents must be a valid Envoy bootstrap configuration for the requested proxy version, and can be at most 128 KB (131,072 bytes).",
     ),
   }).describe("The configuration file for the proxy.").optional(),
   ConfigurationArchive: z.object({
-    ConfigurationBytes: z.string().describe(
+    ConfigurationBytes: z.string().regex(
+      new RegExp(
+        "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$(?![\\s\\S])",
+      ),
+    ).describe(
       "The base64-encoded contents of the proxy configuration archive. The decoded contents must be a valid ZIP archive with at least one entry. The archive can be at most 10 MB (10,485,760 bytes), with at most 50 entries and at most 50 MB (52,428,800 bytes) of uncompressed content.",
     ),
   }).describe(
@@ -209,12 +217,20 @@ const InputsSchema = z.object({
   ).describe("The IDs of the security groups associated with the proxy.")
     .optional(),
   ConfigurationFile: z.object({
-    ConfigurationBytes: z.string().describe(
+    ConfigurationBytes: z.string().regex(
+      new RegExp(
+        "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$(?![\\s\\S])",
+      ),
+    ).describe(
       "The base64-encoded contents of the proxy configuration file. The decoded contents must be a valid Envoy bootstrap configuration for the requested proxy version, and can be at most 128 KB (131,072 bytes).",
     ).optional(),
   }).describe("The configuration file for the proxy.").optional(),
   ConfigurationArchive: z.object({
-    ConfigurationBytes: z.string().describe(
+    ConfigurationBytes: z.string().regex(
+      new RegExp(
+        "^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}(?:==)?|[A-Za-z0-9+/]{3}=?)?$(?![\\s\\S])",
+      ),
+    ).describe(
       "The base64-encoded contents of the proxy configuration archive. The decoded contents must be a valid ZIP archive with at least one entry. The archive can be at most 10 MB (10,485,760 bytes), with at most 50 entries and at most 50 MB (52,428,800 bytes) of uncompressed content.",
     ).optional(),
   }).describe(
@@ -251,7 +267,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ElasticLoadBalancingProxy Proxy. Registered at `@swamp/aws/elasticloadbalancingproxy/proxy`. */
 export const model = {
   type: "@swamp/aws/elasticloadbalancingproxy/proxy",
-  version: "2026.11.26.1",
+  version: "2026.12.01.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.01.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

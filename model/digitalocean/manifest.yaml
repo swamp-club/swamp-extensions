@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/digitalocean"
-version: "2026.11.28.1"
+version: "2026.12.01.1"
 license: "AGPL-3.0-or-later"
 description: "DigitalOcean infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -10,7 +10,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: sandbox, sandbox_template
+  - Added: insight_log_export_destination, insight_log_export_policy
 models:
   - action_gateway_connection.ts
   - action_gateway_endpoint.ts
@@ -49,6 +49,8 @@ models:
   - harness_runtime_workspace.ts
   - insight_alert_rule.ts
   - insight_dashboard.ts
+  - insight_log_export_destination.ts
+  - insight_log_export_policy.ts
   - insight_notification_channel.ts
   - kubernetes_cluster.ts
   - kubernetes_cluster_node_pool.ts

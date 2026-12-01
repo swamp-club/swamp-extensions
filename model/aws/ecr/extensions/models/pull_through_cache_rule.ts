@@ -74,6 +74,7 @@ const GlobalArgsSchema = z.object({
   CustomRoleArn: z.string().max(2048).describe(
     "The ARN of the IAM role associated with the pull through cache rule.",
   ).optional(),
+  UpstreamRoleArn: z.string().max(2048).optional(),
   UpstreamRepositoryPrefix: z.string().min(2).max(30).regex(
     new RegExp(
       "^([a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(\\/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*\\/?|ROOT)$",
@@ -89,6 +90,7 @@ const StateSchema = z.object({
   CredentialArn: z.string().optional(),
   UpstreamRegistry: z.string().optional(),
   CustomRoleArn: z.string().optional(),
+  UpstreamRoleArn: z.string().optional(),
   UpstreamRepositoryPrefix: z.string().optional(),
 }).passthrough();
 
@@ -122,6 +124,7 @@ const InputsSchema = z.object({
   CustomRoleArn: z.string().max(2048).describe(
     "The ARN of the IAM role associated with the pull through cache rule.",
   ).optional(),
+  UpstreamRoleArn: z.string().max(2048).optional(),
   UpstreamRepositoryPrefix: z.string().min(2).max(30).regex(
     new RegExp(
       "^([a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(\\/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*\\/?|ROOT)$",
@@ -150,7 +153,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECR PullThroughCacheRule. Registered at `@swamp/aws/ecr/pull-through-cache-rule`. */
 export const model = {
   type: "@swamp/aws/ecr/pull-through-cache-rule",
-  version: "2026.11.08.1",
+  version: "2026.12.01.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -220,6 +223,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.01.1",
+      description: "Added: UpstreamRoleArn",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -332,6 +340,7 @@ export const model = {
             "CredentialArn",
             "UpstreamRegistry",
             "CustomRoleArn",
+            "UpstreamRoleArn",
             "UpstreamRepositoryPrefix",
           ],
           credentials,
