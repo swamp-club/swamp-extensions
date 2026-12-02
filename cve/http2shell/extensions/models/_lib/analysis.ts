@@ -669,6 +669,16 @@ function libraryEntry(pkg: Pkg, os: ProbeFacts["os"]) {
   );
 }
 
+/**
+ * Whether the host may be on an older release stream (EUS, E4S) than the one
+ * fixed at fixedMinor. A host whose VERSION_ID minor is fixedMinor or later is
+ * on mainline; one with no readable minor may be on either.
+ */
+function olderStream(os: ProbeFacts["os"], fixedMinor: number): boolean {
+  const minor = /^\d+\.(\d+)$/.exec(os.versionId)?.[1];
+  return minor === undefined || Number(minor) < fixedMinor;
+}
+
 /** Upstream-affected and at or above the tracker's fix, but not the vendor's own build. */
 export function isForeignBuild(pkg: Pkg, os: ProbeFacts["os"]): boolean {
   const upstream = judgeBrotli(upstreamOf(pkg.manager, pkg.version)).verdict;
@@ -727,17 +737,16 @@ export function judgeDistroBrotli(
     const ready = update &&
       comparePackageVersions(pkg.manager, update.version, entry.version) >= 0;
     if (
-      entry.stream && entry.stream.any.test(pkg.version) &&
-      !entry.stream.fixed.test(pkg.version)
+      !ready && entry.stream && entry.stream.any.test(pkg.version) &&
+      !entry.stream.fixed.test(pkg.version) &&
+      olderStream(os, entry.stream.fixedMinor)
     ) {
       return {
         verdict: "check-vendor",
-        action: ready ? "upgrade" : "check-vendor",
+        action: "check-vendor",
         fixedVersion: entry.version,
         note:
-          `${pkg.name} ${pkg.version} is from another release stream than the fixed ${entry.version} (${entry.reference}), which may have its own fix; check the vendor advisory for that stream.${
-            ready ? ` ${update!.version} is available to install.` : ""
-          }`,
+          `${pkg.name} ${pkg.version} is from another release stream than the fixed ${entry.version} (${entry.reference}), which may have its own fix; check the vendor advisory for that stream.`,
       };
     }
     if (!ready && entry.prerequisite) {

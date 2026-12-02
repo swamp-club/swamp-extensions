@@ -655,3 +655,67 @@ Deno.test("mitigate dry run: apply command keeps each host's own user", async ()
     "mitigate --input hosts=admin@10.0.0.5,10.0.0.6 --input dryRun=false",
   );
 });
+
+// --- patch state (2026.12.02.1) ---
+
+const espCell = (md: string) =>
+  md.split("\n").find((l) => l.startsWith("| web-01 "))!.split(" | ")[3];
+
+Deno.test("scan report: an unknown patch state shows Unknown", async () => {
+  const result = await report.execute(makeContext("scan", [
+    makeScanResult({
+      cve202643284: {
+        ...makeScanResult().cve202643284,
+        patchState: "unknown",
+        patchEvidence: "no fix data for rhel 9.4 kernel-core",
+      },
+    }),
+  ]));
+  assertEquals(espCell(result.markdown), "Unknown");
+});
+
+Deno.test("scan report: a vendor-fixed kernel shows Patched", async () => {
+  const result = await report.execute(makeContext("scan", [
+    makeScanResult({
+      vulnerable: false,
+      riskLevel: "none",
+      cve202643284: {
+        ...makeScanResult().cve202643284,
+        affected: false,
+        patched: true,
+        patchState: "patched",
+        patchEvidence: "ubuntu 24.04 linux 6.8.0-136.146 is at or above",
+      },
+    }),
+  ]));
+  assertEquals(espCell(result.markdown), "Patched");
+});
+
+Deno.test("scan report: an unpatched kernel shows Vulnerable, or Mitigated when blocklisted", async () => {
+  const unpatched = {
+    ...makeScanResult().cve202643284,
+    patchState: "unpatched",
+    patchEvidence: "below the fix",
+  };
+  const open = await report.execute(makeContext("scan", [
+    makeScanResult({ cve202643284: unpatched }),
+  ]));
+  assertEquals(espCell(open.markdown), "Vulnerable");
+  const blocked = await report.execute(makeContext("scan", [
+    makeScanResult({
+      cve202643284: unpatched,
+      mitigations: {
+        ...makeScanResult().mitigations,
+        espModulesBlocklisted: true,
+      },
+    }),
+  ]));
+  assertEquals(espCell(blocked.markdown), "Mitigated");
+});
+
+Deno.test("scan report: status written before patchState reads as it always did", async () => {
+  // makeScanResult has no patchState: affected and not blocklisted.
+  const result = await report.execute(makeContext("scan", [makeScanResult()]));
+  assertEquals(espCell(result.markdown), "Vulnerable");
+  assertStringIncludes(result.markdown, "| N/A |");
+});

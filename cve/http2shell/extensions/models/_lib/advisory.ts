@@ -128,9 +128,11 @@ export type TrackerEntry = {
   /**
    * The fixed version belongs to one release stream (fixed); builds from
    * another stream (any, but not fixed) carry their own backports with lower
-   * versions, so one below the fix is check-vendor, not vulnerable.
+   * versions, so one below the fix is check-vendor, not vulnerable. A host
+   * whose VERSION_ID minor is fixedMinor or later is on mainline, not on an
+   * older stream, so the exemption does not apply to it (swamp-club #4845).
    */
-  stream?: { any: RegExp; fixed: RegExp };
+  stream?: { any: RegExp; fixed: RegExp; fixedMinor: number };
 };
 
 /** NodeSource's and Microsoft's packages share these names but not this mark. */
@@ -222,8 +224,9 @@ export const LIBBROTLI_TRACKER: TrackerEntry[] = [
     reference: "Red Hat, RHEL-290294",
     build: /\.el9/,
     // EUS and E4S streams (el9_4, el9_6, ...) get their own lower-numbered
-    // fixed builds, which this entry does not know.
-    stream: { any: /\.el9_\d+/, fixed: /\.el9_8(?:\.|$)/ },
+    // fixed builds, which this entry does not know. A 9.8 or later host is
+    // mainline, where an older z-stream build is just out of date.
+    stream: { any: /\.el9_\d+/, fixed: /\.el9_8(?:\.|$)/, fixedMinor: 8 },
   },
   ubuntuBrotli(
     "16.04|xenial",

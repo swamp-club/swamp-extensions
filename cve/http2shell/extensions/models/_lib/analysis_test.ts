@@ -959,6 +959,58 @@ Deno.test("RHEL 9 builds from another release stream are check-vendor, not vulne
   assertEquals(rhel("1.0.9-11.el9_10", "9.10").verdict, "patched");
 });
 
+Deno.test("RHEL 9.8 and later is mainline: an older z-stream build there is vulnerable (#4845)", () => {
+  const rhel = (version: string, versionId: string) =>
+    only(
+      scan(probe(
+        "OS|ID=rhel",
+        `OS|VERSION_ID=${versionId}`,
+        `PKG|rpm|libbrotli|${version}`,
+      )),
+      "libbrotli",
+    );
+  for (const versionId of ["9.8", "9.9", "9.10"]) {
+    const lib = rhel("1.0.9-7.el9_5", versionId);
+    assertEquals(lib.verdict, "vulnerable", versionId);
+    assertEquals(lib.action, "upgrade", versionId);
+    assertEquals(lib.fixedVersion, "1.0.9-10.el9_8.1", versionId);
+  }
+  // An EUS host below the fixed stream keeps the exemption.
+  const eus = rhel("1.0.9-7.el9_4.1", "9.4");
+  assertEquals(eus.verdict, "check-vendor");
+  assertEquals(eus.action, "check-vendor");
+  // No readable minor: the host may be EUS, so it stays check-vendor.
+  assertEquals(rhel("1.0.9-7.el9_5", "9").verdict, "check-vendor");
+});
+
+Deno.test("RHEL 9: a pending update that reaches the fix is update-available before the stream rule (#4845)", () => {
+  const rhel = (version: string, versionId: string, pending: string) =>
+    only(
+      scan(probe(
+        "OS|ID=rhel",
+        `OS|VERSION_ID=${versionId}`,
+        `PKG|rpm|libbrotli|${version}`,
+        `PENDING|rpm|libbrotli|${pending}`,
+      )),
+      "libbrotli",
+    );
+  for (
+    const [version, versionId] of [
+      ["1.0.9-7.el9_5", "9.9"],
+      ["1.0.9-7.el9_4.1", "9.4"],
+    ]
+  ) {
+    const lib = rhel(version, versionId, "1.0.9-10.el9_8.1");
+    assertEquals(lib.verdict, "update-available", versionId);
+    assertEquals(lib.action, "upgrade", versionId);
+    assertStringIncludes(lib.note, "1.0.9-10.el9_8.1 is available to install");
+  }
+  // An update that does not reach the fix leaves the EUS exemption in place.
+  const short = rhel("1.0.9-7.el9_4.1", "9.4", "1.0.9-7.el9_4.2");
+  assertEquals(short.verdict, "check-vendor");
+  assertEquals(short.action, "check-vendor");
+});
+
 Deno.test("an unowned distro node's note names it, not null (#4834)", () => {
   const node = only(
     scan(

@@ -4,8 +4,14 @@ Detects and mitigates the **Dirty Frag** Linux local privilege escalation
 vulnerability class, which chains two kernel bugs to write attacker-controlled
 bytes into the page cache of suid binaries or `/etc/passwd` via `splice()`.
 
-- **CVE-2026-43284** -- xfrm-ESP page-cache write (patched in mainline)
-- **CVE-2026-43500** -- RxRPC RXKAD page-cache write (no upstream patch)
+- **CVE-2026-43284** -- xfrm-ESP page-cache write (fixed upstream in 7.1-rc3,
+  commit f4c50a4034e6)
+- **CVE-2026-43500** -- RxRPC RXKAD page-cache write (fixed upstream in 7.1-rc3,
+  commit aa54b1d27fe0)
+
+Ubuntu, Debian and SUSE ship kernel updates that fix both; Red Hat fixes
+CVE-2026-43284 and lists CVE-2026-43500 as not affecting RHEL, which does not
+ship the rxrpc module.
 
 Affected kernels span ~9 years of Linux releases across all major
 distributions. See
@@ -27,7 +33,7 @@ Or clone this repo and the model is discovered automatically from
 |---|---|
 | Vulnerable kernel modules | `/proc/modules`, `/sys/module/`, `/lib/modules/` for esp4, esp6, rxrpc |
 | Built-in rxrpc | `modules.builtin` grep (common on Ubuntu) |
-| Patch status (CVE-2026-43284) | Heuristic: `skb_has_shared_frag` symbol in `/proc/kallsyms` |
+| Patch status (both CVEs) | Reads `ID` and `VERSION_ID` from `/etc/os-release` and the package installed for the running kernel's release: on Debian and Ubuntu the source package of `linux-modules-$(uname -r)` (or `linux-image-$(uname -r)`) via `dpkg-query`, plus the running build's version from `/proc/version_signature` (Ubuntu) or `uname -v` (Debian); on RPM distributions `rpm -qf /lib/modules/$(uname -r)`. Each CVE is compared with the vendor's fixed version for that release and kernel package (see [Patch detection](#patch-detection)) |
 | User namespace availability | `unprivileged_userns_clone` sysctl + AppArmor restriction check |
 | Module blocklisting | `/etc/modprobe.d/` scan for esp4/esp6/rxrpc install/blocklist rules |
 | Page cache corruption (`/usr/bin/su`) | `od` hex dump of first 192 bytes, checks for shellcode signature `31ff31f631c0b06a` |
@@ -35,8 +41,48 @@ Or clone this repo and the model is discovered automatically from
 | XFRM SA exploit pattern | `ip xfrm state` for sequential SPIs matching `0xDEADBE1x`; needs root (`CAP_NET_ADMIN`) and iproute2, otherwise reported as not checked. It sees only SAs in the scanning network namespace -- the exploit creates its SAs in its own user and network namespace, so a clean result does not rule them out |
 | RxRPC key artifacts | `/proc/keys` scan for rxrpc entries |
 
-No external tools required -- all checks use POSIX utilities and procfs/sysfs,
-except the XFRM SA check, which uses `ip` from iproute2.
+### Patch detection
+
+`scan` finds the package installed for the running kernel's release and
+compares the running kernel with what the vendor says fixed each CVE for that
+distribution release and kernel package.
+
+On Debian and Ubuntu an update with the same ABI replaces the installed package
+in place (`uname -r` does not change), while the old build keeps running until
+a reboot. So there the package only picks the tracker entry, and the version
+compared is the running build's: `/proc/version_signature` on Ubuntu
+(`Ubuntu 6.8.0-124.124-generic 6.8.12` is 6.8.0-124.124), the Debian version in
+`uname -v` on Debian (`... Debian 6.1.170-3 (...)`). When the running build is
+older than the installed package, the evidence says a reboot is pending; when
+it cannot be read, the patch state is `unknown`. RPM kernels install side by
+side, so the package owning `/lib/modules/$(uname -r)` is the running build.
+The tracker (`KERNEL_FIX_TRACKER` in the model, read from the vendor pages on
+2026-12-02) covers:
+
+| Distribution (`ID` `VERSION_ID`) | Kernel package | Source |
+|---|---|---|
+| Ubuntu 14.04 to 26.04 (`ubuntu`) | `linux` and every flavour Ubuntu lists as fixed or not affected, each under its own source package: `linux-aws`, `linux-azure`, `linux-gcp`, `linux-oracle`, `linux-hwe-*`, `linux-lowlatency`, `linux-nvidia`, `linux-fips`, `linux-raspi`, `linux-realtime` and the rest. Ubuntu 24.04 `linux` is fixed in 6.8.0-124.124 for both CVEs | [CVE-2026-43284](https://ubuntu.com/security/CVE-2026-43284), [CVE-2026-43500](https://ubuntu.com/security/CVE-2026-43500) |
+| Debian 11, 12, 13 (`debian`) | `linux` (and `linux-6.1` on 11); Debian's signed `linux-image`, from `linux-signed-<arch>` (`linux-signed-6.1-<arch>` on 11), is read as `linux` (`linux-6.1`) | [Debian security tracker](https://security-tracker.debian.org/tracker/CVE-2026-43284) |
+| SUSE Linux Micro 6.0 and 6.1 (`sl-micro`), SLES 15 SP6, 15 SP7 and 16.0 (`sles`, which SUSE Linux Micro 6.2 also reports), openSUSE Leap 15.6 (`opensuse-leap`) | `kernel-default`, and `kernel-default-base` (which SUSE Linux Micro installs) at its own release, at the first update that fixed each CVE | SUSE update announcements and [CVE pages](https://www.suse.com/security/cve/CVE-2026-43500.html) |
+| RHEL 8.4 to 10.2 (`rhel`), each minor release on its own stream | `kernel-core` | [Red Hat](https://access.redhat.com/security/cve/CVE-2026-43284) |
+
+Each CVE is then `patched` (at or above the vendor's fix, or the vendor lists
+the package as not affected), `unpatched` (below the fix, or the vendor lists
+it as not fixed) or `unknown`. Everything the tracker does not list reads
+`unknown`: other distributions (Rocky, Alma, CentOS, Amazon Linux, Arch, ...),
+releases and flavours the vendor marks as ignored or end of life, SUSE real
+time and other kernel flavours, a kernel on another version line than the fix
+(a backport), a host whose package or (on Debian and Ubuntu) running build
+cannot be read, and every Docker target --
+a container's packages are not the host kernel's, so scan the Docker host.
+
+An unknown variant is rated as before (as if unpatched); an unpatched one is
+pointed at the vendor's kernel update and the module blocklist; a patched one
+needs no kernel action.
+
+No external tools required -- all checks use POSIX utilities, procfs/sysfs and
+the distribution's own package tool (`dpkg-query` or `rpm`), except the XFRM SA
+check, which uses `ip` from iproute2.
 
 ## Methods
 
@@ -118,7 +164,9 @@ Listing one host with two different users is an error.
 
 ### Scan a Docker container
 
-Useful for checking the underlying host kernel from inside a container:
+Useful for checking the underlying host kernel from inside a container. The
+container's packages are not the host kernel's, so its patch state reads
+`unknown`; scan the Docker host itself for that.
 
 ```bash
 # Existing container
@@ -177,7 +225,9 @@ swamp behavior run dirtyfrag-fleet mitigate \
 ```
 
 All hosts are scanned first -- only vulnerable hosts are mitigated, clean hosts
-are skipped. Add `--input dryRun=false` to apply.
+are skipped. A host whose running kernel carries the vendor fix for both CVEs
+is not vulnerable, so it is skipped too, even with `rxrpc.ko` on disk and no
+blocklist. Add `--input dryRun=false` to apply.
 
 ### What mitigation does
 
@@ -212,7 +262,11 @@ reboot or free the module to finish the mitigation.
 | `high` | ESP variant exploitable but user namespaces restricted |
 | `medium` | Modules available, partially mitigated |
 | `low` | Modules exist on disk but all blocklisted or patched (mitigated) |
-| `none` | No vulnerable modules present |
+| `none` | No vulnerable modules present, or the running kernel carries the vendor fix |
+
+A variant whose patch state is unknown is rated as unpatched, as before, but
+the summary says the patch state is unknown and why. Signs of exploitation are
+`critical` whatever the patch state.
 
 Hosts at `low` or `none` are reported as **CLEAN** and will not be mitigated.
 
@@ -242,16 +296,44 @@ Passed at run time with `--input key=value`:
 
 | Data | Kind | Contents |
 |---|---|---|
-| `<host>` (or `docker-<id>`) | resource `status` | Assessment or mitigation result |
-| `<host>-log` (or `docker-<id>-log`) | file `log` | Run log for that host |
+| `<name>` (or `docker-<id>`) | resource `status` | Assessment or mitigation result |
+| `<name>-log` (or `docker-<id>-log`) | file `log` | Run log for that host |
 | `fleet-log` | file `log` | scanFleet summary |
+
+`<name>` is the host as a data name: any character outside `A-Za-z0-9._-`
+becomes `-` (an IPv6 address `fe80::1` is `fe80-1`, `host:2222` is
+`host-2222`), trailing dots and spaces are dropped, and a Windows device name
+(`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, in any case and with
+or without an extension, such as `com1.txt`) gets a leading `_`, as does a
+name that would start with `-` (`::1` is `_-1`), so it is never read as a
+command-line option. Ordinary hostnames and IPv4 addresses keep their own name.
+A target with nothing left (only dots and spaces) is refused. Logs and the
+status's `targetHost` keep the host as given.
+
+Before 2026.12.02.1 the raw host was the data name, so a target with any of
+these characters (an IPv6 address, a `host:port`, a trailing dot) now writes
+under its new name, and its earlier status and logs stay under the old one.
+
+`scanFleet` and `mitigate` refuse, before connecting to anything, a `hosts`
+list in which two different hosts would write over each other: names that
+match ignoring case (`a:b` and `a-b`, `Web01` and `web01`), a host whose log
+would be another host's status (`a` and `a-log`), and a host named `fleet` or `fleet-log`
+(its log or status would be `fleet-log`). The same host listed twice is still allowed.
+
+Each CVE in the status (`cve202643284`, `cve202643500`) carries `patchState`
+-- `patched`, `unpatched` or `unknown` -- and `patchEvidence`, what was
+compared (release, kernel package, version, the fixed version and the vendor
+page) or why the state is unknown. `patched` is `patchState == "patched"`.
+Status written before 2026.12.02.1 has neither field.
 
 ## Reports
 
 A custom report runs after each method and renders directly in the terminal:
 
 - **Scan/scanFleet**: Table showing each host's kernel, risk level, CVE
-  exposure (Vulnerable/Mitigated/Patched/N/A), IOCs, and status. Names the
+  exposure (Vulnerable/Mitigated/Patched/Unknown/N/A), IOCs, and status.
+  Unknown means the variant is exposed and its patch state could not be
+  decided; status from before 2026.12.02.1 never shows it. Names the
   hosts whose XFRM SAs were not checked (the scan was not root, or `ip` is
   missing).
   Includes a copy-pasteable `mitigate` command targeting all vulnerable hosts.
@@ -270,7 +352,8 @@ share the Docker host's kernel, so mitigate the Docker host itself.
   hosts are not affected)
 - **SSH access** to remote hosts (key-based auth) -- not needed for local scans
 - **No packages required** on the target -- all checks use POSIX utilities
-  (`od`, `grep`, `find`, `head`, `cat`, `test`) and procfs/sysfs, except the
+  (`od`, `grep`, `find`, `head`, `cat`, `test`), procfs/sysfs and the
+  distribution's own `dpkg-query` or `rpm`, except the
   XFRM SA check, which uses `ip` (iproute2) and needs root; without them it is
   reported as not checked
 - **For `mitigate`**: `root`, or passwordless sudo for `tee` and `rmmod` with

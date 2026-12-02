@@ -609,8 +609,15 @@ export function buildProbeScript(opts: {
   // Debian and Ubuntu patch pip's vendored certifi so where() returns the OS
   // bundle (DEBIAN_CA_CERTS_PATH); that pip never reads its cacert.pem, so
   // only the path it reads is reported, not the file (swamp-club #4336).
+  // They patch the distribution's python3-certifi the same way, and it still
+  // ships an unused cacert.pem (swamp-club #5328). Its core.py is read, not
+  // run: a single top-level where() whose single return is an absolute path
+  // literal, or a module-level constant assigned once to one, names the file
+  // it reads. Anything else keeps the file's own verdict.
+  const distroCertifi =
+    `p=; case "$f" in */dist-packages/certifi/cacert.pem) c="$(dirname "$f")/core.py"; if [ "$(grep -c '^def where(' "$c" 2>/dev/null)" = 1 ]; then r=$(sed -n '/^def where(/,/^[^[:space:]#]/p' "$c" | grep '^[[:space:]][[:space:]]*return[[:space:]]'); if [ "$(printf '%s\\n' "$r" | grep -c .)" = 1 ]; then e=$(printf '%s\\n' "$r" | sed 's/^[[:space:]]*return[[:space:]]*//; s/[[:space:]]*$//'); case "$e" in ''|[!A-Za-z_]*|*[!A-Za-z0-9_]*) ;; *) if [ "$(grep -c "^$e[[:space:]]*=" "$c")" = 1 ]; then e=$(sed -n "s/^$e[[:space:]]*=[[:space:]]*//p" "$c"); fi;; esac; p=$(printf '%s\\n' "$e" | sed -n "s/^['\\"]\\([/][^'\\"|]*\\)['\\"][[:space:]]*\\(#.*\\)\\{0,1\\}$/\\1/p"); fi; fi;; esac`;
   s.push(
-    `while IFS= read -r f; do [ -n "$f" ] || continue; case "$f" in */pip/_vendor/certifi/cacert.pem) c="$(dirname "$f")/core.py"; p=$(sed -n "s/^DEBIAN_CA_CERTS_PATH = ['\\"]\\([/][^'\\"|]*\\)['\\"].*/\\1/p" "$c" 2>/dev/null | head -1); if [ -n "$p" ] && grep -q '^ *return DEBIAN_CA_CERTS_PATH' "$c" 2>/dev/null; then echo "pip-os|-|$p|$f"; else emudhra_store pip "" "$f"; fi;; *) v=$(ls -d "$(dirname "$(dirname "$f")")"/certifi-*.dist-info 2>/dev/null | head -1 | sed 's/.*certifi-\\(.*\\)\\.dist-info/\\1/'); emudhra_store certifi "$v" "$f";; esac; done <<EMUDHRA_LIST\n$emudhra_list\nEMUDHRA_LIST`,
+    `while IFS= read -r f; do [ -n "$f" ] || continue; case "$f" in */pip/_vendor/certifi/cacert.pem) c="$(dirname "$f")/core.py"; p=$(sed -n "s/^DEBIAN_CA_CERTS_PATH = ['\\"]\\([/][^'\\"|]*\\)['\\"].*/\\1/p" "$c" 2>/dev/null | head -1); if [ -n "$p" ] && grep -q '^ *return DEBIAN_CA_CERTS_PATH' "$c" 2>/dev/null; then echo "pip-os|-|$p|$f"; else emudhra_store pip "" "$f"; fi;; *) ${distroCertifi}; if [ -n "$p" ] && [ "$p" != "$f" ]; then echo "certifi-os|-|$p|$f"; else v=$(ls -d "$(dirname "$(dirname "$f")")"/certifi-*.dist-info 2>/dev/null | head -1 | sed 's/.*certifi-\\(.*\\)\\.dist-info/\\1/'); emudhra_store certifi "$v" "$f"; fi;; esac; done <<EMUDHRA_LIST\n$emudhra_list\nEMUDHRA_LIST`,
   );
   // macOS: the system LibreSSL bundle and Homebrew's, which curl, git and
   // Homebrew's own tools read instead of the keychain.
@@ -738,6 +745,7 @@ export type StoreKind =
   | "certifi"
   | "pip"
   | "pip-os"
+  | "certifi-os"
   | "os-bundle"
   | "bundle";
 
@@ -747,8 +755,8 @@ export type ProbeStore = {
   /** Upper-case SHA-256, or "" when the target had no hashing tool. */
   sha256: string;
   /**
-   * certifi: its version; java: the blocked.certs hash; pip-os: the OS bundle
-   * the patched pip reads instead; or "".
+   * certifi: its version; java: the blocked.certs hash; pip-os and
+   * certifi-os: the OS bundle the patched package reads instead; or "".
    */
   extra: string;
   path: string;
@@ -841,6 +849,7 @@ export function parseProbe(text: string): ProbeData {
     "certifi",
     "pip",
     "pip-os",
+    "certifi-os",
     "os-bundle",
     "bundle",
   ]);
@@ -1147,7 +1156,10 @@ export type StoreFinding = {
   /** Why it could not be judged. */
   reason: string;
   match: StoreMatch | undefined;
-  /** pip-os: the OS bundle this pip reads instead of the file at path. */
+  /**
+   * pip-os and certifi-os: the OS bundle this package reads instead of the
+   * file at path.
+   */
   readsOsBundle?: string;
 };
 
@@ -1178,7 +1190,7 @@ export async function analyzeStores(
       path: s.path,
       version: kind === "certifi" ? s.extra : "",
     };
-    if (kind === "pip-os") {
+    if (kind === "pip-os" || kind === "certifi-os") {
       // Judged by the OS store it reads, not by the file it ships.
       out.push({
         ...base,
@@ -1306,10 +1318,12 @@ export function components(
   }
   for (const f of stores) {
     if (f.kind === "os-bundle") continue;
-    if (f.kind === "pip-os") {
+    if (f.kind === "pip-os" || f.kind === "certifi-os") {
       out.push({
         kind: "bundle",
-        name: "pip vendored certifi",
+        name: f.kind === "pip-os"
+          ? "pip vendored certifi"
+          : "distribution certifi",
         path: f.path,
         version: "",
         fixedIn: undefined,
@@ -1318,8 +1332,9 @@ export function components(
           : osStore === "not-trusted"
           ? "fixed"
           : "unknown",
-        note:
-          `this pip is patched to read the OS store (${f.readsOsBundle}), not this file, so it follows the OS store's verdict`,
+        note: f.kind === "pip-os"
+          ? `this pip is patched to read the OS store (${f.readsOsBundle}), not this file, so it follows the OS store's verdict`
+          : `this certifi is patched to read the OS store (${f.readsOsBundle}); the file it ships is unused, so it follows the OS store's verdict`,
       });
       continue;
     }

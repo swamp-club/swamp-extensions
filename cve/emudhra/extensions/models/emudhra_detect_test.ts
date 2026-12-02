@@ -2344,3 +2344,276 @@ Deno.test("a Debian-patched pip on an exposed host follows the OS store", async 
     s.recommendations.some((r) => r.startsWith("Upgrade pip vendored certifi")),
   );
 });
+
+// --- distribution certifi patched to read the OS store (swamp-club #5328) ---
+
+/**
+ * certifi/core.py as python3-certifi 2023.11.17-1 ships it on Ubuntu 24.04
+ * (noble), whole and unchanged. Debian's patch replaces the module with a
+ * where() that returns DEBIAN_CA_CERTS_PATH, yet the package still ships
+ * certifi/cacert.pem.
+ */
+const UBUNTU_CERTIFI_CORE_PY = `"""
+certifi.py
+~~~~~~~~~~
+
+This module returns the installation location of
+/etc/ssl/certs/ca-certificates.crt or its contents.
+"""
+
+DEBIAN_CA_CERTS_PATH = '/etc/ssl/certs/ca-certificates.crt'
+
+
+def where() -> str:
+    return DEBIAN_CA_CERTS_PATH
+
+
+def contents() -> str:
+    with open(where(), "r", encoding="ascii") as data:
+        return data.read()
+`;
+
+/**
+ * certifi/core.py as python3-certifi 2022.9.24-1 ships it on Debian 12
+ * (bookworm). The same patch: the file is byte for byte the noble one, but it
+ * is kept as its own fixture so a change to either release shows up here.
+ */
+const DEBIAN_CERTIFI_CORE_PY = `"""
+certifi.py
+~~~~~~~~~~
+
+This module returns the installation location of
+/etc/ssl/certs/ca-certificates.crt or its contents.
+"""
+
+DEBIAN_CA_CERTS_PATH = '/etc/ssl/certs/ca-certificates.crt'
+
+
+def where() -> str:
+    return DEBIAN_CA_CERTS_PATH
+
+
+def contents() -> str:
+    with open(where(), "r", encoding="ascii") as data:
+        return data.read()
+`;
+
+/**
+ * Upstream certifi 2022.9.24's core.py (Debian's patch reversed), cut to the
+ * lines that matter: where() is defined per Python version and returns the
+ * path of its own cacert.pem, computed at run time.
+ */
+const UPSTREAM_CERTIFI_CORE_PY = `"""
+certifi.py
+~~~~~~~~~~
+
+This module returns the installation location of cacert.pem or its contents.
+"""
+import sys
+
+
+if sys.version_info >= (3, 11):
+
+    from importlib.resources import as_file, files
+
+    _CACERT_CTX = None
+    _CACERT_PATH = None
+
+    def where() -> str:
+        global _CACERT_CTX
+        global _CACERT_PATH
+        if _CACERT_PATH is None:
+            _CACERT_CTX = as_file(files("certifi").joinpath("cacert.pem"))
+            _CACERT_PATH = str(_CACERT_CTX.__enter__())
+
+        return _CACERT_PATH
+
+    def contents() -> str:
+        return files("certifi").joinpath("cacert.pem").read_text(encoding="ascii")
+
+else:
+
+    import os
+
+    def where() -> str:
+        f = os.path.dirname(__file__)
+
+        return os.path.join(f, "cacert.pem")
+
+    def contents() -> str:
+        return read_text("certifi", "cacert.pem", encoding="ascii")
+`;
+
+const UBUNTU_CERTIFI_CACERT =
+  "/usr/lib/python3/dist-packages/certifi/cacert.pem";
+
+Deno.test("parseProbe reads a certifi-os line: the OS bundle it reads, and the unused file", () => {
+  const probe = parseProbe(probeText({
+    stores: [
+      `certifi-os|-|/etc/ssl/certs/ca-certificates.crt|${UBUNTU_CERTIFI_CACERT}`,
+    ],
+  }));
+  assertEquals(probe.stores, [{
+    kind: "certifi-os",
+    sha256: "",
+    extra: "/etc/ssl/certs/ca-certificates.crt",
+    path: UBUNTU_CERTIFI_CACERT,
+  }]);
+});
+
+Deno.test("probe script reads the OS bundle a distribution certifi uses; others keep the present rule (#5328)", async () => {
+  const script = buildProbeScript({ searchPaths: [], liveCheck: false });
+  const lines = script.split("\n");
+  const at = lines.findIndex((l) =>
+    l.startsWith("while IFS= read -r f;") && l.includes("*/pip/_vendor/")
+  );
+  assert(at >= 0, "no certifi loop in the probe");
+  const loop = lines.slice(at, at + 3).join("\n");
+  const dir = await Deno.makeTempDir({ prefix: "emudhra-certifi-" });
+  try {
+    const cases: [string, string, string][] = [
+      ["noble/dist-packages", UBUNTU_CERTIFI_CORE_PY, ""],
+      ["bookworm/dist-packages", DEBIAN_CERTIFI_CORE_PY, ""],
+      // The same patched module outside dist-packages is not the distro's.
+      [
+        "venv/lib/python3.12/site-packages",
+        UBUNTU_CERTIFI_CORE_PY,
+        "2023.11.17",
+      ],
+      // pip install into /usr/local/lib/python3/dist-packages: upstream code.
+      ["local/dist-packages", UPSTREAM_CERTIFI_CORE_PY, "2026.10.19"],
+      // where() at the top level, but its path is computed.
+      [
+        "computed/dist-packages",
+        UBUNTU_CERTIFI_CORE_PY.replace(
+          "    return DEBIAN_CA_CERTS_PATH",
+          "    return os.environ.get('SSL_CERT_FILE', DEBIAN_CA_CERTS_PATH)",
+        ),
+        "",
+      ],
+      // A literal that names the module's own bundle.
+      ["own/dist-packages", "", ""],
+    ];
+    const files: string[] = [];
+    for (const [root, core, version] of cases) {
+      const certifi = `${dir}/${root}/certifi`;
+      await Deno.mkdir(certifi, { recursive: true });
+      await Deno.writeTextFile(
+        `${certifi}/core.py`,
+        core ||
+          `def where() -> str:\n    return '${certifi}/cacert.pem'  # bundled\n`,
+      );
+      await Deno.writeTextFile(`${certifi}/cacert.pem`, "# bundled\n");
+      if (version) {
+        await Deno.mkdir(`${dir}/${root}/certifi-${version}.dist-info`);
+      }
+      files.push(`${certifi}/cacert.pem`);
+    }
+    const sh = [
+      'emudhra_store() { echo "store|$1|$2|$3"; }',
+      `emudhra_list='${files.join("\n")}'`,
+      loop,
+    ].join("\n");
+    const out = await new Deno.Command("sh", {
+      args: ["-c", sh],
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    assertEquals(new TextDecoder().decode(out.stderr), "");
+    assertEquals(new TextDecoder().decode(out.stdout).trim().split("\n"), [
+      `certifi-os|-|/etc/ssl/certs/ca-certificates.crt|${files[0]}`,
+      `certifi-os|-|/etc/ssl/certs/ca-certificates.crt|${files[1]}`,
+      `store|certifi|2023.11.17|${files[2]}`,
+      `store|certifi|2026.10.19|${files[3]}`,
+      `store|certifi||${files[4]}`,
+      `store|certifi||${files[5]}`,
+    ]);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+/** Ubuntu 24.04 with a fixed, an unpatched or an unreadable OS store. */
+function nobleProbe(
+  os: "not-trusted" | "trusted" | "unknown",
+  stores: string[],
+): string {
+  const os2404 = ["ID=ubuntu", "VERSION_ID=24.04"];
+  return os === "trusted"
+    ? probeText({ os: os2404, stores })
+    : os === "not-trusted"
+    ? probeText({
+      os: os2404,
+      packages: ["ca-certificates 20260816ubuntu0.24.04.1"],
+      anchor: [],
+      verify: {
+        "emsign-tls": "error 20",
+        "aaa-tls": "error 20",
+        "aaa-cs": "error 20",
+      },
+      stores,
+    })
+    : probeText({
+      os: os2404,
+      tools: [],
+      anchor: [],
+      verify: { "emsign-tls": "", "aaa-tls": "", "aaa-cs": "" },
+      stores,
+    });
+}
+
+Deno.test("a distribution certifi follows the OS store's verdict, with no certifi upgrade advised (#5328)", async () => {
+  const line =
+    `certifi-os|-|/etc/ssl/certs/ca-certificates.crt|${UBUNTU_CERTIFI_CACERT}`;
+  for (
+    const [os, want] of [
+      ["not-trusted", "fixed"],
+      ["trusted", "exposed"],
+      ["unknown", "unknown"],
+    ] as const
+  ) {
+    const s = await assess(nobleProbe(os, [line]));
+    assertEquals(s.osStore.verdict, os);
+    const c = s.components.filter((c) => c.name === "distribution certifi");
+    assertEquals(c.length, 1);
+    assertEquals(c[0].kind, "bundle");
+    assertEquals(c[0].path, UBUNTU_CERTIFI_CACERT);
+    assertEquals(c[0].status, want, os);
+    assertEquals(c[0].fixedIn, undefined);
+    assertStringIncludes(
+      c[0].note,
+      "patched to read the OS store (/etc/ssl/certs/ca-certificates.crt)",
+    );
+    assertStringIncludes(c[0].note, "unused");
+    assertFalse(s.recommendations.some((r) => r.includes("Upgrade certifi")));
+    assertFalse(s.recommendations.some((r) => r.includes("2026.10.19")));
+    if (os === "not-trusted") {
+      assertEquals(s.riskLevel, "none");
+      assertEquals(s.unreadable, []);
+    }
+  }
+});
+
+Deno.test("certifi in site-packages, or under dist-packages unpatched, is still judged by its file", async () => {
+  for (
+    const path of [
+      "/usr/lib/python3.12/site-packages/certifi/cacert.pem",
+      "/usr/local/lib/python3.12/dist-packages/certifi/cacert.pem",
+    ]
+  ) {
+    const s = await assess(nobleProbe(
+      "not-trusted",
+      await storeLines("certifi", "2023.11.17", path, DISTRUST_ANCHOR.pem),
+    ));
+    assertEquals(s.osStore.verdict, "not-trusted");
+    const c = s.components.filter((c) => c.name === "certifi");
+    assertEquals(c.map((x) => [x.path, x.status]), [[path, "exposed"]]);
+    assertEquals(
+      s.components.filter((c) => c.name === "distribution certifi"),
+      [],
+    );
+    assert(
+      s.recommendations.some((r) => r.startsWith(`Upgrade certifi at ${path}`)),
+    );
+  }
+});

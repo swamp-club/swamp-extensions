@@ -73,7 +73,7 @@ The Ubuntu rows and the bookworm and trixie library rows apply only to the
 vendor's own builds. A library build at or above the fix without the vendor's
 mark (`ubuntu` after the revision, `+deb12u`, `+deb13u`) is `check-vendor`, so a
 third-party package or a Debian backport is never rated `patched` from these
-rows. A RHEL 9 build needs `.el9` in its release; one from another release stream (an EUS or E4S `el9_4`, `el9_6` build) below the fix is `check-vendor`, since that stream gets its own lower-numbered fix. Forky/sid and Amazon Linux builds are not checked for origin, and a
+rows. A RHEL 9 build needs `.el9` in its release; one from another release stream (an EUS or E4S `el9_4`, `el9_6` build) below the fix is `check-vendor` on a host below 9.8, since that stream gets its own lower-numbered fix. A 9.8 or later host is on mainline, so an older z-stream build there (`1.0.9-7.el9_5` on 9.9) is `vulnerable`, and a pending update that reaches the fix makes any of them `update-available`. Forky/sid and Amazon Linux builds are not checked for origin, and a
 third-party build that copies a vendor's version format cannot be told apart.
 A `nodejs` or .NET package of the same name from elsewhere, such as NodeSource
 or Microsoft, is judged like any other build.

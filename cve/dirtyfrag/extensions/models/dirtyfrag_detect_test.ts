@@ -1,14 +1,31 @@
 import {
   assert,
   assertEquals,
+  assertRejects,
   assertStringIncludes,
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
 import {
+  assertDistinctDataNames,
+  assessRisk,
   buildMitigationCommands,
+  compareDebVersions,
+  compareRpmVersions,
+  dataName,
+  judgeKernelPatch,
+  KERNEL_FIX_TRACKER,
+  KERNEL_PACKAGE_CHECK,
+  type KernelPackage,
   model,
+  type OsRelease,
   parseHosts,
+  parseKernelPackages,
+  parseOsRelease,
+  parseRunningBuild,
+  type PatchVerdict,
   PRIVILEGE_CHECK,
+  requireDataName,
+  type RiskFacts,
   XFRM_SA_CHECK,
   XFRM_UNREADABLE,
 } from "./dirtyfrag_detect.ts";
@@ -800,4 +817,975 @@ Deno.test("mitigate: a user@host entry's status carries its user, failed or not"
   assertStringIncludes(s5.summary, "Mitigation failed on 10.0.0.5");
   assertEquals(s5.sshUser, "admin");
   assertEquals("sshUser" in statuses.get("10.0.0.6")!, false);
+});
+
+// --- data names (#4844) ---
+
+Deno.test("dataName: unsafe characters become -, ordinary hosts are unchanged", () => {
+  assertEquals(dataName("fe80::1"), "fe80-1");
+  assertEquals(dataName("2001:db8::10"), "2001-db8-10");
+  assertEquals(dataName("10.0.0.5:2222"), "10.0.0.5-2222");
+  assertEquals(dataName("web-01:22"), "web-01-22");
+  assertEquals(dataName("ubuntu:22.04"), "ubuntu-22.04");
+  assertEquals(dataName("ghcr.io/org/img:1.2"), "ghcr.io-org-img-1.2");
+  // Ordinary hostnames and IPv4 addresses keep today's names.
+  assertEquals(dataName("web-01.example.com"), "web-01.example.com");
+  assertEquals(dataName("10.0.0.5"), "10.0.0.5");
+  assertEquals(dataName("localhost"), "localhost");
+  assertEquals(dataName("db_02"), "db_02");
+});
+
+Deno.test("dataName: trailing dots and spaces are dropped", () => {
+  assertEquals(dataName("web-01.example.com."), "web-01.example.com");
+  assertEquals(dataName("web.. "), "web");
+});
+
+Deno.test("dataName: Windows device names get a leading _", () => {
+  assertEquals(dataName("CON"), "_CON");
+  assertEquals(dataName("con"), "_con");
+  assertEquals(dataName("com1.txt"), "_com1.txt");
+  assertEquals(dataName("LPT9"), "_LPT9");
+  assertEquals(dataName("nul.example.com"), "_nul.example.com");
+  assertEquals(dataName("aux."), "_aux");
+  // Only the device stems themselves.
+  assertEquals(dataName("console"), "console");
+  assertEquals(dataName("com10"), "com10");
+  assertEquals(dataName("com0"), "com0");
+});
+
+Deno.test("dataName: a name starting with - gets a leading _, so it is never read as an option", () => {
+  assertEquals(dataName("::1"), "_-1");
+  assertEquals(dataName("::ffff:10.0.0.5"), "_-ffff-10.0.0.5");
+  assertEquals(dataName("-host"), "_-host");
+  // A - anywhere else is kept.
+  assertEquals(dataName("fe80::1"), "fe80-1");
+  assertEquals(dataName("web-01"), "web-01");
+});
+
+Deno.test("assertDistinctDataNames: refuses hosts that would overwrite each other", () => {
+  assertThrows(
+    () => assertDistinctDataNames(["a:b", "a-b"]),
+    Error,
+    "would share the data name a-b",
+  );
+  assertThrows(
+    () => assertDistinctDataNames(["Web01", "web01"]),
+    Error,
+    "would share the data name",
+  );
+  assertThrows(
+    () => assertDistinctDataNames(["a", "a-log"]),
+    Error,
+    "(a-log) would share the data name",
+  );
+  assertThrows(
+    () => assertDistinctDataNames(["a-LOG", "A"]),
+    Error,
+    "would share the data name",
+  );
+  assertThrows(
+    () => assertDistinctDataNames(["fleet"]),
+    Error,
+    "fleet-log",
+  );
+  // A host whose status would be the summary log's name, however written.
+  for (const host of ["fleet-log", "Fleet-Log", "fleet:log"]) {
+    assertThrows(
+      () => assertDistinctDataNames([host]),
+      Error,
+      "would write its status as fleet-log",
+    );
+  }
+  assertThrows(
+    () => assertDistinctDataNames(["10.0.0.5", "Fleet"]),
+    Error,
+    "fleet-log",
+  );
+});
+
+Deno.test("assertDistinctDataNames: the same host listed twice is allowed", () => {
+  assertDistinctDataNames(["10.0.0.5", "10.0.0.5", "fe80::1", "fe80::1"]);
+  assertDistinctDataNames(["a", "b", "a-b", "localhost", "::1"]);
+});
+
+Deno.test("scanFleet: an IPv6 host writes status and log under its data name", async () => {
+  const { context, statuses } = fakeContext();
+  const result = await withCommands(
+    (cmd) => vulnerableHost(cmd, "root"),
+    () => model.methods.scanFleet.execute({ hosts: "fe80::1" }, context),
+  );
+  assertEquals(
+    (result.dataHandles as Handle[]).map((h) => h.name).sort(),
+    ["fe80-1", "fe80-1-log", "fleet-log"],
+  );
+  // The status keeps the human address.
+  assertEquals(targetOf(statuses.get("fe80-1")), "fe80::1");
+});
+
+Deno.test("scanFleet and mitigate: clashing data names are refused before any connection", async () => {
+  const fleet = fakeContext();
+  const fleetRan = await withCommands(
+    (cmd) => vulnerableHost(cmd, "root"),
+    async (ran) => {
+      await assertRejects(
+        () =>
+          model.methods.scanFleet.execute(
+            { hosts: "10.0.0.5:22,10.0.0.5-22" },
+            fleet.context,
+          ),
+        Error,
+        "would share the data name",
+      );
+      return ran;
+    },
+  );
+  assertEquals(fleetRan, []);
+
+  const mit = fakeContext();
+  const mitRan = await withCommands(
+    (cmd) => vulnerableHost(cmd, "root"),
+    async (ran) => {
+      await assertRejects(
+        () =>
+          model.methods.mitigate.execute(
+            { dryRun: true, hosts: "web,web-log" },
+            mit.context,
+          ),
+        Error,
+        "would share the data name",
+      );
+      return ran;
+    },
+  );
+  assertEquals(mitRan, []);
+});
+
+// --- version comparators (ported from http2shell) ---
+
+Deno.test("compareDebVersions: epochs, tilde and Ubuntu kernel ABIs", () => {
+  const lt = (a: string, b: string) => {
+    assert(compareDebVersions(a, b) < 0, `${a} < ${b}`);
+    assert(compareDebVersions(b, a) > 0, `${b} > ${a}`);
+  };
+  lt("6.8.0-124.124", "6.8.0-136.146");
+  lt("6.8.0-110.110", "6.8.0-124.124");
+  lt("6.8.0-124.124", "6.8.0-151.161");
+  lt("6.8.0-99.99", "6.8.0-100.100");
+  lt("6.8.0-124.124~22.04.1", "6.8.0-124.124");
+  lt("1.0~rc1-1", "1.0-1");
+  lt("9.0-1", "1:1.0-1");
+  lt("1:2.0-1", "2:0.1-1");
+  lt("6.1.119-1", "6.1.170-1");
+  lt("6.1.170-1", "6.1.170-1+deb12u1");
+  assertEquals(compareDebVersions("6.8.0-124.124", "6.8.0-124.124"), 0);
+  assertEquals(compareDebVersions("0:6.8.0-124.124", "6.8.0-124.124"), 0);
+});
+
+Deno.test("compareRpmVersions: epochs, tilde and RHEL/SUSE kernels", () => {
+  const lt = (a: string, b: string) => {
+    assert(compareRpmVersions(a, b) < 0, `${a} < ${b}`);
+    assert(compareRpmVersions(b, a) > 0, `${b} > ${a}`);
+  };
+  lt("5.14.0-570.12.1.el9_6", "5.14.0-570.49.1.el9_6");
+  lt("5.14.0-570.49.1.el9_6", "5.14.0-611.5.1.el9_7");
+  lt("6.4.0-36.1", "6.4.0-37.1");
+  lt("6.4.0-9.1", "6.4.0-36.1");
+  lt("1.0~rc1-1", "1.0-1");
+  lt("9.0-1", "1:1.0-1");
+  assertEquals(compareRpmVersions("6.4.0-36.1", "6.4.0-36.1"), 0);
+  assertEquals(compareRpmVersions("0:6.4.0-36.1", "6.4.0-36.1"), 0);
+});
+
+// --- kernel patch state (#5326) ---
+
+Deno.test("parseOsRelease: ID and VERSION_ID, quoted or not", () => {
+  assertEquals(
+    parseOsRelease(
+      'PRETTY_NAME="Ubuntu 24.04.2 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\nID_LIKE=debian\n',
+    ),
+    { id: "ubuntu", versionId: "24.04" },
+  );
+  assertEquals(parseOsRelease("ID='sl-micro'\nVERSION_ID='6.1'"), {
+    id: "sl-micro",
+    versionId: "6.1",
+  });
+  assertEquals(parseOsRelease("ID=debian\n"), {
+    id: "debian",
+    versionId: "",
+  });
+  assertEquals(parseOsRelease(""), null);
+});
+
+Deno.test("parseKernelPackages: dpkg and rpm lines, signed packages named after their kernel", () => {
+  assertEquals(parseKernelPackages("dpkg linux 6.8.0-136.146\n"), [
+    { manager: "dpkg", name: "linux", version: "6.8.0-136.146" },
+  ]);
+  // The linux-image fallback comes from a linux-signed* source package.
+  assertEquals(parseKernelPackages("dpkg linux-signed 6.8.0-136.146"), [
+    { manager: "dpkg", name: "linux", version: "6.8.0-136.146" },
+  ]);
+  assertEquals(parseKernelPackages("dpkg linux-signed-aws 6.8.0-1030.32"), [
+    { manager: "dpkg", name: "linux-aws", version: "6.8.0-1030.32" },
+  ]);
+  assertEquals(parseKernelPackages("dpkg linux-signed-amd64 6.1.170+1"), [
+    { manager: "dpkg", name: "linux", version: "6.1.170-1" },
+  ]);
+  assertEquals(
+    parseKernelPackages(
+      "rpm kernel-core 5.14.0-570.12.1.el9_6\nrpm kernel-modules-core 5.14.0-570.12.1.el9_6\nfile /lib/modules/x is not owned by any package\n",
+    ),
+    [
+      {
+        manager: "rpm",
+        name: "kernel-core",
+        version: "5.14.0-570.12.1.el9_6",
+      },
+      {
+        manager: "rpm",
+        name: "kernel-modules-core",
+        version: "5.14.0-570.12.1.el9_6",
+      },
+    ],
+  );
+  assertEquals(parseKernelPackages(""), []);
+});
+
+Deno.test("KERNEL_PACKAGE_CHECK reads os-release, then linux-modules, linux-image or rpm -qf", () => {
+  assertStringIncludes(KERNEL_PACKAGE_CHECK, "/etc/os-release");
+  assertStringIncludes(KERNEL_PACKAGE_CHECK, '"linux-modules-$r"');
+  assertStringIncludes(KERNEL_PACKAGE_CHECK, '"linux-image-$r"');
+  assertStringIncludes(KERNEL_PACKAGE_CHECK, "${source:Package}");
+  assertStringIncludes(KERNEL_PACKAGE_CHECK, '"/lib/modules/$r"');
+  assertStringIncludes(KERNEL_PACKAGE_CHECK, "%{VERSION}-%{RELEASE}");
+});
+
+const UBUNTU_2404: OsRelease = { id: "ubuntu", versionId: "24.04" };
+
+// The running build is the installed dpkg package's unless a test says not.
+const judge = (
+  facts: Omit<Parameters<typeof judgeKernelPatch>[0], "running"> & {
+    running?: string | null;
+  },
+  cve: Parameters<typeof judgeKernelPatch>[1],
+  tracker?: Parameters<typeof judgeKernelPatch>[2],
+) =>
+  judgeKernelPatch(
+    {
+      running: facts.packages.find((p) => p.manager === "dpkg")?.version ??
+        null,
+      ...facts,
+    },
+    cve,
+    tracker,
+  );
+const ubuntuLinux = (version: string): KernelPackage[] => [
+  { manager: "dpkg", name: "linux", version },
+];
+const judgeBoth = (
+  facts: Parameters<typeof judge>[0],
+) => [
+  judge(facts, "CVE-2026-43284").state,
+  judge(facts, "CVE-2026-43500").state,
+];
+
+Deno.test("judgeKernelPatch: Ubuntu 24.04 linux at or above 6.8.0-124.124 is patched", () => {
+  for (const v of ["6.8.0-124.124", "6.8.0-136.146", "6.8.0-151.161"]) {
+    assertEquals(
+      judgeBoth({ docker: false, os: UBUNTU_2404, packages: ubuntuLinux(v) }),
+      ["patched", "patched"],
+      v,
+    );
+  }
+  const v = judge(
+    { docker: false, os: UBUNTU_2404, packages: ubuntuLinux("6.8.0-136.146") },
+    "CVE-2026-43500",
+  );
+  assertStringIncludes(v.evidence, "6.8.0-136.146");
+  assertStringIncludes(
+    v.evidence,
+    "https://ubuntu.com/security/CVE-2026-43500",
+  );
+});
+
+Deno.test("judgeKernelPatch: Ubuntu 24.04 linux below the fix is unpatched", () => {
+  const facts = {
+    docker: false,
+    os: UBUNTU_2404,
+    packages: ubuntuLinux("6.8.0-110.110"),
+  };
+  assertEquals(judgeBoth(facts), ["unpatched", "unpatched"]);
+  assertStringIncludes(
+    judge(facts, "CVE-2026-43284").evidence,
+    "below the fix 6.8.0-124.124",
+  );
+});
+
+Deno.test("judgeKernelPatch: unlisted flavour, unlisted distro, no package and Docker are unknown", () => {
+  assertEquals(
+    judgeBoth({
+      docker: false,
+      os: UBUNTU_2404,
+      packages: [{
+        manager: "dpkg",
+        name: "linux-unlisted",
+        version: "6.8.0-9.9",
+      }],
+    }),
+    ["unknown", "unknown"],
+  );
+  // A release the tracker does not list.
+  assertEquals(
+    judgeBoth({
+      docker: false,
+      os: { id: "ubuntu", versionId: "10.04" },
+      packages: ubuntuLinux("6.8.0-136.146"),
+    }),
+    ["unknown", "unknown"],
+  );
+  assertEquals(
+    judgeBoth({
+      docker: false,
+      os: { id: "arch", versionId: "" },
+      packages: [{ manager: "dpkg", name: "linux", version: "6.8.0-136.146" }],
+    }),
+    ["unknown", "unknown"],
+  );
+  assertEquals(
+    judgeBoth({ docker: false, os: UBUNTU_2404, packages: [] }),
+    ["unknown", "unknown"],
+  );
+  assertEquals(
+    judgeBoth({ docker: false, os: null, packages: ubuntuLinux("6.8.0-1.1") }),
+    ["unknown", "unknown"],
+  );
+  const docker = judge(
+    { docker: true, os: UBUNTU_2404, packages: ubuntuLinux("6.8.0-136.146") },
+    "CVE-2026-43284",
+  );
+  assertEquals(docker.state, "unknown");
+  assertStringIncludes(docker.evidence, "Docker");
+});
+
+Deno.test("judgeKernelPatch: a release the vendor lists as not fixed is unpatched", () => {
+  const facts = {
+    docker: false,
+    os: { id: "example", versionId: "1" },
+    packages: [{ manager: "rpm" as const, name: "kernel", version: "9.9-9" }],
+  };
+  const v = judge(facts, "CVE-2026-43500", [{
+    distro: "example",
+    release: "1",
+    manager: "rpm",
+    package: "kernel",
+    asOf: "2026-12-02",
+    cves: {
+      "CVE-2026-43500": { status: "not-fixed", reference: "https://x" },
+    },
+  }]);
+  assertEquals(v.state, "unpatched");
+  assertStringIncludes(v.evidence, "not fixed");
+  // The other CVE has no entry, so it is unknown.
+  assertEquals(
+    judge(facts, "CVE-2026-43284", [{
+      distro: "example",
+      release: "1",
+      manager: "rpm",
+      package: "kernel",
+      asOf: "2026-12-02",
+      cves: {},
+    }]).state,
+    "unknown",
+  );
+});
+
+Deno.test("KERNEL_FIX_TRACKER: every entry has a reference, an as-of date and a parseable fix", () => {
+  assert(KERNEL_FIX_TRACKER.length > 0);
+  for (const e of KERNEL_FIX_TRACKER) {
+    assert(/^\d{4}-\d{2}-\d{2}$/.test(e.asOf), e.package);
+    for (const fix of Object.values(e.cves)) {
+      assert(fix.reference.startsWith("https://"), e.package);
+      if (fix.status === "fixed") assert(fix.version.length > 0);
+    }
+  }
+  const keys = KERNEL_FIX_TRACKER.map((e) =>
+    `${e.distro} ${e.release} ${e.manager} ${e.package}`
+  );
+  assertEquals(new Set(keys).size, keys.length, "duplicate tracker entry");
+});
+
+// --- assessRisk ---
+
+const PATCHED: PatchVerdict = { state: "patched", evidence: "fixed" };
+const UNPATCHED: PatchVerdict = {
+  state: "unpatched",
+  evidence: "ubuntu 24.04 linux 6.8.0-110.110 is below the fix",
+};
+const UNKNOWN: PatchVerdict = {
+  state: "unknown",
+  evidence: "no fix data for rhel 9.4 kernel-core",
+};
+
+function facts(overrides: Partial<RiskFacts> = {}): RiskFacts {
+  return {
+    hostname: "web-01",
+    espModulesLoaded: [],
+    espModulesAvailable: ["esp4", "esp6"],
+    rxrpcModulesLoaded: [],
+    rxrpcModulesAvailable: ["rxrpc"],
+    userNamespacesEnabled: true,
+    espBlocklisted: false,
+    rxrpcBlocklisted: false,
+    suCorrupted: false,
+    passwdCorrupted: false,
+    esp: UNKNOWN,
+    rxrpc: UNKNOWN,
+    ...overrides,
+  };
+}
+
+const kernelAdvice = (recs: string[]) =>
+  recs.filter((r) => /kernel update|advisory|blocklist/i.test(r));
+
+Deno.test("assessRisk: a fixed kernel with rxrpc.ko on disk and no blocklist is not vulnerable", () => {
+  const r = assessRisk(facts({ esp: PATCHED, rxrpc: PATCHED }));
+  assertEquals(r.vulnerable, false);
+  assertEquals(r.riskLevel, "none");
+  assertEquals(r.espAffected, false);
+  assertEquals(r.rxrpcAffected, false);
+  assertEquals(kernelAdvice(r.recommendations), []);
+  assertStringIncludes(r.recommendations[0], "No action required");
+  assertEquals(r.summary, "web-01 does not appear vulnerable to Dirty Frag.");
+});
+
+Deno.test("assessRisk: an unknown patch state keeps today's level and says why", () => {
+  const r = assessRisk(facts());
+  assertEquals(r.riskLevel, "critical");
+  assertEquals(r.vulnerable, true);
+  assertStringIncludes(r.summary, "ESP variant patch state unknown");
+  assertStringIncludes(r.summary, "no fix data for rhel 9.4 kernel-core");
+  assertStringIncludes(r.summary, "RxRPC variant patch state unknown");
+  assert(!r.summary.includes("exploitable"), r.summary);
+  assert(
+    r.recommendations.some((x) =>
+      x.includes("Check your vendor's advisory for CVE-2026-43500")
+    ),
+  );
+  assert(!r.recommendations.some((x) => x.includes("No upstream patch")));
+
+  // ESP only, user namespaces restricted, unknown: high, as before.
+  const esp = assessRisk(facts({
+    rxrpcModulesAvailable: [],
+    userNamespacesEnabled: false,
+  }));
+  assertEquals(esp.riskLevel, "high");
+});
+
+Deno.test("assessRisk: an unpatched kernel is critical and points at the update and the blocklist", () => {
+  const r = assessRisk(facts({ esp: UNPATCHED, rxrpc: UNPATCHED }));
+  assertEquals(r.riskLevel, "critical");
+  assertStringIncludes(r.summary, "ESP variant exploitable");
+  const recs = r.recommendations.join("\n");
+  assertStringIncludes(recs, "kernel update for CVE-2026-43284");
+  assertStringIncludes(recs, "kernel update for CVE-2026-43500");
+  assertStringIncludes(recs, "install esp4 /bin/false");
+  assertStringIncludes(recs, "install rxrpc /bin/false");
+});
+
+Deno.test("assessRisk: blocklisted unpatched variants are low, as before", () => {
+  const r = assessRisk(facts({
+    esp: UNPATCHED,
+    rxrpc: UNPATCHED,
+    espBlocklisted: true,
+    rxrpcBlocklisted: true,
+  }));
+  assertEquals(r.riskLevel, "low");
+  assertEquals(r.vulnerable, false);
+});
+
+Deno.test("assessRisk: an active compromise is critical whatever the patch state", () => {
+  for (const passwdCorrupted of [true, false]) {
+    const r = assessRisk(facts({
+      esp: PATCHED,
+      rxrpc: PATCHED,
+      suCorrupted: !passwdCorrupted,
+      passwdCorrupted,
+    }));
+    assertEquals(r.riskLevel, "critical");
+    assertEquals(r.vulnerable, true);
+    assertStringIncludes(r.summary, "ACTIVE COMPROMISE");
+    assertStringIncludes(r.recommendations[0], "IMMEDIATE");
+  }
+});
+
+// --- scan and mitigate on a vendor-fixed kernel ---
+
+// An Ubuntu 24.04 host on a fixed kernel with esp4 loaded and rxrpc.ko on
+// disk, and nothing blocklisted.
+function fixedUbuntuHost(cmd: string, user: string): Reply | undefined {
+  if (cmd === KERNEL_PACKAGE_CHECK) {
+    return {
+      stdout:
+        'NAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\n@@kernel-package@@\nsignature Ubuntu 6.8.0-136.146-generic 6.8.12\nuname-v #146-Ubuntu SMP PREEMPT_DYNAMIC\ndpkg linux 6.8.0-136.146',
+    };
+  }
+  if (cmd.includes("-name 'rxrpc.ko*'")) {
+    return {
+      stdout: "/lib/modules/6.8.0-136-generic/kernel/net/rxrpc/rxrpc.ko.zst",
+    };
+  }
+  return vulnerableHost(cmd, user);
+}
+
+Deno.test("scan: a vendor-fixed Ubuntu kernel records patched and is not vulnerable", async () => {
+  const { context, statuses } = fakeContext();
+  await withCommands(
+    (cmd) => fixedUbuntuHost(cmd, "root"),
+    () => model.methods.scan.execute({}, context),
+  );
+  const status = statuses.get("localhost") as unknown as {
+    vulnerable: boolean;
+    riskLevel: string;
+    cve202643284: { patched: boolean; patchState: string; affected: boolean };
+    cve202643500: {
+      patched: boolean;
+      patchState: string;
+      patchEvidence: string;
+    };
+  };
+  assertEquals(status.vulnerable, false);
+  assertEquals(status.riskLevel, "none");
+  assertEquals(status.cve202643284.patched, true);
+  assertEquals(status.cve202643284.patchState, "patched");
+  assertEquals(status.cve202643284.affected, false);
+  assertEquals(status.cve202643500.patchState, "patched");
+  assertStringIncludes(status.cve202643500.patchEvidence, "6.8.0-124.124");
+  assert(model.resources.status.schema.safeParse(status).success);
+});
+
+Deno.test("scan: a host whose package cannot be read records unknown, as risky as before", async () => {
+  const { context, statuses } = fakeContext();
+  await withCommands(
+    (cmd) => vulnerableHost(cmd, "root"),
+    () => model.methods.scan.execute({}, context),
+  );
+  const status = statuses.get("localhost") as unknown as {
+    riskLevel: string;
+    summary: string;
+    cve202643284: { patched: boolean; patchState: string };
+  };
+  assertEquals(status.riskLevel, "critical");
+  assertEquals(status.cve202643284.patched, false);
+  assertEquals(status.cve202643284.patchState, "unknown");
+  assertStringIncludes(status.summary, "patch state unknown");
+});
+
+Deno.test("scan: a Docker target's patch state is unknown and its packages are not read", async () => {
+  const { context, statuses } = fakeContext();
+  context.globalArgs.dockerContainer = "4f2a9c1b7d3e";
+  const ran = await withCommands(
+    (cmd) => fixedUbuntuHost(cmd, "root"),
+    async (ran) => {
+      await model.methods.scan.execute({}, context);
+      return ran;
+    },
+  );
+  assert(!ran.includes(KERNEL_PACKAGE_CHECK));
+  const status = statuses.get("docker-4f2a9c1b7d3e") as unknown as {
+    cve202643284: { patchState: string; patchEvidence: string };
+  };
+  assertEquals(status.cve202643284.patchState, "unknown");
+  assertStringIncludes(status.cve202643284.patchEvidence, "Docker");
+});
+
+Deno.test("mitigate: a host on a vendor-fixed kernel is skipped", async () => {
+  const { ran, status } = await mitigate(
+    (cmd) => fixedUbuntuHost(cmd, "ubuntu"),
+    false,
+  );
+  assertEquals(escalated(ran), []);
+  assert(!ran.includes(PRIVILEGE_CHECK));
+  assertStringIncludes(status.summary, "is not vulnerable — skipped");
+  const s = status as unknown as {
+    cve202643284: { patched: boolean; patchState: string };
+  };
+  assertEquals(s.cve202643284.patched, true);
+  assertEquals(s.cve202643284.patchState, "patched");
+});
+
+const rpmFacts = (
+  id: string,
+  versionId: string,
+  ...packages: [string, string][]
+) => ({
+  docker: false,
+  os: { id, versionId },
+  packages: packages.map(([name, version]) => ({
+    manager: "rpm" as const,
+    name,
+    version,
+  })),
+});
+
+Deno.test("judgeKernelPatch: SUSE Linux Micro 6.1 is fixed from kernel-default 6.4.0-43.1", () => {
+  // The reporter's host: SUSE fixed both CVEs in 6.4.0-43.1.
+  const old = rpmFacts("sl-micro", "6.1", ["kernel-default", "6.4.0-36.1"]);
+  assertEquals(judgeBoth(old), ["unpatched", "unpatched"]);
+  assertStringIncludes(
+    judge(old, "CVE-2026-43284").evidence,
+    "suse-su-202621636-1",
+  );
+  assertEquals(
+    judgeBoth(rpmFacts("sl-micro", "6.1", ["kernel-default", "6.4.0-43.1"])),
+    ["patched", "patched"],
+  );
+  // SLES 15 SP7: SUSE lists CVE-2026-43500 as not affecting kernel-default.
+  const sp7 = rpmFacts("sles", "15.7", [
+    "kernel-default",
+    "6.4.0-150700.53.40.1",
+  ]);
+  assertEquals(judgeBoth(sp7), ["unpatched", "patched"]);
+  assertStringIncludes(
+    judge(sp7, "CVE-2026-43500").evidence,
+    "not affecting",
+  );
+});
+
+Deno.test("judgeKernelPatch: RHEL is judged on its own minor stream, whichever package rpm lists first", () => {
+  const below = rpmFacts(
+    "rhel",
+    "9.6",
+    ["kernel-modules-core", "5.14.0-570.112.1.el9_6"],
+    ["kernel-core", "5.14.0-570.112.1.el9_6"],
+  );
+  assertEquals(judgeBoth(below), ["unpatched", "patched"]);
+  assertStringIncludes(
+    judge(below, "CVE-2026-43284").evidence,
+    "kernel-core 5.14.0-570.112.1.el9_6 is below the fix 5.14.0-570.113.1.el9_6",
+  );
+  assertEquals(
+    judgeBoth(
+      rpmFacts("rhel", "9.6", ["kernel-core", "5.14.0-570.113.1.el9_6"]),
+    ),
+    ["patched", "patched"],
+  );
+  // 9.7's fix is below every 9.8 build, so a 9.8 host uses 9.8's fix.
+  assertEquals(
+    judgeBoth(rpmFacts("rhel", "9.8", ["kernel-core", "5.14.0-687.1.1.el9_8"])),
+    ["unpatched", "patched"],
+  );
+  // A rebuild the tracker does not list reads unknown.
+  assertEquals(
+    judgeBoth(
+      rpmFacts("rocky", "9.6", ["kernel-core", "5.14.0-570.113.1.el9_6"]),
+    ),
+    ["unknown", "unknown"],
+  );
+});
+
+Deno.test("judgeKernelPatch: Ubuntu flavours are compared on their own source package", () => {
+  const aws = (version: string) => ({
+    docker: false,
+    os: UBUNTU_2404,
+    packages: [{ manager: "dpkg" as const, name: "linux-aws", version }],
+  });
+  assertEquals(judgeBoth(aws("6.8.0-1057.60")), ["patched", "patched"]);
+  assertEquals(judgeBoth(aws("6.8.0-1050.53")), ["unpatched", "unpatched"]);
+  const hwe = (version: string) => ({
+    docker: false,
+    os: { id: "ubuntu", versionId: "22.04" },
+    packages: [{ manager: "dpkg" as const, name: "linux-hwe-6.8", version }],
+  });
+  assertEquals(judgeBoth(hwe("6.8.0-124.124~22.04.1")), ["patched", "patched"]);
+  assertEquals(judgeBoth(hwe("6.8.0-110.110~22.04.1")), [
+    "unpatched",
+    "unpatched",
+  ]);
+  // Ubuntu marks linux-hwe-6.14 on 24.04 ignored (end of life): unknown.
+  assertEquals(
+    judgeBoth({
+      docker: false,
+      os: UBUNTU_2404,
+      packages: [{
+        manager: "dpkg",
+        name: "linux-hwe-6.14",
+        version: "6.14.0-37.37~24.04.1",
+      }],
+    }),
+    ["unknown", "unknown"],
+  );
+});
+
+Deno.test("judgeKernelPatch: Debian's signed linux-image is judged as linux", () => {
+  const debian = (line: string) => ({
+    docker: false,
+    os: { id: "debian", versionId: "12" },
+    packages: parseKernelPackages(line),
+  });
+  assertEquals(judgeBoth(debian("dpkg linux-signed-amd64 6.1.170+3")), [
+    "patched",
+    "patched",
+  ]);
+  assertEquals(judgeBoth(debian("dpkg linux-signed-amd64 6.1.158+1")), [
+    "unpatched",
+    "unpatched",
+  ]);
+  // A backported kernel on another line is not ordered against 6.1's fix.
+  const bpo = judge(
+    debian("dpkg linux 6.12.30-1~bpo12+1"),
+    "CVE-2026-43284",
+  );
+  assertEquals(bpo.state, "unknown");
+  assertStringIncludes(bpo.evidence, "not on the 6.1 line");
+});
+
+// --- the running build, bullseye's linux-6.1, SUSE base packages and empty
+// data names ---
+
+Deno.test("parseRunningBuild: Ubuntu version_signature and Debian uname -v", () => {
+  const sig = (v: string) =>
+    parseRunningBuild(`signature ${v}\nuname-v #1 SMP`);
+  assertEquals(sig("Ubuntu 6.8.0-124.124-generic 6.8.12"), "6.8.0-124.124");
+  assertEquals(
+    sig("Ubuntu 6.8.0-124.124~22.04.1-generic 6.8.12"),
+    "6.8.0-124.124~22.04.1",
+  );
+  assertEquals(sig("Ubuntu 6.8.0-134.134-lowlatency 6.8.12"), "6.8.0-134.134");
+  assertEquals(sig("Ubuntu 6.8.0-1057.60-aws 6.8.12"), "6.8.0-1057.60");
+  // Flavours of several words end at the version, not at their last word.
+  assertEquals(
+    sig("Ubuntu 5.15.0-1050.56-intel-iotg 5.15.136"),
+    "5.15.0-1050.56",
+  );
+  assertEquals(
+    sig("Ubuntu 6.8.0-1020.20-nvidia-tegra-igx 6.8.12"),
+    "6.8.0-1020.20",
+  );
+  assertEquals(
+    sig("Ubuntu 5.15.0-1060.64-xilinx-zynqmp 5.15.150"),
+    "5.15.0-1060.64",
+  );
+  assertEquals(
+    sig("Ubuntu 6.8.0-124.124+fips1-aws-fips 6.8.12"),
+    "6.8.0-124.124+fips1",
+  );
+  assertEquals(
+    parseRunningBuild(
+      "signature \nuname-v #1 SMP PREEMPT_DYNAMIC Debian 6.1.170-1 (2026-05-20)",
+    ),
+    "6.1.170-1",
+  );
+  assertEquals(
+    parseRunningBuild(
+      "signature \nuname-v #1 SMP PREEMPT_DYNAMIC Debian 6.1.170-3~deb11u1 (2026-05-14)",
+    ),
+    "6.1.170-3~deb11u1",
+  );
+  assertEquals(
+    parseRunningBuild("signature \nuname-v #146-Ubuntu SMP PREEMPT_DYNAMIC"),
+    null,
+  );
+  assertEquals(parseRunningBuild(""), null);
+});
+
+Deno.test("judgeKernelPatch: Debian with a fixed package installed but the old build running is unpatched", () => {
+  const v = judgeKernelPatch(
+    {
+      docker: false,
+      os: { id: "debian", versionId: "12" },
+      packages: parseKernelPackages("dpkg linux-signed-amd64 6.1.170+3"),
+      running: "6.1.170-1",
+    },
+    "CVE-2026-43284",
+  );
+  assertEquals(v.state, "unpatched");
+  assertStringIncludes(v.evidence, "running build 6.1.170-1");
+  assertStringIncludes(v.evidence, "installed 6.1.170-3");
+  assertStringIncludes(v.evidence, "a reboot is pending");
+});
+
+Deno.test("judgeKernelPatch: Ubuntu is judged on the running build, not the installed package", () => {
+  const facts = (running: string | null) => ({
+    docker: false,
+    os: UBUNTU_2404,
+    packages: ubuntuLinux("6.8.0-124.124"),
+    running,
+  });
+  const stale = judgeKernelPatch(facts("6.8.0-110.110"), "CVE-2026-43500");
+  assertEquals(stale.state, "unpatched");
+  assertStringIncludes(stale.evidence, "a reboot is pending");
+  assertEquals(
+    judgeKernelPatch(facts("6.8.0-124.124"), "CVE-2026-43500").state,
+    "patched",
+  );
+  const unread = judgeKernelPatch(facts(null), "CVE-2026-43284");
+  assertEquals(unread.state, "unknown");
+  assertStringIncludes(unread.evidence, "6.8.0-124.124 is installed");
+  assertStringIncludes(unread.evidence, "running build could not be confirmed");
+  // A lowlatency package's extra .N names the same build its signature shows.
+  assertEquals(
+    judgeKernelPatch({
+      docker: false,
+      os: UBUNTU_2404,
+      packages: [{
+        manager: "dpkg",
+        name: "linux-lowlatency",
+        version: "6.8.0-134.134.1",
+      }],
+      running: "6.8.0-134.134",
+    }, "CVE-2026-43284").state,
+    "patched",
+  );
+  // A fixed lowlatency build still running after a newer package installed
+  // is compared by build, so it is not read as below 6.8.0-134.134.1.
+  const lowlatency = (running: string) =>
+    judgeKernelPatch({
+      docker: false,
+      os: UBUNTU_2404,
+      packages: [{
+        manager: "dpkg",
+        name: "linux-lowlatency",
+        version: "6.8.0-140.140.1",
+      }],
+      running,
+    }, "CVE-2026-43284");
+  assertEquals(lowlatency("6.8.0-134.134").state, "patched");
+  assertStringIncludes(
+    lowlatency("6.8.0-134.134").evidence,
+    "reboot is pending",
+  );
+  assertEquals(lowlatency("6.8.0-130.130").state, "unpatched");
+  // So does a FIPS package's +fipsN.
+  assertEquals(
+    judgeKernelPatch({
+      docker: false,
+      os: UBUNTU_2404,
+      packages: [{
+        manager: "dpkg",
+        name: "linux-fips",
+        version: "6.8.0-124.124+fips1",
+      }],
+      running: "6.8.0-124.124",
+    }, "CVE-2026-43284").state,
+    "patched",
+  );
+  // RPM kernels install side by side, so no running build is needed.
+  assertEquals(
+    judgeKernelPatch({
+      ...rpmFacts("rhel", "9.6", ["kernel-core", "5.14.0-570.113.1.el9_6"]),
+      running: null,
+    }, "CVE-2026-43284").state,
+    "patched",
+  );
+});
+
+Deno.test("parseKernelPackages and judgeKernelPatch: bullseye's linux-signed-6.1-amd64 is linux-6.1", () => {
+  const packages = parseKernelPackages(
+    "dpkg linux-signed-6.1-amd64 6.1.170+3~deb11u1",
+  );
+  assertEquals(packages, [
+    { manager: "dpkg", name: "linux-6.1", version: "6.1.170-3~deb11u1" },
+  ]);
+  const bullseye = (running: string) => ({
+    docker: false,
+    os: { id: "debian", versionId: "11" },
+    packages,
+    running,
+  });
+  assertEquals(
+    judgeKernelPatch(bullseye("6.1.170-3~deb11u1"), "CVE-2026-43500").state,
+    "patched",
+  );
+  assertEquals(
+    judgeKernelPatch(bullseye("6.1.158-1~deb11u1"), "CVE-2026-43500").state,
+    "unpatched",
+  );
+  // Ubuntu's signed flavours keep their own names.
+  assertEquals(
+    parseKernelPackages("dpkg linux-signed-hwe-6.8 6.8.0-124.124~22.04.1")[0]
+      .name,
+    "linux-hwe-6.8",
+  );
+});
+
+Deno.test("judgeKernelPatch: SUSE Linux Micro's kernel-default-base is judged on its own release", () => {
+  assertEquals(
+    judgeBoth(
+      rpmFacts("sl-micro", "6.1", ["kernel-default-base", "6.4.0-36.1.21.14"]),
+    ),
+    ["unpatched", "unpatched"],
+  );
+  assertEquals(
+    judgeBoth(
+      rpmFacts("sl-micro", "6.1", ["kernel-default-base", "6.4.0-43.1.21.20"]),
+    ),
+    ["patched", "patched"],
+  );
+  assertEquals(
+    judgeBoth(rpmFacts("sles", "15.7", [
+      "kernel-default-base",
+      "6.4.0-150700.53.45.1.150700.17.29.2",
+    ])),
+    ["patched", "patched"],
+  );
+});
+
+Deno.test("requireDataName and assertDistinctDataNames: refuse a target with an empty data name", () => {
+  assertEquals(dataName(".."), "");
+  assertEquals(dataName(". "), "");
+  assertThrows(() => requireDataName(".."), Error, "has no data name");
+  assertThrows(
+    () => assertDistinctDataNames(["10.0.0.5", ". "]),
+    Error,
+    "has no data name",
+  );
+  assertEquals(requireDataName("fe80::1"), "fe80-1");
+});
+
+Deno.test("scan and mitigate: a single target with an empty data name is refused before connecting", async () => {
+  const scan = fakeContext();
+  scan.context.globalArgs = model.globalArguments.parse({ targetHost: ".." });
+  const mit = fakeContext();
+  mit.context.globalArgs = model.globalArguments.parse({ targetHost: ". " });
+  const ran = await withCommands(
+    (cmd) => vulnerableHost(cmd, "root"),
+    async (ran) => {
+      await assertRejects(
+        () => model.methods.scan.execute({}, scan.context),
+        Error,
+        "has no data name",
+      );
+      await assertRejects(
+        () => model.methods.mitigate.execute({ dryRun: true }, mit.context),
+        Error,
+        "has no data name",
+      );
+      return ran;
+    },
+  );
+  assertEquals(ran, []);
+});
+
+Deno.test("judgeKernelPatch: a multi-word Ubuntu flavour's old running build is unpatched, and an unparseable one unknown", () => {
+  const ubuntu2204 = { id: "ubuntu", versionId: "22.04" };
+  const iotg = (running: string | null) =>
+    judgeKernelPatch({
+      docker: false,
+      os: ubuntu2204,
+      packages: [{
+        manager: "dpkg",
+        name: "linux-intel-iotg",
+        version: "5.15.0-1104.110",
+      }],
+      running,
+    }, "CVE-2026-43284");
+  const signature = parseRunningBuild(
+    "signature Ubuntu 5.15.0-1050.56-intel-iotg 5.15.136",
+  );
+  assertEquals(signature, "5.15.0-1050.56");
+  const old = iotg(signature);
+  assertEquals(old.state, "unpatched");
+  assertStringIncludes(old.evidence, "a reboot is pending");
+  assertEquals(iotg("5.15.0-1104.110").state, "patched");
+  // A running build Ubuntu would not print is never compared raw.
+  assertEquals(iotg("5.15.0-1050.56-intel").state, "unknown");
 });

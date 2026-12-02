@@ -98,6 +98,23 @@ function suggestCommand(
   return "```\n" + command + "\n```\n";
 }
 
+/**
+ * One CVE's cell. A kernel with the vendor fix is Patched; an exposed one is
+ * Mitigated when blocklisted, Unknown when its patch state could not be
+ * decided, and Vulnerable otherwise. Status written before 2026.12.02.1 has
+ * no patchState and reads as it always did.
+ */
+function cveCell(
+  cve: { affected: boolean; patched: boolean; patchState?: string },
+  blocklisted: boolean,
+): string {
+  if (cve.patched) return "Patched";
+  if (!cve.affected) return "N/A";
+  if (blocklisted) return "Mitigated";
+  if (cve.patchState === "unknown") return "Unknown";
+  return "Vulnerable";
+}
+
 export const report = {
   name: "@swamp/cve/dirtyfrag-report",
   description:
@@ -221,18 +238,11 @@ export const report = {
 
     for (const r of allResults) {
       const risk = r.riskLevel.toUpperCase();
-      let esp = "N/A";
-      if (r.cve202643284.affected) {
-        if (r.cve202643284.patched) esp = "Patched";
-        else if (r.mitigations.espModulesBlocklisted) esp = "Mitigated";
-        else esp = "Vulnerable";
-      }
-      let rxrpc = "N/A";
-      if (r.cve202643500.affected) {
-        if (r.cve202643500.patched) rxrpc = "Patched";
-        else if (r.mitigations.rxrpcModuleBlocklisted) rxrpc = "Mitigated";
-        else rxrpc = "Vulnerable";
-      }
+      const esp = cveCell(r.cve202643284, r.mitigations.espModulesBlocklisted);
+      const rxrpc = cveCell(
+        r.cve202643500,
+        r.mitigations.rxrpcModuleBlocklisted,
+      );
       const iocs = [];
       if (r.indicators.suPageCacheCorrupted) iocs.push("su corrupted");
       if (r.indicators.passwdPageCacheCorrupted) iocs.push("passwd corrupted");

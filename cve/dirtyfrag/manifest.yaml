@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cve/dirtyfrag"
-version: "2026.10.24.2"
+version: "2026.12.02.1"
 license: "AGPL-3.0-or-later"
 description: |
   Detects and mitigates the Dirty Frag Linux local privilege escalation
@@ -18,7 +18,8 @@ description: |
 
   ## What It Detects
 
-  Kernel module availability (esp4/esp6/rxrpc), patch status, user namespace
+  Kernel module availability (esp4/esp6/rxrpc), patch status of the running
+  kernel's vendor package (read with dpkg-query or rpm), user namespace
   exposure, module blocklisting, page cache corruption of /usr/bin/su and
   /etc/passwd, XFRM SA exploit patterns, and RxRPC key artifacts.
 
