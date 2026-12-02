@@ -60,6 +60,13 @@ const ServerCertificateScopeSchema = z.object({
   SourcePorts: z.array(PortRangeSchema).optional(),
   DestinationPorts: z.array(PortRangeSchema).optional(),
   Protocols: z.array(z.number().int().min(0).max(255)).optional(),
+  DeploymentMode: z.enum([
+    "TRANSPARENT_FIREWALL_ONLY",
+    "EXPLICIT_PROXY_ONLY",
+    "ALL",
+  ]).describe(
+    "Which firewall traffic the scope applies to. TRANSPARENT_FIREWALL_ONLY applies it to traffic the firewall inspects transparently, EXPLICIT_PROXY_ONLY to traffic sent to a proxy-mode firewall's proxy, and ALL to both. If you don't specify it, the scope applies to both (ALL).",
+  ).optional(),
 });
 
 const ServerCertificateConfigurationSchema = z.object({
@@ -98,6 +105,7 @@ const ServerCertificateScopeStateSchema = z.object({
   SourcePorts: z.array(PortRangeStateSchema),
   DestinationPorts: z.array(PortRangeStateSchema),
   Protocols: z.array(z.number()),
+  DeploymentMode: z.string(),
 }).partial();
 
 const ServerCertificateConfigurationStateSchema = z.object({
@@ -195,7 +203,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkFirewall TLSInspectionConfiguration. Registered at `@swamp/aws/networkfirewall/tlsinspection-configuration`. */
 export const model = {
   type: "@swamp/aws/networkfirewall/tlsinspection-configuration",
-  version: "2026.11.08.2",
+  version: "2026.12.02.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -264,6 +272,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

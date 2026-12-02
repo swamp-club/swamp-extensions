@@ -14,8 +14,10 @@ methods:
 - **delete** — remove the resource from AWS
 - **sync** — refresh all resource properties from AWS
 
-Use `swamp model type describe @swamp/aws/redshiftserverless/namespace` to see
-the full list of configurable properties and available methods for this model.
+Use
+`swamp model type describe @swamp/aws/redshiftserverless/express_configuration`
+to see the full list of configurable properties and available methods for this
+model.
 
 ## Authentication
 
@@ -47,17 +49,17 @@ export AWS_SECRET_ACCESS_KEY=wJal...
 ## Usage
 
 ```bash
-# Create a new namespace model
-swamp model create @swamp/aws/redshiftserverless/namespace my-namespace
+# Create a new express_configuration model
+swamp model create @swamp/aws/redshiftserverless/express_configuration my-express_configuration
 
 # Edit the model to configure its properties
-swamp model edit my-namespace
+swamp model edit my-express_configuration
 
 # Create the resource in AWS
-swamp model method run my-namespace create
+swamp model method run my-express_configuration create
 
 # Sync current state from AWS
-swamp model method run my-namespace sync
+swamp model method run my-express_configuration sync
 ```
 
 ## License

@@ -78,10 +78,11 @@ const GlobalArgsSchema = z.object({
   queue_id: z.string().optional(),
   queue_name: z.string().optional(),
   settings: z.object({
-    delivery_delay: z.number().optional(),
-    delivery_paused: z.boolean().optional(),
-    message_retention_period: z.number().optional(),
-  }).optional(),
+    delivery_delay: z.number().int().min(0).max(86400).optional(),
+    message_retention_period: z.number().int().min(60).max(1209600).optional(),
+  }).describe(
+    "Optional delivery and message retention settings for the new queue.",
+  ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -178,9 +179,8 @@ const InputsSchema = z.object({
   queue_id: z.string().optional(),
   queue_name: z.string().optional(),
   settings: z.object({
-    delivery_delay: z.number().optional(),
-    delivery_paused: z.boolean().optional(),
-    message_retention_period: z.number().optional(),
+    delivery_delay: z.number().int().min(0).max(86400).optional(),
+    message_retention_period: z.number().int().min(60).max(1209600).optional(),
   }).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -190,7 +190,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Queues. Registered at `@swamp/cloudflare/queues/queues`. */
 export const model = {
   type: "@swamp/cloudflare/queues/queues",
-  version: "2026.11.14.1",
+  version: "2026.12.02.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -262,6 +262,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.02.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -299,6 +304,7 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g.jurisdiction !== undefined) body.jurisdiction = g.jurisdiction;
         if (g.queue_name !== undefined) body.queue_name = g.queue_name;
+        if (g.settings !== undefined) body.settings = g.settings;
         const result = await create(endpoint, body, {
           apiToken: g.apiToken,
           apiKey: g.apiKey,

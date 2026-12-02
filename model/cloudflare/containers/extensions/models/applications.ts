@@ -71,6 +71,26 @@ const GlobalArgsSchema = z.object({
         name: z.string().optional(),
         public_key: z.string(),
       })).optional(),
+      command: z.array(z.string()).optional(),
+      disk: z.strictObject({
+        size_mb: z.number().int().min(2000),
+      }).optional(),
+      entrypoint: z.array(z.string()).optional(),
+      environment_variables: z.array(z.strictObject({
+        name: z.string(),
+        value: z.string(),
+      })).optional(),
+      image: z.string().optional(),
+      instance_type: z.enum([
+        "lite",
+        "basic",
+        "standard-1",
+        "standard-2",
+        "standard-3",
+        "standard-4",
+      ]).optional(),
+      memory_mib: z.number().int().min(256).optional(),
+      vcpu: z.number().min(0.0625).optional(),
       wrangler_ssh: z.strictObject({
         enabled: z.boolean().optional(),
         port: z.number().int().min(1).max(65535).optional(),
@@ -172,6 +192,19 @@ const ResourceSchema = z.object({
           name: z.string().optional(),
           public_key: z.string().optional(),
         })).optional(),
+        command: z.array(z.string()).optional(),
+        disk: z.looseObject({
+          size_mb: z.number().optional(),
+        }).optional(),
+        entrypoint: z.array(z.string()).optional(),
+        environment_variables: z.array(z.looseObject({
+          name: z.string().optional(),
+          value: z.string().optional(),
+        })).optional(),
+        image: z.string().optional(),
+        instance_type: z.string().optional(),
+        memory_mib: z.number().optional(),
+        vcpu: z.number().optional(),
         wrangler_ssh: z.looseObject({
           enabled: z.boolean().optional(),
           port: z.number().optional(),
@@ -272,6 +305,26 @@ const InputsSchema = z.object({
         name: z.string().optional(),
         public_key: z.string(),
       })).optional(),
+      command: z.array(z.string()).optional(),
+      disk: z.strictObject({
+        size_mb: z.number().int().min(2000),
+      }).optional(),
+      entrypoint: z.array(z.string()).optional(),
+      environment_variables: z.array(z.strictObject({
+        name: z.string(),
+        value: z.string(),
+      })).optional(),
+      image: z.string().optional(),
+      instance_type: z.enum([
+        "lite",
+        "basic",
+        "standard-1",
+        "standard-2",
+        "standard-3",
+        "standard-4",
+      ]).optional(),
+      memory_mib: z.number().int().min(256).optional(),
+      vcpu: z.number().min(0.0625).optional(),
       wrangler_ssh: z.strictObject({
         enabled: z.boolean().optional(),
         port: z.number().int().min(1).max(65535).optional(),
@@ -310,7 +363,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Applications. Registered at `@swamp/cloudflare/containers/applications`. */
 export const model = {
   type: "@swamp/cloudflare/containers/applications",
-  version: "2026.11.05.2",
+  version: "2026.12.02.1",
   upgrades: [
     {
       toVersion: "2026.06.08.2",
@@ -417,6 +470,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.05.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/cloudwatch"
-version: "2026.11.27.1"
+version: "2026.12.02.1"
 license: "AGPL-3.0-or-later"
 description: "AWS CLOUDWATCH infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: alert
+  - Added: experiment
 models:
   - access_grant.ts
   - access_profile.ts
@@ -23,6 +23,7 @@ models:
   - domain.ts
   - domain_access_grant_for_organization.ts
   - domain_for_organization.ts
+  - experiment.ts
   - insight_rule.ts
   - integration.ts
   - log_alarm.ts

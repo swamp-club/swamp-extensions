@@ -232,6 +232,7 @@ const GlobalArgsSchema = z.object({
           "SDF_VERSION_9_2",
           "SDF_VERSION_10",
           "SDF_VERSION_10_1",
+          "SDF_VERSION_11",
         ]).describe("Required. The version of SDF being used.").optional(),
       }).describe(
         "The SDF configuration for the advertiser. * Required when overridePartnerSdfConfig is `true`. * Output only when overridePartnerSdfConfig is `false`.",
@@ -442,6 +443,7 @@ const InputsSchema = z.object({
           "SDF_VERSION_9_2",
           "SDF_VERSION_10",
           "SDF_VERSION_10_1",
+          "SDF_VERSION_11",
         ]).describe("Required. The version of SDF being used.").optional(),
       }).describe(
         "The SDF configuration for the advertiser. * Required when overridePartnerSdfConfig is `true`. * Output only when overridePartnerSdfConfig is `false`.",
@@ -531,7 +533,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Display & Video 360 Advertisers. Registered at `@swamp/gcp/displayvideo/advertisers`. */
 export const model = {
   type: "@swamp/gcp/displayvideo/advertisers",
-  version: "2026.11.13.1",
+  version: "2026.12.02.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -695,6 +697,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

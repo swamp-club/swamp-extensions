@@ -46,9 +46,14 @@ const PortSetSchema = z.object({
   Definition: z.array(z.string().min(1).regex(new RegExp("^.*$"))).optional(),
 });
 
+const ContextSetSchema = z.object({
+  Definition: z.array(z.string().min(1).max(64).regex(new RegExp("^.*$"))),
+});
+
 const RuleVariablesSchema = z.object({
   IPSets: z.record(z.string(), IPSetSchema).optional(),
   PortSets: z.record(z.string(), PortSetSchema).optional(),
+  ContextSets: z.record(z.string(), ContextSetSchema).optional(),
 });
 
 const IPSetReferenceSchema = z.object({
@@ -195,6 +200,7 @@ const TagSchema = z.object({
 const RuleVariablesStateSchema = z.object({
   IPSets: z.record(z.string(), z.unknown()),
   PortSets: z.record(z.string(), z.unknown()),
+  ContextSets: z.record(z.string(), z.unknown()),
 }).partial();
 
 const ReferenceSetsStateSchema = z.object({
@@ -394,7 +400,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkFirewall RuleGroup. Registered at `@swamp/aws/networkfirewall/rule-group`. */
 export const model = {
   type: "@swamp/aws/networkfirewall/rule-group",
-  version: "2026.11.12.1",
+  version: "2026.12.02.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -468,6 +474,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

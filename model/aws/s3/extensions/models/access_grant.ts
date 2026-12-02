@@ -77,11 +77,16 @@ const GlobalArgsSchema = z.object({
   S3PrefixType: z.enum(["Object"]).describe("The type of S3SubPrefix.")
     .optional(),
   Grantee: z.object({
-    GranteeType: z.enum(["IAM", "DIRECTORY_USER", "DIRECTORY_GROUP"]).describe(
-      "Configures the transfer acceleration state for an Amazon S3 bucket.",
+    GranteeType: z.enum([
+      "IAM",
+      "DIRECTORY_USER",
+      "DIRECTORY_GROUP",
+      "ATTRIBUTE",
+    ]).describe(
+      "The type of the grantee: an IAM principal, a directory user, a directory group, or an attribute from the caller's identity provider.",
     ),
     GranteeIdentifier: z.string().describe(
-      "The unique identifier of the Grantee",
+      "The unique identifier of the Grantee. For IAM, the ARN of an IAM role or user. For DIRECTORY_USER or DIRECTORY_GROUP, the IAM Identity Center user or group ID, or the user name or group display name. For ATTRIBUTE, a key=value claim, for example aws:TransactionContext/IdentityProvider/department=Finance.",
     ),
   }).describe("The principal who will be granted permission to access S3.")
     .optional(),
@@ -133,11 +138,16 @@ const InputsSchema = z.object({
   S3PrefixType: z.enum(["Object"]).describe("The type of S3SubPrefix.")
     .optional(),
   Grantee: z.object({
-    GranteeType: z.enum(["IAM", "DIRECTORY_USER", "DIRECTORY_GROUP"]).describe(
-      "Configures the transfer acceleration state for an Amazon S3 bucket.",
+    GranteeType: z.enum([
+      "IAM",
+      "DIRECTORY_USER",
+      "DIRECTORY_GROUP",
+      "ATTRIBUTE",
+    ]).describe(
+      "The type of the grantee: an IAM principal, a directory user, a directory group, or an attribute from the caller's identity provider.",
     ).optional(),
     GranteeIdentifier: z.string().describe(
-      "The unique identifier of the Grantee",
+      "The unique identifier of the Grantee. For IAM, the ARN of an IAM role or user. For DIRECTORY_USER or DIRECTORY_GROUP, the IAM Identity Center user or group ID, or the user name or group display name. For ATTRIBUTE, a key=value claim, for example aws:TransactionContext/IdentityProvider/department=Finance.",
     ).optional(),
   }).describe("The principal who will be granted permission to access S3.")
     .optional(),
@@ -169,7 +179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for S3 AccessGrant. Registered at `@swamp/aws/s3/access-grant`. */
 export const model = {
   type: "@swamp/aws/s3/access-grant",
-  version: "2026.11.08.2",
+  version: "2026.12.02.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -238,6 +248,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
