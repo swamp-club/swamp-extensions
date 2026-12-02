@@ -2077,11 +2077,26 @@ export function planMitigation(
     c.kind === "agent" && c.status === "exposed"
   );
 
+  // A pip or certifi patched to read the OS store (pip-os, certifi-os) has no
+  // release of its own to upgrade to: it is exposed only while the OS store
+  // is, and fixed with it (swamp-club #5336).
+  const readsOsStore = new Map(
+    probe.stores.filter((s) => s.kind === "pip-os" || s.kind === "certifi-os")
+      .map((s) => [s.path, s.extra]),
+  );
+
   for (const c of status.components) {
     if (
       c.kind === "agent" ||
       (c.status !== "exposed" && c.status !== "no-fix-released")
     ) continue;
+    const osBundle = readsOsStore.get(c.path);
+    if (osBundle !== undefined) {
+      plan.notes.push(
+        `${c.name} (${c.path}) reads the OS store (${osBundle}), not this file, so it is fixed when the OS store is; nothing to upgrade.`,
+      );
+      continue;
+    }
     plan.manual.push(
       c.status === "no-fix-released"
         ? `${c.name} (${c.path}): no fixed release yet${

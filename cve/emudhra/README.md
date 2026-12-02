@@ -287,7 +287,10 @@ Containers are never modified. For a Docker target, `mitigate` reports
 `mitigate` reports these as manual actions, without changing them: Deno (upgrade
 to 2.9.8 with `deno upgrade`), swamp (`swamp update`), Bun (no fixed release),
 Java stores, certifi and other bundles, Electron apps, and `Cargo.lock`,
-`mix.lock` and `rebar.lock` entries. It never disables certificate verification.
+`mix.lock` and `rebar.lock` entries. A Debian or Ubuntu pip or python3-certifi
+patched to read the OS store is not one of them: it has nothing to upgrade and
+is fixed when the OS store is, so it gets a note instead. It never disables
+certificate verification.
 
 ```bash
 swamp behavior run emudhra-scanner mitigate                       # dry run

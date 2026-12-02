@@ -2617,3 +2617,54 @@ Deno.test("certifi in site-packages, or under dist-packages unpatched, is still 
     );
   }
 });
+
+Deno.test("mitigate does not tell you to upgrade a pip or certifi that follows the OS store (#5336)", async () => {
+  const sitePackages = "/usr/lib/python3.12/site-packages/certifi/cacert.pem";
+  const unpatchedPip =
+    "/usr/local/lib/python3.12/dist-packages/pip/_vendor/certifi/cacert.pem";
+  const probe = parseProbe(nobleProbe("trusted", [
+    `pip-os|-|/etc/ssl/certs/ca-certificates.crt|${UBUNTU_PIP_CACERT}`,
+    `certifi-os|-|/etc/ssl/certs/ca-certificates.crt|${UBUNTU_CERTIFI_CACERT}`,
+    ...await storeLines(
+      "certifi",
+      "2023.11.17",
+      sitePackages,
+      DISTRUST_ANCHOR.pem,
+    ),
+    ...await storeLines("pip", "", unpatchedPip, DISTRUST_ANCHOR.pem),
+  ]));
+  const status = assessHost(probe, "u", NOW, await analyzeStores(probe));
+  // All four are exposed: two follow the exposed OS store, two hold the root.
+  assertEquals(
+    status.components
+      .filter((c) =>
+        [UBUNTU_PIP_CACERT, UBUNTU_CERTIFI_CACERT, sitePackages, unpatchedPip]
+          .includes(c.path)
+      )
+      .map((c) => c.status),
+    ["exposed", "exposed", "exposed", "exposed"],
+  );
+  const plan = planMitigation(status, probe, { transport: "ssh" });
+  // The OS store fix is still planned; it is what fixes the two followers.
+  assertEquals(plan.action, "apply");
+  // No upgrade line for either follower, and a note for each instead.
+  for (const path of [UBUNTU_PIP_CACERT, UBUNTU_CERTIFI_CACERT]) {
+    assertEquals(plan.manual.filter((m) => m.includes(`(${path}`)), []);
+    const notes = plan.notes.filter((n) => n.includes(`(${path})`));
+    assertEquals(notes.length, 1, path);
+    assertStringIncludes(
+      notes[0],
+      "reads the OS store (/etc/ssl/certs/ca-certificates.crt), not this file, so it is fixed when the OS store is",
+    );
+  }
+  // A certifi or pip judged by its own file still gets its upgrade line.
+  for (const path of [sitePackages, unpatchedPip]) {
+    assertEquals(
+      plan.manual.filter((m) =>
+        m.includes(`(${path}`) && m.includes("upgrade to")
+      ).length,
+      1,
+      path,
+    );
+  }
+});
