@@ -1,0 +1,51 @@
+id: b8ea41d3-2d03-4280-940d-5f514db5bcc3
+name: "@swamp/piper/text-to-speech"
+description: "Make sure a piper voice is installed, then speak text with it and store the WAV and a speech record in the piper instance. Read it with data.latest(\"piper\", \"<name>\"); the audio is the file <name>-audio."
+version: 1
+inputs:
+  properties:
+    text:
+      type: string
+      description: What to say; line breaks become pauses
+    voice:
+      type: string
+      description: The piper voice to install if missing and speak with
+      default: en_US-lessac-medium
+    name:
+      type: string
+      description: "Data name for the speech (default: speech-<hash of voice and text>)"
+      default: ""
+    lengthScale:
+      type: string
+      description: "Speaking pace: above 1 slower, below 1 faster; empty for the voice's own"
+      default: ""
+  required:
+    - text
+jobs:
+  - name: text-to-speech
+    steps:
+      - name: install-voice
+        description: Download the voice when it is not installed yet
+        task:
+          type: behavior
+          behaviorType: "@swamp/piper/setup"
+          behaviorName: piper-setup
+          methodName: install_voice
+          inputs:
+            voice: ${{ inputs.voice }}
+      - name: synthesize
+        description: Text to speech, stored as a WAV and a speech record
+        dependsOn:
+          - step: install-voice
+            condition:
+              type: succeeded
+        task:
+          type: behavior
+          behaviorType: "@swamp/piper/speak"
+          behaviorName: piper
+          methodName: synthesize
+          inputs:
+            text: ${{ inputs.text }}
+            voice: ${{ inputs.voice }}
+            name: ${{ inputs.name }}
+            lengthScale: ${{ inputs.lengthScale }}

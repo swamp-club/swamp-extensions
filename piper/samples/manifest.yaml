@@ -1,0 +1,38 @@
+manifestVersion: 1
+name: "@swamp/piper/samples"
+version: "2026.12.02.1"
+license: "AGPL-3.0-or-later"
+description: |
+  A sample swamp app for @swamp/piper: type some text, pick a voice, and
+  Piper speaks it on the swamp host. The app installs voices from
+  rhasspy/piper-voices with one click, plays each result back, and keeps a
+  list of what it has said.
+
+  It shows the pattern for any app that wants text to speech:
+  `useMethodRun` runs `@swamp/piper/speak` `synthesize` with the text, and
+  the WAV comes back through `data.query` as base64 for an `Audio` element.
+  It also runs `@swamp/piper/setup` `check` to show whether piper is
+  installed, and `install_voice` to add voices.
+
+  The app asks for `data:read` and three methods: `synthesize` on the
+  `piper` behavior, and `check` and `install_voice` on `piper-setup`.
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+apps:
+  - piper-samples
+
+dependencies:
+  - "@swamp/piper"
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms: []
+
+labels:
+  - text-to-speech
+  - tts
+  - piper
+  - audio
+  - app

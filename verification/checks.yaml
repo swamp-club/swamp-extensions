@@ -167,6 +167,14 @@ groups:
           # --allow-net is for the YouTube stub on 127.0.0.1 only: no test
           # reaches a real network.
           testFlags: --allow-read --allow-write --allow-env --allow-net=127.0.0.1
+      - dir: voxtype
+        vars:
+          check: extensions/models/*.ts
+          paths: extensions/models/ .claude/skills/
+          # voxtype and ffmpeg are faked in tests: no --allow-run.
+          testFlags: --allow-read --allow-write --allow-env
+        commands:
+          fmt: deno fmt --check extensions/models/ extensions/workflows/ .claude/skills/
       - dir: video/brand
         # Its contract test pins brand's copies of the cards contract and the
         # presenter to core's, so core model changes run it too.
@@ -187,6 +195,15 @@ groups:
           # OBS is a fake websocket server on a local port: --allow-net only
           # for 127.0.0.1, no --allow-run.
           testFlags: --allow-read --allow-write --allow-env --allow-net=127.0.0.1
+      - dir: piper
+        vars:
+          check: extensions/models/*.ts
+          paths: extensions/models/ .claude/skills/
+          # piper is faked in tests: no --allow-run. Voice downloads come
+          # from a local Deno.serve.
+          testFlags: --allow-read --allow-write --allow-env --allow-net=127.0.0.1
+        commands:
+          fmt: deno fmt --check extensions/models/ extensions/workflows/ .claude/skills/
       - dir: git
         vars:
           check: extensions/models/git.ts
@@ -210,6 +227,26 @@ groups:
       # SWAMP_EXPERIMENTAL_FEDERATION is set in the tasks because app.yaml asks
       # for federation:read.
       - dir: serve-hub
+        commands:
+          check: deno task check
+          lint: deno task lint
+          fmt: deno task fmt:check
+          test: deno task test
+          lockfile: deno task lockfile
+      # The @swamp/voxtype sample app: built like serve-hub, through its
+      # deno.json tasks. Needs a host swamp with app platform 1.7
+      # (useAudioRecorder and the microphone capability).
+      - dir: voxtype/samples
+        commands:
+          check: deno task check
+          lint: deno task lint
+          fmt: deno task fmt:check
+          test: deno task test
+          lockfile: deno task lockfile
+      # The @swamp/piper sample app: built like serve-hub, through its
+      # deno.json tasks. Needs a host swamp with app platform 1.7
+      # (base64ToBlob); it asks for no microphone.
+      - dir: piper/samples
         commands:
           check: deno task check
           lint: deno task lint

@@ -1,0 +1,15 @@
+name: "@swamp/piper-samples"
+title: "Text to speech"
+entry: dist/index.html
+bridge: 1
+platform: "1.7"
+# data:read: the speech list, the installed voices, and the WAVs for playback.
+capabilities: [data:read]
+run: []
+methods:
+  - behavior: piper
+    type: "@swamp/piper/speak"
+    methods: [synthesize]
+  - behavior: piper-setup
+    type: "@swamp/piper/setup"
+    methods: [check, install_voice]

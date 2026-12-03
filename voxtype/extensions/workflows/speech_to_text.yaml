@@ -1,0 +1,65 @@
+id: 2ad5f101-007c-4e89-9dd3-5a1b7cde977e
+name: "@swamp/voxtype/speech-to-text"
+description: "Make sure a VoxType model is installed, then transcribe audio (a file, or base64 from a swamp app recording) and store the text as the transcript data of the voxtype instance. Read it with data.latest(\"voxtype\", \"<name>\").attributes.text."
+version: 1
+inputs:
+  properties:
+    audioPath:
+      type: string
+      description: Audio file (WAV, or anything ffmpeg reads); absolute, ~/, or relative to the repo
+      default: ""
+    audioBase64:
+      type: string
+      description: The audio as base64 (e.g. from blobToBase64), instead of audioPath
+      default: ""
+    mimeType:
+      type: string
+      description: The base64 audio's mime type, e.g. audio/webm;codecs=opus
+      default: ""
+    name:
+      type: string
+      description: "Data name for the transcript (default: the file's name, or audio-<hash>)"
+      default: ""
+    model:
+      type: string
+      description: The VoxType model to install if missing and transcribe with
+      default: base.en
+    language:
+      type: string
+      description: Language hint (en, fr, auto, ...); empty for the model's default
+      default: ""
+    prompt:
+      type: string
+      description: Initial prompt with names and terms to spell right (Whisper)
+      default: ""
+jobs:
+  - name: speech-to-text
+    steps:
+      - name: install-model
+        description: Download the model when it is not installed yet
+        task:
+          type: behavior
+          behaviorType: "@swamp/voxtype/setup"
+          behaviorName: voxtype-setup
+          methodName: install_model
+          inputs:
+            model: ${{ inputs.model }}
+      - name: transcribe
+        description: Speech to text, stored as a transcript
+        dependsOn:
+          - step: install-model
+            condition:
+              type: succeeded
+        task:
+          type: behavior
+          behaviorType: "@swamp/voxtype/transcribe"
+          behaviorName: voxtype
+          methodName: transcribe
+          inputs:
+            audioPath: ${{ inputs.audioPath }}
+            audioBase64: ${{ inputs.audioBase64 }}
+            mimeType: ${{ inputs.mimeType }}
+            name: ${{ inputs.name }}
+            model: ${{ inputs.model }}
+            language: ${{ inputs.language }}
+            prompt: ${{ inputs.prompt }}

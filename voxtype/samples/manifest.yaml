@@ -1,0 +1,38 @@
+manifestVersion: 1
+name: "@swamp/voxtype/samples"
+version: "2026.12.02.1"
+license: "AGPL-3.0-or-later"
+description: |
+  A sample swamp app for @swamp/voxtype: record a clip in the dashboard, and
+  VoxType turns it into text on the swamp host. Each sample shows its
+  transcript, length, engine and model, and plays back from the clip kept
+  with it.
+
+  It shows the pattern for any app that wants speech to text:
+  `useAudioRecorder` records through the dashboard, `blobToBase64` carries
+  the clip into `@swamp/voxtype/transcribe`'s `transcribe_audio` method, and
+  the transcript comes back as swamp data.
+
+  The app asks for `microphone` (the dashboard records for it), `data:read`
+  (transcripts and kept clips) and only the `transcribe_audio` method on the
+  `voxtype` behavior, which takes audio and no host file path. Needs a swamp whose dashboard records for apps (app platform
+  1.7).
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+apps:
+  - voxtype-samples
+
+dependencies:
+  - "@swamp/voxtype"
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms: []
+
+labels:
+  - speech-to-text
+  - voxtype
+  - audio
+  - app

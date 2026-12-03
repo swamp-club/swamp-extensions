@@ -1,0 +1,15 @@
+name: "@swamp/voxtype-samples"
+title: "Speech samples"
+entry: dist/index.html
+bridge: 1
+platform: "1.7"
+# microphone: the dashboard records clips for the app.
+# data:read: the transcripts, and kept clips for playback.
+capabilities: [microphone, data:read]
+run: []
+methods:
+  - behavior: voxtype
+    type: "@swamp/voxtype/transcribe"
+    # transcribe_audio takes base64 audio only. transcribe also takes a host
+    # path, which an app must not be able to have read.
+    methods: [transcribe_audio]

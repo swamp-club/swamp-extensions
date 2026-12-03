@@ -1,0 +1,52 @@
+manifestVersion: 1
+name: "@swamp/voxtype"
+version: "2026.12.02.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Speech to text with VoxType, kept as swamp data. Hand it a WAV, any audio
+  file ffmpeg reads, or base64 audio (a swamp app's useAudioRecorder clip
+  through blobToBase64), and it stores what was said as a `transcript`
+  resource other behaviors, workflows and apps read with
+  `data.latest("<instance>", "<name>").attributes.text`.
+
+  ## Behaviors
+
+  - `@swamp/voxtype/transcribe`: `transcribe` audio into a stored transcript
+    (text, word count, audio length, engine, model, audio sha256)
+  - `@swamp/voxtype/setup`: `check` the installed VoxType (version, engines,
+    doctor report), list the `models` catalog, and `install_model` a speech
+    model when it is missing
+
+  ## Workflows
+
+  `@swamp/voxtype/speech-to-text`: install the model if needed, then
+  transcribe.
+
+  Needs voxtype (https://voxtype.io; installed outside swamp) and, for audio
+  that is not WAV, ffmpeg.
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+skills:
+  - voxtype
+
+models:
+  - transcribe.ts
+  - setup.ts
+
+workflows:
+  - speech_to_text.yaml
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms:
+  - linux-x86_64
+  - linux-aarch64
+
+labels:
+  - speech-to-text
+  - transcription
+  - voxtype
+  - whisper
+  - audio

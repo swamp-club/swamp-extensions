@@ -1,0 +1,53 @@
+manifestVersion: 1
+name: "@swamp/piper"
+version: "2026.12.02.1"
+license: "AGPL-3.0-or-later"
+description: |
+  Text to speech with Piper, run locally and kept as swamp data. Give it text
+  and a voice, and it stores the spoken WAV as an `audio` file and a `speech`
+  record (text, voice, length, sample rate, sha256) that other behaviors,
+  workflows and apps read with `data.latest("<instance>", "<name>")`. No cloud
+  API: piper and its voices run on this machine.
+
+  ## Behaviors
+
+  - `@swamp/piper/speak`: `synthesize` text into a stored WAV and speech record
+  - `@swamp/piper/setup`: `check` the installed piper (binary, version,
+    voices; fails with how to install it when missing), list the `voices`
+    catalog, and `install_voice` a voice when it is missing
+
+  ## Workflows
+
+  `@swamp/piper/text-to-speech`: install the voice if needed, then
+  synthesize.
+
+  Needs piper (piper-tts, https://github.com/OHF-Voice/piper1-gpl), installed
+  outside swamp: `uv tool install piper-tts`.
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+skills:
+  - piper
+
+models:
+  - speak.ts
+  - setup.ts
+
+workflows:
+  - text_to_speech.yaml
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms:
+  - linux-x86_64
+  - linux-aarch64
+  - darwin-x86_64
+  - darwin-aarch64
+
+labels:
+  - text-to-speech
+  - tts
+  - piper
+  - speech
+  - audio
