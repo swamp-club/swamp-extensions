@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/voxtype"
-version: "2026.12.02.1"
+version: "2026.12.03.1"
 license: "AGPL-3.0-or-later"
 description: |
   Speech to text with VoxType, kept as swamp data. Hand it a WAV, any audio

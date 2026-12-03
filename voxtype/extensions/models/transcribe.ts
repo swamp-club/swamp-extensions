@@ -357,7 +357,15 @@ async function runTranscription(
 /** The `@swamp/voxtype/transcribe` behavior: speech to text, stored as data. */
 export const model = {
   type: "@swamp/voxtype/transcribe",
-  version: "2026.12.02.1",
+  version: "2026.12.03.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.03.1",
+      description:
+        "Transcript text no longer carries voxtype's status lines (resampled WAVs, VAD), and whisper's non-speech markers alone count as no speech",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgs,
   resources: {
     transcript: {

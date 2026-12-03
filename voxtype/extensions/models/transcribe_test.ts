@@ -74,13 +74,116 @@ Deno.test("parse: drops voxtype's status lines and keeps the text", () => {
   assertEquals(out.audioSeconds, 2.62);
 });
 
-Deno.test("parse: keeps multi-line text, and text with no header", () => {
+Deno.test("parse: keeps multi-line text", () => {
   const out = parseTranscribeOutput(
     transcribeStdout("/x.wav", "First line.\n\nSecond line."),
   );
   assertEquals(out.text, "First line.\n\nSecond line.");
-  assertEquals(parseTranscribeOutput("Just text.\n").text, "Just text.");
-  assertEquals(parseTranscribeOutput("Loading audio file: x\n\n").text, "");
+});
+
+Deno.test("parse: a WAV voxtype resamples keeps only the text", () => {
+  // voxtype 1.3.2, base.en, a 22050 Hz WAV from piper
+  const out = parseTranscribeOutput(
+    'Loading audio file: "/tmp/x/input.wav"\n' +
+      "Audio format: 22050 Hz, 1 channel(s), Int\n" +
+      "Resampling from 22050 Hz to 16000 Hz...\n" +
+      "Processing 51270 samples (3.20s)...\n" +
+      "\n" +
+      "who led the Reds and Home runs in 1976.\n",
+  );
+  assertEquals(out.text, "who led the Reds and Home runs in 1976.");
+  assertEquals(out.audioSeconds, 3.2);
+});
+
+Deno.test("parse: status lines it has never seen stay out of the text", () => {
+  // VAD on: two more status lines after "Processing"
+  const out = parseTranscribeOutput(
+    'Loading audio file: "/x.wav"\n' +
+      "Audio format: 48000 Hz, 2 channel(s), Float\n" +
+      "Resampling from 48000 Hz to 16000 Hz...\n" +
+      "Processing 32000 samples (2.00s)...\n" +
+      "VAD backend: Energy\n" +
+      "VAD: 1.20s speech (60.0% of audio)\n" +
+      "Some future status line\n" +
+      "\n" +
+      "Hello.\n",
+  );
+  assertEquals(out.text, "Hello.");
+  assertEquals(out.audioSeconds, 2);
+});
+
+Deno.test("parse: empty or silent output is empty text", () => {
+  assertEquals(parseTranscribeOutput(""), { text: "", audioSeconds: null });
+  assertEquals(parseTranscribeOutput(transcribeStdout("/x.wav", "")), {
+    text: "",
+    audioSeconds: 2.62,
+  });
+  // VAD found no speech: voxtype returns before the blank line and the text
+  const out = parseTranscribeOutput(
+    'Loading audio file: "/x.wav"\n' +
+      "Audio format: 16000 Hz, 1 channel(s), Int\n" +
+      "Processing 16000 samples (1.00s)...\n" +
+      "VAD backend: Energy\n" +
+      "VAD: 0.00s speech (0.0% of audio)\n" +
+      "No speech detected, skipping transcription.\n",
+  );
+  assertEquals(out, { text: "", audioSeconds: 1 });
+});
+
+Deno.test("parse: whisper's non-speech markers alone are no speech", () => {
+  for (
+    const marker of ["[BLANK_AUDIO]", "(cough)", "[MUSIC]\n(wind blowing)"]
+  ) {
+    assertEquals(
+      parseTranscribeOutput(transcribeStdout("/x.wav", marker)).text,
+      "",
+      marker,
+    );
+  }
+  // among words they stay
+  assertEquals(
+    parseTranscribeOutput(transcribeStdout("/x.wav", "So (laughs) anyway."))
+      .text,
+    "So (laughs) anyway.",
+  );
+});
+
+Deno.test("parse: CRLF line endings", () => {
+  const out = parseTranscribeOutput(
+    transcribeStdout("/x.wav", "First line.\n\nSecond line.")
+      .replace(/\n/g, "\r\n"),
+  );
+  assertEquals(out.text, "First line.\n\nSecond line.");
+  assertEquals(out.audioSeconds, 2.62);
+});
+
+Deno.test("transcribe: a resampled WAV stores the text and its length", async () => {
+  fakeExec({
+    voxtype: (req) => {
+      const t = req.args.indexOf("transcribe");
+      if (t < 0) return voxtype()(req);
+      return {
+        stdout: `Loading audio file: "${req.args[t + 1]}"\n` +
+          "Audio format: 22050 Hz, 1 channel(s), Int\n" +
+          "Resampling from 22050 Hz to 16000 Hz...\n" +
+          "Processing 51270 samples (3.20s)...\n\n" +
+          "who led the Reds and Home runs in 1976.\n",
+      };
+    },
+  });
+  try {
+    const ctx = fakeContext({});
+    const args = transcribe.methods.transcribe_audio.arguments.parse({
+      audioBase64: encodeBase64(wavBytes()),
+      mimeType: "audio/wav",
+    });
+    await transcribe.methods.transcribe_audio.execute(args, ctx);
+    const t = ctx.written[0].data as Transcript;
+    assertEquals(t.text, "who led the Reds and Home runs in 1976.");
+    assertEquals(t.audioSeconds, 3.2);
+  } finally {
+    restoreExec();
+  }
 });
 
 Deno.test("audio: WAV detection, base64 and data URLs, mime extensions", () => {
@@ -231,6 +334,21 @@ Deno.test("transcribe: silence stores empty text, or fails with requireSpeech", 
     const ctx = await run({ audioBase64: encodeBase64(wavBytes()) });
     assertEquals((ctx.written[0].data as Transcript).text, "");
     assertEquals((ctx.written[0].data as Transcript).wordCount, 0);
+    await assertRejects(
+      () => run({ audioBase64: encodeBase64(wavBytes()), requireSpeech: true }),
+      Error,
+      "no speech",
+    );
+  } finally {
+    restoreExec();
+  }
+});
+
+Deno.test("transcribe: [BLANK_AUDIO] alone fails requireSpeech", async () => {
+  fakeExec({ voxtype: voxtype("[BLANK_AUDIO]") });
+  try {
+    const ctx = await run({ audioBase64: encodeBase64(wavBytes()) });
+    assertEquals((ctx.written[0].data as Transcript).text, "");
     await assertRejects(
       () => run({ audioBase64: encodeBase64(wavBytes()), requireSpeech: true }),
       Error,

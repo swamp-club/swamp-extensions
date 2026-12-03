@@ -219,30 +219,36 @@ export interface Transcription {
   audioSeconds: number | null;
 }
 
-const HEADER = /^(Loading audio file:|Audio format:|Processing \d+ samples)/;
-
 /**
- * Parse `voxtype transcribe` stdout: a few status lines ("Loading audio
- * file", "Audio format", "Processing N samples (Xs)..."), a blank line, then
- * the text.
+ * Parse `voxtype transcribe` stdout. VoxType prints status lines ("Loading
+ * audio file", "Audio format", "Resampling from", "Processing N samples
+ * (Xs)...", and with VAD on "VAD backend", "VAD: ..."), then the transcript
+ * after a blank line (`println!("\n{text}")`). Everything before the first
+ * blank line is status, whatever it says; everything after it is the text.
+ * No blank line means voxtype stopped before transcribing (VAD found no
+ * speech), so the text is empty. The audio length comes from the
+ * "Processing" line wherever it sits in the status block, or is null.
  */
 export function parseTranscribeOutput(stdout: string): Transcription {
-  const lines = stdout.replace(/\r\n/g, "\n").split("\n");
+  const lines = stdout.split(/\r?\n/);
+  const blank = lines.findIndex((l) => l.trim() === "");
+  const header = blank < 0 ? lines : lines.slice(0, blank);
+  const body = blank < 0 ? [] : lines.slice(blank + 1);
   let audioSeconds: number | null = null;
-  const body: string[] = [];
-  let inHeader = true;
-  for (const line of lines) {
-    if (inHeader) {
-      const m = line.match(/^Processing \d+ samples \(([\d.]+)s\)/);
-      if (m) audioSeconds = Number(m[1]);
-      if (HEADER.test(line)) continue;
-      if (line.trim() === "") continue;
-      inHeader = false;
-    }
-    body.push(line);
+  for (const line of header) {
+    const m = line.match(/^Processing \d+ samples \(([\d.]+)s\)/);
+    if (m) audioSeconds = Number(m[1]);
   }
-  return { text: body.join("\n").trim(), audioSeconds };
+  const text = body.join("\n").trim();
+  return { text: MARKERS_ONLY.test(text) ? "" : text, audioSeconds };
 }
+
+/**
+ * Text that is only whisper's non-speech markers ("[BLANK_AUDIO]", "[MUSIC]",
+ * "(cough)"): whisper.cpp writes them as text for silence and noise, so
+ * they mean no speech. Markers among words are kept.
+ */
+const MARKERS_ONLY = /^(?:\s*(?:\[[^\]\n]*\]|\([^)\n]*\)))+\s*$/;
 
 /** Transcribe one WAV file. */
 export async function transcribeFile(
