@@ -43,6 +43,8 @@ const BED = 0.3;
 const FULL_BED_LEVEL = -12;
 /** Seconds a full-length bed fades in and out by default. */
 const FULL_BED_FADE = 1.5;
+/** Seconds a bed shorter than the video takes to blend into its next repeat. */
+export const BED_XFADE = 4;
 /** Pushes a ducked bed down while the voice is talking. */
 const BED_DUCK = "threshold=0.03:ratio=6:attack=20:release=400";
 export const VOICE_CLEANUP =
@@ -103,8 +105,12 @@ export interface RenderPlan extends TakeSource {
   cards: Cards;
   /** Intro music, under the intro card. */
   music?: string;
+  /** Seconds into the intro music where the card starts playing it. */
+  musicStart?: number;
   /** Quiet music under fast-forwards, or the whole video in full mode. */
   bed?: string;
+  /** The bed track's length in seconds; needed whenever bed is set. */
+  bedSeconds?: number;
   /** Where the bed plays (default waits: under fast-forwards). */
   bedMode?: "waits" | "full";
   /** Full mode: dB on the bed normalized to -16 LUFS (default -12). */
@@ -185,6 +191,11 @@ export function selectExpr(spans: Span[], fps: number): string {
       (speed > 1 ? `*not(mod(round((t-${a.toFixed(4)})*${fps}),${speed}))` : "")
     ),
   );
+}
+
+/** Seconds a bed of this length crossfades into its next repeat. */
+export function bedCrossfade(seconds: number): number {
+  return Math.min(BED_XFADE, seconds / 4);
 }
 
 /**
@@ -455,6 +466,39 @@ export function buildGraph(plan: RenderPlan): BuiltGraph {
   };
   const graph: string[] = [];
 
+  /**
+   * The bed's audio for at least `need` seconds: the track itself when it is
+   * long enough. A shorter one plays once and then repeats, each repeat
+   * crossfading into the next, so there is no hard jump back to its start.
+   * Two copies crossfaded give the first play and one repeat unit (from where
+   * the first crossfade starts to where the next would), and aloop repeats
+   * that unit: two inputs however short the track or long the video.
+   */
+  const bedSource = (bed: string, need: number): string => {
+    const seconds = plan.bedSeconds;
+    if (!(seconds !== undefined && seconds > 0)) {
+      throw new Error(`the bed's length is unknown: probe ${bed} first`);
+    }
+    if (seconds >= need) return `${addInput("-i", bed)}:a`;
+    const d = bedCrossfade(seconds);
+    // The unit starts where the first crossfade does, and ends at the same
+    // point of the second copy, where its own crossfade would start.
+    const at = (seconds - d).toFixed(3);
+    const k1 = addInput("-i", bed);
+    const k2 = addInput("-i", bed);
+    graph.push(
+      `[${k1}:a][${k2}:a]acrossfade=d=${d.toFixed(3)}:c1=qsin:c2=qsin,` +
+        `aresample=48000,asplit=2[bedx1][bedx2]`,
+      `[bedx1]atrim=0:${at}[bedhead]`,
+      `[bedx2]atrim=${at}:${
+        (2 * (seconds - d)).toFixed(3)
+      },asetpts=PTS-STARTPTS,` +
+        `aloop=loop=-1:size=${Math.round((seconds - d) * 48000)}[bedloop]`,
+      `[bedhead][bedloop]concat=n=2:v=0:a=1[bedx]`,
+    );
+    return "bedx";
+  };
+
   /** A take's frames, from its recording to its edited picture. */
   const takeVideo = (take: TakeSource, input: number, prefix: string) => {
     // Pixelate credentials on raw time and pixels, before frames are dropped.
@@ -702,7 +746,11 @@ export function buildGraph(plan: RenderPlan): BuiltGraph {
       const end = shift + 3.0;
       const duck =
         `if(lt(t,${shift}),1,max(${DUCK},1-(t-${shift})/0.8*(1-${DUCK})))`;
-      const m = addInput("-i", plan.music);
+      const m = addInput(
+        ...(plan.musicStart ? ["-ss", plan.musicStart.toFixed(3)] : []),
+        "-i",
+        plan.music,
+      );
       graph.push(
         `[${m}:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2,` +
           `aresample=48000,atrim=0:${
@@ -737,11 +785,12 @@ export function buildGraph(plan: RenderPlan): BuiltGraph {
         `*clip((${b.toFixed(3)}-t)/${fade},0,1)`
       ),
     );
-    const k = addInput("-stream_loop", "-1", "-i", plan.bed);
+    const span = total + open.shift;
+    const src = bedSource(plan.bed, span);
     graph.push(
-      `[${k}:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2,` +
+      `[${src}]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2,` +
         `aresample=48000,atrim=0:${
-          (total + open.shift).toFixed(3)
+          span.toFixed(3)
         },volume='${BED}*(${env})':eval=frame[bed]`,
       `[${a}][bed]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.89:level=false[abed]`,
     );
@@ -791,9 +840,9 @@ export function buildGraph(plan: RenderPlan): BuiltGraph {
     const from = cards.intro && plan.music ? open.cardAt + shift + 1 : 0;
     const end = duration.toFixed(3);
     const level = (10 ** ((plan.bedLevel ?? FULL_BED_LEVEL) / 20)).toFixed(4);
-    const k = addInput("-stream_loop", "-1", "-i", fullBed);
+    const src = bedSource(fullBed, duration);
     graph.push(
-      `[${k}:a]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2,` +
+      `[${src}]aresample=48000,aformat=channel_layouts=stereo,loudnorm=I=-16:TP=-2,` +
         `aresample=48000,atrim=0:${end},volume='${level}*` +
         `clip((t-${
           from.toFixed(3)

@@ -38,6 +38,9 @@ export const MediaSettingsSchema = z.object({
   ),
   vaapiDevice: z.string().default("/dev/dri/renderD128"),
   music: z.string().optional().describe("Intro music under the title card"),
+  musicStart: z.number().min(0).default(0).describe(
+    "Seconds into the intro music where the card starts playing it (skip a quiet build)",
+  ),
   bed: z.string().optional().describe(
     "Quiet music under fast-forwarded waits, or the whole video (bedMode)",
   ),
@@ -80,7 +83,7 @@ export type MediaSettings = z.infer<typeof MediaSettingsSchema>;
 
 export const model = {
   type: "@swamp/video/media",
-  version: "2026.11.05.1",
+  version: "2026.12.02.1",
   globalArguments: MediaSettingsSchema,
   upgrades: [
     {
@@ -99,6 +102,12 @@ export const model = {
       toVersion: "2026.11.05.1",
       description:
         "Add bedMode, bedLevel, bedDuck and takeTransition (defaults keep the old render)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
+      description:
+        "Add musicStart (0 by default: the intro music plays from its start, as before)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

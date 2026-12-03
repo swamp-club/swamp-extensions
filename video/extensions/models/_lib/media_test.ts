@@ -14,7 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
-import { energy, envelope, parseProbe, speechTrack, takeOf } from "./media.ts";
+import {
+  energy,
+  envelope,
+  parseProbe,
+  parseSeconds,
+  speechTrack,
+  takeOf,
+} from "./media.ts";
 import { fakeExec, pcm, resetCommandExecutor } from "./testing.ts";
 
 Deno.test("takeOf: work dir next to the recording, data-safe name", () => {
@@ -74,4 +81,17 @@ Deno.test("energy: the cache is keyed by track and recording", async () => {
     resetCommandExecutor();
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test("parseSeconds reads a music file's length, and names a file with none", () => {
+  assertEquals(
+    parseSeconds('{"format":{"duration":"190.798344"}}', "/m/bed.mp3"),
+    190.798344,
+  );
+  assertThrows(
+    () => parseSeconds('{"format":{}}', "/m/cover.jpg"),
+    Error,
+    "ffprobe reports no length for /m/cover.jpg",
+  );
+  assertThrows(() => parseSeconds("{}", "/m/x"), Error, "no length");
 });

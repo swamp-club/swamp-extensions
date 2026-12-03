@@ -34,7 +34,7 @@ import {
   SPEECH,
   teardown,
 } from "./_lib/scenario.ts";
-import { argAfter, pcm } from "./_lib/testing.ts";
+import { argAfter, pcm, probeJson, text } from "./_lib/testing.ts";
 
 Deno.test("render: simple card, pixelation, clock, two-pass loudness, captions", async () => {
   const env = await setup();
@@ -869,6 +869,112 @@ Deno.test("render: a joined video uses its own cards, then the first take's, and
     // The joined video's own beat them all.
     await write("take-joined", "own");
     assertEquals(await joinedIntro(), `${env.dir}/own.png`);
+  } finally {
+    await teardown(env);
+  }
+});
+
+// Music files have no video track: ffprobe gives their length alone.
+const probeByPath = (lengths: Record<string, number>) => ({
+  ffprobe: (req: { args: string[] }) => {
+    const path = req.args[req.args.length - 1];
+    const name = path.split("/").pop()!;
+    return name in lengths
+      ? {
+        stdout: text(
+          JSON.stringify({ format: { duration: String(lengths[name]) } }),
+        ),
+      }
+      : { stdout: probeJson(DURATION) };
+  },
+});
+
+Deno.test("render: musicStart seeks into the intro music; past its end is refused before ffmpeg runs", async () => {
+  const env = await setup(probeByPath({ "sting.mp3": 40 }));
+  try {
+    await built(env);
+    const renderWith = async (musicStart: number) => {
+      await media.methods.show.execute(
+        {},
+        env.swamp.context("media", { music: "sting.mp3", musicStart }),
+      );
+      await render.methods.render.execute(
+        renderArgs(env, {
+          media: "media",
+          burn: false,
+          twoPassLoudness: false,
+        }),
+        env.swamp.context("render", {}),
+      );
+    };
+    await renderWith(30.65);
+    const main = env.calls.findLast((c) =>
+      c.args.includes("-/filter_complex")
+    )!;
+    const at = main.args.findIndex((a) => a.endsWith("/sting.mp3"));
+    assertEquals(main.args.slice(at - 3, at), ["-ss", "30.650", "-i"]);
+
+    // A track passed to one render doesn't take the media's offset.
+    await render.methods.render.execute(
+      renderArgs(env, {
+        media: "media",
+        music: `${env.dir}/other.mp3`,
+        burn: false,
+        twoPassLoudness: false,
+      }),
+      env.swamp.context("render", {}),
+    );
+    const other = env.calls.findLast((c) =>
+      c.args.includes("-/filter_complex")
+    )!;
+    const o = other.args.indexOf(`${env.dir}/other.mp3`);
+    assertEquals(other.args[o - 1], "-i");
+    assert(!other.args.includes("-ss") || other.args.indexOf("-ss") > o);
+
+    const before = env.calls.length;
+    await assertRejects(
+      () => renderWith(40),
+      Error,
+      "musicStart 40s is past the end of",
+    );
+    assert(
+      !env.calls.slice(before).some((c) => c.args.includes("-/filter_complex")),
+    );
+  } finally {
+    await teardown(env);
+  }
+});
+
+Deno.test("render: a bed shorter than the video is probed and looped through a crossfade", async () => {
+  const env = await setup(probeByPath({ "bed.mp3": 5 }));
+  try {
+    await built(env);
+    await media.methods.show.execute(
+      {},
+      env.swamp.context("media", { bed: "bed.mp3", bedMode: "full" }),
+    );
+    await render.methods.render.execute(
+      renderArgs(env, {
+        media: "media",
+        cards: { mode: "none" },
+        burn: false,
+        twoPassLoudness: false,
+      }),
+      env.swamp.context("render", {}),
+    );
+    assert(
+      env.calls.some((c) =>
+        c.bin === "ffprobe" && c.args[c.args.length - 1].endsWith("/bed.mp3")
+      ),
+    );
+    const main = env.calls.findLast((c) =>
+      c.args.includes("-/filter_complex")
+    )!;
+    assertEquals(main.args.filter((a) => a.endsWith("/bed.mp3")).length, 2);
+    assert(!main.args.includes("-stream_loop"));
+    const graph = await Deno.readTextFile(`${env.dir}/take.video/graph.txt`);
+    assertStringIncludes(graph, "acrossfade=d=1.250:c1=qsin:c2=qsin");
+    assertStringIncludes(graph, "aloop=loop=-1:size=");
   } finally {
     await teardown(env);
   }

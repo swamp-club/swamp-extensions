@@ -114,6 +114,10 @@ Tuning the bed); change them there, run its `show`, then video-recut with
 video-recut, with a media instance that has `bed` set. "Louder" or "quieter" is
 its `bedLevel` (dB, default -12), and "duck it under my voice" is `bedDuck`.
 
+"Start the intro music at the hit" (or later, or at a time they name) is the
+media instance's `musicStart`, in seconds into the track: set it there and run
+`show`; never trim a copy of the track.
+
 ## Joining takes
 
 A second take goes into the first by naming both on video-recut:

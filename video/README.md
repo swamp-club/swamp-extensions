@@ -275,10 +275,27 @@ swamp model method run media show
 
 Pass `--input media=media` to video-edit and video-recut, and `--input presenter=presenter` to video-describe.
 Media settings: `width`/`height` (default: the recording's), `encoder`
-(`libx264`, `vaapi`, `qsv`, `nvenc`), `quality`, `vaapiDevice`, `music`, `bed`,
+(`libx264`, `vaapi`, `qsv`, `nvenc`), `quality`, `vaapiDevice`, `music`,
+`musicStart`, `bed`,
 `bedMode` (`waits` | `full`), `bedLevel`, `bedDuck`, `bedMinSeconds`,
 `bedFadeSeconds`, `bedMergeSeconds`, `coldOpenTransition` (`cut` | `fade`),
 `takeTransition` (`cut` | `fade`), `loudness` (LUFS), `font`.
+
+### Starting the intro music later
+
+Most stock tracks open with a quiet build, and the intro card plays only the
+first few seconds of `music`. Set `musicStart` to the seconds into the track
+where the card should start it, at the hit, instead of trimming a copy of the
+track:
+
+```bash
+swamp model edit media   # musicStart: 30.65
+swamp model method run media show
+```
+
+A `musicStart` at or past the end of the track stops the render with an error.
+It applies to the media instance's `music`: a render given its own `music`
+plays that track from its start.
 
 ### Tuning the bed
 
@@ -315,6 +332,10 @@ media instance with `bed` set):
   fade, so the two don't compete, which also keeps it out of the hook.
 - `bedMinSeconds` and `bedMergeSeconds` don't apply; the bed stays at one level
   under fast-forwards.
+- A track long enough for the video plays once. A shorter one repeats, each
+  repeat crossfading into the next over 4s (a quarter of the track for one
+  under 16s), so there is no hard jump back to its start. The same goes for a
+  bed under fast-forwards.
 - Settings written by an older `show` hold a 0.4s `bedFadeSeconds`. Run the
   instance's `show` again to pick up the 1.5s default.
 - The media instance is shared, so `bedMode: full` on it applies to any render

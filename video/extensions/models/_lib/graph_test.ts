@@ -20,6 +20,8 @@ import {
   assertThrows,
 } from "jsr:@std/assert@1.0.19";
 import {
+  BED_XFADE,
+  bedCrossfade,
   bedStretches,
   buildGraph,
   type BuiltGraph,
@@ -78,12 +80,14 @@ const plan: RenderPlan = {
 };
 
 Deno.test("the voice track is muted under fast-forwards and cleaned when asked", () => {
-  const g = buildGraph({ ...plan, bed: "/m/bed.mp3" });
+  const g = buildGraph({ ...plan, bed: "/m/bed.mp3", bedSeconds: 1000 });
   assertStringIncludes(g.graph, "[0:a:1]aresample");
   assertStringIncludes(g.graph, "volume=0:enable='between(t,5.0000,45.0000)'");
   assertStringIncludes(g.graph, "highpass=f=80,afftdn");
   assertStringIncludes(g.graph, "[bed]");
-  assert(g.inputs.includes("-stream_loop"));
+  // A bed long enough for the video plays once: no loop.
+  assert(!g.inputs.includes("-stream_loop"));
+  assertEquals(g.inputs.filter((x) => x === "/m/bed.mp3").length, 1);
   assertEquals(g.duration, 14);
   assertEquals(g.videoBurned, undefined);
 });
@@ -226,7 +230,7 @@ const bedOf = (graph: string) => graph.match(/volume='0\.3\*\(([^']*)\)'/)?.[1];
 Deno.test("the bed is unchanged by default: every fast-forward, 0.4s fades", () => {
   // Captured from the renderer before the bed settings existed.
   assertEquals(
-    bedOf(buildGraph({ ...plan, bed: "/m/bed.mp3" }).graph),
+    bedOf(buildGraph({ ...plan, bed: "/m/bed.mp3", bedSeconds: 1000 }).graph),
     "clip((t-5.000)/0.4,0,1)*clip((9.000-t)/0.4,0,1)",
   );
   assertEquals(
@@ -234,6 +238,7 @@ Deno.test("the bed is unchanged by default: every fast-forward, 0.4s fades", () 
       buildGraph({
         ...plan,
         bed: "/m/bed.mp3",
+        bedSeconds: 1000,
         cards: { intro: { path: "/c/intro.png", seconds: 4.5 } },
       }).graph,
     ),
@@ -245,6 +250,7 @@ Deno.test("the bed is unchanged by default: every fast-forward, 0.4s fades", () 
 const twoWaits: RenderPlan = {
   ...plan,
   bed: "/m/bed.mp3",
+  bedSeconds: 1000,
   spans: [[0, 5, 1], [5, 25, 20], [25, 30, 1], [30, 70, 10], [70, 75, 1]],
   cards: {
     intro: { path: "/c/intro.png", seconds: 4.5 },
@@ -285,6 +291,7 @@ Deno.test("when no fast-forward reaches bedMin the bed is left out", () => {
 const closeWaits: RenderPlan = {
   ...plan,
   bed: "/m/bed.mp3",
+  bedSeconds: 1000,
   spans: [[0, 5, 1], [5, 15, 10], [15, 15.5, 1], [15.5, 25.5, 10], [
     25.5,
     30,
@@ -348,6 +355,7 @@ const GOLDEN_PLANS: Record<string, RenderPlan> = {
     },
     music: "/m/sting.wav",
     bed: "/m/bed.mp3",
+    bedSeconds: 1000,
   },
   animated: {
     ...goldenBase,
@@ -360,6 +368,7 @@ const GOLDEN_PLANS: Record<string, RenderPlan> = {
     },
     music: "/m/sting.wav",
     bed: "/m/bed.mp3",
+    bedSeconds: 1000,
     bedMin: 2,
     bedFade: 0.6,
     bedMerge: 3,
@@ -652,6 +661,7 @@ Deno.test("two takes: overlays and the waits bed use the joined timeline", () =>
   const g = buildGraph({
     ...twoTakes,
     bed: "/m/bed.mp3",
+    bedSeconds: 1000,
     cards: { fastForwardBadge: { path: "/c/badge.png" } },
   });
   // The second take's wait is at 16-20 once it follows the first's 14s.
@@ -701,7 +711,12 @@ Deno.test("two takes: a take that keeps nothing or can't fade is refused by name
   checkJoin(plan2);
 });
 
-const full: RenderPlan = { ...plan, bed: "/m/bed.mp3", bedMode: "full" };
+const full: RenderPlan = {
+  ...plan,
+  bed: "/m/bed.mp3",
+  bedSeconds: 1000,
+  bedMode: "full",
+};
 const fullEnvelope = (graph: string) =>
   graph.match(/volume='([^']*)':eval=frame\[bed/)?.[1];
 
@@ -803,14 +818,20 @@ Deno.test("full bed: ducking follows the voice alone, with a key that lasts", ()
   );
   // Ducking is for the full bed only.
   assert(
-    !buildGraph({ ...plan, bed: "/m/bed.mp3", bedDuck: true }).graph.includes(
-      "sidechaincompress",
-    ),
+    !buildGraph({ ...plan, bed: "/m/bed.mp3", bedSeconds: 1000, bedDuck: true })
+      .graph.includes(
+        "sidechaincompress",
+      ),
   );
 });
 
 Deno.test("full bed: it spans a join in one piece", () => {
-  const g = buildGraph({ ...twoTakes, bed: "/m/bed.mp3", bedMode: "full" });
+  const g = buildGraph({
+    ...twoTakes,
+    bed: "/m/bed.mp3",
+    bedSeconds: 1000,
+    bedMode: "full",
+  });
   assertEquals(
     fullEnvelope(g.graph),
     "0.2512*clip((t-0.000)/1.5,0,1)*clip((24.000-t)/1.5,0,1)",
@@ -835,4 +856,86 @@ Deno.test("two takes: a cold open can't end inside the crossfade between them", 
   // A cut has no crossfade to end in, and no intro means no cold open.
   checkJoin({ ...faded, hook: 13.5, takeTransition: "cut" });
   checkJoin({ ...faded, hook: 13.5, cards: {} });
+});
+
+Deno.test("bedCrossfade: 4s, or a quarter of a short track", () => {
+  assertEquals(bedCrossfade(110), BED_XFADE);
+  assertEquals(bedCrossfade(16), 4);
+  assertEquals(bedCrossfade(8), 2);
+});
+
+const bedInputs = (g: BuiltGraph) =>
+  g.inputs.filter((x) => x === "/m/bed.mp3").length;
+
+Deno.test("a full bed shorter than the video loops a crossfaded unit, never a hard loop", () => {
+  // The video runs 14s, so a 5s bed has to repeat: two copies, whatever the
+  // length, crossfaded over 1.25s; the unit runs 3.75s-7.5s of the pair.
+  const g = buildGraph({
+    ...plan,
+    bed: "/m/bed.mp3",
+    bedSeconds: 5,
+    bedMode: "full",
+  });
+  assertEquals(bedInputs(g), 2);
+  assert(!g.inputs.includes("-stream_loop"));
+  assertStringIncludes(
+    g.graph,
+    "acrossfade=d=1.250:c1=qsin:c2=qsin,aresample=48000,asplit=2[bedx1][bedx2]",
+  );
+  assertStringIncludes(g.graph, "[bedx1]atrim=0:3.750[bedhead]");
+  assertStringIncludes(
+    g.graph,
+    "[bedx2]atrim=3.750:7.500,asetpts=PTS-STARTPTS,aloop=loop=-1:size=180000[bedloop]",
+  );
+  assertStringIncludes(g.graph, "[bedhead][bedloop]concat=n=2:v=0:a=1[bedx]");
+  // The level chain runs once, over the repeated bed.
+  assertEquals(g.graph.match(/loudnorm=I=-16/g)?.length, 1);
+  assertStringIncludes(g.graph, "[bedx]aresample=48000");
+});
+
+Deno.test("a very short bed under a long video still takes two inputs", () => {
+  const g = buildGraph({
+    ...plan,
+    bed: "/m/bed.mp3",
+    bedSeconds: 2,
+    bedMode: "full",
+  });
+  assertEquals(bedInputs(g), 2);
+  assertEquals(g.graph.match(/acrossfade/g)?.length, 1);
+});
+
+Deno.test("a waits bed shorter than the video loops the same way", () => {
+  const g = buildGraph({ ...plan, bed: "/m/bed.mp3", bedSeconds: 6 });
+  assertEquals(bedInputs(g), 2);
+  assertStringIncludes(g.graph, "aloop=loop=-1:size=");
+  assert(!g.inputs.includes("-stream_loop"));
+  assertStringIncludes(g.graph, "[bedx]aresample=48000");
+  assertStringIncludes(g.graph, "volume='0.3*(");
+});
+
+Deno.test("a bed without its length is refused rather than looped", () => {
+  assertThrows(
+    () => buildGraph({ ...plan, bed: "/m/bed.mp3", bedMode: "full" }),
+    Error,
+    "the bed's length is unknown",
+  );
+});
+
+Deno.test("musicStart seeks into the intro music and changes nothing else", () => {
+  const base = GOLDEN_PLANS.stills;
+  const before = buildGraph(base);
+  const after = buildGraph({ ...base, musicStart: 30.65 });
+  assertEquals(after.graph, before.graph);
+  const at = after.inputs.indexOf("/m/sting.wav");
+  assertEquals(after.inputs.slice(at - 3, at + 1), [
+    "-ss",
+    "30.650",
+    "-i",
+    "/m/sting.wav",
+  ]);
+  assertEquals(
+    after.inputs.filter((_, i) => i < at - 3 || i > at - 2),
+    before.inputs,
+  );
+  assertEquals(buildGraph({ ...base, musicStart: 0 }).inputs, before.inputs);
 });

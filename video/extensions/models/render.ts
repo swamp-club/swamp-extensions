@@ -55,6 +55,7 @@ import {
   joinedTake,
   type MediaInfo,
   probe,
+  probeSeconds,
   type Take,
   takeOf,
 } from "./_lib/media.ts";
@@ -272,6 +273,23 @@ export const model = {
               "set bed on the media instance and run its show method",
           );
         }
+        const bedSeconds = bed
+          ? await probeSeconds(g.ffprobe, bed, ctx.signal)
+          : undefined;
+        const music = optionalPath(ctx, args.music ?? media.music);
+        // The offset belongs to the media instance's track, not to one a
+        // single render passes instead.
+        const musicStart = args.music === undefined ? media.musicStart : 0;
+        if (music && musicStart > 0) {
+          const seconds = await probeSeconds(g.ffprobe, music, ctx.signal);
+          if (musicStart >= seconds) {
+            throw new Error(
+              `musicStart ${musicStart}s is past the end of ${music} ` +
+                `(${seconds.toFixed(2)}s long): set an earlier musicStart ` +
+                `on the media instance and run its show method`,
+            );
+          }
+        }
         if (bedMode !== "full" && media.bedDuck) {
           ctx.logger.warn(
             "bedDuck only applies with bedMode full: ignoring it",
@@ -401,8 +419,10 @@ export const model = {
           width,
           height,
           cards,
-          music: optionalPath(ctx, args.music ?? media.music),
+          music,
+          musicStart,
           bed,
+          bedSeconds,
           bedMode,
           bedLevel: media.bedLevel,
           bedDuck: media.bedDuck,

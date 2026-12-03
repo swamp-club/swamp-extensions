@@ -125,6 +125,36 @@ export async function probe(
 }
 
 /**
+ * Seconds of audio in a music file (an intro track or a bed), which has no
+ * video track for probe to read.
+ */
+export function parseSeconds(json: string, path: string): number {
+  const info = JSON.parse(json) as { format?: { duration?: string } };
+  const seconds = Number(info.format?.duration);
+  if (!(seconds > 0)) {
+    throw new Error(
+      `ffprobe reports no length for ${path}: is it an audio file?`,
+    );
+  }
+  return seconds;
+}
+
+export async function probeSeconds(
+  ffprobe: string,
+  path: string,
+  signal?: AbortSignal,
+): Promise<number> {
+  return parseSeconds(
+    await runText({
+      bin: ffprobe,
+      args: ["-v", "error", "-show_format", "-of", "json", path],
+      signal,
+    }),
+    path,
+  );
+}
+
+/**
  * The voice track: a mic-only second track when the recorder wrote one
  * (OBS with the mic on its own track), else the first.
  */
