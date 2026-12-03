@@ -112,8 +112,9 @@ writes into `video-stage/`:
 | `camera-mask.png`  | a white disc whose alpha cuts the webcam to a circle         |
 
 and a `stage` resource with their paths and the layout (`screen`, `camera`
-and `ring` rectangles on a 1920x1080 stage), which @swamp/video/obs reads to
-build its scene. The lower third and the badge line up with this layout:
+and `ring` rectangles on a 1920x1080 stage). @swamp/video/obs's `add-stage`
+puts the look into an OBS scene you already have, from this resource: see
+[@swamp/video/obs](../obs/README.md). The lower third and the badge line up with this layout:
 `screenScale` (0.8) and `cameraSize` (300) on the instance move all of them
 together.
 

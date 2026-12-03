@@ -17,7 +17,7 @@
  * The shapes brand shares with other extensions. The cards contract and the
  * presenter are @swamp/video's (copied: extensions can't import each other;
  * contract_test.ts pins them to core's). The stage is brand's own, for
- * @swamp/video/obs to read when it builds the OBS scene.
+ * @swamp/video/obs's `add-stage` to put into an existing OBS scene.
  *
  * @module
  */

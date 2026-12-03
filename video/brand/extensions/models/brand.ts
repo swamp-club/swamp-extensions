@@ -22,7 +22,8 @@
  *   take's name, so render with `cards: brand` picks them up.
  * - `stage` renders the OBS studio look: the backdrop behind the screen
  *   share, a looping neon ring and a circular mask for the webcam, and
- *   their layout, for @swamp/video/obs to build its scene from.
+ *   their layout, for @swamp/video/obs's `add-stage` to put into an
+ *   existing OBS scene.
  *
  * Who is on screen comes from a @swamp/video/presenter instance; nothing
  * personal lives in the code.

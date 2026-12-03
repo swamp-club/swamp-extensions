@@ -166,6 +166,9 @@ groups:
           # The process boundary is faked in tests: no --allow-run.
           testFlags: --allow-read --allow-write --allow-env
       - dir: video/brand
+        # Its contract test pins brand's copies of the cards contract and the
+        # presenter to core's, so core model changes run it too.
+        triggers: [video/brand/, video/extensions/models/]
         vars:
           check: extensions/models/*.ts
           paths: extensions/models/ .claude/skills/ scripts/
