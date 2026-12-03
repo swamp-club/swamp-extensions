@@ -243,6 +243,16 @@ const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Immutable. Fully qualified name `projects/*/locations/global/dataStore/*/controls/*`",
   ).optional(),
+  onewaySynonymsAction: z.object({
+    synonyms: z.array(z.string()).describe(
+      "Required. Defines a set of synonyms. Cannot contain duplicates. Can specify up to 100 synonyms.",
+    ).optional(),
+    terms: z.array(z.string()).describe(
+      "Required. Terms from the search query. Will treat synonyms as their synonyms. Not themselves synonyms of the synonyms. Can specify up to 100 terms.",
+    ).optional(),
+  }).describe(
+    "Treats specific term as a synonym with a group of terms. Group of terms will not be treated as synonyms with the specific term.",
+  ).optional(),
   promoteAction: z.object({
     dataStore: z.string().describe(
       "Required. Data store with which this promotion is attached to.",
@@ -351,6 +361,10 @@ const StateSchema = z.object({
     filter: z.string(),
   }).partial().optional(),
   name: z.string(),
+  onewaySynonymsAction: z.object({
+    synonyms: z.array(z.string()),
+    terms: z.array(z.string()),
+  }).partial().optional(),
   promoteAction: z.object({
     dataStore: z.string(),
     searchLinkPromotion: z.object({
@@ -465,6 +479,16 @@ const InputsSchema = z.object({
   name: z.string().describe(
     "Immutable. Fully qualified name `projects/*/locations/global/dataStore/*/controls/*`",
   ).optional(),
+  onewaySynonymsAction: z.object({
+    synonyms: z.array(z.string()).describe(
+      "Required. Defines a set of synonyms. Cannot contain duplicates. Can specify up to 100 synonyms.",
+    ).optional(),
+    terms: z.array(z.string()).describe(
+      "Required. Terms from the search query. Will treat synonyms as their synonyms. Not themselves synonyms of the synonyms. Can specify up to 100 terms.",
+    ).optional(),
+  }).describe(
+    "Treats specific term as a synonym with a group of terms. Group of terms will not be treated as synonyms with the specific term.",
+  ).optional(),
   promoteAction: z.object({
     dataStore: z.string().describe(
       "Required. Data store with which this promotion is attached to.",
@@ -557,7 +581,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Discovery Engine Collections.Engines.Controls. Registered at `@swamp/gcp/discoveryengine/collections-engines-controls`. */
 export const model = {
   type: "@swamp/gcp/discoveryengine/collections-engines-controls",
-  version: "2026.11.13.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -709,6 +733,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.03.1",
+      description: "Added: onewaySynonymsAction",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -745,6 +774,9 @@ export const model = {
           body["filterAction"] = g["filterAction"];
         }
         if (g["name"] !== undefined) body["name"] = g["name"];
+        if (g["onewaySynonymsAction"] !== undefined) {
+          body["onewaySynonymsAction"] = g["onewaySynonymsAction"];
+        }
         if (g["promoteAction"] !== undefined) {
           body["promoteAction"] = g["promoteAction"];
         }
@@ -878,6 +910,9 @@ export const model = {
         }
         if (g["filterAction"] !== undefined) {
           body["filterAction"] = g["filterAction"];
+        }
+        if (g["onewaySynonymsAction"] !== undefined) {
+          body["onewaySynonymsAction"] = g["onewaySynonymsAction"];
         }
         if (g["promoteAction"] !== undefined) {
           body["promoteAction"] = g["promoteAction"];

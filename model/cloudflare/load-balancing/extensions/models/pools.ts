@@ -77,10 +77,14 @@ const GlobalArgsSchema = z.object({
   load_shedding: z.object({
     default_percent: z.number().min(0).max(100).optional(),
     default_policy: z.enum(["random", "hash"]).optional(),
+    mode: z.enum(["dynamic"]).optional(),
+    scaling_factor: z.number().min(0).optional(),
     session_percent: z.number().min(0).max(100).optional(),
     session_policy: z.enum(["hash"]).optional(),
-  }).describe("Configures load shedding policies and percentages for the pool.")
-    .optional(),
+    target_load: z.number().min(0).optional(),
+  }).describe(
+    "Configures load shedding policies and percentages for the pool. When mode is omitted, default_percent and session_percent set a fixed percentage of traffic to shed, and target_load and scaling_factor cannot be set. When mode is dynamic, traffic is shed based on load reported by the pool's origins, using target_load and scaling_factor. In that case default_percent and session_percent must be 0 or omitted, session_policy cannot be set, and default_policy must be random or omitted.",
+  ).optional(),
   longitude: z.number().describe(
     "The longitude of the data center containing the origins used in this pool in decimal degrees. If this is set, latitude must also be set.",
   ).optional(),
@@ -162,8 +166,11 @@ const ResourceSchema = z.object({
   load_shedding: z.object({
     default_percent: z.number().optional(),
     default_policy: z.string().optional(),
+    mode: z.string().optional(),
+    scaling_factor: z.number().optional(),
     session_percent: z.number().optional(),
     session_policy: z.string().optional(),
+    target_load: z.number().optional(),
   }).optional(),
   longitude: z.number().optional(),
   minimum_origins: z.number().optional(),
@@ -232,8 +239,11 @@ const InputsSchema = z.object({
   load_shedding: z.object({
     default_percent: z.number().min(0).max(100).optional(),
     default_policy: z.enum(["random", "hash"]).optional(),
+    mode: z.enum(["dynamic"]).optional(),
+    scaling_factor: z.number().min(0).optional(),
     session_percent: z.number().min(0).max(100).optional(),
     session_policy: z.enum(["hash"]).optional(),
+    target_load: z.number().min(0).optional(),
   }).optional(),
   longitude: z.number().optional(),
   minimum_origins: z.number().int().optional(),
@@ -281,7 +291,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Pools. Registered at `@swamp/cloudflare/load-balancing/pools`. */
 export const model = {
   type: "@swamp/cloudflare/load-balancing/pools",
-  version: "2026.11.04.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -341,6 +351,11 @@ export const model = {
     {
       toVersion: "2026.11.04.1",
       description: "Added: networks",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -132,15 +132,7 @@ const SloAlertConditionSchema = z.object({
 });
 
 const SloEvaluationSchema = z.object({
-  IntervalSeconds: z.union([
-    z.literal(60),
-    z.literal(120),
-    z.literal(300),
-    z.literal(600),
-    z.literal(900),
-    z.literal(1800),
-    z.literal(3600),
-  ]).describe(
+  IntervalSeconds: z.number().int().describe(
     "The time between evaluations, in seconds. Valid values: 60, 120, 300, 600, 900, 1800, 3600.",
   ),
   PendingDurationSeconds: z.number().int().describe(
@@ -414,10 +406,15 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudWatch Alert. Registered at `@swamp/aws/cloudwatch/alert`. */
 export const model = {
   type: "@swamp/aws/cloudwatch/alert",
-  version: "2026.11.27.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.11.27.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

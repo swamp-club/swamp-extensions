@@ -398,6 +398,20 @@ const GlobalArgsSchema = z.object({
       airflowConfigOverrides: z.record(z.string(), z.string()).describe(
         'Optional. Apache Airflow configuration properties to override. Property keys contain the section and property names, separated by a hyphen, for example "core-dags_are_paused_at_creation". Section names must not contain hyphens ("-"), opening square brackets ("["), or closing square brackets ("]"). The property name must not be empty and must not contain an equals sign ("=") or semicolon (";"). Section and property names must not contain a period ("."). Apache Airflow configuration property names must be written in [snake_case](https://en.wikipedia.org/wiki/Snake_case). Property values can contain any character, and can be written in any lower/upper case format. Certain Apache Airflow configuration property values are [blocked](/composer/docs/concepts/airflow-configurations), and cannot be overridden.',
       ).optional(),
+      airflowRbacConfig: z.object({
+        bindings: z.array(z.object({
+          members: z.unknown().describe(
+            "Required. Specifies the identities to which the role is granted. Each identity has one of the following forms: * `user:{email}`: the email address of a user account. For example, `user:alice@example.com`. * `group:{email}`: the email address of a group. For example, `group:admins@example.com`. * `serviceAccount:{email}`: the email address of a service account. For example, `serviceAccount:my-sa@my-project.iam.gserviceaccount.com`. * `principal://iam.googleapis.com/locations/global/workforcePools/{pool_id}/subject/{subject_attribute_value}`: a single identity in a workforce identity pool. Each `user:`, `group:`, or `serviceAccount:` identity must exist when it is added, and its prefix must match its type. All bindings together can list at most 1000 members, counting repetitions, and at most 50 distinct groups.",
+          ).optional(),
+          role: z.unknown().describe(
+            "Required. Specifies the name of the Airflow role.",
+          ).optional(),
+        })).describe(
+          "Required. Binds the identities (users, groups, service accounts, and workforce identity pool principals) to the Airflow roles. Must contain at least one binding.",
+        ).optional(),
+      }).describe(
+        "Optional. The Airflow Role-Based Access Control (RBAC) configuration.",
+      ).optional(),
       auditLogsReplicationMode: z.enum([
         "AUDIT_LOGS_REPLICATION_MODE_UNSPECIFIED",
         "AUDIT_LOGS_REPLICATION_DISABLED",
@@ -658,6 +672,14 @@ const StateSchema = z.object({
     resilienceMode: z.string(),
     softwareConfig: z.object({
       airflowConfigOverrides: z.record(z.string(), z.unknown()),
+      airflowRbacConfig: z.object({
+        bindings: z.array(
+          z.object({
+            members: z.unknown(),
+            role: z.unknown(),
+          }).partial(),
+        ),
+      }).partial(),
       auditLogsReplicationMode: z.string(),
       cloudDataLineageIntegration: z.object({
         enabled: z.boolean(),
@@ -988,6 +1010,20 @@ const InputsSchema = z.object({
       airflowConfigOverrides: z.record(z.string(), z.string()).describe(
         'Optional. Apache Airflow configuration properties to override. Property keys contain the section and property names, separated by a hyphen, for example "core-dags_are_paused_at_creation". Section names must not contain hyphens ("-"), opening square brackets ("["), or closing square brackets ("]"). The property name must not be empty and must not contain an equals sign ("=") or semicolon (";"). Section and property names must not contain a period ("."). Apache Airflow configuration property names must be written in [snake_case](https://en.wikipedia.org/wiki/Snake_case). Property values can contain any character, and can be written in any lower/upper case format. Certain Apache Airflow configuration property values are [blocked](/composer/docs/concepts/airflow-configurations), and cannot be overridden.',
       ).optional(),
+      airflowRbacConfig: z.object({
+        bindings: z.array(z.object({
+          members: z.unknown().describe(
+            "Required. Specifies the identities to which the role is granted. Each identity has one of the following forms: * `user:{email}`: the email address of a user account. For example, `user:alice@example.com`. * `group:{email}`: the email address of a group. For example, `group:admins@example.com`. * `serviceAccount:{email}`: the email address of a service account. For example, `serviceAccount:my-sa@my-project.iam.gserviceaccount.com`. * `principal://iam.googleapis.com/locations/global/workforcePools/{pool_id}/subject/{subject_attribute_value}`: a single identity in a workforce identity pool. Each `user:`, `group:`, or `serviceAccount:` identity must exist when it is added, and its prefix must match its type. All bindings together can list at most 1000 members, counting repetitions, and at most 50 distinct groups.",
+          ).optional(),
+          role: z.unknown().describe(
+            "Required. Specifies the name of the Airflow role.",
+          ).optional(),
+        })).describe(
+          "Required. Binds the identities (users, groups, service accounts, and workforce identity pool principals) to the Airflow roles. Must contain at least one binding.",
+        ).optional(),
+      }).describe(
+        "Optional. The Airflow Role-Based Access Control (RBAC) configuration.",
+      ).optional(),
       auditLogsReplicationMode: z.enum([
         "AUDIT_LOGS_REPLICATION_MODE_UNSPECIFIED",
         "AUDIT_LOGS_REPLICATION_DISABLED",
@@ -1185,7 +1221,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Composer Environments. Registered at `@swamp/gcp/composer/environments`. */
 export const model = {
   type: "@swamp/gcp/composer/environments",
-  version: "2026.11.13.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1364,6 +1400,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1957,6 +1998,7 @@ export const model = {
       description: "load snapshot",
       arguments: z.object({
         skipAirflowOverridesSetting: z.any().optional(),
+        skipAirflowRbacConfigSetting: z.any().optional(),
         skipEnvironmentVariablesSetting: z.any().optional(),
         skipGcsDataCopying: z.any().optional(),
         skipPypiPackagesInstallation: z.any().optional(),
@@ -1987,6 +2029,10 @@ export const model = {
         if (args["skipAirflowOverridesSetting"] !== undefined) {
           body["skipAirflowOverridesSetting"] =
             args["skipAirflowOverridesSetting"];
+        }
+        if (args["skipAirflowRbacConfigSetting"] !== undefined) {
+          body["skipAirflowRbacConfigSetting"] =
+            args["skipAirflowRbacConfigSetting"];
         }
         if (args["skipEnvironmentVariablesSetting"] !== undefined) {
           body["skipEnvironmentVariablesSetting"] =

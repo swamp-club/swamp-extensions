@@ -684,7 +684,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Discovery Engine Collections.Engines.ServingConfigs. Registered at `@swamp/gcp/discoveryengine/collections-engines-servingconfigs`. */
 export const model = {
   type: "@swamp/gcp/discoveryengine/collections-engines-servingconfigs",
-  version: "2026.11.13.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -873,6 +873,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1297,6 +1302,7 @@ export const model = {
         safetySpec: z.any().optional(),
         searchSpec: z.any().optional(),
         session: z.any().optional(),
+        userInfo: z.any().optional(),
         userLabels: z.any().optional(),
         userPseudoId: z.any().optional(),
       }),
@@ -1348,6 +1354,7 @@ export const model = {
           body["searchSpec"] = args["searchSpec"];
         }
         if (args["session"] !== undefined) body["session"] = args["session"];
+        if (args["userInfo"] !== undefined) body["userInfo"] = args["userInfo"];
         if (args["userLabels"] !== undefined) {
           body["userLabels"] = args["userLabels"];
         }
@@ -1469,6 +1476,7 @@ export const model = {
         params: z.any().optional(),
         query: z.any().optional(),
         queryExpansionSpec: z.any().optional(),
+        queryKnowledgeEnhancement: z.any().optional(),
         rankingExpression: z.any().optional(),
         rankingExpressionBackend: z.any().optional(),
         relevanceFilterSpec: z.any().optional(),
@@ -1562,6 +1570,9 @@ export const model = {
         if (args["query"] !== undefined) body["query"] = args["query"];
         if (args["queryExpansionSpec"] !== undefined) {
           body["queryExpansionSpec"] = args["queryExpansionSpec"];
+        }
+        if (args["queryKnowledgeEnhancement"] !== undefined) {
+          body["queryKnowledgeEnhancement"] = args["queryKnowledgeEnhancement"];
         }
         if (args["rankingExpression"] !== undefined) {
           body["rankingExpression"] = args["rankingExpression"];
@@ -1650,6 +1661,7 @@ export const model = {
         params: z.any().optional(),
         query: z.any().optional(),
         queryExpansionSpec: z.any().optional(),
+        queryKnowledgeEnhancement: z.any().optional(),
         rankingExpression: z.any().optional(),
         rankingExpressionBackend: z.any().optional(),
         relevanceFilterSpec: z.any().optional(),
@@ -1744,6 +1756,9 @@ export const model = {
         if (args["queryExpansionSpec"] !== undefined) {
           body["queryExpansionSpec"] = args["queryExpansionSpec"];
         }
+        if (args["queryKnowledgeEnhancement"] !== undefined) {
+          body["queryKnowledgeEnhancement"] = args["queryKnowledgeEnhancement"];
+        }
         if (args["rankingExpression"] !== undefined) {
           body["rankingExpression"] = args["rankingExpression"];
         }
@@ -1817,6 +1832,7 @@ export const model = {
         safetySpec: z.any().optional(),
         searchSpec: z.any().optional(),
         session: z.any().optional(),
+        userInfo: z.any().optional(),
         userLabels: z.any().optional(),
         userPseudoId: z.any().optional(),
       }),
@@ -1868,6 +1884,7 @@ export const model = {
           body["searchSpec"] = args["searchSpec"];
         }
         if (args["session"] !== undefined) body["session"] = args["session"];
+        if (args["userInfo"] !== undefined) body["userInfo"] = args["userInfo"];
         if (args["userLabels"] !== undefined) {
           body["userLabels"] = args["userLabels"];
         }

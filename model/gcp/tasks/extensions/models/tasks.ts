@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Google Tasks Tasks.
  *
- * Returns the specified task.
+ * A task in a task list.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -327,7 +327,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Tasks Tasks. Registered at `@swamp/gcp/tasks/tasks`. */
 export const model = {
   type: "@swamp/gcp/tasks/tasks",
-  version: "2026.11.13.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -492,12 +492,17 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.03.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "Returns the specified task.",
+      description: "A task in a task list.",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,

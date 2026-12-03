@@ -109,6 +109,9 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   name: z.string().describe("The name of the application.").optional(),
   oauth_configuration: z.object({
+    device_authorization: z.object({
+      enabled: z.boolean().optional(),
+    }).optional(),
     dynamic_client_registration: z.object({
       allow_any_on_localhost: z.boolean().optional(),
       allow_any_on_loopback: z.boolean().optional(),
@@ -1041,6 +1044,9 @@ const ResourceSchema = z.object({
     domain: z.string().optional(),
     name: z.string().optional(),
     oauth_configuration: z.object({
+      device_authorization: z.object({
+        enabled: z.boolean().optional(),
+      }).optional(),
       dynamic_client_registration: z.object({
         allow_any_on_localhost: z.boolean().optional(),
         allow_any_on_loopback: z.boolean().optional(),
@@ -1843,6 +1849,9 @@ const InputsSchema = z.object({
   domain: z.string().optional(),
   name: z.string().optional(),
   oauth_configuration: z.object({
+    device_authorization: z.object({
+      enabled: z.boolean().optional(),
+    }).optional(),
     dynamic_client_registration: z.object({
       allow_any_on_localhost: z.boolean().optional(),
       allow_any_on_loopback: z.boolean().optional(),
@@ -2655,7 +2664,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Apps. Registered at `@swamp/cloudflare/access/apps`. */
 export const model = {
   type: "@swamp/cloudflare/access/apps",
-  version: "2026.11.16.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -2771,6 +2780,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: result.saas_app.client_secret, result.scim_config.authentication.client_secret, result.scim_config.authentication.password, result.scim_config.authentication.token, result.scim_config.authentication[].client_secret, result.scim_config.authentication[].password, result.scim_config.authentication[].token, saas_app.client_secret, scim_config.authentication.client_secret, scim_config.authentication.password, scim_config.authentication.token, scim_config.authentication[].client_secret, scim_config.authentication[].password, scim_config.authentication[].token. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

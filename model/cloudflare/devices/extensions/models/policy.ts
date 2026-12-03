@@ -48,6 +48,12 @@ const GlobalArgsSchema = z.object({
   allowed_to_leave: z.boolean().describe(
     "Whether to allow devices to leave the organization.",
   ).optional(),
+  always_exclude: z.array(z.record(z.string(), z.unknown())).describe(
+    "Deprecated and unused. This field is ignored by the server.",
+  ).optional(),
+  always_include: z.array(z.record(z.string(), z.unknown())).describe(
+    "Deprecated and unused. This field is ignored by the server.",
+  ).optional(),
   auto_connect: z.number().describe(
     "The amount of time in seconds to reconnect after having been disabled.",
   ).optional(),
@@ -124,6 +130,9 @@ const GlobalArgsSchema = z.object({
   precedence: z.number().describe(
     "The precedence of the policy. Lower values indicate higher precedence. Policies will be evaluated in ascending order of this field.",
   ).optional(),
+  profile_type: z.enum(["warp", "browser_extension"]).describe(
+    "The client type to which the device settings profile applies. This field is set when the profile is created, cannot be changed, and is ignored on updates.",
+  ).optional(),
   register_interface_ip_with_dns: z.boolean().describe(
     "Determines if the operating system will register WARP's local interface IP with your on-premises DNS server.",
   ).optional(),
@@ -134,6 +143,9 @@ const GlobalArgsSchema = z.object({
     mode: z.string().optional(),
     port: z.number().optional(),
   }).optional(),
+  speed_test_settings: z.record(z.string(), z.unknown()).describe(
+    "Deprecated and unused. This field is ignored by the server.",
+  ).optional(),
   support_url: z.string().describe(
     "The URL to launch when the Send Feedback button is clicked.",
   ).optional(),
@@ -155,9 +167,6 @@ const GlobalArgsSchema = z.object({
     dns_server: z.array(z.string()).optional(),
     suffix: z.string(),
   })).optional(),
-  profile_type: z.enum(["warp", "browser_extension"]).describe(
-    "The client type to which the device settings profile applies. This field is set when the profile is created and cannot be changed.",
-  ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -249,6 +258,8 @@ const InputsSchema = z.object({
   allow_mode_switch: z.boolean().optional(),
   allow_updates: z.boolean().optional(),
   allowed_to_leave: z.boolean().optional(),
+  always_exclude: z.array(z.record(z.string(), z.unknown())).optional(),
+  always_include: z.array(z.record(z.string(), z.unknown())).optional(),
   auto_connect: z.number().optional(),
   browser_extension_config: z.object({
     proxy_control: z.enum(["unlocked", "locked"]),
@@ -289,12 +300,14 @@ const InputsSchema = z.object({
   match: z.string().max(10000).optional(),
   name: z.string().max(100).optional(),
   precedence: z.number().optional(),
+  profile_type: z.enum(["warp", "browser_extension"]).optional(),
   register_interface_ip_with_dns: z.boolean().optional(),
   sccm_vpn_boundary_support: z.boolean().optional(),
   service_mode_v2: z.object({
     mode: z.string().optional(),
     port: z.number().optional(),
   }).optional(),
+  speed_test_settings: z.record(z.string(), z.unknown()).optional(),
   support_url: z.string().optional(),
   switch_locked: z.boolean().optional(),
   tunnel_protocol: z.string().optional(),
@@ -308,7 +321,6 @@ const InputsSchema = z.object({
     dns_server: z.array(z.string()).optional(),
     suffix: z.string(),
   })).optional(),
-  profile_type: z.enum(["warp", "browser_extension"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -317,7 +329,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Policy. Registered at `@swamp/cloudflare/devices/policy`. */
 export const model = {
   type: "@swamp/cloudflare/devices/policy",
-  version: "2026.11.12.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -419,6 +431,11 @@ export const model = {
       description: "Added: fallback_domains",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.03.1",
+      description: "Added: always_exclude, always_include, speed_test_settings",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -460,6 +477,12 @@ export const model = {
         if (g.allow_updates !== undefined) body.allow_updates = g.allow_updates;
         if (g.allowed_to_leave !== undefined) {
           body.allowed_to_leave = g.allowed_to_leave;
+        }
+        if (g.always_exclude !== undefined) {
+          body.always_exclude = g.always_exclude;
+        }
+        if (g.always_include !== undefined) {
+          body.always_include = g.always_include;
         }
         if (g.auto_connect !== undefined) body.auto_connect = g.auto_connect;
         if (g.browser_extension_config !== undefined) {
@@ -512,6 +535,9 @@ export const model = {
         }
         if (g.service_mode_v2 !== undefined) {
           body.service_mode_v2 = g.service_mode_v2;
+        }
+        if (g.speed_test_settings !== undefined) {
+          body.speed_test_settings = g.speed_test_settings;
         }
         if (g.support_url !== undefined) body.support_url = g.support_url;
         if (g.switch_locked !== undefined) body.switch_locked = g.switch_locked;
@@ -632,6 +658,9 @@ export const model = {
         if (g.precedence !== undefined) {
           filters.push(["precedence", String(g.precedence)]);
         }
+        if (g.profile_type !== undefined) {
+          filters.push(["profile_type", String(g.profile_type)]);
+        }
         if (g.register_interface_ip_with_dns !== undefined) {
           filters.push([
             "register_interface_ip_with_dns",
@@ -658,9 +687,6 @@ export const model = {
             "uninstall_protection",
             String(g.uninstall_protection),
           ]);
-        }
-        if (g.profile_type !== undefined) {
-          filters.push(["profile_type", String(g.profile_type)]);
         }
         if (filters.length === 0) {
           throw new Error(
@@ -789,6 +815,12 @@ export const model = {
         if (g.allowed_to_leave !== undefined) {
           body.allowed_to_leave = g.allowed_to_leave;
         }
+        if (g.always_exclude !== undefined) {
+          body.always_exclude = g.always_exclude;
+        }
+        if (g.always_include !== undefined) {
+          body.always_include = g.always_include;
+        }
         if (g.auto_connect !== undefined) body.auto_connect = g.auto_connect;
         if (g.browser_extension_config !== undefined) {
           body.browser_extension_config = g.browser_extension_config;
@@ -827,6 +859,7 @@ export const model = {
         if (g.match !== undefined) body.match = g.match;
         if (g.name !== undefined) body.name = g.name;
         if (g.precedence !== undefined) body.precedence = g.precedence;
+        if (g.profile_type !== undefined) body.profile_type = g.profile_type;
         if (g.register_interface_ip_with_dns !== undefined) {
           body.register_interface_ip_with_dns =
             g.register_interface_ip_with_dns;
@@ -836,6 +869,9 @@ export const model = {
         }
         if (g.service_mode_v2 !== undefined) {
           body.service_mode_v2 = g.service_mode_v2;
+        }
+        if (g.speed_test_settings !== undefined) {
+          body.speed_test_settings = g.speed_test_settings;
         }
         if (g.support_url !== undefined) body.support_url = g.support_url;
         if (g.switch_locked !== undefined) body.switch_locked = g.switch_locked;

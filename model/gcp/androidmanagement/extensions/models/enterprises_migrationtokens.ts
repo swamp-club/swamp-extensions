@@ -147,7 +147,7 @@ const GlobalArgsSchema = z.object({
     "Input only. The time that this migration token is valid for. This is input-only, and for returning a migration token the server will populate the expireTime field. This can be at most seven days. The default is seven days.",
   ).optional(),
   userId: z.string().describe(
-    "Required. Immutable. The user id of the Managed Google Play account on the device, as in the Play EMM API. This corresponds to the userId parameter in Play EMM API's Devices.get (https://developers.google.com/android/work/play/emm-api/v1/devices/get#parameters) call.",
+    "Required. Immutable. The user ID of the account on the device, as in the Play EMM API. This is either a managed Google Play Account (https://developers.google.com/android/work/terminology#managed_google_play_account), for devices belonging to a managed Google Play Accounts enterprise, or a managed Google Account (https://developers.google.com/android/work/terminology#managed_google_account), for devices belonging to a managed Google domain. This corresponds to the userId parameter in Play EMM API's Devices.get (https://developers.google.com/android/work/play/emm-api/v1/devices/get#parameters) call. For a managed Google Account, the user ID can be looked up by email address using Play EMM API's Users.list (https://developers.google.com/android/work/play/emm-api/v1/users/list) call.",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -202,7 +202,7 @@ const InputsSchema = z.object({
     "Input only. The time that this migration token is valid for. This is input-only, and for returning a migration token the server will populate the expireTime field. This can be at most seven days. The default is seven days.",
   ).optional(),
   userId: z.string().describe(
-    "Required. Immutable. The user id of the Managed Google Play account on the device, as in the Play EMM API. This corresponds to the userId parameter in Play EMM API's Devices.get (https://developers.google.com/android/work/play/emm-api/v1/devices/get#parameters) call.",
+    "Required. Immutable. The user ID of the account on the device, as in the Play EMM API. This is either a managed Google Play Account (https://developers.google.com/android/work/terminology#managed_google_play_account), for devices belonging to a managed Google Play Accounts enterprise, or a managed Google Account (https://developers.google.com/android/work/terminology#managed_google_account), for devices belonging to a managed Google domain. This corresponds to the userId parameter in Play EMM API's Devices.get (https://developers.google.com/android/work/play/emm-api/v1/devices/get#parameters) call. For a managed Google Account, the user ID can be looked up by email address using Play EMM API's Users.list (https://developers.google.com/android/work/play/emm-api/v1/users/list) call.",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -235,7 +235,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Android Management Enterprises.MigrationTokens. Registered at `@swamp/gcp/androidmanagement/enterprises-migrationtokens`. */
 export const model = {
   type: "@swamp/gcp/androidmanagement/enterprises-migrationtokens",
-  version: "2026.11.13.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -364,6 +364,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

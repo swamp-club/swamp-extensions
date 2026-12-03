@@ -242,8 +242,9 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       })).describe("Optional. Members who may use the feature.").optional(),
       defaultAccess: z.enum(["DEFAULT_ACCESS_UNSPECIFIED", "ALLOW", "DENY"])
-        .describe("Optional. Access for users who match neither list.")
-        .optional(),
+        .describe(
+          "Optional. Access for users who match neither list. If unset, a policy with `allowed_members` denies everyone else, and a policy with only `denied_members` allows everyone else.",
+        ).optional(),
       deniedMembers: z.array(z.object({
         displayName: z.string().describe(
           "Optional. Label shown in the console. Never used for evaluation.",
@@ -658,8 +659,9 @@ const InputsSchema = z.object({
         ).optional(),
       })).describe("Optional. Members who may use the feature.").optional(),
       defaultAccess: z.enum(["DEFAULT_ACCESS_UNSPECIFIED", "ALLOW", "DENY"])
-        .describe("Optional. Access for users who match neither list.")
-        .optional(),
+        .describe(
+          "Optional. Access for users who match neither list. If unset, a policy with `allowed_members` denies everyone else, and a policy with only `denied_members` allows everyone else.",
+        ).optional(),
       deniedMembers: z.array(z.object({
         displayName: z.string().describe(
           "Optional. Label shown in the console. Never used for evaluation.",
@@ -904,7 +906,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Discovery Engine Collections.Engines. Registered at `@swamp/gcp/discoveryengine/collections-engines`. */
 export const model = {
   type: "@swamp/gcp/discoveryengine/collections-engines",
-  version: "2026.11.13.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1225,6 +1227,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

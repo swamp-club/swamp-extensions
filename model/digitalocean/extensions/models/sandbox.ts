@@ -41,10 +41,21 @@ const GlobalArgsSchema = z.object({
     "The size of the sandbox, as a size slug. It must be an enabled size.",
   ).optional(),
   allow_internet_access: z.boolean().describe(
-    "Let the sandbox reach the internet. When unset or true, egress is unrestricted. When false, the sandbox can reach only the platform file-transfer host. Allow-lists of hosts and IPs are not part of this contract yet.",
+    "Let the sandbox reach the internet. When unset or true and `network` is omitted, egress is unrestricted. When false and `network` is omitted, the sandbox can reach only the platform file-transfer host. It cannot be false when `network.allow_hosts`, `network.allow_ips`, or `network.vpc_uuid` is set.",
   ).optional(),
   env_vars: z.record(z.string(), z.unknown()).describe(
     "Environment variables for the sandbox. The values are secrets.",
+  ).optional(),
+  restore_from_snapshot_id: z.string().describe(
+    "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
+  ).optional(),
+  network: z.object({
+    allow_hosts: z.array(z.string()).optional(),
+    allow_ips: z.array(z.string()).optional(),
+    vpc_uuid: z.string().optional(),
+    subnet_uuid: z.string().optional(),
+  }).describe(
+    "Create-time egress for a sandbox: optional forward-proxy allow lists and an optional customer VPC attachment. It is applied when the sandbox is created and is not returned when you get the sandbox. There is no way to change it afterward. When `network` is set, at least one of `allow_hosts`, `allow_ips`, or `vpc_uuid` is required.",
   ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -67,13 +78,27 @@ const InputsSchema = z.object({
   size_slug: z.string().optional(),
   allow_internet_access: z.boolean().optional(),
   env_vars: z.record(z.string(), z.unknown()).optional(),
+  restore_from_snapshot_id: z.string().optional(),
+  network: z.object({
+    allow_hosts: z.array(z.string()).optional(),
+    allow_ips: z.array(z.string()).optional(),
+    vpc_uuid: z.string().optional(),
+    subnet_uuid: z.string().optional(),
+  }).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.11.28.1",
+  version: "2026.12.03.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.03.1",
+      description: "Added: restore_from_snapshot_id, network",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -109,6 +134,10 @@ export const model = {
           body.allow_internet_access = g.allow_internet_access;
         }
         if (g.env_vars !== undefined) body.env_vars = g.env_vars;
+        if (g.restore_from_snapshot_id !== undefined) {
+          body.restore_from_snapshot_id = g.restore_from_snapshot_id;
+        }
+        if (g.network !== undefined) body.network = g.network;
         const result = await create(
           "/v2/sandboxes",
           body,

@@ -51,6 +51,18 @@ const NatGatewayMappingSchema = z.object({
   NatGatewayId: z.string().describe("The unique identifier of a NAT gateway."),
 });
 
+const NatGatewayCreateMappingSchema = z.object({
+  SubnetId: z.string().describe(
+    "The unique identifier of the subnet that Network Firewall creates the NAT gateway in. This must be a public subnet with a route to an internet gateway.",
+  ),
+  AllocationIds: z.array(z.string()).describe(
+    "The allocation IDs of the Elastic IP addresses to assign to the NAT gateway. At least one is required.",
+  ),
+  PrivateIps: z.array(z.string()).describe(
+    "The private IPv4 addresses for the NAT gateway, from the NAT subnet's range. Specify one for each Elastic IP in AllocationIds.",
+  ).optional(),
+});
+
 const ListenerPropertySchema = z.object({
   Port: z.number().int().describe(
     "The port the proxy listener accepts traffic on.",
@@ -76,6 +88,12 @@ const AvailabilityZoneMappingStateSchema = z.object({
 
 const NatGatewayMappingStateSchema = z.object({
   NatGatewayId: z.string(),
+}).partial();
+
+const NatGatewayCreateMappingStateSchema = z.object({
+  SubnetId: z.string(),
+  AllocationIds: z.array(z.string()),
+  PrivateIps: z.array(z.string()),
 }).partial();
 
 const ListenerPropertyStateSchema = z.object({
@@ -123,10 +141,19 @@ const GlobalArgsSchema = z.object({
     "The types of analysis to enable for the firewall. Can be TLS_SNI, HTTP_HOST, or both.",
   ).optional(),
   NoSourcePreservation: z.boolean().describe(
-    "Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.",
+    "Deprecated. You don't need to specify this property: a firewall that you create with VpcEndpoint and NatGatewayCreateMappings is a proxy-mode firewall. Network Firewall still accepts true, and returns true for a proxy-mode firewall. You can't change this setting after you create the firewall.",
   ).optional(),
   NatGatewayMappings: z.array(NatGatewayMappingSchema).describe(
-    "The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.",
+    "Deprecated. Attaching an existing NAT gateway to a proxy-mode firewall is no longer supported; use NatGatewayCreateMappings so that Network Firewall creates the NAT gateway. A template that sets this property fails.",
+  ).optional(),
+  NatGatewayCreateMappings: z.array(NatGatewayCreateMappingSchema).describe(
+    "NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves. Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.",
+  ).optional(),
+  DeleteAssociatedNatGateways: z.boolean().describe(
+    "Whether deleting a proxy-mode firewall also deletes the NAT gateways that Network Firewall created for it from NatGatewayCreateMappings. Defaults to true. Set to false to keep the NAT gateways; they are released from the firewall and keep working as regular NAT gateways. Elastic IP addresses are never released. NAT gateways that Network Firewall did not create are never deleted. Ignored for a firewall that preserves source IP addresses. This property is write-only.",
+  ).optional(),
+  TransparentFilteringNatScope: z.enum(["NAT_ALL", "NAT_NONE"]).describe(
+    "For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it. NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.",
   ).optional(),
   ProxySettings: z.object({
     ListenerProperties: z.array(ListenerPropertySchema).optional(),
@@ -139,7 +166,7 @@ const GlobalArgsSchema = z.object({
       .optional(),
     SubnetMappings: z.array(SubnetMappingSchema).optional(),
   }).describe(
-    "The VPC and subnets for a proxy-mode firewall's endpoint. Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.",
+    "The VPC and endpoint subnets for a proxy-mode firewall. To create a proxy-mode firewall, provide this and NatGatewayCreateMappings instead of the top-level VpcId and SubnetMappings. VpcId can't be changed after creation. To add an Availability Zone, add an endpoint subnet in that zone here together with a matching NatGatewayCreateMappings entry; to remove an Availability Zone, remove its endpoint subnet.",
   ).optional(),
   Tags: z.array(TagSchema).optional(),
 });
@@ -164,6 +191,10 @@ const StateSchema = z.object({
   EnabledAnalysisTypes: z.array(z.string()).optional(),
   NoSourcePreservation: z.boolean().optional(),
   NatGatewayMappings: z.array(NatGatewayMappingStateSchema).optional(),
+  NatGatewayCreateMappings: z.array(NatGatewayCreateMappingStateSchema)
+    .optional(),
+  DeleteAssociatedNatGateways: z.boolean().optional(),
+  TransparentFilteringNatScope: z.string().optional(),
   ProxySettings: z.object({
     ListenerProperties: z.array(ListenerPropertyStateSchema),
   }).partial().optional(),
@@ -202,10 +233,19 @@ const InputsSchema = z.object({
     "The types of analysis to enable for the firewall. Can be TLS_SNI, HTTP_HOST, or both.",
   ).optional(),
   NoSourcePreservation: z.boolean().describe(
-    "Indicates whether the firewall operates in proxy mode, where the source IP address of traffic is not preserved. When true, specify NatGatewayMappings and VpcEndpoint instead of the top-level VpcId and SubnetMappings. You can't change this setting after you create the firewall.",
+    "Deprecated. You don't need to specify this property: a firewall that you create with VpcEndpoint and NatGatewayCreateMappings is a proxy-mode firewall. Network Firewall still accepts true, and returns true for a proxy-mode firewall. You can't change this setting after you create the firewall.",
   ).optional(),
   NatGatewayMappings: z.array(NatGatewayMappingSchema).describe(
-    "The NAT gateways that the firewall proxies egress traffic through when NoSourcePreservation is true.",
+    "Deprecated. Attaching an existing NAT gateway to a proxy-mode firewall is no longer supported; use NatGatewayCreateMappings so that Network Firewall creates the NAT gateway. A template that sets this property fails.",
+  ).optional(),
+  NatGatewayCreateMappings: z.array(NatGatewayCreateMappingSchema).describe(
+    "NAT gateways for Network Firewall to create and manage for a proxy-mode firewall, one per Availability Zone the firewall serves. Network Firewall creates each NAT gateway in the given subnet with the given Elastic IPs. To expand the firewall into a new Availability Zone, add an endpoint subnet in that zone to VpcEndpoint.SubnetMappings and a matching entry here. This property is write-only: Network Firewall does not return it.",
+  ).optional(),
+  DeleteAssociatedNatGateways: z.boolean().describe(
+    "Whether deleting a proxy-mode firewall also deletes the NAT gateways that Network Firewall created for it from NatGatewayCreateMappings. Defaults to true. Set to false to keep the NAT gateways; they are released from the firewall and keep working as regular NAT gateways. Elastic IP addresses are never released. NAT gateways that Network Firewall did not create are never deleted. Ignored for a firewall that preserves source IP addresses. This property is write-only.",
+  ).optional(),
+  TransparentFilteringNatScope: z.enum(["NAT_ALL", "NAT_NONE"]).describe(
+    "For a proxy-mode firewall, how Network Firewall handles traffic that isn't sent to the proxy (transparent traffic) after inspecting it. NAT_ALL sends it out through the firewall's NAT gateway, translating its source address. NAT_NONE returns it to the network without translation. If you don't specify it for a proxy-mode firewall, Network Firewall uses NAT_ALL. You can't change this setting after you create the firewall.",
   ).optional(),
   ProxySettings: z.object({
     ListenerProperties: z.array(ListenerPropertySchema).optional(),
@@ -218,7 +258,7 @@ const InputsSchema = z.object({
       .optional(),
     SubnetMappings: z.array(SubnetMappingSchema).optional(),
   }).describe(
-    "The VPC and subnets for a proxy-mode firewall's endpoint. Provide this instead of the top-level VpcId and SubnetMappings when NoSourcePreservation is true.",
+    "The VPC and endpoint subnets for a proxy-mode firewall. To create a proxy-mode firewall, provide this and NatGatewayCreateMappings instead of the top-level VpcId and SubnetMappings. VpcId can't be changed after creation. To add an Availability Zone, add an endpoint subnet in that zone here together with a matching NatGatewayCreateMappings entry; to remove an Availability Zone, remove its endpoint subnet.",
   ).optional(),
   Tags: z.array(TagSchema).optional(),
 });
@@ -242,7 +282,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkFirewall Firewall. Registered at `@swamp/aws/networkfirewall/firewall`. */
 export const model = {
   type: "@swamp/aws/networkfirewall/firewall",
-  version: "2026.11.08.2",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -318,6 +358,12 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
+      description:
+        "Added: NatGatewayCreateMappings, DeleteAssociatedNatGateways, TransparentFilteringNatScope",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -439,8 +485,7 @@ export const model = {
             "VpcId",
             "FirewallName",
             "NoSourcePreservation",
-            "NatGatewayMappings",
-            "VpcEndpoint",
+            "TransparentFilteringNatScope",
           ],
           credentials,
         );

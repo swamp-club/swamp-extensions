@@ -97,10 +97,7 @@ const GlobalArgsSchema = z.object({
   tls: z.enum(["off", "flexible", "full", "strict"]).describe(
     "The type of TLS termination associated with the application.",
   ).optional(),
-  traffic_type: z.union([
-    z.enum(["direct", "http", "https", "worker"]),
-    z.string().max(0),
-  ]).describe(
+  traffic_type: z.enum(["direct", "http", "https", "worker"]).describe(
     'Determines how data travels from the edge to your origin. When set to "direct", Spectrum will send traffic directly to your origin, and the application\'s type is derived from the `protocol`. When set to "http" or "https", Spectrum will apply Cloudflare\'s HTTP/HTTPS features as it sends traffic to your origin, and the application type matches this property exactly. When set to "worker", traffic is sent to the Worker specified by `origin_worker_id`.',
   ).optional(),
   virtual_network_id: z.string().describe(
@@ -210,10 +207,7 @@ const InputsSchema = z.object({
   protocol: z.string().optional(),
   proxy_protocol: z.enum(["off", "v1", "v2", "simple"]).optional(),
   tls: z.enum(["off", "flexible", "full", "strict"]).optional(),
-  traffic_type: z.union([
-    z.enum(["direct", "http", "https", "worker"]),
-    z.string().max(0),
-  ]).optional(),
+  traffic_type: z.enum(["direct", "http", "https", "worker"]).optional(),
   virtual_network_id: z.string().optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -223,7 +217,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Apps. Registered at `@swamp/cloudflare/spectrum/apps`. */
 export const model = {
   type: "@swamp/cloudflare/spectrum/apps",
-  version: "2026.11.24.1",
+  version: "2026.12.03.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -318,6 +312,11 @@ export const model = {
     {
       toVersion: "2026.11.24.1",
       description: "Added: edge_alpn_protocols",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
