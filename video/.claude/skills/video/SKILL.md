@@ -5,9 +5,11 @@ description: >
   into a finished video, then change the cut by quoting what was said ("cut
   where I said ...", "don't speed up the part where ...", "keep the bit
   about ..."), fix captions, re-render, and write the YouTube description and
-  chapters. Use when the user names @swamp/video, a video-edit / video-recut /
-  video-describe workflow, an edit.txt next to a recording, or asks to cut,
-  speed up, slow down, caption or describe a screen recording.
+  chapters, and publish it to YouTube or stage it for ops to publish. Use when
+  the user names @swamp/video, a video-edit / video-recut / video-describe /
+  video-publish / video-stage workflow, an edit.txt next to a recording, or
+  asks to cut, speed up, slow down, caption, describe, stage or upload a
+  screen recording.
 ---
 
 # Editing videos with @swamp/video
@@ -159,6 +161,55 @@ For a joined video, `recordingPath` is the joined path (`<first>.joined`, or the
 `output` given to video-recut). Draft chapters take by take, from each take's
 own transcript and edit.txt stamps, and give each chapter `take`: the take name
 or its recording path (a chapter without one is in the first take).
+
+## Publishing it
+
+Publishing is outward-facing: run video-publish only when the user asks to
+upload, after they've read `youtube.txt`. Never pick `public` or `unlisted`
+yourself: left empty, a new upload is private and a re-run keeps the video's
+privacy.
+
+The `youtube` instance needs a Google OAuth client (see the README). The user
+runs `authorize` and consents in their own browser; never ask them to paste a
+client secret, token or code into chat. Secrets go in a vault with
+`swamp vault put`, typed by the user.
+
+```bash
+swamp workflow run @swamp/video/video-publish \
+  --input recordingPath=<path>   # privacyStatus, publishAt, playlistId, tags
+```
+
+The video goes up private; captions, thumbnail and playlist follow, and the
+privacy asked for is set last. A failure leaves it private, and running
+video-publish again finishes it. A re-run updates the same video; after a
+re-render it refuses until you pass `newUpload=true` (a new video; the old one
+is made private once the new one is up, never deleted, and the new one takes its
+privacy: tell the user). A skipped thumbnail means the channel isn't verified.
+`swamp data get youtube <take>` has the video id and URL.
+
+## Staging it for ops
+
+When the team publishes from ops, stage the take instead of running
+video-publish: it goes to a Cloud Storage bucket as a new version, and the ops
+workflow checks it, waits for approval and publishes it. Staging is
+outward-facing too: run it only when the user asks, after they've read
+`youtube.txt`.
+
+```bash
+swamp workflow run @swamp/video/video-stage \
+  --input recordingPath=<path> --input bucket=<bucket>   # slug, tags, playlistId
+```
+
+It needs the user's own Google credentials: if it says there are none, point
+them at the README's "Staging for ops" setup
+(`gcloud auth
+application-default login`, and Object Creator/Viewer on the
+bucket). Never ask for a key in chat. The slug defaults to the take name;
+staging again with the same slug updates the same YouTube video, and a
+re-rendered video becomes a new video with the old one made private. Tell the
+user the version and `gs://` address it prints, which
+`swamp data get video-stage <slug>` also has; that's what they hand to the ops
+workflow.
 
 ## Things to check before saying it's done
 

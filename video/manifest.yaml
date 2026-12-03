@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/video"
-version: "2026.12.02.1"
+version: "2026.12.03.1"
 license: "AGPL-3.0-or-later"
 visibility: private
 description: |
@@ -12,7 +12,11 @@ description: |
   card, music, soft and burned captions, credentials pixelated, loudness
   normalized and a thumbnail. A take can open cold: its first words play
   before the title card and music. Several takes can be joined into one
-  video, and the music bed can run under the whole of it.
+  video, and the music bed can run under the whole of it. When it's done,
+  publish it to YouTube: the video goes up private, then its captions,
+  thumbnail and playlist, and only then the privacy you asked for. Or stage
+  it in Cloud Storage as a new, immutable version for an ops workflow to
+  check, approve and publish.
 
   ## Behaviors
 
@@ -25,14 +29,21 @@ description: |
   - `@swamp/video/render`: the finished video, thumbnail and captions
   - `@swamp/video/describe`: YouTube title, description and chapters,
     for one take or a joined video
+  - `@swamp/video/youtube`: `authorize` once (OAuth, refresh token kept in
+    a vault), then `upload` a take, or `verify_staged` and `publish_staged`
+    a staged version; a re-run updates the same video, a new cut replaces it
+    and makes the old one private
+  - `@swamp/video/stage`: `stage` a described take in Cloud Storage as
+    `videos/<slug>/<version>/` with a manifest, create-only
   - `@swamp/video/presenter`, `@swamp/video/media`: per-person details and
     render settings, kept in your repo
 
   ## Workflows
 
   `@swamp/video/video-edit` (first cut of any recording),
-  `@swamp/video/video-recut` (re-render after edits, or join takes) and
-  `@swamp/video/video-describe`.
+  `@swamp/video/video-recut` (re-render after edits, or join takes),
+  `@swamp/video/video-describe`, `@swamp/video/video-publish` (upload to
+  YouTube) and `@swamp/video/video-stage` (stage for ops).
 
   Needs ffmpeg, ffprobe, tesseract, chromium (simple title cards), and uv
   (faster-whisper) or whisper-cli.
@@ -49,11 +60,15 @@ models:
   - describe.ts
   - presenter.ts
   - media.ts
+  - youtube.ts
+  - stage.ts
 
 workflows:
   - video_edit.yaml
   - video_recut.yaml
   - video_describe.yaml
+  - video_publish.yaml
+  - video_stage.yaml
 
 additionalFiles:
   - LICENSE.txt
@@ -67,3 +82,4 @@ labels:
   - transcription
   - captions
   - ffmpeg
+  - youtube

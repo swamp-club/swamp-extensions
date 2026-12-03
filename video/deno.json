@@ -4,7 +4,7 @@
     "lint": "deno lint extensions/models/ .claude/skills/",
     "fmt": "deno fmt extensions/models/ .claude/skills/",
     "fmt:check": "deno fmt --check extensions/models/ .claude/skills/",
-    "test": "deno test --allow-read --allow-write --allow-env extensions/models/"
+    "test": "deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 extensions/models/"
   },
   "lint": {
     "rules": {

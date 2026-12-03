@@ -1,0 +1,77 @@
+id: 0c3f1b60-6930-4023-a4cf-1cfd9119c282
+name: "@swamp/video/video-publish"
+description: "Publish a finished take to YouTube: upload the polished video private, add its captions, thumbnail and playlist, then set the privacy asked for. Title and description come from video-describe. A re-run updates the same video instead of uploading a duplicate."
+version: 1
+inputs:
+  properties:
+    recordingPath:
+      type: string
+      description: The recording, already through video-edit (or video-recut) and video-describe
+    youtube:
+      type: string
+      description: The @swamp/video/youtube instance, authorized with its authorize method
+      default: youtube
+    privacyStatus:
+      type: string
+      description: "private, unlisted or public, set only after everything else is up; empty: a new upload is private, a re-run keeps the video's privacy"
+      default: ""
+    publishAt:
+      type: string
+      description: "ISO 8601 time to go public (needs a private video); empty: none, or a re-run keeps the schedule"
+      default: ""
+    playlistId:
+      type: string
+      default: ""
+    tags:
+      type: array
+      description: "Empty: a new upload has none, a re-run keeps the video's tags"
+      items:
+        type: string
+      default: []
+    categoryId:
+      type: string
+      description: "YouTube category id; empty: 28 (Science & Technology) for a new upload, the video's own on a re-run"
+      default: ""
+    madeForKids:
+      type: boolean
+      default: false
+    newUpload:
+      type: boolean
+      description: "Upload a new video when the render changed (YouTube can't replace a video's file); the old one is made private once the new one is up, and the new one takes its privacy unless privacyStatus is given"
+      default: false
+  required:
+    - recordingPath
+jobs:
+  - name: publish
+    description: Check the inputs, upload
+    steps:
+      - name: check-inputs
+        description: Fail before uploading on an unknown privacy, or a schedule on a video that isn't private
+        task:
+          type: assert
+          expr: >-
+            (inputs.privacyStatus == "" || inputs.privacyStatus == "private" || inputs.privacyStatus == "unlisted" || inputs.privacyStatus == "public") &&
+            (inputs.publishAt == "" || inputs.privacyStatus == "" || inputs.privacyStatus == "private")
+          message: "privacyStatus is private, unlisted or public (or empty), and publishAt needs a private video (it goes public at that time)"
+      - name: upload
+        description: Upload private, then captions, thumbnail, playlist and privacy
+        dependsOn:
+          - step: check-inputs
+            condition:
+              type: succeeded
+        task:
+          type: behavior
+          behaviorType: "@swamp/video/youtube"
+          behaviorName: ${{ inputs.youtube }}
+          methodName: upload
+          inputs:
+            recordingPath: ${{ inputs.recordingPath }}
+            render: video-render
+            describe: video-describe
+            privacyStatus: ${{ inputs.privacyStatus }}
+            publishAt: ${{ inputs.publishAt }}
+            playlistId: ${{ inputs.playlistId }}
+            tags: ${{ inputs.tags }}
+            categoryId: ${{ inputs.categoryId }}
+            madeForKids: ${{ inputs.madeForKids }}
+            newUpload: ${{ inputs.newUpload }}

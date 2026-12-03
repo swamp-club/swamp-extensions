@@ -1,0 +1,50 @@
+id: 5bb14800-e9a2-47e4-b2a4-22aadcb221a4
+name: "@swamp/video/video-stage"
+description: "Stage a finished, described take for publishing from ops: upload the polished video, captions and thumbnail to Cloud Storage as a new version (videos/<slug>/<version>/), then a manifest.json with the title, description, chapters and each file's SHA-256. Every object is create-only, so a version never changes; old versions are kept."
+version: 1
+inputs:
+  properties:
+    recordingPath:
+      type: string
+      description: The recording, already through video-edit (or video-recut) and video-describe
+    bucket:
+      type: string
+      description: The Cloud Storage bucket ops publishes from
+    slug:
+      type: string
+      description: "Ties every version to one YouTube video ([a-z0-9-]); empty: the take name"
+      default: ""
+    tags:
+      type: array
+      items:
+        type: string
+      default: []
+    playlistId:
+      type: string
+      default: ""
+    stage:
+      type: string
+      description: The @swamp/video/stage instance (its gcsCredentialsJson, or Application Default Credentials)
+      default: video-stage
+  required:
+    - recordingPath
+    - bucket
+jobs:
+  - name: stage
+    description: Upload the take as a new version
+    steps:
+      - name: stage
+        description: Video, captions and thumbnail, then manifest.json
+        task:
+          type: behavior
+          behaviorType: "@swamp/video/stage"
+          behaviorName: ${{ inputs.stage }}
+          methodName: stage
+          inputs:
+            recordingPath: ${{ inputs.recordingPath }}
+            bucket: ${{ inputs.bucket }}
+            slug: ${{ inputs.slug }}
+            render: video-render
+            describe: video-describe
+            tags: ${{ inputs.tags }}
+            playlistId: ${{ inputs.playlistId }}
