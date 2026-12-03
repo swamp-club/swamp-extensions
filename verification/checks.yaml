@@ -164,8 +164,8 @@ groups:
           check: extensions/models/*.ts
           paths: extensions/models/ .claude/skills/
           # The process boundary is faked in tests: no --allow-run.
-          # --allow-net is for the YouTube stub on 127.0.0.1 only: no test
-          # reaches a real network.
+          # --allow-net is for the signed-upload fake on 127.0.0.1 only: no
+          # test reaches a real network.
           testFlags: --allow-read --allow-write --allow-env --allow-net=127.0.0.1
       - dir: voxtype
         vars:

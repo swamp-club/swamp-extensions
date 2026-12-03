@@ -14,40 +14,61 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * Test double: a token endpoint and the slice of the Cloud Storage JSON API
- * the GCS client uses, on a local port. Every write must carry
- * ifGenerationMatch=0; one without it is refused, so a test proves the
- * client never overwrites.
+ * Test double: Cloud Storage's signed resumable uploads, on a local port.
+ * `sign` hands out a URL set the way ops' sign_upload_urls would, with a
+ * stand-in signature the fake remembers. A start is accepted only with that
+ * signature, before its expiry, and with every signed header sent exactly;
+ * the object is created only if it doesn't exist, checked at the start and
+ * when the last chunk lands. Real V4 signatures are ops' code, tested there.
  *
  * @module
  */
 
+import {
+  FILE_ROLES,
+  MANIFEST,
+  MANIFEST_TYPE,
+  STAGED_FILES,
+  type UploadUrls,
+} from "../staged.ts";
+
 export interface FakeGcsCall {
-  op: string;
-  object?: string;
+  op: "start" | "chunk";
+  object: string;
 }
 
-function gcsError(status: number, message: string): Response {
-  return Response.json({ error: { code: status, message } }, { status });
+function xmlError(status: number, code: string, message: string): Response {
+  return new Response(
+    `<?xml version='1.0' encoding='UTF-8'?><Error><Code>${code}</Code><Message>${message}</Message></Error>`,
+    { status, headers: { "Content-Type": "application/xml" } },
+  );
+}
+
+interface Signed {
+  object: string;
+  headers: Record<string, string>;
+  expiresAt: number;
 }
 
 export class FakeGcs {
-  readonly accessToken = `ya29.fake-gcs-${crypto.randomUUID()}`;
   /** "bucket/name" -> bytes */
   objects = new Map<string, Uint8Array<ArrayBuffer>>();
   calls: FakeGcsCall[] = [];
-  /** Prefixes per list page, to exercise paging. */
-  pageSize = 1000;
-  /** Grant types the token endpoint saw. */
-  grants: string[] = [];
   /** Runs before an object is committed: lets a test race another writer. */
   beforeCommit?: (object: string) => void;
   /** Answer the next request of an op with this instead. */
   faults = new Map<string, Response[]>();
+  /** Runs on every session PUT: a Response answers it instead. */
+  beforeChunk?: () => Response | undefined;
+  /** Take only half of the next N chunks (a 308 that kept less). */
+  shortChunks = 0;
+  /** The fake's clock, for expiry. */
+  now = () => Date.now();
 
+  private signed = new Map<string, Signed>();
   private sessions = new Map<
     string,
-    { object: string; size: number; parts: Uint8Array[]; got: number }
+    { object: string; parts: Uint8Array[]; got: number }
   >();
   private server!: Deno.HttpServer<Deno.NetAddr>;
   base = "";
@@ -65,8 +86,47 @@ export class FakeGcs {
     await this.server.shutdown();
   }
 
-  get tokenUri(): string {
-    return `${this.base}/token`;
+  /** A URL set for one version, every URL valid for `seconds`. */
+  sign(
+    bucket: string,
+    slug: string,
+    version: string,
+    seconds = 10800,
+  ): UploadUrls {
+    const expiresAt = this.now() + seconds * 1000;
+    const roles = [
+      ...FILE_ROLES.map((role) => ({ role, ...STAGED_FILES[role] })),
+      { role: "manifest" as const, name: MANIFEST, type: MANIFEST_TYPE },
+    ];
+    return {
+      bucket,
+      slug,
+      version,
+      expiresAt: new Date(expiresAt).toISOString(),
+      files: roles.map(({ role, name, type }) => {
+        const signature = crypto.randomUUID().replaceAll("-", "");
+        const headers = {
+          "content-type": type,
+          "x-goog-if-generation-match": "0",
+          "x-goog-resumable": "start",
+        };
+        const object = `${bucket}/${slug}/${version}/${name}`;
+        this.signed.set(signature, { object, headers, expiresAt });
+        const q = new URLSearchParams({
+          "X-Goog-Algorithm": "GOOG4-RSA-SHA256",
+          "X-Goog-Expires": String(seconds),
+          "X-Goog-SignedHeaders": Object.keys(headers).join(";"),
+          "X-Goog-Signature": signature,
+        });
+        return {
+          name,
+          role,
+          method: "POST" as const,
+          url: `${this.base}/${object}?${q}`,
+          headers,
+        };
+      }),
+    };
   }
 
   put(bucket: string, name: string, bytes: Uint8Array | string): void {
@@ -93,73 +153,55 @@ export class FakeGcs {
       .map((k) => k.slice(bucket.length + 1)).sort();
   }
 
-  ops(): string[] {
-    return this.calls.map((c) => c.op);
+  fail(op: FakeGcsCall["op"], res: Response): void {
+    this.faults.set(op, [...(this.faults.get(op) ?? []), res]);
   }
 
-  fail(op: string, res: Response): void {
-    this.faults.set(op, [...(this.faults.get(op) ?? []), res]);
+  private exists(): Response {
+    return xmlError(
+      412,
+      "PreconditionFailed",
+      "At least one of the pre-conditions you specified did not hold.",
+    );
   }
 
   private commit(object: string, bytes: Uint8Array<ArrayBuffer>): Response {
     this.beforeCommit?.(object);
-    if (this.objects.has(object)) {
-      return gcsError(
-        412,
-        "At least one of the pre-conditions you specified did not hold.",
-      );
-    }
+    if (this.objects.has(object)) return this.exists();
     this.objects.set(object, bytes);
-    return Response.json({ name: object, generation: String(Date.now()) });
+    return new Response(null, { status: 200 });
   }
 
   private async handle(req: Request): Promise<Response> {
     const url = new URL(req.url);
-    const path = url.pathname;
-    if (path === "/token") {
-      const form = new URLSearchParams(await req.text());
-      this.grants.push(form.get("grant_type") ?? "");
-      this.calls.push({ op: "token" });
-      return Response.json({
-        access_token: this.accessToken,
-        expires_in: 3600,
-        token_type: "Bearer",
-      });
-    }
-    if (req.headers.get("Authorization") !== `Bearer ${this.accessToken}`) {
-      return gcsError(401, "Invalid Credentials");
-    }
-    const session = path.match(/^\/session\/([\w-]+)$/);
-    const upload = path.match(/^\/upload\/storage\/v1\/b\/([^/]+)\/o$/);
-    const list = path.match(/^\/storage\/v1\/b\/([^/]+)\/o$/);
-    const read = path.match(/^\/storage\/v1\/b\/([^/]+)\/o\/(.+)$/);
-    const op = session
-      ? "upload.chunk"
-      : upload
-      ? `upload.${url.searchParams.get("uploadType")}`
-      : list
-      ? "list"
-      : read
-      ? "read"
-      : "unknown";
-    const fault = this.faults.get(op)?.shift();
-    if (session) {
+    const session = url.pathname.match(/^\/session\/([\w-]+)$/);
+    if (session && req.method === "PUT") {
       const s = this.sessions.get(session[1]);
-      if (!s) return gcsError(404, "no such session");
-      this.calls.push({ op, object: s.object });
-      if (fault) return fault;
-      const body = new Uint8Array(await req.arrayBuffer());
+      if (!s) return xmlError(404, "NoSuchUpload", "no such session");
+      this.calls.push({ op: "chunk", object: s.object });
+      const fault = this.faults.get("chunk")?.shift() ?? this.beforeChunk?.();
+      if (fault) {
+        await req.body?.cancel();
+        return fault;
+      }
+      let body = new Uint8Array(await req.arrayBuffer());
       const range = req.headers.get("Content-Range") ?? "";
-      const m = range.match(/^bytes (\d+)-(\d+)\/(\d+|\*)$/);
-      if (m && Number(m[1]) !== s.got) {
-        return gcsError(400, `expected offset ${s.got}, got ${m[1]}`);
+      const m = range.match(/^bytes (?:(\d+)-(\d+)|\*)\/(\d+|\*)$/);
+      if (!m) return xmlError(400, "InvalidRange", `bad range ${range}`);
+      if (m[1] !== undefined && Number(m[1]) !== s.got) {
+        return xmlError(400, "InvalidRange", `expected ${s.got}, got ${m[1]}`);
+      }
+      const total = m[3] === "*" ? undefined : Number(m[3]);
+      if (this.shortChunks > 0 && body.length > 1) {
+        this.shortChunks--;
+        body = body.slice(0, Math.floor(body.length / 2));
       }
       s.parts.push(body);
       s.got += body.length;
-      if (s.got < s.size) {
+      if (total === undefined || s.got < total) {
         return new Response(null, {
           status: 308,
-          headers: { Range: `bytes=0-${s.got - 1}` },
+          headers: s.got ? { Range: `bytes=0-${s.got - 1}` } : {},
         });
       }
       this.sessions.delete(session[1]);
@@ -171,72 +213,42 @@ export class FakeGcs {
       }
       return this.commit(s.object, all);
     }
-    if (upload) {
-      const name = url.searchParams.get("name") ?? "";
-      const object = `${decodeURIComponent(upload[1])}/${name}`;
-      this.calls.push({ op, object });
-      if (fault) return fault;
-      if (url.searchParams.get("ifGenerationMatch") !== "0") {
-        return gcsError(
-          400,
-          "fake GCS: writes must be create-only (ifGenerationMatch=0)",
+    if (req.method !== "POST") {
+      return xmlError(405, "MethodNotAllowed", `${req.method}`);
+    }
+    const object = decodeURIComponent(url.pathname.slice(1));
+    this.calls.push({ op: "start", object });
+    const fault = this.faults.get("start")?.shift();
+    await req.body?.cancel();
+    if (fault) return fault;
+    const signed = this.signed.get(
+      url.searchParams.get("X-Goog-Signature") ?? "",
+    );
+    if (!signed || signed.object !== object) {
+      return xmlError(
+        403,
+        "SignatureDoesNotMatch",
+        "The request signature we calculated does not match the signature you provided.",
+      );
+    }
+    for (const [k, v] of Object.entries(signed.headers)) {
+      if (req.headers.get(k) !== v) {
+        return xmlError(
+          403,
+          "SignatureDoesNotMatch",
+          `signed header ${k} was not sent as signed`,
         );
       }
-      if (op === "upload.media") {
-        return this.commit(object, new Uint8Array(await req.arrayBuffer()));
-      }
-      if (op === "upload.resumable") {
-        await req.body?.cancel();
-        if (this.objects.has(object)) {
-          return gcsError(
-            412,
-            "At least one of the pre-conditions you specified did not hold.",
-          );
-        }
-        const id = crypto.randomUUID();
-        this.sessions.set(id, {
-          object,
-          size: Number(req.headers.get("X-Upload-Content-Length") ?? 0),
-          parts: [],
-          got: 0,
-        });
-        return new Response(null, {
-          status: 200,
-          headers: { Location: `${this.base}/session/${id}` },
-        });
-      }
-      return gcsError(400, "unknown uploadType");
     }
-    if (list && req.method === "GET") {
-      const bucket = decodeURIComponent(list[1]);
-      const prefix = url.searchParams.get("prefix") ?? "";
-      this.calls.push({ op, object: `${bucket}/${prefix}` });
-      if (fault) return fault;
-      const found = new Set<string>();
-      for (const name of this.names(bucket)) {
-        if (!name.startsWith(prefix)) continue;
-        const rest = name.slice(prefix.length);
-        const slash = rest.indexOf("/");
-        if (slash >= 0) found.add(prefix + rest.slice(0, slash + 1));
-      }
-      const all = [...found].sort();
-      const from = Number(url.searchParams.get("pageToken") ?? 0);
-      const page = all.slice(from, from + this.pageSize);
-      const next = from + this.pageSize < all.length
-        ? String(from + this.pageSize)
-        : undefined;
-      return Response.json({ prefixes: page, nextPageToken: next });
+    if (this.now() >= signed.expiresAt) {
+      return xmlError(400, "ExpiredToken", "Invalid argument.");
     }
-    if (read && req.method === "GET") {
-      const object = `${decodeURIComponent(read[1])}/${
-        decodeURIComponent(read[2])
-      }`;
-      this.calls.push({ op, object });
-      if (fault) return fault;
-      const bytes = this.objects.get(object);
-      if (!bytes) return gcsError(404, "No such object");
-      return new Response(bytes);
-    }
-    return gcsError(404, `fake GCS: no route for ${req.method} ${path}`);
+    if (this.objects.has(object)) return this.exists();
+    const id = crypto.randomUUID();
+    this.sessions.set(id, { object, parts: [], got: 0 });
+    return new Response(null, {
+      status: 201,
+      headers: { Location: `${this.base}/session/${id}` },
+    });
   }
 }

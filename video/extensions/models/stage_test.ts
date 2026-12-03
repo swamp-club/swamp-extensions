@@ -17,56 +17,59 @@ import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { model as stageModel, StagedSchema } from "./stage.ts";
 import { FakeSwamp } from "./_lib/testing.ts";
 import { FakeGcs } from "./_lib/gcs/fake.ts";
-import { resetGcsChunkSize, setGcsChunkSize } from "./_lib/gcs/client.ts";
-import { ManifestSchema, sha256Hex } from "./_lib/staged.ts";
-import { fakeBytes } from "./_lib/staged_fake.ts";
+import {
+  resetUploadChunkSize,
+  setUploadChunkSize,
+} from "./_lib/gcs/signed_upload.ts";
+import {
+  checkManifest,
+  ManifestSchema,
+  sha256Hex,
+  type UploadUrls,
+} from "./_lib/staged.ts";
 
 const KIB = 1024;
-const BUCKET = "staging";
+const BUCKET = "swamp-youtube";
+const V = "2026.12.03.1";
 
 interface Env {
   dir: string;
   rec: string;
   take: string;
+  workDir: string;
   polished: string;
   swamp: FakeSwamp;
   gcs: FakeGcs;
-  globals: Record<string, unknown>;
 }
 
-function today(): string {
-  return new Date().toISOString().slice(0, 10).replaceAll("-", ".");
+function bytes(n: number, seed = 1): Uint8Array<ArrayBuffer> {
+  const b = new Uint8Array(n);
+  for (let i = 0; i < n; i++) b[i] = (i * seed) % 251;
+  return b;
 }
 
 async function setup(base = "demo", chaptersIncluded = true): Promise<Env> {
   const dir = await Deno.makeTempDir();
-  const gcs = new FakeGcs().start();
   const take = base.toLowerCase();
   const env: Env = {
     dir,
     rec: `${dir}/${base}.mkv`,
     take,
+    workDir: `${dir}/${base}.video`,
     polished: `${dir}/${base}.polished.mp4`,
     swamp: new FakeSwamp(),
-    gcs,
-    globals: {
-      gcsEndpoint: gcs.base,
-      gcsCredentialsJson: JSON.stringify({
-        type: "authorized_user",
-        client_id: "id",
-        client_secret: "secret",
-        refresh_token: "1//refresh",
-        token_uri: gcs.tokenUri,
-      }),
-    },
+    gcs: new FakeGcs().start(),
   };
   await Deno.writeFile(env.rec, new Uint8Array());
-  await Deno.writeFile(env.polished, fakeBytes(600 * KIB));
+  await Deno.mkdir(env.workDir);
+  await Deno.writeFile(env.polished, bytes(600 * KIB));
   await Deno.writeTextFile(
     `${dir}/${base}.polished.srt`,
     "1\n00:00:00,000 --> 00:00:02,000\nHi\n",
   );
-  await Deno.writeFile(`${dir}/${base}.thumbnail.jpg`, fakeBytes(20 * KIB, 7));
+  await Deno.writeFile(`${dir}/${base}.thumbnail.jpg`, bytes(20 * KIB, 7));
+  await Deno.writeTextFile(`${env.workDir}/transcript.raw.json`, "[]\n");
+  await Deno.writeTextFile(`${env.workDir}/edit.txt`, "Hi there.\n");
   await env.swamp.context("video-render").writeResource("video", take, {
     recording: env.rec,
     take,
@@ -86,7 +89,7 @@ async function setup(base = "demo", chaptersIncluded = true): Promise<Env> {
     ],
     chaptersIncluded,
   });
-  setGcsChunkSize(256 * KIB);
+  setUploadChunkSize(256 * KIB);
   return env;
 }
 
@@ -99,7 +102,7 @@ async function withEnv(
   try {
     await fn(env);
   } finally {
-    resetGcsChunkSize();
+    resetUploadChunkSize();
     await env.gcs.stop();
     await Deno.remove(env.dir, { recursive: true });
   }
@@ -107,50 +110,65 @@ async function withEnv(
 
 type StageInput = Parameters<typeof stageModel.methods.stage.execute>[0];
 
-async function stage(env: Env, over: Partial<StageInput> = {}) {
+function urlsFor(env: Env, slug = "demo"): UploadUrls {
+  return env.gcs.sign(BUCKET, slug, V);
+}
+
+async function stage(
+  env: Env,
+  over: Partial<StageInput> = {},
+  urls: unknown = urlsFor(env),
+) {
   return await stageModel.methods.stage.execute({
     recordingPath: env.rec,
-    bucket: BUCKET,
+    uploadUrls: JSON.stringify(urls),
     slug: "",
     render: "video-render",
     describe: "video-describe",
+    edit: "video-edit",
     tags: [],
     playlistId: "",
     ...over,
-  }, env.swamp.context("video-stage", env.globals, env.dir));
+  }, env.swamp.context("video-stage", {}, env.dir));
 }
 
-function manifestOf(env: Env, slug: string, version: string) {
-  return ManifestSchema.parse(
-    JSON.parse(
-      env.gcs.text(BUCKET, `videos/${slug}/${version}/manifest.json`)!,
-    ),
+function manifestOf(env: Env, slug = "demo") {
+  const m = ManifestSchema.parse(
+    JSON.parse(env.gcs.text(BUCKET, `${slug}/${V}/manifest.json`)!),
   );
+  checkManifest(m);
+  return m;
 }
 
-Deno.test("stage: files go up create-only, the manifest last, and the version is recorded", async () => {
+Deno.test("stage: every file goes up through its URL, video first and manifest.json last", async () => {
   await withEnv(async (env) => {
     await stage(env, { tags: ["swamp"], playlistId: "PL1" });
-    const v = `${today()}.1`;
-    const prefix = `videos/demo/${v}/`;
+    const prefix = `demo/${V}/`;
     assertEquals(env.gcs.names(BUCKET), [
       `${prefix}captions.srt`,
+      `${prefix}edit.txt`,
       `${prefix}manifest.json`,
       `${prefix}thumbnail.jpg`,
+      `${prefix}transcript.json`,
       `${prefix}video.mp4`,
     ]);
-    const writes = env.gcs.calls.filter((c) =>
-      c.op === "upload.media" || c.op === "upload.resumable"
-    ).map((c) => c.object!.slice(BUCKET.length + 1 + prefix.length));
-    assertEquals(writes, [
+    const starts = env.gcs.calls.filter((c) => c.op === "start")
+      .map((c) => c.object.slice(`${BUCKET}/${prefix}`.length));
+    assertEquals(starts, [
       "video.mp4",
       "captions.srt",
+      "transcript.json",
       "thumbnail.jpg",
+      "edit.txt",
       "manifest.json",
     ]);
-    const m = manifestOf(env, "demo", v);
+    assertEquals(
+      env.gcs.text(BUCKET, `${prefix}edit.txt`),
+      "Hi there.\n",
+    );
+    const m = manifestOf(env);
     assertEquals(m.slug, "demo");
-    assertEquals(m.version, v);
+    assertEquals(m.version, V);
     assertEquals(m.title, "A demo");
     assertEquals(m.tags, ["swamp"]);
     assertEquals(m.playlistId, "PL1");
@@ -159,11 +177,19 @@ Deno.test("stage: files go up create-only, the manifest last, and the version is
       { at: 20, title: "Middle" },
       { at: 40, title: "End" },
     ]);
+    assertEquals(m.files.map((f) => f.role), [
+      "video",
+      "captions",
+      "transcript",
+      "thumbnail",
+      "edit",
+    ]);
     const video = m.files.find((f) => f.role === "video")!;
     assertEquals(video.bytes, 600 * KIB);
     assertEquals(video.sha256, sha256Hex(await Deno.readFile(env.polished)));
     const rec = StagedSchema.parse(env.swamp.latest("video-stage", "demo"));
-    assertEquals(rec.version, v);
+    assertEquals(rec.version, V);
+    assertEquals(rec.bucket, BUCKET);
     assertEquals(rec.uri, `gs://${BUCKET}/${prefix}`);
     assertEquals(
       rec.manifestSha256,
@@ -172,72 +198,106 @@ Deno.test("stage: files go up create-only, the manifest last, and the version is
   });
 });
 
-Deno.test("stage: a second stage the same day is .2, and a half-written version is skipped", async () => {
+Deno.test("stage: the URLs never reach logs or the record", async () => {
   await withEnv(async (env) => {
-    await stage(env);
-    env.gcs.put(BUCKET, `videos/demo/${today()}.2/video.mp4`, "died part-way");
-    await stage(env);
-    const rec = StagedSchema.parse(env.swamp.latest("video-stage", "demo"));
-    assertEquals(rec.version, `${today()}.3`);
-    assertEquals(
-      env.gcs.text(BUCKET, `videos/demo/${today()}.2/video.mp4`),
-      "died part-way",
+    const urls = urlsFor(env);
+    await stage(env, {}, urls);
+    const secrets = urls.files.map((f) =>
+      new URL(f.url).searchParams.get("X-Goog-Signature")!
     );
+    const seen = JSON.stringify(env.swamp.logs) +
+      JSON.stringify(env.swamp.latest("video-stage", "demo"));
+    for (const s of secrets) assert(!seen.includes(s));
+    assert(!seen.includes(env.gcs.base));
+  });
+});
+
+Deno.test("stage: optional files that aren't there are left out of the upload and the manifest", async () => {
+  await withEnv(async (env) => {
+    await Deno.remove(`${env.workDir}/transcript.raw.json`);
+    await Deno.remove(`${env.workDir}/edit.txt`);
+    await Deno.remove(`${env.dir}/demo.thumbnail.jpg`);
+    await stage(env);
+    assertEquals(manifestOf(env).files.map((f) => f.role), [
+      "video",
+      "captions",
+    ]);
+    assertEquals(env.gcs.names(BUCKET).length, 3);
+    const warns = env.swamp.logs.filter((l) => l.level === "warn")
+      .map((l) => l.msg).join("\n");
+    assert(warns.includes("no transcript"));
+    assert(warns.includes("no edit.txt"));
+    assert(warns.includes("no thumbnail"));
+  });
+});
+
+Deno.test("stage: edit.txt comes from the edit list's file when there is one", async () => {
+  await withEnv(async (env) => {
+    const elsewhere = `${env.dir}/my-edit.txt`;
+    await Deno.writeTextFile(elsewhere, "Hand edited.\n");
+    await env.swamp.context("video-edit").writeResource("editList", "demo", {
+      recording: env.rec,
+      take: "demo",
+      editFile: elsewhere,
+    });
+    await stage(env);
     assertEquals(
-      manifestOf(env, "demo", `${today()}.1`).version,
-      `${today()}.1`,
+      env.gcs.text(BUCKET, `demo/${V}/edit.txt`),
+      "Hand edited.\n",
     );
   });
 });
 
-Deno.test("stage: losing a race for a version moves to the next one", async () => {
-  await withEnv(async (env) => {
-    let raced = false;
-    env.gcs.beforeCommit = (object) => {
-      if (!raced && object.endsWith(`${today()}.1/video.mp4`)) {
-        raced = true;
-        env.gcs.put(BUCKET, `videos/demo/${today()}.1/video.mp4`, "theirs");
-      }
-    };
-    await stage(env);
-    assert(raced);
-    assertEquals(
-      env.gcs.text(BUCKET, `videos/demo/${today()}.1/video.mp4`),
-      "theirs",
-    );
-    const rec = StagedSchema.parse(env.swamp.latest("video-stage", "demo"));
-    assertEquals(rec.version, `${today()}.2`);
-  });
-});
-
-Deno.test("stage: the slug defaults to the take name in [a-z0-9-]; chapters only when the description has them", async () => {
+Deno.test("stage: takes swamp data get --json output; the slug comes from the URLs and is checked", async () => {
   await withEnv(
     async (env) => {
-      await stage(env);
+      await stage(env, {}, {
+        name: "uploadUrls-my-demo",
+        content: urlsFor(env, "my-demo"),
+      });
       const rec = StagedSchema.parse(
         env.swamp.latest("video-stage", "my-demo"),
       );
       assertEquals(rec.slug, "my-demo");
       assertEquals(rec.take, "my_demo");
-      assertEquals(manifestOf(env, "my-demo", rec.version).chapters, []);
+      assertEquals(manifestOf(env, "my-demo").chapters, []);
+      await assertRejects(
+        () => stage(env, { slug: "other" }, urlsFor(env, "my-demo")),
+        Error,
+        "the upload URLs are for my-demo, not other",
+      );
     },
     "my_demo",
     false,
   );
 });
 
-Deno.test("stage: a bad slug, missing describe data or a too-long title fail before any upload", async () => {
+Deno.test("stage: bad URLs, missing describe data, a missing video or a too-long title fail before any upload", async () => {
   await withEnv(async (env) => {
+    const expired = env.gcs.sign(BUCKET, "demo", V, 0);
     await assertRejects(
-      () => stage(env, { slug: "My_Demo" }),
+      () => stage(env, {}, expired),
       Error,
-      "[a-z0-9-]",
+      "ask ops for new ones",
+    );
+    await assertRejects(
+      () => stage(env, {}, { slug: "demo" }),
+      Error,
+      "isn't an upload URL set",
     );
     await assertRejects(
       () => stage(env, { describe: "nobody" }),
       Error,
       "video-describe",
     );
+    const big = `${env.dir}/demo.thumbnail.jpg`;
+    await Deno.writeFile(big, bytes(2 * 1024 * KIB + 1));
+    await assertRejects(() => stage(env), Error, "2 MB thumbnail limit");
+    await Deno.remove(big);
+    const polished = await Deno.readFile(env.polished);
+    await Deno.remove(env.polished);
+    await assertRejects(() => stage(env), Error, "render the take again");
+    await Deno.writeFile(env.polished, polished);
     await env.swamp.context("video-describe").writeResource("youtube", "demo", {
       recording: env.rec,
       take: "demo",
@@ -251,13 +311,28 @@ Deno.test("stage: a bad slug, missing describe data or a too-long title fail bef
   });
 });
 
-Deno.test("stage: the credentials JSON never reaches logs or the record", async () => {
+Deno.test("stage: a version someone else already staged stops at the video and says to ask again", async () => {
   await withEnv(async (env) => {
-    await stage(env);
-    const secret = "1//refresh";
-    for (const l of env.swamp.logs) assert(!l.msg.includes(secret));
-    assert(
-      !JSON.stringify(env.swamp.latest("video-stage", "demo")).includes(secret),
+    env.gcs.put(BUCKET, `demo/${V}/video.mp4`, "theirs");
+    await assertRejects(
+      () => stage(env),
+      Error,
+      `gs://${BUCKET}/demo/${V}/video.mp4 already exists: version ${V} was taken, by someone else's stage or by an earlier run of this one that stopped part-way. URLs can only create, so ask ops for new upload URLs`,
     );
+    assertEquals(env.gcs.text(BUCKET, `demo/${V}/video.mp4`), "theirs");
+    assertEquals(env.gcs.names(BUCKET), [`demo/${V}/video.mp4`]);
+    assertEquals(env.swamp.latest("video-stage", "demo"), undefined);
   });
+});
+
+Deno.test("stage: the upgrade drops the old Google credentials from a definition", () => {
+  const up = stageModel.upgrades.at(-1)!;
+  assertEquals(
+    up.upgradeAttributes({
+      gcsCredentialsJson: "x",
+      gcsEndpoint: "y",
+      other: 1,
+    }),
+    { other: 1 },
+  );
 });

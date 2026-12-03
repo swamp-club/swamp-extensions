@@ -14,29 +14,28 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 /**
- * A staged version of a video in Cloud Storage, the contract between
- * `@swamp/video/stage` (a workstation writes it) and the youtube behavior's
- * verify_staged and publish_staged (ops reads it).
+ * A staged version of a video in Cloud Storage: the contract between
+ * `@swamp/video/stage` (a workstation writes it, through upload URLs ops
+ * signs) and ops' `@swamp/staff/youtube` (signs the URLs, then checks and
+ * publishes the version). The shared fixture in testdata/staged-contract
+ * holds one example of each side's JSON; ops' test suite has the same bytes.
  *
- * Layout: `videos/<slug>/<version>/`, holding the files and a
- * `manifest.json` written last. A version is `YYYY.MM.DD.N` in UTC. Every
- * object is created only if it doesn't exist, so a version never changes
- * once written; a prefix without manifest.json is a stage that died
- * part-way, and is neither published nor reused.
+ * Layout: `<slug>/<version>/` in the bucket, holding up to five files and a
+ * `manifest.json` written last. A version is `YYYY.MM.DD.N` in UTC, picked
+ * by ops when it signs. Every URL can only create its own object, so a
+ * version never changes once written.
  *
  * @module
  */
 
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import type { GcsClient } from "./gcs/client.ts";
 
 export const MANIFEST = "manifest.json";
 
 const SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const SLUG_MAX = 100;
 const VERSION_RE = /^(\d{4})\.(\d{2})\.(\d{2})\.([1-9]\d*)$/;
-const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
 /** A take name ([a-z0-9_-]) as a slug ([a-z0-9-]). */
 export function slugFromTake(take: string): string {
@@ -67,7 +66,7 @@ export function checkVersion(version: string): string {
 }
 
 export function versionPrefix(slug: string, version: string): string {
-  return `videos/${checkSlug(slug)}/${checkVersion(version)}/`;
+  return `${checkSlug(slug)}/${checkVersion(version)}/`;
 }
 
 export function versionUri(
@@ -78,30 +77,24 @@ export function versionUri(
   return `gs://${bucket}/${versionPrefix(slug, version)}`;
 }
 
-/**
- * The next version on `now`'s UTC date: one past the highest N any prefix
- * already has that day, written or half-written.
- */
-export function nextVersion(existing: string[], now = new Date()): string {
-  const day = now.toISOString().slice(0, 10).replaceAll("-", ".");
-  let n = 0;
-  for (const v of existing) {
-    const m = v.match(VERSION_RE);
-    if (m && `${m[1]}.${m[2]}.${m[3]}` === day) n = Math.max(n, Number(m[4]));
-  }
-  return `${day}.${n + 1}`;
-}
-
-/** Version names from the prefixes listed under videos/<slug>/. */
-export function versionsIn(prefixes: string[], slug: string): string[] {
-  const base = `videos/${slug}/`;
-  return prefixes.filter((p) => p.startsWith(base))
-    .map((p) => p.slice(base.length).replace(/\/$/, ""))
-    .filter((v) => VERSION_RE.test(v));
-}
-
-export const FILE_ROLES = ["video", "captions", "thumbnail"] as const;
+export const FILE_ROLES = [
+  "video",
+  "captions",
+  "transcript",
+  "thumbnail",
+  "edit",
+] as const;
 export type FileRole = typeof FILE_ROLES[number];
+
+/** Each role's one file name and content type, in upload order. */
+export const STAGED_FILES: Record<FileRole, { name: string; type: string }> = {
+  video: { name: "video.mp4", type: "video/mp4" },
+  captions: { name: "captions.srt", type: "application/x-subrip" },
+  transcript: { name: "transcript.json", type: "application/json" },
+  thumbnail: { name: "thumbnail.jpg", type: "image/jpeg" },
+  edit: { name: "edit.txt", type: "text/plain; charset=utf-8" },
+};
+export const MANIFEST_TYPE = "application/json";
 
 export const StagedFileSchema = z.object({
   name: z.string(),
@@ -120,6 +113,7 @@ export const ManifestSchema = z.object({
   chapters: z.array(z.object({ at: z.number(), title: z.string() })),
   tags: z.array(z.string()),
   playlistId: z.string().optional(),
+  /** What was uploaded; never manifest.json itself. */
   files: z.array(StagedFileSchema),
   createdAt: z.string(),
 });
@@ -128,45 +122,176 @@ export type Manifest = z.infer<typeof ManifestSchema>;
 export type StagedFile = z.infer<typeof StagedFileSchema>;
 
 /** The manifest's own rules, beyond its shape. */
-export function checkManifest(
-  m: Manifest,
-  slug: string,
-  version: string,
-): void {
+export function checkManifest(m: Manifest): void {
   const problems: string[] = [];
-  if (m.slug !== slug) problems.push(`its slug is ${m.slug}, not ${slug}`);
-  if (m.version !== version) {
-    problems.push(`its version is ${m.version}, not ${version}`);
-  }
-  const names = new Set<string>();
-  for (const f of m.files) {
-    if (!FILE_RE.test(f.name) || f.name.includes("..") || f.name === MANIFEST) {
-      problems.push(
-        `file name ${JSON.stringify(f.name)} isn't a plain file name`,
-      );
-    }
-    if (names.has(f.name)) problems.push(`${f.name} is listed twice`);
-    names.add(f.name);
-  }
+  checkSlug(m.slug);
+  checkVersion(m.version);
   for (const role of FILE_ROLES) {
-    const n = m.files.filter((f) => f.role === role).length;
-    if (role === "video" ? n !== 1 : n > 1) {
+    const listed = m.files.filter((f) => f.role === role);
+    if (role === "video" ? listed.length !== 1 : listed.length > 1) {
       problems.push(
         role === "video"
-          ? `it lists ${n} videos, not one`
-          : `it lists ${n} ${role} files`,
+          ? `it lists ${listed.length} videos, not one`
+          : `it lists ${listed.length} ${role} files`,
       );
+    }
+    for (const f of listed) {
+      if (f.name !== STAGED_FILES[role].name) {
+        problems.push(
+          `its ${role} is ${f.name}, not ${STAGED_FILES[role].name}`,
+        );
+      }
     }
   }
   if (problems.length) {
     throw new Error(
-      `manifest for ${slug} ${version} is invalid: ${problems.join("; ")}`,
+      `manifest for ${m.slug} ${m.version} is invalid: ${problems.join("; ")}`,
     );
   }
 }
 
-export function fileFor(m: Manifest, role: FileRole): StagedFile | undefined {
-  return m.files.find((f) => f.role === role);
+/**
+ * The URL set's roles are the file roles plus "manifest", for the
+ * manifest.json entry. The manifest's own files[] never lists itself, so it
+ * has no such role: the difference is deliberate.
+ */
+export const URL_ROLES = [...FILE_ROLES, "manifest"] as const;
+export type UrlRole = typeof URL_ROLES[number];
+
+export const UploadUrlSchema = z.object({
+  name: z.string(),
+  role: z.enum(URL_ROLES),
+  /** A V4-signed resumable upload start. */
+  method: z.literal("POST"),
+  url: z.string(),
+  /** Every header the signature covers, to be sent exactly. */
+  headers: z.record(z.string(), z.string()),
+});
+
+/**
+ * What ops' sign_upload_urls records for one slug, and what stage takes:
+ * one create-only URL per file, all six, manifest.json last.
+ */
+export const UploadUrlsSchema = z.object({
+  bucket: z.string().min(1),
+  slug: z.string(),
+  version: z.string(),
+  expiresAt: z.string(),
+  files: z.array(UploadUrlSchema),
+});
+
+export type UploadUrl = z.infer<typeof UploadUrlSchema>;
+export type UploadUrls = z.infer<typeof UploadUrlsSchema>;
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+const GCS_HOST = "storage.googleapis.com";
+
+/**
+ * A URL must be Cloud Storage's path-style https address of exactly this
+ * object, so the gs:// address stage records is where the bytes went. http
+ * on loopback is the test fake.
+ */
+function urlProblem(raw: string, path: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return "isn't a URL";
+  }
+  const local = url.protocol === "http:" && LOOPBACK_HOSTS.has(url.hostname);
+  if (!local && (url.protocol !== "https:" || url.hostname !== GCS_HOST)) {
+    return `isn't ${GCS_HOST} over https`;
+  }
+  if (url.pathname !== `/${path}`) {
+    return `isn't for ${path}`;
+  }
+  return undefined;
+}
+
+/**
+ * Read a URL set handed over as JSON: the bare record, or `swamp data get
+ * --json` output with the record under `content`. Problems are named by
+ * file, never by URL: a URL is a short-lived credential.
+ */
+export function parseUploadUrls(text: string, now = new Date()): UploadUrls {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    throw new Error("uploadUrls is not JSON");
+  }
+  if (
+    raw && typeof raw === "object" && !("files" in raw) && "content" in raw
+  ) {
+    raw = (raw as { content: unknown }).content;
+  }
+  const parsed = UploadUrlsSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(
+      `uploadUrls isn't an upload URL set: ${
+        parsed.error.issues.map((i) =>
+          `${i.path.filter((p) => p !== "url").join(".")}: ${i.message}`
+        ).join("; ")
+      }`,
+    );
+  }
+  const set = parsed.data;
+  checkSlug(set.slug);
+  checkVersion(set.version);
+  const problems: string[] = [];
+  const expected: { role: UrlRole; name: string; type: string }[] = [
+    ...FILE_ROLES.map((role) => ({ role, ...STAGED_FILES[role] })),
+    { role: "manifest", name: MANIFEST, type: MANIFEST_TYPE },
+  ];
+  for (const want of expected) {
+    const got = set.files.filter((f) => f.role === want.role);
+    if (got.length !== 1) {
+      problems.push(`it has ${got.length} ${want.role} URLs, not one`);
+      continue;
+    }
+    const f = got[0];
+    if (f.name !== want.name) {
+      problems.push(`its ${want.role} is ${f.name}, not ${want.name}`);
+    }
+    const bad = urlProblem(
+      f.url,
+      `${set.bucket}/${set.slug}/${set.version}/${want.name}`,
+    );
+    if (bad) problems.push(`the ${want.name} URL ${bad}`);
+    const h = Object.fromEntries(
+      Object.entries(f.headers).map(([k, v]) => [k.toLowerCase(), v]),
+    );
+    if (h["content-type"] !== want.type) {
+      problems.push(`the ${want.name} URL isn't signed for ${want.type}`);
+    }
+    if (h["x-goog-if-generation-match"] !== "0") {
+      problems.push(`the ${want.name} URL isn't create-only`);
+    }
+    if (h["x-goog-resumable"] !== "start") {
+      problems.push(`the ${want.name} URL doesn't start a resumable upload`);
+    }
+  }
+  if (set.files.at(-1)?.role !== "manifest") {
+    problems.push("manifest.json isn't last");
+  }
+  if (problems.length) {
+    throw new Error(
+      `uploadUrls for ${set.slug} ${set.version} is wrong: ${
+        problems.join("; ")
+      }`,
+    );
+  }
+  const expires = Date.parse(set.expiresAt);
+  if (Number.isNaN(expires)) {
+    throw new Error(`uploadUrls' expiresAt ${set.expiresAt} isn't a time`);
+  }
+  if (expires <= now.getTime()) {
+    throw new Error(
+      `the upload URLs for ${set.slug} ${set.version} expired at ${set.expiresAt}: ask ops for new ones`,
+    );
+  }
+  return set;
 }
 
 export function sha256Hex(bytes: Uint8Array): string {
@@ -178,101 +303,4 @@ export async function sha256File(path: string): Promise<string> {
   const file = await Deno.open(path, { read: true });
   for await (const chunk of file.readable) hash.update(chunk);
   return hash.digest("hex");
-}
-
-async function readAll(
-  stream: ReadableStream<Uint8Array>,
-): Promise<Uint8Array> {
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-export interface VerifiedVersion {
-  manifest: Manifest;
-  manifestSha256: string;
-  /** Role -> local path, when files were written to a directory. */
-  paths: Partial<Record<FileRole, string>>;
-}
-
-/**
- * Check a staged version: its manifest, then every file's size and
- * SHA-256, streamed. With `dir`, each file is also written there.
- */
-export async function verifyStaged(
-  gcs: GcsClient,
-  bucket: string,
-  slug: string,
-  version: string,
-  dir?: string,
-): Promise<VerifiedVersion> {
-  const prefix = versionPrefix(slug, version);
-  const uri = `gs://${bucket}/${prefix}`;
-  const stream = await gcs.read(bucket, prefix + MANIFEST);
-  if (!stream) {
-    throw new Error(
-      `${uri} is not staged: it has no ${MANIFEST} (the version doesn't exist, or its stage didn't finish)`,
-    );
-  }
-  const raw = await readAll(stream);
-  const manifestSha256 = sha256Hex(raw);
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(new TextDecoder().decode(raw));
-  } catch {
-    throw new Error(`${uri}${MANIFEST} is not JSON`);
-  }
-  const result = ManifestSchema.safeParse(parsed);
-  if (!result.success) {
-    throw new Error(
-      `${uri}${MANIFEST} doesn't match the manifest schema: ${
-        result.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`)
-          .join("; ")
-      }`,
-    );
-  }
-  const manifest = result.data;
-  checkManifest(manifest, slug, version);
-  const paths: Partial<Record<FileRole, string>> = {};
-  for (const f of manifest.files) {
-    const body = await gcs.read(bucket, prefix + f.name);
-    if (!body) {
-      throw new Error(`${uri}${f.name} is in the manifest but missing`);
-    }
-    const hash = createHash("sha256");
-    let bytes = 0;
-    const path = dir ? `${dir}/${f.name}` : undefined;
-    const out = path
-      ? await Deno.open(path, { write: true, createNew: true })
-      : undefined;
-    try {
-      for await (const chunk of body) {
-        hash.update(chunk);
-        bytes += chunk.length;
-        // Stop at once on more than the manifest says: no filling the disk.
-        if (bytes > f.bytes) break;
-        if (out) {
-          let off = 0;
-          while (off < chunk.length) {
-            off += await out.write(chunk.subarray(off));
-          }
-        }
-      }
-    } finally {
-      out?.close();
-    }
-    if (bytes !== f.bytes) {
-      throw new Error(
-        bytes > f.bytes
-          ? `${uri}${f.name} is larger than the ${f.bytes} bytes the manifest says`
-          : `${uri}${f.name} is ${bytes} bytes; the manifest says ${f.bytes}`,
-      );
-    }
-    const got = hash.digest("hex");
-    if (got !== f.sha256) {
-      throw new Error(
-        `${uri}${f.name} doesn't match the manifest's SHA-256 (got ${got})`,
-      );
-    }
-    if (path) paths[f.role] = path;
-  }
-  return { manifest, manifestSha256, paths };
 }

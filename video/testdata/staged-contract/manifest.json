@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "slug": "intro-to-swamp",
+  "version": "2026.12.03.1",
+  "title": "Intro to swamp",
+  "description": "A first look at swamp.\n\n0:00 Start\n0:30 Models\n1:10 Workflows",
+  "chapters": [
+    {
+      "at": 0,
+      "title": "Start"
+    },
+    {
+      "at": 30,
+      "title": "Models"
+    },
+    {
+      "at": 70,
+      "title": "Workflows"
+    }
+  ],
+  "tags": [
+    "swamp"
+  ],
+  "files": [
+    {
+      "name": "video.mp4",
+      "role": "video",
+      "sha256": "44058a9f36d0255bf4fd3f65884d5531579232c918279c9092f36e3c5531f36f",
+      "bytes": 1048576
+    },
+    {
+      "name": "captions.srt",
+      "role": "captions",
+      "sha256": "fbce4b312ff78c8f3571052bb9542caab7cb1048bbfd1365ba9637a8631d1bf0",
+      "bytes": 120
+    },
+    {
+      "name": "thumbnail.jpg",
+      "role": "thumbnail",
+      "sha256": "00afe5dbf8a6908867028dc5d0d843b7b17ac853887703425b222abcbc223df1",
+      "bytes": 2048
+    }
+  ],
+  "createdAt": "2026-12-03T20:05:00.000Z"
+}

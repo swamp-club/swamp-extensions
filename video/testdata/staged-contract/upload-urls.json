@@ -1,0 +1,74 @@
+{
+  "bucket": "swamp-youtube",
+  "slug": "intro-to-swamp",
+  "version": "2026.12.03.1",
+  "expiresAt": "2026-12-03T23:00:00.000Z",
+  "files": [
+    {
+      "name": "video.mp4",
+      "role": "video",
+      "method": "POST",
+      "url": "https://storage.googleapis.com/swamp-youtube/intro-to-swamp/2026.12.03.1/video.mp4?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=marketing-youtube%40swamp-club-ops.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T200000Z&X-Goog-Expires=10800&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-if-generation-match%3Bx-goog-resumable&X-Goog-Signature=00",
+      "headers": {
+        "content-type": "video/mp4",
+        "x-goog-if-generation-match": "0",
+        "x-goog-resumable": "start"
+      }
+    },
+    {
+      "name": "captions.srt",
+      "role": "captions",
+      "method": "POST",
+      "url": "https://storage.googleapis.com/swamp-youtube/intro-to-swamp/2026.12.03.1/captions.srt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=marketing-youtube%40swamp-club-ops.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T200000Z&X-Goog-Expires=10800&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-if-generation-match%3Bx-goog-resumable&X-Goog-Signature=00",
+      "headers": {
+        "content-type": "application/x-subrip",
+        "x-goog-if-generation-match": "0",
+        "x-goog-resumable": "start"
+      }
+    },
+    {
+      "name": "transcript.json",
+      "role": "transcript",
+      "method": "POST",
+      "url": "https://storage.googleapis.com/swamp-youtube/intro-to-swamp/2026.12.03.1/transcript.json?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=marketing-youtube%40swamp-club-ops.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T200000Z&X-Goog-Expires=10800&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-if-generation-match%3Bx-goog-resumable&X-Goog-Signature=00",
+      "headers": {
+        "content-type": "application/json",
+        "x-goog-if-generation-match": "0",
+        "x-goog-resumable": "start"
+      }
+    },
+    {
+      "name": "thumbnail.jpg",
+      "role": "thumbnail",
+      "method": "POST",
+      "url": "https://storage.googleapis.com/swamp-youtube/intro-to-swamp/2026.12.03.1/thumbnail.jpg?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=marketing-youtube%40swamp-club-ops.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T200000Z&X-Goog-Expires=10800&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-if-generation-match%3Bx-goog-resumable&X-Goog-Signature=00",
+      "headers": {
+        "content-type": "image/jpeg",
+        "x-goog-if-generation-match": "0",
+        "x-goog-resumable": "start"
+      }
+    },
+    {
+      "name": "edit.txt",
+      "role": "edit",
+      "method": "POST",
+      "url": "https://storage.googleapis.com/swamp-youtube/intro-to-swamp/2026.12.03.1/edit.txt?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=marketing-youtube%40swamp-club-ops.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T200000Z&X-Goog-Expires=10800&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-if-generation-match%3Bx-goog-resumable&X-Goog-Signature=00",
+      "headers": {
+        "content-type": "text/plain; charset=utf-8",
+        "x-goog-if-generation-match": "0",
+        "x-goog-resumable": "start"
+      }
+    },
+    {
+      "name": "manifest.json",
+      "role": "manifest",
+      "method": "POST",
+      "url": "https://storage.googleapis.com/swamp-youtube/intro-to-swamp/2026.12.03.1/manifest.json?X-Goog-Algorithm=GOOG4-RSA-SHA256&X-Goog-Credential=marketing-youtube%40swamp-club-ops.iam.gserviceaccount.com%2F20261203%2Fauto%2Fstorage%2Fgoog4_request&X-Goog-Date=20261203T200000Z&X-Goog-Expires=10800&X-Goog-SignedHeaders=content-type%3Bhost%3Bx-goog-if-generation-match%3Bx-goog-resumable&X-Goog-Signature=00",
+      "headers": {
+        "content-type": "application/json",
+        "x-goog-if-generation-match": "0",
+        "x-goog-resumable": "start"
+      }
+    }
+  ]
+}

@@ -86,8 +86,7 @@ silence, which would break fast-forward detection. It remains available with
 | `@swamp/video/video-edit`      | transcribe and watch the screen (in parallel), build, render |
 | `@swamp/video/video-recut`     | read `edit.txt` back, render again; `takes` joins several    |
 | `@swamp/video/video-describe`  | YouTube title, description and chapters                      |
-| `@swamp/video/video-publish`   | upload to YouTube: video, captions, thumbnail, then privacy  |
-| `@swamp/video/video-stage`     | stage a take in Cloud Storage as a new version, for ops      |
+| `@swamp/video/video-stage`     | stage a take for ops to publish, through URLs ops signs      |
 
 They use fixed instances (`video-transcript`, `video-screen`, `video-edit`,
 `video-render`, `video-describe`), created on first run; each take's data is
@@ -346,222 +345,97 @@ media instance with `bed` set):
 - The media instance is shared, so `bedMode: full` on it applies to any render
   that uses it, `@swamp/video/brand` ones included.
 
-## Publishing to YouTube
-
-`video-publish` uploads a described take to YouTube. Title and description,
-chapters included, come from `video-describe`, the files from the render.
-
-### One-time setup
-
-1. In a Google Cloud project, enable the **YouTube Data API v3** and create an
-   OAuth client of type **Desktop app**. On the OAuth consent screen, set the
-   publishing status to **In production** (or use an Internal app on
-   Workspace): in Testing mode Google expires the refresh token after 7 days.
-2. Put the client secret in a vault (it's prompted for, not echoed), and
-   create the instance:
-
-   ```bash
-   swamp vault put <vault> youtube-client-secret
-   swamp model create @swamp/video/youtube youtube \
-     --global-arg clientId=<id>.apps.googleusercontent.com \
-     --global-arg 'clientSecret=${{ vault.get(<vault>, youtube-client-secret) }}'
-   ```
-
-3. Authorize once, with the account that owns the channel:
-
-   ```bash
-   swamp model method run youtube authorize
-   ```
-
-   It logs a consent URL and waits on `127.0.0.1:8391` for Google's redirect.
-   If the browser is on another machine, forward the port first
-   (`ssh -L 8391:127.0.0.1:8391 <host>`), or run with `--input listen=false`,
-   open the URL, copy the address the browser ends up on (it may fail to load)
-   and run `authorize` again with `--input redirectUrl=<that address>`.
-
-The scope asked for is `youtube.force-ssl`, the narrowest one that covers
-captions and video updates. The refresh token is a sensitive field, so swamp
-keeps it in the vault and only a reference in data; access tokens are never
-stored.
-
-### Uploading
-
-```bash
-swamp workflow run @swamp/video/video-publish --input recordingPath=<path> \
-  --input privacyStatus=unlisted --input playlistId=<id>
-```
-
-Inputs: `recordingPath`, `youtube` (instance, default `youtube`),
-`privacyStatus` (`private`, `unlisted` or `public`; left empty, a new upload
-is private and a re-run keeps the video's privacy), `publishAt` (ISO 8601, on a
-private video, which goes public then; left empty, a re-run keeps any
-schedule), `playlistId`, `tags` and `categoryId` (left empty, a new upload
-has no tags and category 28, Science & Technology, and a re-run keeps the
-video's own), `madeForKids` (default false), `newUpload` (only acts when the
-render changed).
-
-The order keeps a half-finished video out of sight: the video is uploaded
-private, then the captions (`<rec>.polished.srt`), the thumbnail
-(`<rec>.thumbnail.jpg`) and the playlist entry go up, and only then is the
-privacy you asked for set. If anything fails, the video stays private, and
-running `video-publish` again finishes the missing pieces. An interrupted
-upload resumes where it stopped, in the same run or the next one.
-
-A re-run updates the same video (its id is in `swamp data get youtube
-<take>`): a changed title, description, tags or privacy is updated in place,
-keeping settings changed in YouTube Studio; changed captions or thumbnail are
-sent again; anything unchanged is skipped. YouTube can't replace a video's
-file, so after a re-render the upload stops until you pass
-`--input newUpload=true`. That uploads a new video and, once it's complete,
-makes the old one private. With no `privacyStatus` or `publishAt` given, the
-new video takes the old one's privacy, and its schedule if that is still to
-come, so a public video stays public. The old video is never deleted; if
-making it private fails, the next run tries again.
-
-Things YouTube decides:
-
-- **Custom thumbnails need a verified channel.** On an unverified one the
-  thumbnail is skipped with a warning; verify, and the next run sets it.
-  Until then each re-run tries it again, which costs about 50 quota units.
-- **Unaudited API projects upload private only.** Videos uploaded through an
-  API project created after July 2020 stay private until the project passes
-  YouTube's API compliance audit, whatever privacy is asked for.
-- **Quota.** A project gets 10,000 units a day by default, and an upload costs
-  far more than anything else. A re-run with nothing changed costs one
-  unit (plus the thumbnail retry on an unverified channel).
-  When the quota runs out, the error says so; re-run after midnight Pacific.
-- Titles are at most 100 characters and descriptions 5000 bytes, with no `<`
-  or `>`; these are checked before anything is sent.
-
 ## Staging for ops
 
-`video-publish` uploads from your machine with the channel's credentials.
-Publishing from ops instead splits it in two: you **stage** a finished take in
-a Cloud Storage bucket, and an ops workflow checks it, waits for approval and
-publishes it. You need no YouTube credentials, only write access to the
-bucket. Whether you can run or approve the ops workflow is up to its swamp
-grants.
+The extension stops at a staged version: publishing to YouTube is ops' job,
+in its own `@swamp/staff/youtube` extension. You **stage** a finished take in
+ops' Cloud Storage bucket through upload URLs ops signs for you, and an ops
+workflow checks it, waits for approval and publishes it. You need no Google
+or YouTube credentials and no access to the bucket: each URL lets you create
+one file of one version, for a few hours, and nothing else.
 
-### One-time setup
-
-1. Install the [Google Cloud CLI](https://cloud.google.com/sdk/docs/install)
-   (`gcloud`).
-2. Sign in for Application Default Credentials with your work Google account.
-   This is what the stage behavior uses; `gcloud auth login` alone is not
-   enough.
-
-   ```bash
-   gcloud auth application-default login
-   ```
-
-   It opens a browser. On a machine without one, add `--no-browser` and follow
-   the steps it prints. The credentials land in
-   `~/.config/gcloud/application_default_credentials.json`.
-3. Ask whoever runs the bucket for **Storage Object Creator** and **Storage
-   Object Viewer** on it. Creator lets you add new objects but never
-   overwrite or delete one; Viewer lets the stage find the next version
-   number. Ask them for the bucket's name too.
-
-Instead of gcloud, the stage behavior also takes a service-account key or
-authorized_user JSON through its `gcsCredentialsJson` global argument, read
-from a vault:
-
-```bash
-swamp model create @swamp/video/stage video-stage \
-  --global-arg 'gcsCredentialsJson=${{ vault.get(<vault>, gcs-key) }}'
-```
-
-Without it, credentials come from `GOOGLE_APPLICATION_CREDENTIALS`, then
-gcloud's file above, then the metadata server (on Google Cloud).
+Upgrading from 2026.12.03.1 or earlier: `@swamp/video/youtube` and the
+`video-publish` workflow are gone. Delete any `youtube` instance (`swamp model
+delete <name>`) and the refresh token it left in your vault; a `video-stage`
+instance keeps working, its old Google credential settings dropped.
 
 ### Staging a take
 
-After `video-describe`:
+After `video-describe`, it takes two commands:
 
-```bash
-swamp workflow run @swamp/video/video-stage --input recordingPath=<path> \
-  --input bucket=<bucket>
-```
+1. Run ops' upload-URL workflow (`@swamp/staff/youtube-upload-urls`, with the
+   slug) on ops. It picks the next version and returns a JSON URL set. Put it
+   in a local vault through stdin (keeping it out of the process list), then
+   delete any copy you saved to a file:
 
-It writes `gs://<bucket>/videos/<slug>/<version>/`:
+   ```bash
+   swamp vault put <local vault> video-upload-urls --yes < urls.json
+   rm urls.json
+   ```
 
-| Object          | What                                                            |
-| --------------- | --------------------------------------------------------------- |
-| `video.mp4`     | the polished render                                             |
-| `captions.srt`  | its captions (when there are any)                               |
-| `thumbnail.jpg` | its thumbnail (when there is one; at most 2 MB)                 |
-| `manifest.json` | title, description, chapters, tags, playlist, each file's SHA-256 and size; written last |
+2. Stage, reading the URL set from the vault:
 
-Inputs: `recordingPath`, `bucket`, `slug` (left empty, the take name with
-anything outside `[a-z0-9-]` turned into hyphens), `tags`, `playlistId`,
-`stage` (instance, default `video-stage`).
+   ```bash
+   swamp workflow run @swamp/video/video-stage --input recordingPath=<path> \
+     --input 'uploadUrls=${{ vault.get(<local vault>, video-upload-urls) }}'
+   ```
+
+The URLs expire (three hours by default): past that, ask ops for new ones.
+Once an upload has started it finishes even if its URL expires meanwhile.
+
+It writes `gs://<bucket>/<slug>/<version>/`:
+
+| Object            | What                                                            |
+| ----------------- | --------------------------------------------------------------- |
+| `video.mp4`       | the polished render                                             |
+| `captions.srt`    | its captions (when there are any)                               |
+| `transcript.json` | the raw word-timed transcript, `<rec>.video/transcript.raw.json` (when the take was transcribed here) |
+| `thumbnail.jpg`   | its thumbnail (when there is one; at most 2 MB)                 |
+| `edit.txt`        | the cut as an editable transcript (when there is one)           |
+| `manifest.json`   | title, description, chapters, tags, playlist, each file's SHA-256 and size; written last |
+
+Inputs: `recordingPath`, `uploadUrls` (the URL set as JSON: the bare record,
+or `swamp data get --json` output), `slug` (a check: left empty, the URL
+set's), `tags`, `playlistId`, `stage` (instance, default `video-stage`).
 
 - **The slug is the video.** Every version of one slug is the same YouTube
   video: stage again with the same slug and ops updates that video.
-- **Versions are dated.** `2026.12.03.1`, then `2026.12.03.2` the same day
-  (UTC). Two people staging the same slug at once get different versions.
-- **Nothing is overwritten.** Every object is created only if it doesn't
-  exist, and old versions are kept. A version with no `manifest.json` is a
-  stage that stopped part-way: ops refuses it, and the next stage skips its
-  number.
-- **The limits are checked first.** Title, description and tags must meet
-  YouTube's limits before anything is uploaded.
+- **Versions are dated.** Ops picks them when it signs: `2026.12.03.1`, then
+  `2026.12.03.2` the same day (UTC).
+- **Nothing is overwritten.** Every URL can only create its object, and old
+  versions are kept. If two people get URLs for the same version, the second
+  stage stops at the video: ask ops for new URLs. A version with no
+  `manifest.json` is a stage that stopped part-way, and ops won't publish it.
+- **The limits are checked first.** Title, description, tags and thumbnail
+  size must meet YouTube's limits before anything is uploaded.
+- **The URLs stay secret.** Stage never logs or records them; messages name
+  the file, not the URL.
 
 `swamp data get video-stage <slug>` has the latest version staged, its
 `gs://` address and its `manifestSha256`.
 
-### Publishing a staged version (ops)
+### The staged contract
 
-The ops side calls two methods on one `@swamp/video/youtube` instance per
-channel, authorized there as in [One-time setup](#one-time-setup) above.
-One instance keeps two publishes of a slug from racing, since swamp runs an
-instance's methods one at a time. Its `gcsCredentialsJson` global argument
-gives it read access to the bucket.
+What ops' extension and this one agree on. `testdata/staged-contract/` holds
+one example of each JSON, and ops' test suite has the same bytes: change both
+together.
 
-- `verify_staged` (`bucket`, `slug`, `version`) reads the manifest, checks
-  every file's size and SHA-256 without saving anything, and records
-  `verified.<slug>`: the `manifestSha256` and what publishing would do,
-  `first-upload`, `update` (same video file, so the recorded video is
-  updated) or `new-cut` (a different video file), with `previousVideoId`.
-- `publish_staged` (`bucket`, `slug`, `version`, `privacyStatus`,
-  `publishAt`, `categoryId`, `madeForKids`, `expectManifestSha256`,
-  `workDir`) copies the version to a temporary directory under `workDir`,
-  checks it again, and publishes it the way `upload` does. With
-  `expectManifestSha256` it refuses any version but the one verified. A new
-  cut uploads a new video, which takes the old one's privacy unless
-  `privacyStatus` is given, and then makes the old one private. The temporary
-  copy is removed afterwards, whether or not it worked. Left empty,
-  `privacyStatus` makes a new upload private and keeps an updated video's
-  privacy. Tags and playlist come from the manifest. Both methods warn
-  when the version is older than the one last published for the slug.
-
-It records `published.<slug>`: `videoId`, `url`, `version`, `videoSha256`,
-`manifestSha256`, `privacyStatus` and, after a new cut, `previousVideoId`.
-
-An ops workflow puts an approval between the two:
-
-```yaml
-- name: verify
-  task:
-    type: behavior
-    behaviorType: "@swamp/video/youtube"
-    behaviorName: marketing-youtube
-    methodName: verify_staged
-    inputs: { bucket: <bucket>, slug: "${{ inputs.slug }}", version: "${{ inputs.version }}" }
-# ... a manual_approval step ...
-- name: publish
-  task:
-    type: behavior
-    behaviorType: "@swamp/video/youtube"
-    behaviorName: marketing-youtube
-    methodName: publish_staged
-    inputs:
-      bucket: <bucket>
-      slug: ${{ inputs.slug }}
-      version: ${{ inputs.version }}
-      privacyStatus: ${{ inputs.privacyStatus }}
-      expectManifestSha256: ${{ data.latest("marketing-youtube", "verified." + inputs.slug).attributes.manifestSha256 }}
-```
+- **Layout:** `<slug>/<version>/` in the bucket, no other prefix. A slug is
+  `[a-z0-9-]` (single hyphens, at most 100); a version is `YYYY.MM.DD.N`.
+- **URL set** (what ops' `sign_upload_urls` records and stage takes):
+  `{bucket, slug, version, expiresAt, files: [{name, role, method, url,
+  headers}]}`, one entry for each of the six files above, `manifest.json`
+  last. Each URL is a V4-signed resumable upload start (`method` `POST`), and
+  `headers` are every header it was signed for, sent exactly:
+  `content-type` (the file's), `x-goog-if-generation-match: 0` (create
+  only) and `x-goog-resumable: start`. Roles are `video`, `captions`,
+  `transcript`, `thumbnail`, `edit` and `manifest`.
+- **Manifest:** `schemaVersion` 1, `slug`, `version`, `title`,
+  `description`, `chapters` (`[{at, title}]`, seconds into the video),
+  `tags`, `playlistId` (when set), `files` (`[{name, role, sha256, bytes}]`)
+  and `createdAt`. `files` lists only what was uploaded, under the fixed
+  names above: exactly one video, at most one of each other role, and never
+  `manifest.json` itself, so it has no `manifest` role.
 
 ## Behaviors
 
@@ -572,7 +446,6 @@ An ops workflow puts an approval between the two:
 | `@swamp/video/edit`        | `build`, `cut`, `keep`, `speed`, `cold-open`, `export`, `import` | `editList` per take |
 | `@swamp/video/render`      | `render`                                    | `video` per take          |
 | `@swamp/video/describe`    | `describe`                                  | `youtube` per take        |
-| `@swamp/video/youtube`     | `authorize`, `upload`, `verify_staged`, `publish_staged` | `credentials`, `upload` per take, `verified` and `published` per slug |
 | `@swamp/video/stage`       | `stage`                                     | `staged` per slug         |
 | `@swamp/video/presenter`   | `show`                                      | `presenter`               |
 | `@swamp/video/media`       | `show`                                      | `settings`                |
@@ -603,8 +476,8 @@ deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 extension
 ```
 
 Tests run with a fake process boundary (no ffmpeg, whisper, tesseract or
-Chromium), an in-memory swamp, and local fakes of YouTube and Cloud Storage on
-127.0.0.1. The edit list is a port of demo-polish:
+Chromium), an in-memory swamp, and a local fake of Cloud Storage's signed
+uploads on 127.0.0.1. The edit list is a port of demo-polish:
 `scripts/gen_parity_fixtures.py` (the original's functions, copied in) writes
 golden fixtures to `testdata/parity/`, and the tests require the TypeScript to
 match them exactly.

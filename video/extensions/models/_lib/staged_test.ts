@@ -13,162 +13,158 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import { assertEquals, assertThrows } from "jsr:@std/assert@1.0.19";
 import {
-  assertEquals,
-  assertRejects,
-  assertThrows,
-} from "jsr:@std/assert@1.0.19";
-import {
+  checkManifest,
   checkSlug,
   checkVersion,
-  nextVersion,
-  sha256File,
+  type Manifest,
+  ManifestSchema,
+  parseUploadUrls,
   slugFromTake,
-  verifyStaged,
-  versionsIn,
+  type UploadUrls,
+  versionPrefix,
+  versionUri,
 } from "./staged.ts";
-import { FakeGcs } from "./gcs/fake.ts";
-import { GcsClient } from "./gcs/client.ts";
-import { fakeBytes, putVersion } from "./staged_fake.ts";
 
-const BUCKET = "staging";
 const V = "2026.12.03.1";
+const FIXTURE = new URL("../../../testdata/staged-contract/", import.meta.url);
+const BEFORE_EXPIRY = new Date("2026-12-03T22:00:00Z");
 
-async function withGcs(fn: (fake: FakeGcs, gcs: GcsClient) => Promise<void>) {
-  const fake = new FakeGcs().start();
-  try {
-    const gcs = new GcsClient(
-      { endpoint: fake.base, signal: new AbortController().signal },
-      () => Promise.resolve(fake.accessToken),
-    );
-    await fn(fake, gcs);
-  } finally {
-    await fake.stop();
-  }
+function fixtureText(name: string): string {
+  return Deno.readTextFileSync(new URL(name, FIXTURE));
 }
 
-Deno.test("slugs: a take name becomes [a-z0-9-]; anything else is refused", () => {
+function urlSet(): UploadUrls {
+  return JSON.parse(fixtureText("upload-urls.json"));
+}
+
+function refuses(set: unknown, message: string, now = BEFORE_EXPIRY) {
+  const text = JSON.stringify(set);
+  const err = assertThrows(() => parseUploadUrls(text, now), Error, message);
+  // A URL is a credential: no message may quote one.
+  assertEquals((err as Error).message.includes("X-Goog-Signature"), false);
+  assertEquals((err as Error).message.includes("https://"), false);
+}
+
+Deno.test("slugs and versions: [a-z0-9-] and YYYY.MM.DD.N; the layout has no videos/ prefix", () => {
   assertEquals(slugFromTake("my_demo"), "my-demo");
-  assertEquals(slugFromTake("demo--take_2"), "demo-take-2");
   assertEquals(slugFromTake("_"), "video");
   assertEquals(checkSlug("intro-2"), "intro-2");
   for (const bad of ["My-Demo", "a_b", "-a", "a-", "a--b", "a/b", "..", ""]) {
     assertThrows(() => checkSlug(bad), Error, "[a-z0-9-]");
   }
   assertThrows(() => checkSlug("a".repeat(101)), Error, "at most 100");
-});
-
-Deno.test("versions: YYYY.MM.DD.N in UTC, one past the day's highest, half-written ones counted", () => {
-  const at = new Date("2026-12-03T23:30:00-08:00"); // already the 4th in UTC
-  assertEquals(nextVersion([], at), "2026.12.04.1");
-  assertEquals(
-    nextVersion(["2026.12.04.1", "2026.12.04.3", "2026.12.03.9", "junk"], at),
-    "2026.12.04.4",
-  );
-  assertEquals(
-    versionsIn(
-      [
-        "videos/demo/2026.12.03.1/",
-        "videos/demo/notes/",
-        "videos/demo/2026.12.03.2/",
-      ],
-      "demo",
-    ),
-    ["2026.12.03.1", "2026.12.03.2"],
-  );
   assertEquals(checkVersion(V), V);
   for (const bad of ["2026.12.3.1", "2026.12.03.0", "2026.12.03", "../x"]) {
     assertThrows(() => checkVersion(bad), Error, "YYYY.MM.DD.N");
   }
+  assertEquals(versionPrefix("demo", V), `demo/${V}/`);
+  assertEquals(
+    versionUri("swamp-youtube", "demo", V),
+    `gs://swamp-youtube/demo/${V}/`,
+  );
 });
 
-Deno.test("verifyStaged: a good version checks out and can be written to a directory", async () => {
-  await withGcs(async (fake, gcs) => {
-    const video = fakeBytes(100 * 1024, 5);
-    const { manifestSha256 } = putVersion(fake, BUCKET, "demo", V, { video });
-    const dir = await Deno.makeTempDir();
-    try {
-      const got = await verifyStaged(gcs, BUCKET, "demo", V, dir);
-      assertEquals(got.manifestSha256, manifestSha256);
-      assertEquals(got.manifest.title, "A demo");
-      assertEquals(await Deno.readFile(got.paths.video!), video);
-      assertEquals(
-        await sha256File(got.paths.captions!),
-        got.manifest.files.find((f) => f.role === "captions")!.sha256,
-      );
-      // without a directory it streams and writes nothing
-      assertEquals((await verifyStaged(gcs, BUCKET, "demo", V)).paths, {});
-    } finally {
-      await Deno.remove(dir, { recursive: true });
-    }
-  });
+Deno.test("the shared fixture: ops' URL set and manifest are what this side reads and writes", () => {
+  const set = parseUploadUrls(fixtureText("upload-urls.json"), BEFORE_EXPIRY);
+  assertEquals(set.slug, "intro-to-swamp");
+  assertEquals(set.files.map((f) => f.role), [
+    "video",
+    "captions",
+    "transcript",
+    "thumbnail",
+    "edit",
+    "manifest",
+  ]);
+  const manifest = ManifestSchema.parse(
+    JSON.parse(fixtureText("manifest.json")),
+  );
+  checkManifest(manifest);
+  assertEquals(manifest.files.some((f) => f.name === "manifest.json"), false);
+  // What stage writes is byte-for-byte this form.
+  assertEquals(
+    JSON.stringify(manifest, null, 2) + "\n",
+    fixtureText("manifest.json"),
+  );
 });
 
-Deno.test("verifyStaged: refuses what isn't exactly what the manifest says", async () => {
-  await withGcs(async (fake, gcs) => {
-    const check = async (
-      slug: string,
-      setup: () => void,
-      message: string,
-    ) => {
-      setup();
-      await assertRejects(
-        () => verifyStaged(gcs, BUCKET, slug, V),
-        Error,
-        message,
-      );
-    };
-    await check("none", () => {}, "is not staged: it has no manifest.json");
-    await check("halfway", () => {
-      fake.put(BUCKET, `videos/halfway/${V}/video.mp4`, "x");
-    }, "is not staged");
-    await check("notjson", () => {
-      fake.put(BUCKET, `videos/notjson/${V}/manifest.json`, "{");
-    }, "is not JSON");
-    await check("shape", () => {
-      putVersion(fake, BUCKET, "shape", V, {
-        edit: (m) => {
-          (m as unknown as Record<string, unknown>).schemaVersion = 2;
-        },
-      });
-    }, "doesn't match the manifest schema");
-    await check("hash", () => {
-      putVersion(fake, BUCKET, "hash", V);
-      const bytes = fake.get(BUCKET, `videos/hash/${V}/video.mp4`)!;
-      bytes[0] ^= 1;
-    }, "doesn't match the manifest's SHA-256");
-    await check("size", () => {
-      putVersion(fake, BUCKET, "size", V);
-      fake.put(BUCKET, `videos/size/${V}/captions.srt`, "short");
-    }, "the manifest says");
-    await check("larger", () => {
-      putVersion(fake, BUCKET, "larger", V);
-      fake.put(BUCKET, `videos/larger/${V}/video.mp4`, fakeBytes(900 * 1024));
-    }, "larger than the");
-    await check("escape", () => {
-      putVersion(fake, BUCKET, "escape", V, {
-        edit: (m) => {
-          m.files[1].name = "../../other/captions.srt";
-        },
-      });
-    }, "isn't a plain file name");
-    await check("moved", () => {
-      putVersion(fake, BUCKET, "moved", V, {
-        edit: (m) => {
-          m.slug = "other";
-        },
-      });
-    }, "its slug is other");
-    await check("twovideos", () => {
-      putVersion(fake, BUCKET, "twovideos", V, {
-        edit: (m) => {
-          m.files[1].role = "video";
-        },
-      });
-    }, "lists 2 videos");
-    await check("gone", () => {
-      putVersion(fake, BUCKET, "gone", V);
-      fake.objects.delete(`${BUCKET}/videos/gone/${V}/thumbnail.jpg`);
-    }, "is in the manifest but missing");
+Deno.test("parseUploadUrls: takes swamp data get --json output too", () => {
+  const envelope = JSON.stringify({
+    name: "uploadUrls-intro-to-swamp",
+    content: urlSet(),
   });
+  assertEquals(parseUploadUrls(envelope, BEFORE_EXPIRY).version, V);
+});
+
+Deno.test("parseUploadUrls: refuses a set that isn't exactly the contract, without quoting a URL", () => {
+  assertThrows(() => parseUploadUrls("{", BEFORE_EXPIRY), Error, "not JSON");
+  refuses({ slug: "x" }, "isn't an upload URL set");
+  refuses({ ...urlSet(), slug: "Bad_Slug" }, "[a-z0-9-]");
+  refuses({ ...urlSet(), version: "2026.12.3" }, "YYYY.MM.DD.N");
+  const edit = (fn: (s: UploadUrls) => void) => {
+    const s = urlSet();
+    fn(s);
+    return s;
+  };
+  refuses(edit((s) => s.files.splice(2, 1)), "0 transcript URLs");
+  refuses(edit((s) => s.files.push(s.files[0])), "2 video URLs");
+  refuses(
+    edit((s) => s.files[1].name = "subs.srt"),
+    "its captions is subs.srt",
+  );
+  refuses(edit((s) => s.files.reverse()), "manifest.json isn't last");
+  refuses(
+    edit((s) => s.files[0].url = s.files[0].url.replace("https:", "http:")),
+    "the video.mp4 URL isn't storage.googleapis.com over https",
+  );
+  refuses(
+    edit((s) => s.files[0].url = s.files[1].url),
+    "the video.mp4 URL isn't for swamp-youtube/intro-to-swamp/2026.12.03.1/video.mp4",
+  );
+  refuses(
+    edit((s) =>
+      s.files[0].url = s.files[0].url.replace(
+        "storage.googleapis.com",
+        "evil.example",
+      )
+    ),
+    "the video.mp4 URL isn't storage.googleapis.com over https",
+  );
+  refuses(
+    edit((s) => s.bucket = "other-bucket"),
+    "the video.mp4 URL isn't for other-bucket/intro-to-swamp/2026.12.03.1/video.mp4",
+  );
+  refuses(
+    edit((s) => s.files[0].headers["content-type"] = "video/webm"),
+    "isn't signed for video/mp4",
+  );
+  refuses(
+    edit((s) => delete s.files[3].headers["x-goog-if-generation-match"]),
+    "the thumbnail.jpg URL isn't create-only",
+  );
+  refuses(
+    edit((s) => s.files[4].headers["x-goog-resumable"] = "no"),
+    "doesn't start a resumable upload",
+  );
+  refuses(edit((s) => s.expiresAt = "soon"), "isn't a time");
+  refuses(
+    urlSet(),
+    "expired at 2026-12-03T23:00:00.000Z: ask ops for new ones",
+    new Date("2026-12-03T23:00:00Z"),
+  );
+});
+
+Deno.test("checkManifest: one video, at most one of each other role, under its fixed name", () => {
+  const good = ManifestSchema.parse(JSON.parse(fixtureText("manifest.json")));
+  const bad = (fn: (m: Manifest) => void, message: string) => {
+    const m: Manifest = structuredClone(good);
+    fn(m);
+    assertThrows(() => checkManifest(m), Error, message);
+  };
+  bad((m) => m.files.shift(), "lists 0 videos");
+  bad((m) => m.files[1].role = "video", "lists 2 videos");
+  bad((m) => m.files.push({ ...m.files[1] }), "lists 2 captions files");
+  bad((m) => m.files[2].name = "thumb.jpg", "its thumbnail is thumb.jpg");
+  bad((m) => m.slug = "../x", "[a-z0-9-]");
 });

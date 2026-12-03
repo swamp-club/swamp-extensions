@@ -15,60 +15,59 @@
 
 /**
  * `@swamp/video/stage`: put a finished, described take in Cloud Storage as a
- * new version for ops to publish. The polished video, captions and
- * thumbnail go to `videos/<slug>/<version>/`, then a `manifest.json` with
- * the title, description, chapters and each file's SHA-256. Every object is
- * created only if it doesn't exist, so a version never changes once staged.
- * No YouTube credentials are needed here.
+ * new version for ops to publish, through upload URLs ops signed. The
+ * polished video, and the captions, transcript, thumbnail and edit.txt when
+ * there are any, go to `<slug>/<version>/`, then a `manifest.json` with the
+ * title, description, chapters and each file's SHA-256 and size. Every URL
+ * can only create its own object, so a version never changes once staged.
+ * No Google or YouTube credentials are needed here: the URLs are the
+ * permission, and they are never logged or recorded.
  *
  * @module
  */
 
 import { z } from "zod";
 import {
+  readTakeData,
   requireTakeData,
   resolvePath,
   type VideoContext,
 } from "./_lib/context.ts";
 import { takeOf } from "./_lib/media.ts";
-import { GcsAlreadyExistsError, GcsClient } from "./_lib/gcs/client.ts";
+import { ObjectExistsError, uploadSigned } from "./_lib/gcs/signed_upload.ts";
 import { checkMetadata, THUMBNAIL_MAX_BYTES } from "./_lib/youtube/metadata.ts";
 import {
+  checkManifest,
   checkSlug,
+  FILE_ROLES,
   type FileRole,
   MANIFEST,
   type Manifest,
-  nextVersion,
+  parseUploadUrls,
   sha256File,
   sha256Hex,
-  slugFromTake,
+  STAGED_FILES,
   type StagedFile,
   versionPrefix,
-  versionsIn,
   versionUri,
 } from "./_lib/staged.ts";
 
-const GlobalArgs = z.object({
-  gcsCredentialsJson: z.string().optional().meta({ sensitive: true })
-    .describe(
-      "A service-account key or authorized_user JSON: ${{ vault.get(<vault>, <key>) }}. Empty: Application Default Credentials (gcloud auth application-default login)",
-    ),
-  gcsEndpoint: z.string().optional().describe(
-    "For testing against a fake only: https, or http on 127.0.0.1/localhost",
-  ),
-});
-
 const StageArgs = z.object({
   recordingPath: z.string(),
-  bucket: z.string().min(1).describe("The Cloud Storage bucket to stage in"),
+  uploadUrls: z.string().min(1).meta({ sensitive: true }).describe(
+    "The upload URL set ops signed, as JSON: ${{ vault.get(<local vault>, <key>) }}. The bare record or swamp data get --json output",
+  ),
   slug: z.string().default("").describe(
-    "Ties every version to one YouTube video ([a-z0-9-]). Empty: the take name",
+    "The slug the URLs are for, as a check ([a-z0-9-]). Empty: the URL set's",
   ),
   render: z.string().default("video-render").describe(
     "The @swamp/video/render instance with the take's video",
   ),
   describe: z.string().default("video-describe").describe(
     "The @swamp/video/describe instance with the take's title and description",
+  ),
+  edit: z.string().default("video-edit").describe(
+    "The @swamp/video/edit instance whose edit.txt goes up with the video",
   ),
   tags: z.array(z.string()).default([]),
   playlistId: z.string().default(""),
@@ -93,15 +92,6 @@ export const StagedSchema = z.object({
   stagedAt: z.string(),
 });
 
-/** How many times a stage moves on when another took its version. */
-const MAX_ATTEMPTS = 5;
-
-const NAMES: Record<FileRole, { name: string; type: string }> = {
-  video: { name: "video.mp4", type: "video/mp4" },
-  captions: { name: "captions.srt", type: "application/x-subrip" },
-  thumbnail: { name: "thumbnail.jpg", type: "image/jpeg" },
-};
-
 async function isFile(path: string): Promise<boolean> {
   try {
     return (await Deno.stat(path)).isFile;
@@ -112,9 +102,14 @@ async function isFile(path: string): Promise<boolean> {
 }
 
 async function stage(args: z.infer<typeof StageArgs>, ctx: VideoContext) {
-  const g = GlobalArgs.parse(ctx.globalArgs);
+  const urls = parseUploadUrls(args.uploadUrls);
+  if (args.slug && checkSlug(args.slug) !== urls.slug) {
+    throw new Error(
+      `the upload URLs are for ${urls.slug}, not ${args.slug}: ask ops for URLs for ${args.slug}`,
+    );
+  }
+  const slug = urls.slug;
   const take = takeOf(resolvePath(ctx, args.recordingPath));
-  const slug = checkSlug(args.slug || slugFromTake(take.name));
   const video = await requireTakeData(
     ctx,
     args.render,
@@ -144,120 +139,125 @@ async function stage(args: z.infer<typeof StageArgs>, ctx: VideoContext) {
     throw new Error(`${polished} is missing: render the take again`);
   }
   local.video = polished;
-  const srt = String(video.srt ?? "");
-  if (srt && await isFile(srt)) local.captions = srt;
-  else ctx.logger.warn(`no captions file at ${srt}: staging without captions`);
-  const thumb = String(video.thumbnail ?? "");
-  if (thumb && await isFile(thumb)) {
-    if ((await Deno.stat(thumb)).size > THUMBNAIL_MAX_BYTES) {
-      throw new Error(`${thumb} is over YouTube's 2 MB thumbnail limit`);
-    }
-    local.thumbnail = thumb;
-  } else ctx.logger.warn(`no thumbnail at ${thumb}: staging without one`);
+  const optional = async (role: FileRole, path: string, what: string) => {
+    if (path && await isFile(path)) local[role] = path;
+    else ctx.logger.warn(`no ${what} at ${path || "(none)"}: staging without`);
+  };
+  await optional("captions", String(video.srt ?? ""), "captions file");
+  await optional(
+    "transcript",
+    `${take.workDir}/transcript.raw.json`,
+    "transcript",
+  );
+  await optional("thumbnail", String(video.thumbnail ?? ""), "thumbnail");
+  if (
+    local.thumbnail &&
+    (await Deno.stat(local.thumbnail)).size > THUMBNAIL_MAX_BYTES
+  ) {
+    throw new Error(
+      `${local.thumbnail} is over YouTube's 2 MB thumbnail limit`,
+    );
+  }
+  const editList = await readTakeData(ctx, args.edit, "editList", take);
+  await optional(
+    "edit",
+    String(editList?.editFile ?? `${take.workDir}/edit.txt`),
+    "edit.txt",
+  );
 
   const files: StagedFile[] = [];
-  for (const role of ["video", "captions", "thumbnail"] as const) {
+  for (const role of FILE_ROLES) {
     const path = local[role];
     if (!path) continue;
     files.push({
-      name: NAMES[role].name,
+      name: STAGED_FILES[role].name,
       role,
       sha256: await sha256File(path),
       bytes: (await Deno.stat(path)).size,
     });
   }
+  const manifest: Manifest = {
+    schemaVersion: 1,
+    slug,
+    version: urls.version,
+    title,
+    description,
+    chapters,
+    tags: args.tags,
+    ...(args.playlistId ? { playlistId: args.playlistId } : {}),
+    files,
+    createdAt: new Date().toISOString(),
+  };
+  checkManifest(manifest);
+  const raw = new TextEncoder().encode(
+    JSON.stringify(manifest, null, 2) + "\n",
+  );
 
-  const gcs = new GcsClient({
-    credentialsJson: g.gcsCredentialsJson || undefined,
-    endpoint: g.gcsEndpoint,
-    signal: ctx.signal,
-  });
-  for (let attempt = 1;; attempt++) {
-    const existing = versionsIn(
-      await gcs.listPrefixes(args.bucket, `videos/${slug}/`),
-      slug,
-    );
-    const version = nextVersion(existing);
-    const prefix = versionPrefix(slug, version);
-    const uri = versionUri(args.bucket, slug, version);
-    try {
-      // The video first: a stage racing for the same version loses here,
-      // before writing anything else.
-      for (const f of files) {
-        const path = local[f.role]!;
-        if (f.role === "video") {
-          ctx.logger.info(
-            `uploading ${path} to ${uri}${f.name} (${f.bytes} bytes)`,
-          );
-          await gcs.createFromFile(
-            args.bucket,
-            prefix + f.name,
-            path,
-            NAMES[f.role].type,
-          );
-        } else {
-          await gcs.createFromBytes(
-            args.bucket,
-            prefix + f.name,
-            await Deno.readFile(path),
-            NAMES[f.role].type,
-          );
-        }
-      }
-    } catch (e) {
-      if (
-        e instanceof GcsAlreadyExistsError &&
-        e.object === `${args.bucket}/${prefix}${NAMES.video.name}` &&
-        attempt < MAX_ATTEMPTS
-      ) {
-        ctx.logger.info(
-          `${version} was taken by another stage: trying the next`,
-        );
-        continue;
-      }
-      throw e;
+  const prefix = versionPrefix(slug, urls.version);
+  const uri = versionUri(urls.bucket, slug, urls.version);
+  const target = (role: FileRole | "manifest") =>
+    urls.files.find((f) => f.role === role)!;
+  try {
+    // The video first: if ops handed the same version out twice, the
+    // second stage stops here, before writing anything else.
+    for (const f of files) {
+      const path = local[f.role]!;
+      ctx.logger.info(
+        `uploading ${path} to ${uri}${f.name} (${f.bytes} bytes)`,
+      );
+      await uploadSigned(
+        target(f.role),
+        { path },
+        `${uri}${f.name}`,
+        ctx.signal,
+      );
     }
-    const manifest: Manifest = {
-      schemaVersion: 1,
-      slug,
-      version,
-      title,
-      description,
-      chapters,
-      tags: args.tags,
-      ...(args.playlistId ? { playlistId: args.playlistId } : {}),
-      files,
-      createdAt: new Date().toISOString(),
-    };
-    const raw = new TextEncoder().encode(
-      JSON.stringify(manifest, null, 2) + "\n",
+    await uploadSigned(
+      target("manifest"),
+      { bytes: raw },
+      `${uri}${MANIFEST}`,
+      ctx.signal,
     );
-    await gcs.createFromBytes(
-      args.bucket,
-      prefix + MANIFEST,
-      raw,
-      "application/json",
-    );
-    const handle = await ctx.writeResource("staged", slug, {
-      slug,
-      recording: take.recording,
-      take: take.name,
-      bucket: args.bucket,
-      version,
-      uri,
-      manifestSha256: sha256Hex(raw),
-      files,
-      stagedAt: manifest.createdAt,
-    });
-    ctx.logger.info(`staged ${slug} ${version} at ${uri}`);
-    return { dataHandles: [handle] };
+  } catch (e) {
+    if (e instanceof ObjectExistsError) {
+      throw new Error(
+        `${e.object} already exists: version ${urls.version} was taken, by someone else's stage or by an earlier run of this one that stopped part-way. URLs can only create, so ask ops for new upload URLs`,
+      );
+    }
+    throw e;
   }
+  const handle = await ctx.writeResource("staged", slug, {
+    slug,
+    recording: take.recording,
+    take: take.name,
+    bucket: urls.bucket,
+    version: urls.version,
+    uri,
+    manifestSha256: sha256Hex(raw),
+    files,
+    stagedAt: manifest.createdAt,
+  });
+  ctx.logger.info(
+    `staged ${slug} ${urls.version} at gs://${urls.bucket}/${prefix}`,
+  );
+  return { dataHandles: [handle] };
 }
 
 export const model = {
   type: "@swamp/video/stage",
-  version: "2026.12.03.1",
-  globalArguments: GlobalArgs,
+  version: "2026.12.03.2",
+  globalArguments: z.object({}),
+  upgrades: [
+    {
+      toVersion: "2026.12.03.2",
+      description:
+        "Stage through ops' signed upload URLs: the Google credentials and endpoint go",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { gcsCredentialsJson: _c, gcsEndpoint: _e, ...rest } = old;
+        return rest;
+      },
+    },
+  ],
   resources: {
     staged: {
       description: "The latest version staged for a slug, and where it is",
@@ -269,7 +269,7 @@ export const model = {
   methods: {
     stage: {
       description:
-        "Upload a described take to Cloud Storage as a new, immutable version (video, captions, thumbnail, manifest.json last)",
+        "Upload a described take through ops' signed upload URLs as a new, immutable version (video, captions, transcript, thumbnail, edit.txt, then manifest.json)",
       arguments: StageArgs,
       execute: stage,
     },
