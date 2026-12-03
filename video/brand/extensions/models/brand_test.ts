@@ -24,7 +24,7 @@ import { ASSET_FILES } from "./_lib/assets.ts";
 import { fakeExec, fakeScenes, FakeSwamp, resetFakes } from "./_lib/testing.ts";
 import { CardsResourceSchema as CoreCards } from "../../../extensions/models/_lib/cards.ts";
 import { PresenterSchema } from "./_lib/contract.ts";
-import { QR_MAX_BYTES } from "./_lib/qr.ts";
+import { QR_MAX_BYTES, qrSvg } from "./_lib/qr.ts";
 import { INTRO_SETTLED_SECONDS } from "./_lib/templates.ts";
 import { parse as parseYaml } from "jsr:@std/yaml@1.0.10";
 import { model as coreEdit } from "../../../extensions/models/edit.ts";
@@ -64,6 +64,12 @@ const cardsArgs = {
   outroSeconds: 8,
   lowerThirdSeconds: 6,
   lowerThirdAt: 1.5,
+  outroHeadline: "",
+  outroThanks: "",
+  outroSteps: [],
+  cta: "",
+  campaignUrl: "",
+  outroContact: true,
 };
 
 Deno.test("cards: render's brand cards, named after the take", async () => {
@@ -261,6 +267,101 @@ Deno.test("stage: backdrop, ring loop, mask and layout for OBS", async () => {
   }
 });
 
+Deno.test("cards: a video's own outro: headline, steps, call to action and QR", async () => {
+  const env = await setup();
+  try {
+    await model.methods.cards.execute(
+      {
+        ...cardsArgs,
+        outroHeadline: "Get started",
+        outroThanks: "Four steps.",
+        outroSteps: ["Install swamp", "`swamp start`"],
+        cta: "Join us on Discord",
+        campaignUrl: "https://discord.gg/swamp-club",
+      },
+      env.swamp.context("video-brand", {}, env.dir),
+    );
+    const outro = env.scenes[1].html;
+    assertStringIncludes(outro, 'Get <span class="wordmark">started</span>');
+    assertStringIncludes(outro, "Four steps.");
+    assertStringIncludes(outro, "<code>swamp start</code>");
+    assertStringIncludes(outro, "Join us on Discord");
+    assertStringIncludes(outro, "discord.gg/swamp-club");
+    assertStringIncludes(outro, qrSvg("https://discord.gg/swamp-club"));
+    assert(
+      !outro.includes("Book a call"),
+      "this video's cta, not the presenter's",
+    );
+    assert(!outro.includes("example.com/pat"));
+    assert(!outro.includes("pat@example.com"), "steps take the rows' place");
+    // Only the outro is this video's: the presenter instance is unchanged.
+    const presenter = env.swamp.latest("presenter", "presenter")!;
+    assertEquals(presenter.cta, "Book a call");
+    assertEquals(presenter.campaignUrl, "https://example.com/pat");
+  } finally {
+    await teardown(env);
+  }
+});
+
+Deno.test("cards: an empty cta or campaignUrl is the presenter's", async () => {
+  const env = await setup();
+  try {
+    await model.methods.cards.execute(
+      { ...cardsArgs, cta: "Join us on Discord", campaignUrl: " " },
+      env.swamp.context("video-brand", {}, env.dir),
+    );
+    const outro = env.scenes[1].html;
+    assertStringIncludes(outro, "Join us on Discord");
+    assertStringIncludes(outro, qrSvg("https://example.com/pat"));
+    assertStringIncludes(outro, "pat@example.com");
+  } finally {
+    await teardown(env);
+  }
+});
+
+Deno.test("cards: a campaignUrl argument too long for the QR code is named", async () => {
+  const env = await setup();
+  try {
+    await assertRejects(
+      () =>
+        model.methods.cards.execute(
+          {
+            ...cardsArgs,
+            campaignUrl: `https://example.com/${"a".repeat(QR_MAX_BYTES)}`,
+          },
+          env.swamp.context("video-brand", {}, env.dir),
+        ),
+      Error,
+      `campaignUrl (the cards argument) is ${QR_MAX_BYTES + 20} bytes`,
+    );
+    assertEquals(env.scenes.length, 0);
+  } finally {
+    await teardown(env);
+  }
+});
+
+Deno.test("cards: the outro holds six steps of 120 characters and an 80-character headline", () => {
+  const args = model.methods.cards.arguments;
+  const base = { recordingPath: "take.mkv", title: "T" };
+  const six = Array.from({ length: 6 }, () => "x".repeat(120));
+  assert(args.safeParse({ ...base, outroSteps: six }).success);
+  assert(!args.safeParse({ ...base, outroSteps: [...six, "x"] }).success);
+  assert(!args.safeParse({ ...base, outroSteps: ["x".repeat(121)] }).success);
+  assert(!args.safeParse({ ...base, outroSteps: ["  "] }).success);
+  assert(args.safeParse({ ...base, outroHeadline: "x".repeat(80) }).success);
+  assert(!args.safeParse({ ...base, outroHeadline: "x".repeat(81) }).success);
+  assert(!args.safeParse({ ...base, outroThanks: "x".repeat(121) }).success);
+  assertEquals(args.parse(base), {
+    ...args.parse(base),
+    outroHeadline: "",
+    outroThanks: "",
+    outroSteps: [],
+    cta: "",
+    campaignUrl: "",
+    outroContact: true,
+  });
+});
+
 interface WorkflowYaml {
   name: string;
   inputs: { properties: Record<string, { default?: unknown }> };
@@ -307,4 +408,47 @@ Deno.test("the brand workflow passes a cold open through to video-edit and its b
       }).success,
     );
   }
+});
+
+Deno.test("the brand workflow passes the outro inputs to cards, defaulting to today's card", () => {
+  const brand = workflow("../workflows/video_edit_brand.yaml");
+  const cards = brand.jobs[0].steps.find((s) =>
+    s.task.behaviorType === "@swamp/video/brand" &&
+    s.task.methodName === "cards"
+  )!;
+  const defaults: Record<string, unknown> = {};
+  for (
+    const name of [
+      "outroHeadline",
+      "outroThanks",
+      "outroSteps",
+      "cta",
+      "campaignUrl",
+      "outroContact",
+    ]
+  ) {
+    assertEquals(cards.task.inputs[name], `\${{ inputs.${name} }}`, name);
+    defaults[name] = brand.inputs.properties[name].default;
+  }
+  assertEquals(defaults, {
+    outroHeadline: "",
+    outroThanks: "",
+    outroSteps: [],
+    cta: "",
+    campaignUrl: "",
+    outroContact: true,
+  });
+  // cards takes them as they are; the outro test pins what they render.
+  const args = model.methods.cards.arguments.parse({
+    recordingPath: "take.mkv",
+    title: "T",
+    ...defaults,
+  });
+  assertEquals(
+    args,
+    model.methods.cards.arguments.parse({
+      recordingPath: "take.mkv",
+      title: "T",
+    }),
+  );
 });

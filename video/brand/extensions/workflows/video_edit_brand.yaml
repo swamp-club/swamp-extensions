@@ -43,6 +43,32 @@ inputs:
       type: boolean
       description: Also write a burned-caption video
       default: true
+    outroHeadline:
+      type: string
+      description: "Headline on the outro; its last word glows. Empty: It's time to build"
+      default: ""
+    outroThanks:
+      type: string
+      description: "Line under the outro's headline. Empty: Thanks for watching."
+      default: ""
+    outroSteps:
+      type: array
+      items:
+        type: string
+      description: Numbered next steps on the outro (text in backticks shows as code); they take the contact rows' place
+      default: []
+    cta:
+      type: string
+      description: "This video's call to action under the outro's QR code. Empty: the presenter's"
+      default: ""
+    campaignUrl:
+      type: string
+      description: "This video's link for the outro's QR code. Empty: the presenter's"
+      default: ""
+    outroContact:
+      type: boolean
+      description: Show the Email, Club and Web rows on the outro (never alongside steps)
+      default: true
   required:
     - recordingPath
     - title
@@ -63,6 +89,12 @@ jobs:
             title: ${{ inputs.title }}
             subtitle: ${{ inputs.subtitle }}
             episode: ${{ inputs.episode }}
+            outroHeadline: ${{ inputs.outroHeadline }}
+            outroThanks: ${{ inputs.outroThanks }}
+            outroSteps: ${{ inputs.outroSteps }}
+            cta: ${{ inputs.cta }}
+            campaignUrl: ${{ inputs.campaignUrl }}
+            outroContact: ${{ inputs.outroContact }}
       - name: video-edit
         description: Transcribe, watch the screen, build the edit list and render with the brand cards
         dependsOn:

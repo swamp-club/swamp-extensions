@@ -29,10 +29,14 @@ const Card = z.object({
   seconds: z.number().positive(),
 });
 
+// An intro or outro crossfades with the take, so it outlasts render's 0.7s
+// crossfade (core `CrossfadeSeconds`).
+const FadingCard = Card.extend({ seconds: z.number().gt(0.7) });
+
 /** @swamp/video's cards contract (core `CardsResourceSchema`). */
 export const CardsResourceSchema = z.object({
-  intro: Card.optional(),
-  outro: Card.optional(),
+  intro: FadingCard.optional(),
+  outro: FadingCard.optional(),
   lowerThird: Card.extend({ at: z.number().min(0) }).optional(),
   fastForwardBadge: z.object({ path: z.string().min(1) }).optional(),
 });

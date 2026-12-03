@@ -1,13 +1,14 @@
 manifestVersion: 1
 name: "@swamp/video/brand"
-version: "2026.11.02.1"
+version: "2026.12.02.1"
 license: "AGPL-3.0-or-later"
 visibility: private
 description: |
   The Swamp Club look for @swamp/video. A synthwave intro (episode, title,
   subtitle and presenter), the presenter's lower third beside the webcam,
   an outro with their contact, a QR code to their campaign page and their
-  call to action, and an animated FAST FORWARD badge, rendered frame by
+  call to action (or a video's own headline, numbered next steps and call
+  to action), and an animated FAST FORWARD badge, rendered frame by
   frame in headless Chromium and handed to render as its brand cards.
   Also the OBS studio look: the backdrop behind the screen share, a looping
   neon webcam ring and a circular webcam mask.

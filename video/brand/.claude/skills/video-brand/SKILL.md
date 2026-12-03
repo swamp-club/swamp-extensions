@@ -51,11 +51,29 @@ shows during the hook.
 - Changing the cut: @swamp/video's `video-recut` with
   `--input cards=brand --input cardsFrom=video-brand`. The cards don't need
   rendering again.
-- New title or presenter details: run
-  `swamp model method run video-brand cards --input recordingPath=<rec> --input "title=..."`,
-  then `video-recut` as above.
+- New title, presenter details or outro: run
+  `swamp model method run video-brand cards --input recordingPath=<rec> --input "title=..."`
+  (plus any outro inputs below), then `video-recut` as above.
 - The OBS studio look: `swamp model method run video-brand stage` writes
   `video-stage/backdrop.png`, `camera-ring.webm` and `camera-mask.png`.
+
+## A video's own outro
+
+When the user wants the end card to say something for this video only (next
+steps for a tutorial, a different call to action), pass these on the brand
+workflow or `cards`; empty means today's card:
+
+- `outroSteps` (JSON list, up to 6 of up to 120 characters): numbered steps; put
+  commands in backticks so they show as code, e.g.
+  ``--input 'outroSteps:json=["Install swamp","`swamp start`"]'``. Steps take
+  the place of the Email, Club and Web rows.
+- `outroHeadline` / `outroThanks`: replace "It's time to build" and "Thanks for
+  watching."; the headline's last word glows.
+- `cta` / `campaignUrl`: this video's call to action and QR link; the presenter
+  instance keeps its own.
+- `outroContact=false`: drop the contact rows without adding steps.
+
+Use the user's own words for steps and calls to action; never invent them.
 
 Card timings are `cards` arguments: `introSeconds`, `outroSeconds`,
 `lowerThirdSeconds`, `lowerThirdAt` (seconds into the take). Layout and output

@@ -1,0 +1,116 @@
+<!doctype html><html><head><meta charset="utf-8"><style>@font-face{font-family:"Chakra Petch";font-weight:400;src:url("data:ASSET") format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:500;src:url("data:ASSET") format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:600;src:url("data:ASSET") format("woff2")}
+@font-face{font-family:"Chakra Petch";font-weight:700;src:url("data:ASSET") format("woff2")}
+@font-face{font-family:"Orbitron";font-weight:400 900;src:url("data:ASSET") format("woff2")}
+@font-face{font-family:"Inter";font-weight:100 900;src:url("data:ASSET") format("woff2")}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden}
+body{font-family:"Chakra Petch",sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+.stage{position:absolute;inset:0;overflow:hidden}
+.postcard{background:linear-gradient(#04020b,#120626 38%,#2a0b3b 60%,#44104a 70%)}
+.stars{position:absolute;inset:0 0 30% 0;
+  background-image:radial-gradient(1.6px 1.6px at 12% 18%,#fff,#0000),radial-gradient(1.2px 1.2px at 27% 8%,#fde7f3,#0000),
+  radial-gradient(1.4px 1.4px at 41% 26%,#e0f7ff,#0000),radial-gradient(1px 1px at 58% 12%,#fff,#0000),
+  radial-gradient(1.8px 1.8px at 73% 21%,#fde7f3,#0000),radial-gradient(1.2px 1.2px at 86% 9%,#fff,#0000),
+  radial-gradient(1px 1px at 93% 31%,#e0f7ff,#0000),radial-gradient(1.4px 1.4px at 6% 39%,#fff,#0000),
+  radial-gradient(1px 1px at 34% 44%,#fde7f3,#0000),radial-gradient(1.2px 1.2px at 66% 40%,#fff,#0000);
+  animation:twinkle 2s ease-in-out infinite alternate}
+@keyframes twinkle{from{opacity:.55}to{opacity:1}}
+.horizon{position:absolute;left:0;right:0;bottom:29%;height:140px;
+  background:radial-gradient(ellipse 60% 100% at 50% 100%,#ff2d9566,#0000 70%)}
+.sun{aspect-ratio:1;width:540px;border-radius:9999px;position:absolute;bottom:30%;left:50%;
+  background:linear-gradient(#ffe066 8%,#ff8a3d 45%,#ff2d95 80%);box-shadow:0 0 120px #ff2d9573,0 0 260px #ff8a3d33;
+  transform:translate(-50%,54%);
+  -webkit-mask-image:linear-gradient(#000 0 46%,#0000 46% 49%,#000 49% 55%,#0000 55% 59%,#000 59% 64%,#0000 64% 69%,#000 69% 73%,#0000 73% 79%,#000 79%);
+  mask-image:linear-gradient(#000 0 46%,#0000 46% 49%,#000 49% 55%,#0000 55% 59%,#000 59% 64%,#0000 64% 69%,#000 69% 73%,#0000 73% 79%,#000 79%)}
+.grid{position:absolute;bottom:0;left:-50%;right:-50%;height:30%;transform-origin:top;
+  transform:perspective(220px) rotateX(48deg);background-color:#070d12;
+  background-image:linear-gradient(#ff2d958c 1px,#0000 1px),linear-gradient(90deg,#ff2d9573 1px,#0000 1px);
+  background-size:56px 40px;border-top:2px solid #ff2d95e6;box-shadow:0 -6px 30px #ff2d9580;
+  animation:grid-scroll 1.2s linear infinite}
+@keyframes grid-scroll{to{background-position:0 40px}}
+.palm{position:absolute;bottom:28%;width:260px;aspect-ratio:520/900;filter:drop-shadow(0 0 6px #ff2d958c)}
+.palm:before{content:"";position:absolute;inset:0;background:linear-gradient(#2a0d3d,#0a0414 60%);
+  -webkit-mask:url("data:ASSET") bottom/contain no-repeat;
+  mask:url("data:ASSET") bottom/contain no-repeat}
+.palm-left{left:1%}
+.palm-right{right:1%}
+.palm-right:before{transform:scaleX(-1)}
+.scanlines{position:absolute;inset:0;pointer-events:none;
+  background:repeating-linear-gradient(#0000 0 3px,#04020b2e 3px 4px),radial-gradient(ellipse at 50% 50%,#0000 60%,#04020b99)}
+.wordmark{font-family:"Orbitron",monospace;font-weight:900;letter-spacing:.05em;line-height:.9;color:#0000;
+  background:linear-gradient(#e8fdff 5%,#22d3ee 45%,#ff2d95 95%);-webkit-background-clip:text;background-clip:text;
+  filter:drop-shadow(0 0 22px #ff2d9573) drop-shadow(0 0 2px #22d3ee99)}
+.hud{font-family:"Inter",sans-serif;text-transform:uppercase;letter-spacing:.35em;font-size:22px;color:#f472b6}
+.plate{background:#04020bf2;border:1px solid #ec489980;box-shadow:0 0 40px #ff2d9540,inset 0 0 24px #ff2d9514}
+.sweep{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.sweep:after{content:"";position:absolute;top:0;bottom:0;width:30%;left:-40%;transform:skewX(-20deg);
+  background:linear-gradient(90deg,#0000,#ffffff26,#0000)}
+.fade-black{position:absolute;inset:0;background:#000;pointer-events:none}
+@keyframes rise{from{opacity:0;transform:translateY(40px)}}
+@keyframes slide-left{from{opacity:0;transform:translateX(-80px)}}
+@keyframes sweep{from{left:-40%}to{left:120%}}
+
+.top{position:absolute;top:70px;left:0;right:0;text-align:center}
+.top .wordmark{font-size:72px;animation:rise .7s .1s cubic-bezier(.2,.7,.2,1) both}
+.panel{position:absolute;top:210px;left:120px;right:120px;display:grid;
+  grid-template-columns:minmax(0,1100px);justify-content:center;gap:80px;align-items:center}
+.left{position:relative;padding:46px 52px;background:#04020b;border:1px solid #22d3ee59;border-left:6px solid #22d3ee;box-shadow:0 0 40px #22d3ee33;
+  animation:slide-left .8s .3s cubic-bezier(.2,.7,.2,1) both}
+.left .sweep:after{animation:sweep 1.1s 1s ease-in-out both}
+.headline{font-family:"Orbitron",monospace;font-weight:900;font-size:64px;line-height:1.05;text-transform:uppercase}
+.headline .wordmark{display:inline}
+.thanks{margin-top:18px;font-size:30px;color:#d1d5db}
+.who{margin-top:36px;padding-top:30px;border-top:1px dashed #ec489980}
+.who .name{font-family:"Orbitron",monospace;font-weight:900;font-size:44px;letter-spacing:.04em}
+.who .role{margin-top:8px;font-family:"Inter",sans-serif;font-size:18px;letter-spacing:.2em;text-transform:uppercase;color:#d1d5db}
+.contact{margin-top:22px;display:grid;grid-template-columns:auto 1fr;gap:10px 22px;font-size:28px}
+.contact dt{font-family:"Inter",sans-serif;font-size:16px;letter-spacing:.3em;text-transform:uppercase;color:#22d3ee;align-self:center}
+.contact dd{color:#fff}
+.contact .handle{color:#f472b6}
+.qr-card{position:relative;padding:34px 34px 28px;background:#04020bf0;border:2px solid #ec4899;box-shadow:0 0 60px #ff2d9573,inset 0 0 30px #ff2d951f;
+  text-align:center;animation:qr-in .8s .8s cubic-bezier(.3,1.4,.5,1) both}
+@keyframes qr-in{from{opacity:0;transform:scale(.7) rotate(-6deg)}}
+.qr-card:before,.qr-card:after{content:"";position:absolute;width:40px;height:40px;border:0 solid #22d3ee;filter:drop-shadow(0 0 6px #22d3ee)}
+.qr-card:before{left:-12px;top:-12px;border-width:4px 0 0 4px}
+.qr-card:after{right:-12px;bottom:-12px;border-width:0 4px 4px 0}
+.qr{position:relative;background:#fff;padding:18px;overflow:hidden}
+.qr svg{display:block;width:100%;height:auto}
+.scan{position:absolute;left:0;right:0;height:60px;top:-60px;background:linear-gradient(#22d3ee00,#22d3ee99,#22d3ee00);
+  animation:scan 1.1s 1.5s ease-in-out both}
+@keyframes scan{from{top:-60px}to{top:100%}}
+.cta{margin-top:24px;font-family:"Orbitron",monospace;font-weight:800;font-size:23px;text-transform:uppercase;letter-spacing:.06em;color:#22d3ee;
+  text-shadow:0 0 14px #22d3ee80}
+.url{margin-top:10px;font-family:"Inter",sans-serif;font-size:18px;letter-spacing:.06em;color:#f472b6;overflow-wrap:anywhere}
+.hud.scan-me{margin-bottom:18px;font-size:16px}
+.fade-black{animation:fade-in .9s 7.1s both}
+@keyframes fade-in{from{opacity:0}to{opacity:1}}</style></head><body><div class="stage postcard"><div class="stars"></div><div class="horizon"></div><div class="sun"></div>
+<div class="grid"></div><div class="palm palm-left"></div><div class="palm palm-right"></div>
+<div class="scanlines"></div>
+<div class="top"><h1 class="wordmark">SWAMP CLUB</h1></div>
+<div class="panel">
+  <div class="left">
+    <p class="headline">It's time to <span class="wordmark">build</span></p>
+    <p class="thanks">Thanks for watching.</p>
+    <div class="who">
+      <p class="name">Pat Example</p>
+      <p class="role">Staff Engineer</p>
+      <dl class="contact"><dt>Email</dt><dd>pat@example.com</dd><dt>Club</dt><dd class="handle">@pat</dd><dt>Web</dt><dd>swamp-club.com</dd></dl>
+      <p class="cta">Book a call with Pat</p>
+    </div>
+    <div class="sweep"></div>
+  </div>
+  
+</div>
+<div class="fade-black"></div>
+</div>
+<script>
+window.__seek = (seconds) => {
+  for (const animation of document.getAnimations()) {
+    animation.pause();
+    animation.currentTime = seconds * 1000;
+  }
+  return true;
+};
+</script></body></html>

@@ -248,22 +248,123 @@ export function introHtml(o: IntroOptions): string {
   return page(o.assets, css, body);
 }
 
+/** The outro's headline when a video sets none. */
+export const OUTRO_HEADLINE = "It's time to build";
+/** The line under the outro's headline when a video sets none. */
+export const OUTRO_THANKS = "Thanks for watching.";
+
 export interface OutroOptions {
   assets: BrandAssets;
+  /** Its cta and campaignUrl are this video's, already resolved. */
   presenter: Presenter;
   /** The QR code SVG for the campaign URL, or "" when there is none. */
   qrSvg: string;
   seconds: number;
+  /** The headline; its last word glows like the wordmark. */
+  headline?: string;
+  thanks?: string;
+  /** Numbered next steps under the thanks line; `text` in backticks is code. */
+  steps?: string[];
+  /** The Email, Club and Web rows; steps take their place. */
+  contact?: boolean;
 }
 
 /**
- * The outro: thanks, the presenter's contact, and a QR code to their
- * campaign page under their call to action. Fades to black at the end.
+ * Text content: quotes stay as typed. Not escapeHtml: today's outro has
+ * "It's" as typed, and its page is pinned byte for byte (testdata/).
+ */
+function escapeText(value: string): string {
+  return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+/** The headline, its last word in the wordmark's gradient. */
+function headlineHtml(headline: string): string {
+  const text = headline.trim().replace(/\s+/g, " ");
+  const cut = text.lastIndexOf(" ") + 1;
+  return `${escapeText(text.slice(0, cut))}<span class="wordmark">${
+    escapeText(text.slice(cut))
+  }</span>`;
+}
+
+/** A step's text: `backticked` spans as code; a lone backtick stays. */
+export function stepHtml(text: string): string {
+  const parts = text.split("`");
+  if (parts.length % 2 === 0) {
+    const last = parts.pop()!;
+    parts[parts.length - 1] += "`" + last;
+  }
+  return parts.map((part, i) =>
+    i % 2 ? `<code>${escapeHtml(part)}</code>` : escapeHtml(part)
+  ).join("");
+}
+
+// After the panel lands (.3s + .8s), one step every .15s.
+const STEPS_START_SECONDS = 1.1;
+const STEP_STAGGER_SECONDS = 0.15;
+
+function stepsCss(): string {
+  return `
+.steps{margin-top:28px;list-style:none;display:grid;gap:14px}
+.steps li{display:grid;grid-template-columns:48px 1fr;gap:16px;align-items:baseline;font-size:28px;line-height:1.25;
+  animation:rise .5s ${EASE} both}
+.steps .n{font-family:"Orbitron",monospace;font-weight:800;font-size:24px;color:#22d3ee;text-shadow:0 0 12px #22d3ee80}
+.steps code{font-family:ui-monospace,"JetBrains Mono","DejaVu Sans Mono",monospace;font-size:.88em;color:#f9a8d4;
+  background:#ffffff12;border:1px solid #ec489966;padding:0 .3em}`;
+}
+
+// A long word or link breaks rather than widening the plate and pushing
+// the QR card off the stage (fitScript only checks height).
+const WRAP_CSS = `
+.headline,.thanks,.steps li>span:last-child{overflow-wrap:anywhere}`;
+
+/** The outro panel's lowest edge on the stage. */
+export const OUTRO_PANEL_BOTTOM = STAGE_HEIGHT - 40;
+
+/**
+ * Shrinks the outro's left plate until the panel ends above
+ * OUTRO_PANEL_BOTTOM, so a long headline or many steps never run off the
+ * card. It runs once the fonts are in, which the renderer waits for before
+ * its first frame; layout sizes ignore the entrance transforms.
+ */
+function fitScript(): string {
+  return `<script>
+document.fonts.ready.then(() => {
+  const panel = document.querySelector(".panel");
+  const left = document.querySelector(".left");
+  let zoom = 1;
+  while (zoom > 0.5 && panel.offsetTop + panel.offsetHeight > ${OUTRO_PANEL_BOTTOM}) {
+    zoom = Math.round(zoom * 100 - 2) / 100;
+    left.style.zoom = String(zoom);
+  }
+});
+</script>`;
+}
+
+function stepsHtml(steps: string[]): string {
+  const items = steps.map((step, i) =>
+    `<li style="animation-delay:${+(STEPS_START_SECONDS +
+      i * STEP_STAGGER_SECONDS).toFixed(2)}s"><span class="n">${
+      i + 1
+    }</span><span>${stepHtml(step)}</span></li>`
+  ).join("");
+  return `<ol class="steps">${items}</ol>`;
+}
+
+/**
+ * The outro: a headline and thanks, the video's next steps if it has any,
+ * the presenter's contact, and a QR code to the campaign page under the
+ * call to action. Fades to black at the end. With no options set it is
+ * the Swamp Club card every video had before outros could change.
  */
 export function outroHtml(o: OutroOptions): string {
   const p = o.presenter;
   const fadeStart = Math.max(o.seconds - 0.9, 0);
   const qr = o.qrSvg && p.campaignUrl;
+  const steps = o.steps ?? [];
+  const rows = o.contact !== false && steps.length === 0;
+  // Today's card always fits; a video's own text might not.
+  const fit = steps.length > 0 || !!o.headline?.trim() || !!o.thanks?.trim();
   const css = `
 .top{position:absolute;top:70px;left:0;right:0;text-align:center}
 .top .wordmark{font-size:72px;animation:rise .7s .1s ${EASE} both}
@@ -300,7 +401,9 @@ export function outroHtml(o: OutroOptions): string {
 .url{margin-top:10px;font-family:"Inter",sans-serif;font-size:18px;letter-spacing:.06em;color:#f472b6;overflow-wrap:anywhere}
 .hud.scan-me{margin-bottom:18px;font-size:16px}
 .fade-black{animation:fade-in .9s ${fadeStart}s both}
-@keyframes fade-in{from{opacity:0}to{opacity:1}}`;
+@keyframes fade-in{from{opacity:0}to{opacity:1}}${
+    steps.length ? stepsCss() : ""
+  }${fit ? WRAP_CSS : ""}`;
   const contact = [
     p.email ? `<dt>Email</dt><dd>${escapeHtml(p.email)}</dd>` : "",
     p.handle
@@ -320,12 +423,16 @@ export function outroHtml(o: OutroOptions): string {
 <div class="top"><h1 class="wordmark">SWAMP CLUB</h1></div>
 <div class="panel">
   <div class="left">
-    <p class="headline">It's time to <span class="wordmark">build</span></p>
-    <p class="thanks">Thanks for watching.</p>
+    <p class="headline">${
+    headlineHtml(o.headline?.trim() || OUTRO_HEADLINE)
+  }</p>
+    <p class="thanks">${escapeText(o.thanks?.trim() || OUTRO_THANKS)}</p>${
+    steps.length ? `\n    ${stepsHtml(steps)}` : ""
+  }
     <div class="who">
       ${line("p", "name", p.name)}
       ${line("p", "role", p.title)}
-      <dl class="contact">${contact}</dl>
+      ${rows ? `<dl class="contact">${contact}</dl>` : ""}
       ${qr ? "" : line("p", "cta", p.cta)}
     </div>
     <div class="sweep"></div>
@@ -333,7 +440,7 @@ export function outroHtml(o: OutroOptions): string {
   ${qrCard}
 </div>
 <div class="fade-black"></div>
-</div>`;
+</div>${fit ? fitScript() : ""}`;
   return page(o.assets, css, body);
 }
 

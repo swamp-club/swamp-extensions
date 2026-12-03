@@ -61,6 +61,8 @@ import {
   INTRO_SETTLED_SECONDS,
   introHtml,
   lowerThirdHtml,
+  OUTRO_HEADLINE,
+  OUTRO_THANKS,
   outroHtml,
   STAGE_WIDTH,
   stageLayout,
@@ -87,6 +89,12 @@ const GlobalArgs = z.object({
 
 type Globals = z.infer<typeof GlobalArgs>;
 
+/** Steps the outro has room for beside the QR card at 1920x1080. */
+const OUTRO_MAX_STEPS = 6;
+const OUTRO_STEP_MAX_CHARS = 120;
+const OUTRO_HEADLINE_MAX_CHARS = 80;
+const OUTRO_THANKS_MAX_CHARS = 120;
+
 // Longer than render's 0.7s crossfade, which needs the card on screen.
 const Seconds = z.number().min(1);
 
@@ -105,6 +113,25 @@ const CardsArgs = z.object({
   lowerThirdSeconds: Seconds.default(6),
   lowerThirdAt: z.number().min(0).default(1.5).describe(
     "Seconds into the take the lower third slides in",
+  ),
+  outroHeadline: z.string().max(OUTRO_HEADLINE_MAX_CHARS).default("").describe(
+    `Headline on the outro; its last word glows. Empty: "${OUTRO_HEADLINE}"`,
+  ),
+  outroThanks: z.string().max(OUTRO_THANKS_MAX_CHARS).default("").describe(
+    `Line under the outro's headline. Empty: "${OUTRO_THANKS}"`,
+  ),
+  outroSteps: z.array(z.string().trim().min(1).max(OUTRO_STEP_MAX_CHARS))
+    .max(OUTRO_MAX_STEPS).default([]).describe(
+      "Numbered next steps on the outro (text in backticks shows as code); they take the contact rows' place",
+    ),
+  cta: z.string().default("").describe(
+    "This video's call to action under the QR code. Empty: the presenter's",
+  ),
+  campaignUrl: z.string().default("").describe(
+    "This video's link for the outro's QR code. Empty: the presenter's",
+  ),
+  outroContact: z.boolean().default(true).describe(
+    "Show the Email, Club and Web rows on the outro (never alongside steps)",
   ),
 });
 
@@ -140,18 +167,32 @@ async function loadPresenter(
   return PresenterSchema.parse(data);
 }
 
-/** The outro's QR code, refusing a campaignUrl too long to encode. */
-function campaignQr(instance: string, presenter: Presenter): string {
-  const url = presenter.campaignUrl;
+/**
+ * The outro's QR code, refusing a campaignUrl too long to encode; `from`
+ * names where the link came from.
+ */
+function campaignQr(url: string, from: string): string {
   if (!url) return "";
   const bytes = qrBytes(url);
   if (bytes > QR_MAX_BYTES) {
     throw new Error(
-      `campaignUrl on presenter ${instance} is ${bytes} bytes, more than the ` +
+      `campaignUrl ${from} is ${bytes} bytes, more than the ` +
         `outro's QR code holds (${QR_MAX_BYTES}); use a shorter link`,
     );
   }
   return qrSvg(url);
+}
+
+/** The presenter as this video's outro shows them: its own cta and link. */
+function outroPresenter(
+  presenter: Presenter,
+  args: { cta: string; campaignUrl: string },
+): Presenter {
+  return {
+    ...presenter,
+    cta: args.cta.trim() || presenter.cta,
+    campaignUrl: args.campaignUrl.trim() || presenter.campaignUrl,
+  };
 }
 
 function loadAssets(ctx: BrandContext, g: Globals): Promise<BrandAssets> {
@@ -162,13 +203,19 @@ function loadAssets(ctx: BrandContext, g: Globals): Promise<BrandAssets> {
 
 export const model = {
   type: "@swamp/video/brand",
-  version: "2026.11.02.1",
+  version: "2026.12.02.1",
   globalArguments: GlobalArgs,
   upgrades: [
     {
       toVersion: "2026.11.02.1",
       description:
         "Fail cleanly on a dead or hung browser; sizes must now be exactly 16:9 and even, so an inexact width or height is refused at run time",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.02.1",
+      description:
+        "A video's own outro: cards takes outroHeadline, outroThanks, outroSteps, cta, campaignUrl and outroContact; nothing set renders the same card",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -198,6 +245,7 @@ export const model = {
         checkStageSize(g.width, g.height);
         const take = takeOf(resolvePath(ctx, args.recordingPath));
         const presenter = await loadPresenter(ctx, args.presenter);
+        const outroBy = outroPresenter(presenter, args);
         const assets = await loadAssets(ctx, g);
         const layout = stageLayout(g.screenScale, g.cameraSize);
         const dir = `${take.workDir}/brand`;
@@ -213,9 +261,18 @@ export const model = {
           }),
           outro: outroHtml({
             assets,
-            presenter,
-            qrSvg: campaignQr(args.presenter, presenter),
+            presenter: outroBy,
+            qrSvg: campaignQr(
+              outroBy.campaignUrl,
+              args.campaignUrl.trim()
+                ? "(the cards argument)"
+                : `on presenter ${args.presenter}`,
+            ),
             seconds: args.outroSeconds,
+            headline: args.outroHeadline,
+            thanks: args.outroThanks,
+            steps: args.outroSteps,
+            contact: args.outroContact,
           }),
           "lower-third": lowerThirdHtml({
             assets,

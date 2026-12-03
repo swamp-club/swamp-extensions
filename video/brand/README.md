@@ -8,7 +8,8 @@ screen recording into a finished video with:
 - the presenter's **lower third**, sliding in beside the webcam;
 - an animated **FAST FORWARD** badge over every fast-forward;
 - an **outro** with the presenter's contact, a QR code to their campaign page
-  and their call to action, fading to black.
+  and their call to action, fading to black; or, for one video, its own
+  headline, numbered next steps and call to action.
 
 It also renders the **OBS studio look**: the backdrop behind a centred screen
 share, a looping neon ring around the webcam and a circular webcam mask.
@@ -52,13 +53,45 @@ presenter=<instance>` to use another one.
 
 `video-edit` inputs: `recordingPath`, `title` (both required), `subtitle`,
 `episode` (the label above the title, `Demo` by default), `presenter`,
-`media`, `retakeMarkers`, `coldOpenUntil`, `pixelate`, `burn`.
+`media`, `retakeMarkers`, `coldOpenUntil`, `pixelate`, `burn`, and the outro
+inputs below.
 
 `coldOpenUntil` opens cold: the words that end the hook (or a time like
 `0:07`) play before the intro, which then comes in with its music (see
 @swamp/video's README, Cold open). The lower third keeps its take time, so
 the presenter's name shows during the hook and finishes after the intro when
 the hook is shorter than `lowerThirdAt` plus `lowerThirdSeconds`.
+
+## A video's own outro
+
+By default the outro says "It's time to build" and "Thanks for watching.",
+then shows the presenter's contact and their call to action. A tutorial can
+tell viewers what to do next instead:
+
+```bash
+swamp workflow run @swamp/video/brand/video-edit \
+  --input recordingPath=~/Videos/getting-started.mkv \
+  --input "title=Getting Started with Swamp" \
+  --input 'outroSteps:json=["Install swamp","Create an account at https://swamp-club.com","`swamp auth login`","`swamp start`"]' \
+  --input "cta=Join us on Discord" \
+  --input campaignUrl=https://discord.gg/swamp-club
+```
+
+| Input           | Default (empty)          | What                                                     |
+| --------------- | ------------------------ | -------------------------------------------------------- |
+| `outroHeadline` | `It's time to build`     | the headline (up to 80 characters); its last word glows like the wordmark |
+| `outroThanks`   | `Thanks for watching.`   | the line under it (up to 120 characters)                 |
+| `outroSteps`    | none                     | up to 6 numbered steps of up to 120 characters; text in backticks shows as code |
+| `cta`           | the presenter's `cta`    | this video's call to action                              |
+| `campaignUrl`   | the presenter's          | this video's QR code link (at most 2331 bytes, like the presenter's) |
+| `outroContact`  | `true`                   | `false` drops the Email, Club and Web rows               |
+
+Steps take the place of the Email, Club and Web rows; the presenter's name
+and role stay. Only this video changes: the presenter instance keeps its
+own `cta` and `campaignUrl`. Commands in backticks use the rendering
+machine's monospace font. When a long headline or many long steps would run
+off the card, the left panel shrinks to fit (six 120-character steps under a
+three-line headline end up at about three quarters size). The same inputs are `cards` arguments.
 
 To re-render after changing the cut, use @swamp/video's `video-recut` with
 `--input cards=brand --input cardsFrom=video-brand`: the cards are already
@@ -110,7 +143,9 @@ Global arguments on the `video-brand` instance (all optional):
 
 `cards` arguments: `recordingPath`, `title`, `subtitle`, `episode`,
 `presenter`, `introSeconds` (5.5), `outroSeconds` (8), `lowerThirdSeconds`
-(6), `lowerThirdAt` (1.5 seconds into the take).
+(6), `lowerThirdAt` (1.5 seconds into the take), and the outro's
+`outroHeadline`, `outroThanks`, `outroSteps`, `cta`, `campaignUrl` and
+`outroContact` (see A video's own outro).
 
 Each scene is an HTML page with CSS animations, captured frame by frame in
 headless Chromium over the DevTools protocol and encoded with ffmpeg: the
