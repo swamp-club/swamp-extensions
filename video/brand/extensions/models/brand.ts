@@ -99,6 +99,18 @@ const OUTRO_THANKS_MAX_CHARS = 120;
 // Longer than render's 0.7s crossfade, which needs the card on screen.
 const Seconds = z.number().min(1);
 
+/** Blank, for the presenter's link, or an http(s) URL for the QR code. */
+function isLinkOrBlank(value: string): boolean {
+  const url = value.trim();
+  if (!url) return true;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === "http:" || protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const CardsArgs = z.object({
   recordingPath: z.string().describe("The recording the cards are for"),
   presenter: z.string().default("presenter").describe(
@@ -128,7 +140,10 @@ const CardsArgs = z.object({
   cta: z.string().default("").describe(
     "This video's call to action under the QR code. Empty: the presenter's",
   ),
-  campaignUrl: z.string().default("").describe(
+  campaignUrl: z.string().refine(isLinkOrBlank, {
+    message:
+      "campaignUrl must be an http(s) link, e.g. https://discord.gg/swamp-club",
+  }).default("").describe(
     "This video's link for the outro's QR code. Empty: the presenter's",
   ),
   outroContact: z.boolean().default(true).describe(
@@ -204,7 +219,7 @@ function loadAssets(ctx: BrandContext, g: Globals): Promise<BrandAssets> {
 
 export const model = {
   type: "@swamp/video/brand",
-  version: "2026.12.02.1",
+  version: "2026.12.03.2",
   globalArguments: GlobalArgs,
   upgrades: [
     {
@@ -217,6 +232,12 @@ export const model = {
       toVersion: "2026.12.02.1",
       description:
         "A video's own outro: cards takes outroHeadline, outroThanks, outroSteps, cta, campaignUrl and outroContact; nothing set renders the same card",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.03.2",
+      description:
+        "cards fails, naming what to shorten, when a video's own outro still runs off the card at half size, and refuses a campaignUrl argument that is not an http(s) link",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

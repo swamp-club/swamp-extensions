@@ -321,23 +321,33 @@ const WRAP_CSS = `
 /** The outro panel's lowest edge on the stage. */
 export const OUTRO_PANEL_BOTTOM = STAGE_HEIGHT - 40;
 
+/** Why a render stops when the outro still overflows at its smallest. */
+export const OUTRO_OVERFLOW_MESSAGE =
+  "the outro's text runs off the card even at half size: shorten " +
+  "outroHeadline, outroThanks or outroSteps, or the presenter's name or title";
+
 /**
  * Shrinks the outro's left plate until the panel ends above
  * OUTRO_PANEL_BOTTOM, so a long headline or many steps never run off the
- * card. It runs once the fonts are in, which the renderer waits for before
- * its first frame; layout sizes ignore the entrance transforms.
+ * card, but never below half size. It runs once the fonts are in; layout
+ * sizes ignore the entrance transforms. `window.__sceneReady` hands the
+ * renderer the result, which it waits for before its first frame: empty
+ * when the panel fits, OUTRO_OVERFLOW_MESSAGE when it still runs past.
  */
 function fitScript(): string {
   return `<script>
-document.fonts.ready.then(() => {
+const fitted = document.fonts.ready.then(() => {
   const panel = document.querySelector(".panel");
   const left = document.querySelector(".left");
+  const over = () => panel.offsetTop + panel.offsetHeight > ${OUTRO_PANEL_BOTTOM};
   let zoom = 1;
-  while (zoom > 0.5 && panel.offsetTop + panel.offsetHeight > ${OUTRO_PANEL_BOTTOM}) {
+  while (zoom > 0.5 && over()) {
     zoom = Math.round(zoom * 100 - 2) / 100;
     left.style.zoom = String(zoom);
   }
+  return over() ? ${JSON.stringify(OUTRO_OVERFLOW_MESSAGE)} : "";
 });
+window.__sceneReady = () => fitted;
 </script>`;
 }
 

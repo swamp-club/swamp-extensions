@@ -83,7 +83,7 @@ swamp workflow run @swamp/video/brand/video-edit \
 | `outroThanks`   | `Thanks for watching.`   | the line under it (up to 120 characters)                 |
 | `outroSteps`    | none                     | up to 6 numbered steps of up to 120 characters; text in backticks shows as code |
 | `cta`           | the presenter's `cta`    | this video's call to action                              |
-| `campaignUrl`   | the presenter's          | this video's QR code link (at most 2331 bytes, like the presenter's) |
+| `campaignUrl`   | the presenter's          | this video's QR code link: an http(s) URL of at most 2331 bytes |
 | `outroContact`  | `true`                   | `false` drops the Email, Club and Web rows               |
 
 Steps take the place of the Email, Club and Web rows; the presenter's name
@@ -91,7 +91,9 @@ and role stay. Only this video changes: the presenter instance keeps its
 own `cta` and `campaignUrl`. Commands in backticks use the rendering
 machine's monospace font. When a long headline or many long steps would run
 off the card, the left panel shrinks to fit (six 120-character steps under a
-three-line headline end up at about three quarters size). The same inputs are `cards` arguments.
+three-line headline end up at about three quarters size). It shrinks no
+further than half size: text that still runs off the card fails the render,
+naming what to shorten. The same inputs are `cards` arguments.
 
 To re-render after changing the cut, use @swamp/video's `video-recut` with
 `--input cards=brand --input cardsFrom=video-brand`: the cards are already

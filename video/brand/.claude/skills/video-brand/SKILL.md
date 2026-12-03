@@ -69,8 +69,8 @@ workflow or `cards`; empty means today's card:
   the place of the Email, Club and Web rows.
 - `outroHeadline` / `outroThanks`: replace "It's time to build" and "Thanks for
   watching."; the headline's last word glows.
-- `cta` / `campaignUrl`: this video's call to action and QR link; the presenter
-  instance keeps its own.
+- `cta` / `campaignUrl`: this video's call to action and QR link (an http(s)
+  URL); the presenter instance keeps its own.
 - `outroContact=false`: drop the contact rows without adding steps.
 
 Use the user's own words for steps and calls to action; never invent them.

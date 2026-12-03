@@ -63,7 +63,7 @@ inputs:
       default: ""
     campaignUrl:
       type: string
-      description: "This video's link for the outro's QR code. Empty: the presenter's"
+      description: "This video's link for the outro's QR code, an http(s) URL. Empty: the presenter's"
       default: ""
     outroContact:
       type: boolean

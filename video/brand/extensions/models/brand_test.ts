@@ -362,6 +362,36 @@ Deno.test("cards: the outro holds six steps of 120 characters and an 80-characte
   });
 });
 
+Deno.test("cards: a campaignUrl argument must be an http(s) link", () => {
+  const args = model.methods.cards.arguments;
+  const base = { recordingPath: "take.mkv", title: "T" };
+  for (
+    const campaignUrl of [
+      "discord",
+      "ftp://example.com/x",
+      "javascript:alert(1)",
+    ]
+  ) {
+    const result = args.safeParse({ ...base, campaignUrl });
+    assert(!result.success, campaignUrl);
+    assertStringIncludes(
+      result.error.issues[0].message,
+      "campaignUrl must be an http(s) link",
+    );
+  }
+  for (
+    const campaignUrl of [
+      "https://discord.gg/swamp-club",
+      "http://example.com",
+      " https://example.com/pat ",
+      "",
+      "  ",
+    ]
+  ) {
+    assert(args.safeParse({ ...base, campaignUrl }).success, campaignUrl);
+  }
+});
+
 interface WorkflowYaml {
   name: string;
   inputs: { properties: Record<string, { default?: unknown }> };

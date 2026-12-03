@@ -44,6 +44,8 @@ class FakeBrowser
   onNavigate: "load" | "hang" | "close" = "load";
   /** Never answer this command. */
   hangOn = "";
+  /** What the page's __sceneReady hook answers; undefined: no hook. */
+  sceneReady: string | undefined = undefined;
   #exit = Promise.withResolvers<Deno.CommandStatus>();
   killed = false;
 
@@ -60,14 +62,20 @@ class FakeBrowser
   }
 
   send(data: string | ArrayBufferLike | Blob | ArrayBufferView) {
-    const { id, method } = JSON.parse(String(data));
+    const { id, method, params } = JSON.parse(String(data));
     this.methods.push(method);
     if (method === this.hangOn) return;
-    const result: Record<string, unknown> = {
-      "Target.getTargets": { targetInfos: [{ targetId: "t1", type: "page" }] },
-      "Target.attachToTarget": { sessionId: "s1" },
-      "Page.captureScreenshot": { data: btoa("png") },
-    }[method as string] ?? {};
+    const asksReady = method === "Runtime.evaluate" &&
+      String(params?.expression).includes("__sceneReady");
+    const result: Record<string, unknown> = asksReady
+      ? { result: { type: "string", value: this.sceneReady ?? "" } }
+      : {
+        "Target.getTargets": {
+          targetInfos: [{ targetId: "t1", type: "page" }],
+        },
+        "Target.attachToTarget": { sessionId: "s1" },
+        "Page.captureScreenshot": { data: btoa("png") },
+      }[method as string] ?? {};
     queueMicrotask(() => {
       this.#deliver({ id, result });
       if (method !== "Page.navigate") return;
@@ -146,6 +154,41 @@ Deno.test("scene: a loaded page captures frames, then closes the browser", async
     "Runtime.evaluate",
     "Page.captureScreenshot",
   ]);
+});
+
+Deno.test("scene: a page that can't settle fails with its reason and closes the browser", async () => {
+  const browser = new FakeBrowser();
+  browser.sceneReady = "the outro's text runs off the card";
+  const { scene, profileDir } = await open(browser);
+  await assertRejects(() => scene, Error, "the outro's text runs off the card");
+  assert(browser.killed && browser.closed);
+  assert(await gone(profileDir), "profile removed");
+  assert(!browser.methods.includes("Page.captureScreenshot"));
+});
+
+Deno.test("scene: a page that settles captures frames", async () => {
+  const browser = new FakeBrowser();
+  browser.sceneReady = "";
+  const { scene } = await open(browser);
+  const s = await scene;
+  assertEquals(new TextDecoder().decode(await s.frame(0)), "png");
+  await s.close();
+});
+
+Deno.test("scene: the renderer asks the page to settle after the fonts are in", async () => {
+  const browser = new FakeBrowser();
+  const sent: string[] = [];
+  const send = browser.send.bind(browser);
+  browser.send = (data) => {
+    const { method, params } = JSON.parse(String(data));
+    if (method === "Runtime.evaluate") sent.push(String(params.expression));
+    send(data);
+  };
+  const { scene } = await open(browser);
+  await (await scene).close();
+  assertEquals(sent.length, 2);
+  assertStringIncludes(sent[0], "document.fonts.ready");
+  assertStringIncludes(sent[1], "window.__sceneReady");
 });
 
 Deno.test("scene: a page that never loads fails within the timeout", async () => {

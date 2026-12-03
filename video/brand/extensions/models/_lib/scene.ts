@@ -331,18 +331,32 @@ async function attach(session: CdpSession, opts: SceneOptions): Promise<void> {
   await session.send("Page.navigate", { url: fileUrl(opts.page) });
   await loaded;
   await evaluate(session, "document.fonts.ready.then(() => true)");
+  // A page that has to settle first (the outro shrinking to fit) defines
+  // window.__sceneReady; waiting on its own promise, rather than on the
+  // order fonts.ready handlers were registered in, keeps the first frame
+  // from catching it unsettled. A non-empty answer is why it can't render.
+  const problem = await evaluate(
+    session,
+    `Promise.resolve(window.__sceneReady ? window.__sceneReady() : "")`,
+  );
+  if (typeof problem === "string" && problem) throw new Error(problem);
 }
 
-async function evaluate(session: CdpSession, expression: string) {
+async function evaluate(
+  session: CdpSession,
+  expression: string,
+): Promise<unknown> {
   const result = await session.send("Runtime.evaluate", {
     expression,
     awaitPromise: true,
+    returnByValue: true,
   });
   if (result.exceptionDetails) {
     throw new Error(
       `scene script failed: ${JSON.stringify(result.exceptionDetails)}`,
     );
   }
+  return (result.result as { value?: unknown } | undefined)?.value;
 }
 
 /**

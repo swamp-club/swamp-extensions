@@ -28,6 +28,7 @@ import {
   INTRO_SETTLED_SECONDS,
   introHtml,
   lowerThirdHtml,
+  OUTRO_OVERFLOW_MESSAGE,
   OUTRO_PANEL_BOTTOM,
   outroHtml,
   stageLayout,
@@ -248,19 +249,37 @@ Deno.test("outro: numbered steps with commands as code, in place of the contact 
   assertStringIncludes(html, ".steps code{font-family:ui-monospace");
   // Shrinks to fit the card once the fonts are in.
   assertStringIncludes(html, "document.fonts.ready.then(");
-  assertStringIncludes(html, `> ${OUTRO_PANEL_BOTTOM})`);
+  assertStringIncludes(html, `> ${OUTRO_PANEL_BOTTOM};`);
 });
 
-Deno.test("outro: only a video's own headline or steps can need shrinking to fit", () => {
+Deno.test("outro: only a video's own headline, thanks or steps can need shrinking to fit", () => {
   const fits = (o: Partial<Parameters<typeof outroHtml>[0]>) =>
     outroHtml({ assets, presenter: full, qrSvg: "", seconds: 8, ...o })
       .includes("document.fonts.ready");
   assert(fits({ headline: "Go build" }));
   assert(fits({ steps: ["One"] }));
-  assert(!fits({}));
   assert(fits({ thanks: "See you next time." }));
   assert(!fits({}));
   assert(!fits({ headline: " ", thanks: "  ", contact: false }));
+});
+
+Deno.test("outro: the fit tells the renderer whether the card still overflows", () => {
+  const html = outroHtml({
+    assets,
+    presenter: full,
+    qrSvg: "",
+    seconds: 8,
+    headline: "Go build",
+  });
+  // The renderer waits on this before its first frame.
+  assertStringIncludes(html, "window.__sceneReady = () => fitted;");
+  // Judged from the layout after the last shrink, not the loop's condition.
+  assertStringIncludes(
+    html,
+    `return over() ? ${JSON.stringify(OUTRO_OVERFLOW_MESSAGE)} : "";`,
+  );
+  assertStringIncludes(OUTRO_OVERFLOW_MESSAGE, "outroHeadline");
+  assertStringIncludes(OUTRO_OVERFLOW_MESSAGE, "presenter's name or title");
 });
 
 Deno.test("outro: a video's own long words break instead of pushing the QR card off", () => {
