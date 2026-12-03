@@ -1,0 +1,17 @@
+{
+  "tasks": {
+    "check": "deno check extensions/models/*.ts scripts/*.ts",
+    "lint": "deno lint extensions/models/ .claude/skills/ scripts/",
+    "fmt": "deno fmt extensions/models/ .claude/skills/ scripts/",
+    "fmt:check": "deno fmt --check extensions/models/ .claude/skills/ scripts/",
+    "test": "deno test --allow-read --allow-write --allow-env --allow-net=127.0.0.1 extensions/models/ scripts/"
+  },
+  "lint": {
+    "rules": {
+      "exclude": ["no-import-prefix"]
+    }
+  },
+  "imports": {
+    "zod": "npm:zod@4.6.7"
+  }
+}

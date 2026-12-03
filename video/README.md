@@ -20,9 +20,10 @@ and you get, next to the recording:
 | `demo.video/storyboard.png`    | a contact sheet of the take                        |
 
 The extension is private in the registry. It is the core of a family:
-`@swamp/video/brand` (the Swamp Club look), `@swamp/video/obs` (recording) and
-`@swamp/video/hyprland` (hotkeys, retake markers) build on it, and none of them
-is needed for the core to work.
+`@swamp/video/brand` (the Swamp Club look), `@swamp/video/obs` (the brand look
+in an OBS scene, with recording control to follow) and `@swamp/video/hyprland`
+(hotkeys, retake markers) build on it, and none of them is needed for the core
+to work.
 
 ## What the edit does
 

@@ -172,6 +172,16 @@ groups:
           # The browser and ffmpeg are faked in tests: no --allow-run or
           # --allow-net.
           testFlags: --allow-read --allow-write --allow-env
+      - dir: video/obs
+        # Its contract test pins the stage brand writes, so brand changes
+        # run it too.
+        triggers: [video/obs/, video/brand/extensions/models/_lib/]
+        vars:
+          check: extensions/models/*.ts scripts/*.ts
+          paths: extensions/models/ .claude/skills/ scripts/
+          # OBS is a fake websocket server on a local port: --allow-net only
+          # for 127.0.0.1, no --allow-run.
+          testFlags: --allow-read --allow-write --allow-env --allow-net=127.0.0.1
       - dir: git
         vars:
           check: extensions/models/git.ts

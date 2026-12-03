@@ -1,0 +1,45 @@
+manifestVersion: 1
+name: "@swamp/video/obs"
+version: "2026.12.02.1"
+license: "AGPL-3.0-or-later"
+visibility: private
+description: |
+  OBS for @swamp/video. Puts @swamp/video/brand's studio look into an OBS
+  scene you already record with, over obs-websocket v5: the backdrop behind
+  everything, your screen share framed in the middle, your webcam cut to a
+  circle at the bottom right and a looping neon ring around it. The ring
+  and the circle are optional, and the ring is its own item you can show or
+  hide while recording. Re-running changes nothing new; remove-stage takes
+  it all out and puts your screen and webcam back where they were.
+
+  It touches only the scene you name, in the current scene collection, and
+  never the profile. Everything it adds is named "swamp-video: ...". The
+  circle is on a nested scene that wraps the webcam, so the webcam stays
+  rectangular in your other scenes. A dry run lists every change and makes
+  none; it refuses while OBS records or streams.
+
+  ## Behaviors
+
+  - `@swamp/video/obs`: `add-stage` and `remove-stage`
+
+  Needs OBS 28 or later with its websocket server on, @swamp/video/brand's
+  `stage` rendered, and the websocket password in a vault. Tested on Linux;
+  nothing in it is Linux-only.
+repository: "https://github.com/swamp-club/swamp-extensions"
+
+skills:
+  - video-obs
+
+models:
+  - obs.ts
+
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+
+platforms: []
+
+labels:
+  - video
+  - obs
+  - brand
