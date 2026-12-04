@@ -58,8 +58,17 @@ export class FakeGcs {
   beforeCommit?: (object: string) => void;
   /** Answer the next request of an op with this instead. */
   faults = new Map<string, Response[]>();
-  /** Runs on every session PUT: a Response answers it instead. */
-  beforeChunk?: () => Response | undefined;
+  /**
+   * Runs on every session PUT: a Response answers it instead. A promise
+   * holds the request open until it settles (a hung connection).
+   */
+  beforeChunk?: () => Response | Promise<Response> | undefined;
+  /**
+   * Runs after a session PUT is taken, with the bytes it carried (0 for a
+   * status ask): true makes the session lose every byte it kept and answer
+   * 308 with no Range.
+   */
+  forget?: (bytes: number) => boolean;
   /** Take only half of the next N chunks (a 308 that kept less). */
   shortChunks = 0;
   /** The fake's clock, for expiry. */
@@ -179,7 +188,8 @@ export class FakeGcs {
       const s = this.sessions.get(session[1]);
       if (!s) return xmlError(404, "NoSuchUpload", "no such session");
       this.calls.push({ op: "chunk", object: s.object });
-      const fault = this.faults.get("chunk")?.shift() ?? this.beforeChunk?.();
+      const fault = this.faults.get("chunk")?.shift() ??
+        await this.beforeChunk?.();
       if (fault) {
         await req.body?.cancel();
         return fault;
@@ -198,6 +208,11 @@ export class FakeGcs {
       }
       s.parts.push(body);
       s.got += body.length;
+      if (this.forget?.(body.length)) {
+        s.parts = [];
+        s.got = 0;
+        return new Response(null, { status: 308 });
+      }
       if (total === undefined || s.got < total) {
         return new Response(null, {
           status: 308,

@@ -383,6 +383,13 @@ After `video-describe`, it takes two commands:
 The URLs expire (three hours by default): past that, ask ops for new ones.
 Once an upload has started it finishes even if its URL expires meanwhile.
 
+A dropped connection, a request that times out or a Cloud Storage 5xx is
+retried up to ten times in a row, waiting a little longer each time (a few
+minutes in all), and the upload resumes from what Cloud Storage kept. A
+session that keeps losing what it kept stops after the third time. If stage
+still fails, re-run it with the same URLs while they last: only a file that
+already finished makes it ask for new ones.
+
 It writes `gs://<bucket>/<slug>/<version>/`:
 
 | Object            | What                                                            |

@@ -23,8 +23,10 @@ import { FakeGcs } from "./fake.ts";
 import {
   ObjectExistsError,
   resetUploadChunkSize,
+  resetUploadRequestTimeout,
   resetUploadRetryDelay,
   setUploadChunkSize,
+  setUploadRequestTimeout,
   setUploadRetryDelay,
   SignedUploadError,
   uploadSigned,
@@ -212,7 +214,7 @@ Deno.test("uploadSigned: a 5xx on the start or a chunk is retried, resuming from
   });
 });
 
-Deno.test("uploadSigned: retries stop after five in a row, saying so", async () => {
+Deno.test("uploadSigned: retries stop after ten in a row, saying so", async () => {
   await withFake(async (fake, video) => {
     fake.beforeChunk = () =>
       new Response("<Error><Code>InternalError</Code></Error>", {
@@ -222,8 +224,153 @@ Deno.test("uploadSigned: retries stop after five in a row, saying so", async () 
       () =>
         uploadSigned(video, { bytes: bytes(10) }, "gs://x/video.mp4", signal),
       SignedUploadError,
-      "uploading gs://x/video.mp4: gave up after 5 retries (HTTP 500)",
+      "uploading gs://x/video.mp4: gave up after 10 retries (HTTP 500)",
     );
     noUrl(e, fake);
+    // The chunk, then ten status asks.
+    assertEquals(fake.calls.filter((c) => c.op === "chunk").length, 11);
+  });
+});
+
+Deno.test("uploadSigned: a chunk that hangs past its time limit is resumed from what the session kept", async () => {
+  await withFake(async (fake, video) => {
+    setUploadRequestTimeout(50);
+    const data = bytes(10, 3);
+    let chunks = 0;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    fake.beforeChunk = () => {
+      chunks++;
+      if (chunks !== 1) return undefined;
+      // Answer only after the client has given up on the request.
+      return held.then(() => new Response(null, { status: 503 }));
+    };
+    try {
+      await uploadSigned(video, { bytes: data }, "gs://x/video.mp4", signal);
+    } finally {
+      release();
+      resetUploadRequestTimeout();
+    }
+    assertEquals(fake.get(BUCKET, `demo/${V}/video.mp4`), data);
+    // The hung chunk, a status ask, then the chunk again.
+    assertEquals(chunks, 3);
+  });
+});
+
+Deno.test("uploadSigned: three chunks in a row that make no headway stop the upload", async () => {
+  await withFake(async (fake, video) => {
+    fake.beforeChunk = () => new Response(null, { status: 308 });
+    const e = await assertRejects(
+      () =>
+        uploadSigned(
+          video,
+          { bytes: bytes(700 * KIB) },
+          "gs://x/video.mp4",
+          signal,
+        ),
+      SignedUploadError,
+      "gs://x/video.mp4: Cloud Storage keeps taking none of the chunk at byte 0",
+    );
+    noUrl(e, fake);
+    assertEquals(fake.calls.filter((c) => c.op === "chunk").length, 3);
+  });
+});
+
+Deno.test("uploadSigned: a session that loses what it kept is resumed twice, then the upload stops", async () => {
+  await withFake(async (fake, video) => {
+    const data = bytes(700 * KIB, 5);
+    // Forget everything on the second chunk, twice: the upload starts over
+    // each time and still lands.
+    let puts = 0;
+    fake.forget = () => ++puts === 2 || puts === 4;
+    await uploadSigned(video, { bytes: data }, "gs://x/video.mp4", signal);
+    assertEquals(fake.get(BUCKET, `demo/${V}/video.mp4`), data);
+
+    // A third loss stops it, instead of starting over for ever.
+    const set = fake.sign(BUCKET, "demo2", V);
+    puts = 0;
+    fake.forget = () => puts++ % 2 === 1;
+    const e = await assertRejects(
+      () =>
+        uploadSigned(set.files[0], { bytes: data }, "gs://x/video.mp4", signal),
+      SignedUploadError,
+      "gs://x/video.mp4: Cloud Storage lost what it had kept 3 times (back to byte 0 from 262144)",
+    );
+    noUrl(e, fake);
+  });
+});
+
+Deno.test("uploadSigned: a loss deep into the upload counts once, however long the catch-up", async () => {
+  await withFake(async (fake, video) => {
+    const data = bytes(1536 * KIB, 11);
+    // Four chunks land, then the session loses all four. Catching up passes
+    // a 503 whose status ask is still below the old mark: neither is a loss.
+    let puts = 0;
+    fake.forget = (n) => n > 0 && ++puts === 4;
+    let chunks = 0;
+    fake.beforeChunk = () =>
+      ++chunks === 7 ? new Response(null, { status: 503 }) : undefined;
+    await uploadSigned(video, { bytes: data }, "gs://x/video.mp4", signal);
+    assertEquals(fake.get(BUCKET, `demo/${V}/video.mp4`), data);
+
+    // Three deep losses still stop it.
+    const set = fake.sign(BUCKET, "demo2", V);
+    puts = 0;
+    chunks = 0;
+    fake.beforeChunk = undefined;
+    fake.forget = (n) => n > 0 && ++puts % 4 === 0;
+    const e = await assertRejects(
+      () =>
+        uploadSigned(set.files[0], { bytes: data }, "gs://x/video.mp4", signal),
+      SignedUploadError,
+      "Cloud Storage lost what it had kept 3 times (back to byte 0 from 786432)",
+    );
+    noUrl(e, fake);
+  });
+});
+
+Deno.test("uploadSigned: a status answer that lost everything counts as a loss", async () => {
+  await withFake(async (fake, video) => {
+    // Each round: a chunk lands, the next fails, and the status ask finds
+    // the session empty.
+    let puts = 0;
+    fake.beforeChunk = () =>
+      ++puts % 3 === 2 ? new Response(null, { status: 503 }) : undefined;
+    fake.forget = (bytes) => bytes === 0;
+    const e = await assertRejects(
+      () =>
+        uploadSigned(
+          video,
+          { bytes: bytes(700 * KIB, 7) },
+          "gs://x/video.mp4",
+          signal,
+        ),
+      SignedUploadError,
+      "gs://x/video.mp4: Cloud Storage lost what it had kept 3 times (back to byte 0 from 262144)",
+    );
+    noUrl(e, fake);
+    assertEquals(puts, 9);
+  });
+});
+
+Deno.test("uploadSigned: a status answer that has every byte but no object fails plainly", async () => {
+  await withFake(async (fake, video) => {
+    const data = bytes(10);
+    let chunks = 0;
+    fake.beforeChunk = () => {
+      chunks++;
+      if (chunks === 1) return new Response(null, { status: 503 });
+      return new Response(null, {
+        status: 308,
+        headers: { Range: `bytes=0-${data.length - 1}` },
+      });
+    };
+    const e = await assertRejects(
+      () => uploadSigned(video, { bytes: data }, "gs://x/video.mp4", signal),
+      SignedUploadError,
+      "gs://x/video.mp4: every byte was sent but the upload didn't finish",
+    );
+    noUrl(e, fake);
+    assertEquals(chunks, 2);
   });
 });

@@ -28,7 +28,16 @@
 
 import type { UploadUrl } from "../staged.ts";
 
-const REQUEST_TIMEOUT_MS = 60_000;
+let requestTimeoutMs = 60_000;
+
+/** Tests only: a short request time limit, so a hung request fails fast. */
+export function setUploadRequestTimeout(ms: number): void {
+  requestTimeoutMs = ms;
+}
+
+export function resetUploadRequestTimeout(): void {
+  requestTimeoutMs = 60_000;
+}
 /**
  * A chunk's time limit allows for an uplink down to about 16 KB/s (8 MiB in
  * under ten minutes), on top of the request's own minute.
@@ -36,8 +45,21 @@ const REQUEST_TIMEOUT_MS = 60_000;
 const MIN_BYTES_PER_MS = 16;
 /** Answers worth asking the session where it stands and going on. */
 const RETRYABLE = new Set([408, 429, 500, 502, 503, 504]);
-const MAX_RETRIES = 5;
+/**
+ * Tries in a row before giving up. Waits double from retryDelayMs up to
+ * MAX_RETRY_DELAY_MS: about three and a half minutes of waiting in all,
+ * enough for a dropped wifi link to come back.
+ */
+const MAX_RETRIES = 10;
+const MAX_RETRY_DELAY_MS = 30_000;
+/** Times a session may lose bytes it had confirmed before we give up. */
+const MAX_SETBACKS = 3;
 let retryDelayMs = 1000;
+
+function backoff(attempt: number): Promise<void> {
+  const ms = Math.min(retryDelayMs * 2 ** attempt, MAX_RETRY_DELAY_MS);
+  return new Promise((r) => setTimeout(r, ms));
+}
 
 /** Tests only: no waiting between retries. */
 export function setUploadRetryDelay(ms: number): void {
@@ -107,7 +129,7 @@ async function send(
   url: string,
   init: RequestInit,
   signal: AbortSignal,
-  timeoutMs = REQUEST_TIMEOUT_MS,
+  timeoutMs = requestTimeoutMs,
 ): Promise<Response> {
   try {
     return await fetch(url, {
@@ -204,7 +226,7 @@ export async function uploadSigned(
         0,
       );
     }
-    await new Promise((r) => setTimeout(r, retryDelayMs * 2 ** attempt));
+    await backoff(attempt);
   }
   if (start.status === 412) {
     await start.body?.cancel();
@@ -225,6 +247,32 @@ export async function uploadSigned(
     let offset = 0;
     let stalls = 0;
     let retries = 0;
+    /** What the session last said it kept. */
+    let kept = 0;
+    let setbacks = 0;
+    const everyByteSent = () =>
+      new SignedUploadError(
+        `${object}: every byte was sent but the upload didn't finish`,
+        308,
+      );
+    /**
+     * A session that now keeps less than it last said lost data: going back
+     * is fine a few times, not for ever. Catching up afterwards is progress,
+     * not another loss. True if `next` went back.
+     */
+    const setback = (next: number): boolean => {
+      const before = kept;
+      kept = next;
+      if (next >= before) return false;
+      setbacks++;
+      if (setbacks >= MAX_SETBACKS) {
+        throw new SignedUploadError(
+          `${object}: Cloud Storage lost what it had kept ${setbacks} times (back to byte ${next} from ${before})`,
+          308,
+        );
+      }
+      return true;
+    };
     /**
      * After a dropped request or a 5xx: wait, then ask the session how much
      * it kept, up to MAX_RETRIES in a row. Undefined means it's finished.
@@ -238,9 +286,7 @@ export async function uploadSigned(
             0,
           );
         }
-        await new Promise((r) =>
-          setTimeout(r, retryDelayMs * 2 ** (retries - 1))
-        );
+        await backoff(retries - 1);
         let res: Response;
         try {
           res = await send(session, {
@@ -262,7 +308,11 @@ export async function uploadSigned(
         }
         if (res.status === 308) {
           await res.body?.cancel();
-          return keptFrom(res);
+          const at = keptFrom(res);
+          // Every byte is there, so the session should have finished.
+          if (size > 0 && at >= size) throw everyByteSent();
+          setback(at);
+          return at;
         }
         if (RETRYABLE.has(res.status)) {
           await res.body?.cancel();
@@ -288,7 +338,7 @@ export async function uploadSigned(
             body: buf.slice(0, n),
           },
           signal,
-          REQUEST_TIMEOUT_MS + Math.ceil(n / MIN_BYTES_PER_MS),
+          requestTimeoutMs + Math.ceil(n / MIN_BYTES_PER_MS),
         );
       } catch (e) {
         if (!(e instanceof SignedUploadError)) throw e;
@@ -318,15 +368,11 @@ export async function uploadSigned(
       await res.body?.cancel();
       retries = 0;
       const next = keptFrom(res);
-      if (last && next >= size) {
-        throw new SignedUploadError(
-          `${object}: every byte was sent but the upload didn't finish`,
-          308,
-        );
-      }
+      if (last && next >= size) throw everyByteSent();
       // Resending from where it stands is fine; making no headway three
-      // times in a row is not.
-      stalls = next <= offset ? stalls + 1 : 0;
+      // times in a row is not. Losing ground is counted on its own.
+      if (setback(next)) stalls = 0;
+      else stalls = next <= offset ? stalls + 1 : 0;
       if (stalls >= 3) {
         throw new SignedUploadError(
           `${object}: Cloud Storage keeps taking none of the chunk at byte ${offset}`,
