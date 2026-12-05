@@ -212,10 +212,10 @@ const GlobalArgsSchema = z.object({
     "The URL of the subnetwork in which to reserve the address. If an IP address is specified, it must be within the subnetwork's IP range. This field can only be used with INTERNAL type with aGCE_ENDPOINT or DNS_RESOLVER purpose.",
   ).optional(),
   networkAttachment: z.string().describe(
-    "Optional. The URL of the network attachment that this address comes from in the following format: projects/{project}/regions/{region_name}/networkAttachments/{network_attachment_name}.",
+    "Optional. The URL of the network attachment that this address comes from in the following format: `projects/{project}/regions/{region_name}/networkAttachments/{network_attachment_name}`.",
   ).optional(),
   serviceClassId: z.string().describe(
-    "Optional. Producer Service's Service class ID for the region of this address. Can only be used with network_attachment. It is not possible to use on its own; however, network_attachment can be used without service_class_id.",
+    "Optional. Producer Service's Service class ID for the region of this address. Can only be used with `network_attachment`. It is not possible to use on its own; however, `network_attachment` can be used without `service_class_id`.",
   ).optional(),
   requestId: z.string().describe(
     "An optional request ID to identify requests. Specify a unique request ID so that if you must retry your request, the server will know to ignore the request if it has already been completed. For example, consider a situation where you make an initial request and the request times out. If you make the request again with the same request ID, the server can check if original operation with the same request ID was received, and if so, will ignore the second request. This prevents clients from accidentally creating duplicate commitments. The request ID must be a valid UUID with the exception that zero UUID is not supported (00000000-0000-0000-0000-000000000000).",
@@ -317,10 +317,10 @@ const InputsSchema = z.object({
     "The URL of the subnetwork in which to reserve the address. If an IP address is specified, it must be within the subnetwork's IP range. This field can only be used with INTERNAL type with aGCE_ENDPOINT or DNS_RESOLVER purpose.",
   ).optional(),
   networkAttachment: z.string().describe(
-    "Optional. The URL of the network attachment that this address comes from in the following format: projects/{project}/regions/{region_name}/networkAttachments/{network_attachment_name}.",
+    "Optional. The URL of the network attachment that this address comes from in the following format: `projects/{project}/regions/{region_name}/networkAttachments/{network_attachment_name}`.",
   ).optional(),
   serviceClassId: z.string().describe(
-    "Optional. Producer Service's Service class ID for the region of this address. Can only be used with network_attachment. It is not possible to use on its own; however, network_attachment can be used without service_class_id.",
+    "Optional. Producer Service's Service class ID for the region of this address. Can only be used with `network_attachment`. It is not possible to use on its own; however, `network_attachment` can be used without `service_class_id`.",
   ).optional(),
   requestId: z.string().describe(
     "An optional request ID to identify requests. Specify a unique request ID so that if you must retry your request, the server will know to ignore the request if it has already been completed. For example, consider a situation where you make an initial request and the request times out. If you make the request again with the same request ID, the server can check if original operation with the same request ID was received, and if so, will ignore the second request. This prevents clients from accidentally creating duplicate commitments. The request ID must be a valid UUID with the exception that zero UUID is not supported (00000000-0000-0000-0000-000000000000).",
@@ -353,7 +353,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine GlobalAddresses. Registered at `@swamp/gcp/compute/globaladdresses`. */
 export const model = {
   type: "@swamp/gcp/compute/globaladdresses",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -542,6 +542,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

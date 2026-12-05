@@ -57,7 +57,7 @@ const GlobalArgsSchema = z.object({
   PolicyName: z.string().min(1).max(256).regex(new RegExp("^[^:*]{1,256}$"))
     .describe("The name of the account policy").optional(),
   PolicyDocument: z.string().min(1).max(30720).describe(
-    "The body of the policy document you want to use for this topic. You can only add one policy per PolicyType. The policy must be in JSON string format. Length Constraints: Maximum length of 30720",
+    'The body of the policy document you want to use for this topic. Each account can have one data protection policy and one subscription filter policy in each Region. Field index, transformer, metric extraction and retention policy types allow more than one policy, up to the limit for that type in the PutAccountPolicy API reference. The policy must be in JSON string format. Length Constraints: Maximum length of 30720 **Retention policy** A retention policy must include the following attributes in a JSON block: * retentionInDays The number of days to retain log events. Valid values are 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, and 3653. To retain log events indefinitely, specify the string NEVER_EXPIRE. * enforcementMode Specifies which log groups the policy applies to. Valid values are NEW_ONLY and RETROACTIVE. RETROACTIVE applies the policy to every log group that matches the selection criteria, including log groups that existed before you created the policy. NEW_ONLY applies the policy only to log groups that are created after you create the policy. Log groups that already existed when you created the policy keep their own retention period. The following is an example of a retention policy document: {"retentionInDays": 90, "enforcementMode": "RETROACTIVE"} Each account can have up to 20 account-level retention policies in each Region. Account-level retention policies require a minimum retention period of 30 days. A retention policy takes effect 24 hours after you create it. If you update a policy, the new retention period takes effect 24 hours after the update, and the previous retention period stays in effect until then. An account-level retention policy replaces the retention period set on a log group, including when the log group\'s own retention period is longer. For example, if a log group is set to retain log events for 10 years and you create a retention policy that sets a 90-day retention period for that log group, CloudWatch Logs deletes the log events in that log group that are older than 90 days.',
   ).optional(),
   PolicyType: z.enum([
     "DATA_PROTECTION_POLICY",
@@ -65,10 +65,11 @@ const GlobalArgsSchema = z.object({
     "FIELD_INDEX_POLICY",
     "TRANSFORMER_POLICY",
     "METRIC_EXTRACTION_POLICY",
+    "RETENTION_POLICY",
   ]).describe("Type of the policy.").optional(),
   Scope: z.enum(["ALL"]).describe("Scope for policy application").optional(),
   SelectionCriteria: z.string().describe(
-    "Log group selection criteria to apply policy only to a subset of log groups. SelectionCriteria string can be up to 25KB and cloudwatchlogs determines the length of selectionCriteria by using its UTF-8 bytes",
+    'Log group selection criteria to apply policy only to a subset of log groups. SelectionCriteria string can be up to 25KB and cloudwatchlogs determines the length of selectionCriteria by using its UTF-8 bytes. If PolicyType is RETENTION_POLICY, the only supported SelectionCriteria filter is LogGroupNamePrefix, for example LogGroupNamePrefix = "/aws/lambda". If you omit SelectionCriteria, the retention policy applies to all log groups in the account.',
   ).optional(),
 });
 
@@ -92,7 +93,7 @@ const InputsSchema = z.object({
   PolicyName: z.string().min(1).max(256).regex(new RegExp("^[^:*]{1,256}$"))
     .describe("The name of the account policy").optional(),
   PolicyDocument: z.string().min(1).max(30720).describe(
-    "The body of the policy document you want to use for this topic. You can only add one policy per PolicyType. The policy must be in JSON string format. Length Constraints: Maximum length of 30720",
+    'The body of the policy document you want to use for this topic. Each account can have one data protection policy and one subscription filter policy in each Region. Field index, transformer, metric extraction and retention policy types allow more than one policy, up to the limit for that type in the PutAccountPolicy API reference. The policy must be in JSON string format. Length Constraints: Maximum length of 30720 **Retention policy** A retention policy must include the following attributes in a JSON block: * retentionInDays The number of days to retain log events. Valid values are 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288, and 3653. To retain log events indefinitely, specify the string NEVER_EXPIRE. * enforcementMode Specifies which log groups the policy applies to. Valid values are NEW_ONLY and RETROACTIVE. RETROACTIVE applies the policy to every log group that matches the selection criteria, including log groups that existed before you created the policy. NEW_ONLY applies the policy only to log groups that are created after you create the policy. Log groups that already existed when you created the policy keep their own retention period. The following is an example of a retention policy document: {"retentionInDays": 90, "enforcementMode": "RETROACTIVE"} Each account can have up to 20 account-level retention policies in each Region. Account-level retention policies require a minimum retention period of 30 days. A retention policy takes effect 24 hours after you create it. If you update a policy, the new retention period takes effect 24 hours after the update, and the previous retention period stays in effect until then. An account-level retention policy replaces the retention period set on a log group, including when the log group\'s own retention period is longer. For example, if a log group is set to retain log events for 10 years and you create a retention policy that sets a 90-day retention period for that log group, CloudWatch Logs deletes the log events in that log group that are older than 90 days.',
   ).optional(),
   PolicyType: z.enum([
     "DATA_PROTECTION_POLICY",
@@ -100,10 +101,11 @@ const InputsSchema = z.object({
     "FIELD_INDEX_POLICY",
     "TRANSFORMER_POLICY",
     "METRIC_EXTRACTION_POLICY",
+    "RETENTION_POLICY",
   ]).describe("Type of the policy.").optional(),
   Scope: z.enum(["ALL"]).describe("Scope for policy application").optional(),
   SelectionCriteria: z.string().describe(
-    "Log group selection criteria to apply policy only to a subset of log groups. SelectionCriteria string can be up to 25KB and cloudwatchlogs determines the length of selectionCriteria by using its UTF-8 bytes",
+    'Log group selection criteria to apply policy only to a subset of log groups. SelectionCriteria string can be up to 25KB and cloudwatchlogs determines the length of selectionCriteria by using its UTF-8 bytes. If PolicyType is RETENTION_POLICY, the only supported SelectionCriteria filter is LogGroupNamePrefix, for example LogGroupNamePrefix = "/aws/lambda". If you omit SelectionCriteria, the retention policy applies to all log groups in the account.',
   ).optional(),
 });
 
@@ -126,7 +128,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Logs AccountPolicy. Registered at `@swamp/aws/logs/account-policy`. */
 export const model = {
   type: "@swamp/aws/logs/account-policy",
-  version: "2026.11.08.2",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -195,6 +197,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

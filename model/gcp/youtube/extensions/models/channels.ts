@@ -141,26 +141,31 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   auditDetails: z.object({
     communityGuidelinesGoodStanding: z.boolean().describe(
-      "Whether or not the channel respects the community guidelines.",
+      "Whether the channel respects the community guidelines (`true` indicates good standing).",
     ).optional(),
     contentIdClaimsGoodStanding: z.boolean().describe(
-      "Whether or not the channel has any unresolved claims.",
+      "Whether the channel has any unresolved Content ID claims (`true` indicates no unresolved claims). This property always returns `true`.",
     ).optional(),
     copyrightStrikesGoodStanding: z.boolean().describe(
-      "Whether or not the channel has any copyright strikes.",
+      "Whether the channel has any copyright strikes (`true` indicates no copyright strikes).",
     ).optional(),
   }).describe(
-    "The auditionDetails object encapsulates channel data that is relevant for YouTube Partners during the audition process.",
+    "Encapsulates channel data that is relevant for YouTube Partners during the audit process. Accessing this object requires authorization from the channel owner with the `youtubepartner-channel-audit` OAuth scope, which is revoked when an audit decision is made or two weeks after authorization. Requests for unowned channels return an empty `auditDetails` object.",
   ).optional(),
   brandingSettings: z.object({
     channel: z.object({
-      country: z.string().describe("The country of the channel.").optional(),
-      defaultLanguage: z.string().optional(),
+      country: z.string().describe(
+        "The country with which the channel is associated.",
+      ).optional(),
+      defaultLanguage: z.string().describe(
+        'The default language of the channel\'s title and description. When updating `brandingSettings`, omitting this property sets the default language to `"en"`.',
+      ).optional(),
       defaultTab: z.string().describe(
         "Which content tab users should see when viewing the channel.",
       ).optional(),
-      description: z.string().describe("Specifies the channel description.")
-        .optional(),
+      description: z.string().describe(
+        "Specifies the channel description. The property value has a maximum length of 1,000 characters.",
+      ).optional(),
       featuredChannelsTitle: z.string().describe(
         "Title for the featured channels tab.",
       ).optional(),
@@ -168,7 +173,7 @@ const GlobalArgsSchema = z.object({
         "The list of featured channels.",
       ).optional(),
       keywords: z.string().describe(
-        "Lists keywords associated with the channel, comma-separated.",
+        "Lists keywords associated with the channel, separated by spaces. Use quotation marks around multi-word keywords. The property value has a maximum length of 500 characters.",
       ).optional(),
       moderateComments: z.boolean().describe(
         "Whether user-submitted comments left on the channel page need to be approved by the channel owner to be publicly visible.",
@@ -182,12 +187,14 @@ const GlobalArgsSchema = z.object({
       showRelatedChannels: z.boolean().describe(
         "Whether related channels should be proposed.",
       ).optional(),
-      title: z.string().describe("Specifies the channel title.").optional(),
+      title: z.string().describe(
+        "The channel's title. When updating `brandingSettings`, the API ignores this field; update the title in YouTube Studio instead.",
+      ).optional(),
       trackingAnalyticsAccountId: z.string().describe(
-        "The ID for a Google Analytics account to track and measure traffic to the channels.",
+        "The ID for a [Google Analytics](https://marketingplatform.google.com/about/analytics/) account to track and measure traffic to the channel.",
       ).optional(),
       unsubscribedTrailer: z.string().describe(
-        "The trailer of the channel, for users that are not subscribers.",
+        "The video ID of the trailer that plays on the channel page for users who aren't subscribed to the channel.",
       ).optional(),
     }).describe("Branding properties for the channel view.").optional(),
     hints: z.array(z.object({
@@ -208,7 +215,7 @@ const GlobalArgsSchema = z.object({
         "The URL for the background image shown on the video watch page. The image should be 1200px by 615px, with a maximum file size of 128k.",
       ).optional(),
       bannerExternalUrl: z.string().describe(
-        "This is generated when a ChannelBanner.Insert request has succeeded for the given channel.",
+        "This value is generated when a [`channelBanners.insert`](https://developers.google.com/youtube/data/reference/rest/v3/channelBanners/insert) request succeeds for the channel.",
       ).optional(),
       bannerImageUrl: z.string().describe(
         "Banner image. Desktop size (1060x175).",
@@ -323,10 +330,10 @@ const GlobalArgsSchema = z.object({
         'The ID of the playlist that contains the channel"s favorite videos. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
       ).optional(),
       likes: z.string().describe(
-        'The ID of the playlist that contains the channel"s liked videos. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
+        'The ID of the playlist that contains the channel\'s liked videos. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) methods to add or remove items from that list. Populated with `"LL"` only for the channel owner (empty string for other callers).',
       ).optional(),
       uploads: z.string().describe(
-        'The ID of the playlist that contains the channel"s uploaded videos. Use the [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) method to upload new videos and the [`videos.delete`](https://developers.google.com/youtube/data/reference/rest/v3/videos/delete) method to delete previously uploaded videos.',
+        "The ID of the playlist that contains the channel's uploaded videos. Use the [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) method to upload new videos and the [`videos.delete`](https://developers.google.com/youtube/data/reference/rest/v3/videos/delete) method to delete previously uploaded videos.",
       ).optional(),
       watchHistory: z.string().describe(
         'The ID of the playlist that contains the channel"s watch history. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
@@ -334,7 +341,9 @@ const GlobalArgsSchema = z.object({
       watchLater: z.string().describe(
         'The ID of the playlist that contains the channel"s watch later playlist. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
       ).optional(),
-    }).optional(),
+    }).describe(
+      "Encapsulates information about the playlists associated with the channel, such as its uploaded or liked videos. Retrieve playlist metadata with [`playlists.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list) or the videos in a playlist with [`playlistItems.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/list).",
+    ).optional(),
   }).describe(
     "The contentDetails object encapsulates information about the channel's content.",
   ).optional(),
@@ -346,7 +355,7 @@ const GlobalArgsSchema = z.object({
       "The date and time when the channel was linked to the content owner.",
     ).optional(),
   }).describe(
-    "The contentOwnerDetails object encapsulates channel data that is relevant for YouTube Partners linked with the channel.",
+    "Encapsulates channel data that is relevant for YouTube Partners linked with the channel. This object's fields are populated only when the request sets the `onBehalfOfContentOwner` parameter and is authorized by the linked content owner; other requests return an empty `contentOwnerDetails` object.",
   ).optional(),
   conversionPings: z.object({
     pings: z.array(z.object({
@@ -372,139 +381,155 @@ const GlobalArgsSchema = z.object({
   localizations: z.record(
     z.string(),
     z.object({
-      description: z.string().describe(
-        "The localized strings for channel's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for channel's title.")
+      description: z.string().describe("The localized channel description.")
         .optional(),
+      title: z.string().describe("The localized channel title.").optional(),
     }),
-  ).describe("Localizations for different languages").optional(),
+  ).describe(
+    "Encapsulates translations of the channel's metadata. The property value is a map of string keys to objects. Each key is a [BCP-47 language tag](https://www.rfc-editor.org/info/bcp47) that identifies a language to which the channel's metadata has been translated.",
+  ).optional(),
   snippet: z.object({
-    country: z.string().describe("The country of the channel.").optional(),
-    customUrl: z.string().describe("The custom url of the channel.").optional(),
+    country: z.string().describe(
+      "The country with which the channel is associated. Set this value using `brandingSettings.channel.country`.",
+    ).optional(),
+    customUrl: z.string().describe(
+      "The channel's custom URL (`@handle` or legacy custom URL). The [YouTube Help Center](https://support.google.com/youtube/answer/2657968) explains custom URLs and handles.",
+    ).optional(),
     defaultLanguage: z.string().describe(
       "The language of the channel's default title and description.",
     ).optional(),
-    description: z.string().describe("The description of the channel.")
-      .optional(),
+    description: z.string().describe(
+      "The description of the channel. The property value has a maximum length of 1,000 characters.",
+    ).optional(),
     localized: z.object({
-      description: z.string().describe(
-        "The localized strings for channel's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for channel's title.")
+      description: z.string().describe("The localized channel description.")
         .optional(),
-    }).describe("Localized title and description, read-only.").optional(),
+      title: z.string().describe("The localized channel title.").optional(),
+    }).describe(
+      "Localized title and description, read-only. This object contains the localized metadata for the language requested in the `hl` parameter, or falls back to the channel's `defaultLanguage` if no matching localization exists in `localizations`.",
+    ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the channel was created.",
     ).optional(),
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the channel. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail. When displaying thumbnails in your application, make sure that your code uses the image URLs exactly as they are returned in API responses. For example, your application should not use the http domain instead of the https domain in a URL returned in an API response. Beginning in July 2018, channel thumbnail URLs will only be available in the https domain, which is how the URLs appear in API responses. After that time, you might see broken images in your application if it tries to load YouTube images from the http domain. Thumbnail images might be empty for newly created channels and might take up to one day to populate.",
+      "A map of thumbnail images associated with the channel. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail. Valid key values are `default` (88px wide and 88px tall), `medium` (240px wide and 240px tall), and `high` (800px wide and 800px tall). When displaying thumbnails in your application, use the image URLs exactly as returned in API responses. Channel thumbnail URLs use the `https` domain; loading them over `http` might fail. Thumbnail images might be empty for newly created channels and can take up to one day to populate.",
     ).optional(),
     title: z.string().describe("The channel's title.").optional(),
   }).describe(
     "The snippet object contains basic details about the channel, such as its title, description, and thumbnail images.",
   ).optional(),
   statistics: z.object({
-    commentCount: z.string().describe("The number of comments for the channel.")
-      .optional(),
+    commentCount: z.string().describe(
+      "Deprecated: This property isn't populated.",
+    ).optional(),
     hiddenSubscriberCount: z.boolean().describe(
-      "Whether or not the number of subscribers is shown for this user.",
+      "Indicates whether the channel's subscriber count is hidden from public view (`true` means the subscriber count is hidden).",
     ).optional(),
     subscriberCount: z.string().describe(
-      "The number of subscribers that the channel has.",
+      "The number of subscribers that the channel has. This value is rounded down to three significant figures, as explained in the [API revision history](https://developers.google.com/youtube/data/revision_history#release_notes_09_10_2019) and the [YouTube Help Center](https://support.google.com/youtube/answer/6051134). If `hiddenSubscriberCount` is `true`, this value is returned only to the channel owner.",
     ).optional(),
     videoCount: z.string().describe(
-      "The number of videos uploaded to the channel.",
+      "The number of public videos uploaded to the channel. Private and unlisted videos aren't included, even when requested by the channel owner.",
     ).optional(),
     viewCount: z.string().describe(
       "The sum of the number of times all the videos in all formats have been viewed for a channel. For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` includes co-views when multiple people watch together on a television screen.",
@@ -512,11 +537,9 @@ const GlobalArgsSchema = z.object({
   }).describe("The statistics object encapsulates statistics for the channel.")
     .optional(),
   status: z.object({
-    isChannelMonetizationEnabled: z.boolean().describe(
-      "Whether the channel is considered ypp monetization enabled. See go/yppornot for more details.",
-    ).optional(),
+    isChannelMonetizationEnabled: z.boolean().optional(),
     isLinked: z.boolean().describe(
-      "If true, then the user is linked to either a YouTube username or G+ account. Otherwise, the user doesn't have a public YouTube identity.",
+      "Indicates whether the user is linked to a YouTube channel identity. For existing channels, this property is always `true`.",
     ).optional(),
     longUploadsStatus: z.enum([
       "longUploadsUnspecified",
@@ -524,13 +547,17 @@ const GlobalArgsSchema = z.object({
       "eligible",
       "disallowed",
     ]).describe(
-      "The long uploads status of this channel. See https://support.google.com/youtube/answer/71673 for more information.",
+      "The long uploads status of this channel, indicating whether it can upload videos longer than 15 minutes. An `allowed` channel can upload longer videos. An `eligible` channel can upload longer videos after the owner verifies their account at [youtube.com/verify](https://www.youtube.com/verify). A `disallowed` channel isn't eligible to upload longer videos and can't unlock the feature through account verification (for example, due to account eligibility restrictions or a copyright or [Community Guidelines](https://www.youtube.com/t/community_guidelines) strike). Requests not authorized by the channel owner always return `longUploadsUnspecified`. See the [YouTube Help Center](https://support.google.com/youtube/answer/71673) for details.",
     ).optional(),
-    madeForKids: z.boolean().optional(),
+    madeForKids: z.boolean().describe(
+      "Indicates whether the channel is designated as child-directed, and contains the channel's \"made for kids\" status as determined by the creator's setting (`selfDeclaredMadeForKids`) or YouTube's determination. See the [YouTube Help Center](https://support.google.com/youtube/answer/9527654) for details. This property is read-only.",
+    ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "Privacy status of the channel.",
+      "Privacy status of the channel. Although the shared enum includes `unlisted`, channels only use `public` and `private`. Private channels are returned only to the channel owner or authorized delegates.",
     ).optional(),
-    selfDeclaredMadeForKids: z.boolean().optional(),
+    selfDeclaredMadeForKids: z.boolean().describe(
+      'In a `channels.list` response, this property indicates whether the channel owner designated the channel as child-directed. In a [`channels.update`](https://developers.google.com/youtube/data/reference/rest/v3/channels/update) request, set this property to designate the channel as "made for kids" (`true`) or not (`false`). This property is writable and is returned only to an authorized owner of the channel.',
+    ).optional(),
   }).describe(
     "The status object encapsulates information about the privacy status of the channel.",
   ).optional(),
@@ -539,16 +566,16 @@ const GlobalArgsSchema = z.object({
       "A list of Wikipedia URLs that describe the channel's content.",
     ).optional(),
     topicIds: z.array(z.string()).describe(
-      "A list of Freebase topic IDs associated with the channel. You can retrieve information about each topic using the Freebase Topic API.",
+      "Deprecated: A list of Freebase topic IDs associated with the channel. Freebase topic IDs were deprecated on November 10, 2016, as announced in the [API revision history](https://developers.google.com/youtube/data/revision_history#release_notes_11_10_2016); use `topicCategories` instead.",
     ).optional(),
   }).describe(
-    "The topicDetails object encapsulates information about Freebase topics associated with the channel.",
+    "Encapsulates information about topics associated with the channel. Freebase topic IDs (`topicDetails.topicIds`) were deprecated on November 10, 2016, as announced in the [API revision history](https://developers.google.com/youtube/data/revision_history#release_notes_11_10_2016); use `topicDetails.topicCategories` instead.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies a comma-separated list of one or more channel resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in a channel resource, the contentDetails property contains other properties, such as the uploads properties. As such, if you set *part=contentDetails*, the API response will also contain all of those nested properties.",
+    "Required. Specifies a comma-separated list of one or more `channel` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in a `channel` resource, the `contentDetails` property contains other properties, such as `uploads`. As such, if you set `part=contentDetails`, the API response also contains all of those nested properties. Valid part values are `auditDetails`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `localizations`, `snippet`, `statistics`, `status`, and `topicDetails`.",
   ),
   onBehalfOfContentOwner: z.string().describe(
-    "The *onBehalfOfContentOwner* parameter indicates that the authenticated user is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The actual CMS account that the user authenticates with needs to be linked to the specified YouTube content owner. This parameter must be provided if the request is authenticated with credentials for a CMS content owner user acting on a managed channel. If omitted, the request executes under the authenticated user's direct context and returns an HTTP 403 Forbidden error.",
+    "Indicates that the authenticated user is acting on behalf of the content owner specified in the parameter value. This parameter is intended exclusively for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and access all their video and channel data, without having to provide authentication credentials for each individual channel. You must use OAuth 2.0 authorization when setting this parameter, and the actual CMS account that the user authenticates with must be linked to the specified YouTube content owner. If this parameter is omitted, a request authenticated with credentials for a CMS content owner user acting on a managed channel executes under the authenticated user's direct context and returns an HTTP 403 Forbidden error.",
   ).optional(),
 });
 
@@ -783,26 +810,31 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   auditDetails: z.object({
     communityGuidelinesGoodStanding: z.boolean().describe(
-      "Whether or not the channel respects the community guidelines.",
+      "Whether the channel respects the community guidelines (`true` indicates good standing).",
     ).optional(),
     contentIdClaimsGoodStanding: z.boolean().describe(
-      "Whether or not the channel has any unresolved claims.",
+      "Whether the channel has any unresolved Content ID claims (`true` indicates no unresolved claims). This property always returns `true`.",
     ).optional(),
     copyrightStrikesGoodStanding: z.boolean().describe(
-      "Whether or not the channel has any copyright strikes.",
+      "Whether the channel has any copyright strikes (`true` indicates no copyright strikes).",
     ).optional(),
   }).describe(
-    "The auditionDetails object encapsulates channel data that is relevant for YouTube Partners during the audition process.",
+    "Encapsulates channel data that is relevant for YouTube Partners during the audit process. Accessing this object requires authorization from the channel owner with the `youtubepartner-channel-audit` OAuth scope, which is revoked when an audit decision is made or two weeks after authorization. Requests for unowned channels return an empty `auditDetails` object.",
   ).optional(),
   brandingSettings: z.object({
     channel: z.object({
-      country: z.string().describe("The country of the channel.").optional(),
-      defaultLanguage: z.string().optional(),
+      country: z.string().describe(
+        "The country with which the channel is associated.",
+      ).optional(),
+      defaultLanguage: z.string().describe(
+        'The default language of the channel\'s title and description. When updating `brandingSettings`, omitting this property sets the default language to `"en"`.',
+      ).optional(),
       defaultTab: z.string().describe(
         "Which content tab users should see when viewing the channel.",
       ).optional(),
-      description: z.string().describe("Specifies the channel description.")
-        .optional(),
+      description: z.string().describe(
+        "Specifies the channel description. The property value has a maximum length of 1,000 characters.",
+      ).optional(),
       featuredChannelsTitle: z.string().describe(
         "Title for the featured channels tab.",
       ).optional(),
@@ -810,7 +842,7 @@ const InputsSchema = z.object({
         "The list of featured channels.",
       ).optional(),
       keywords: z.string().describe(
-        "Lists keywords associated with the channel, comma-separated.",
+        "Lists keywords associated with the channel, separated by spaces. Use quotation marks around multi-word keywords. The property value has a maximum length of 500 characters.",
       ).optional(),
       moderateComments: z.boolean().describe(
         "Whether user-submitted comments left on the channel page need to be approved by the channel owner to be publicly visible.",
@@ -824,12 +856,14 @@ const InputsSchema = z.object({
       showRelatedChannels: z.boolean().describe(
         "Whether related channels should be proposed.",
       ).optional(),
-      title: z.string().describe("Specifies the channel title.").optional(),
+      title: z.string().describe(
+        "The channel's title. When updating `brandingSettings`, the API ignores this field; update the title in YouTube Studio instead.",
+      ).optional(),
       trackingAnalyticsAccountId: z.string().describe(
-        "The ID for a Google Analytics account to track and measure traffic to the channels.",
+        "The ID for a [Google Analytics](https://marketingplatform.google.com/about/analytics/) account to track and measure traffic to the channel.",
       ).optional(),
       unsubscribedTrailer: z.string().describe(
-        "The trailer of the channel, for users that are not subscribers.",
+        "The video ID of the trailer that plays on the channel page for users who aren't subscribed to the channel.",
       ).optional(),
     }).describe("Branding properties for the channel view.").optional(),
     hints: z.array(z.object({
@@ -850,7 +884,7 @@ const InputsSchema = z.object({
         "The URL for the background image shown on the video watch page. The image should be 1200px by 615px, with a maximum file size of 128k.",
       ).optional(),
       bannerExternalUrl: z.string().describe(
-        "This is generated when a ChannelBanner.Insert request has succeeded for the given channel.",
+        "This value is generated when a [`channelBanners.insert`](https://developers.google.com/youtube/data/reference/rest/v3/channelBanners/insert) request succeeds for the channel.",
       ).optional(),
       bannerImageUrl: z.string().describe(
         "Banner image. Desktop size (1060x175).",
@@ -965,10 +999,10 @@ const InputsSchema = z.object({
         'The ID of the playlist that contains the channel"s favorite videos. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
       ).optional(),
       likes: z.string().describe(
-        'The ID of the playlist that contains the channel"s liked videos. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
+        'The ID of the playlist that contains the channel\'s liked videos. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) methods to add or remove items from that list. Populated with `"LL"` only for the channel owner (empty string for other callers).',
       ).optional(),
       uploads: z.string().describe(
-        'The ID of the playlist that contains the channel"s uploaded videos. Use the [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) method to upload new videos and the [`videos.delete`](https://developers.google.com/youtube/data/reference/rest/v3/videos/delete) method to delete previously uploaded videos.',
+        "The ID of the playlist that contains the channel's uploaded videos. Use the [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) method to upload new videos and the [`videos.delete`](https://developers.google.com/youtube/data/reference/rest/v3/videos/delete) method to delete previously uploaded videos.",
       ).optional(),
       watchHistory: z.string().describe(
         'The ID of the playlist that contains the channel"s watch history. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
@@ -976,7 +1010,9 @@ const InputsSchema = z.object({
       watchLater: z.string().describe(
         'The ID of the playlist that contains the channel"s watch later playlist. Use the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from that list.',
       ).optional(),
-    }).optional(),
+    }).describe(
+      "Encapsulates information about the playlists associated with the channel, such as its uploaded or liked videos. Retrieve playlist metadata with [`playlists.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list) or the videos in a playlist with [`playlistItems.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/list).",
+    ).optional(),
   }).describe(
     "The contentDetails object encapsulates information about the channel's content.",
   ).optional(),
@@ -988,7 +1024,7 @@ const InputsSchema = z.object({
       "The date and time when the channel was linked to the content owner.",
     ).optional(),
   }).describe(
-    "The contentOwnerDetails object encapsulates channel data that is relevant for YouTube Partners linked with the channel.",
+    "Encapsulates channel data that is relevant for YouTube Partners linked with the channel. This object's fields are populated only when the request sets the `onBehalfOfContentOwner` parameter and is authorized by the linked content owner; other requests return an empty `contentOwnerDetails` object.",
   ).optional(),
   conversionPings: z.object({
     pings: z.array(z.object({
@@ -1014,139 +1050,155 @@ const InputsSchema = z.object({
   localizations: z.record(
     z.string(),
     z.object({
-      description: z.string().describe(
-        "The localized strings for channel's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for channel's title.")
+      description: z.string().describe("The localized channel description.")
         .optional(),
+      title: z.string().describe("The localized channel title.").optional(),
     }),
-  ).describe("Localizations for different languages").optional(),
+  ).describe(
+    "Encapsulates translations of the channel's metadata. The property value is a map of string keys to objects. Each key is a [BCP-47 language tag](https://www.rfc-editor.org/info/bcp47) that identifies a language to which the channel's metadata has been translated.",
+  ).optional(),
   snippet: z.object({
-    country: z.string().describe("The country of the channel.").optional(),
-    customUrl: z.string().describe("The custom url of the channel.").optional(),
+    country: z.string().describe(
+      "The country with which the channel is associated. Set this value using `brandingSettings.channel.country`.",
+    ).optional(),
+    customUrl: z.string().describe(
+      "The channel's custom URL (`@handle` or legacy custom URL). The [YouTube Help Center](https://support.google.com/youtube/answer/2657968) explains custom URLs and handles.",
+    ).optional(),
     defaultLanguage: z.string().describe(
       "The language of the channel's default title and description.",
     ).optional(),
-    description: z.string().describe("The description of the channel.")
-      .optional(),
+    description: z.string().describe(
+      "The description of the channel. The property value has a maximum length of 1,000 characters.",
+    ).optional(),
     localized: z.object({
-      description: z.string().describe(
-        "The localized strings for channel's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for channel's title.")
+      description: z.string().describe("The localized channel description.")
         .optional(),
-    }).describe("Localized title and description, read-only.").optional(),
+      title: z.string().describe("The localized channel title.").optional(),
+    }).describe(
+      "Localized title and description, read-only. This object contains the localized metadata for the language requested in the `hl` parameter, or falls back to the channel's `defaultLanguage` if no matching localization exists in `localizations`.",
+    ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the channel was created.",
     ).optional(),
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the channel. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail. When displaying thumbnails in your application, make sure that your code uses the image URLs exactly as they are returned in API responses. For example, your application should not use the http domain instead of the https domain in a URL returned in an API response. Beginning in July 2018, channel thumbnail URLs will only be available in the https domain, which is how the URLs appear in API responses. After that time, you might see broken images in your application if it tries to load YouTube images from the http domain. Thumbnail images might be empty for newly created channels and might take up to one day to populate.",
+      "A map of thumbnail images associated with the channel. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail. Valid key values are `default` (88px wide and 88px tall), `medium` (240px wide and 240px tall), and `high` (800px wide and 800px tall). When displaying thumbnails in your application, use the image URLs exactly as returned in API responses. Channel thumbnail URLs use the `https` domain; loading them over `http` might fail. Thumbnail images might be empty for newly created channels and can take up to one day to populate.",
     ).optional(),
     title: z.string().describe("The channel's title.").optional(),
   }).describe(
     "The snippet object contains basic details about the channel, such as its title, description, and thumbnail images.",
   ).optional(),
   statistics: z.object({
-    commentCount: z.string().describe("The number of comments for the channel.")
-      .optional(),
+    commentCount: z.string().describe(
+      "Deprecated: This property isn't populated.",
+    ).optional(),
     hiddenSubscriberCount: z.boolean().describe(
-      "Whether or not the number of subscribers is shown for this user.",
+      "Indicates whether the channel's subscriber count is hidden from public view (`true` means the subscriber count is hidden).",
     ).optional(),
     subscriberCount: z.string().describe(
-      "The number of subscribers that the channel has.",
+      "The number of subscribers that the channel has. This value is rounded down to three significant figures, as explained in the [API revision history](https://developers.google.com/youtube/data/revision_history#release_notes_09_10_2019) and the [YouTube Help Center](https://support.google.com/youtube/answer/6051134). If `hiddenSubscriberCount` is `true`, this value is returned only to the channel owner.",
     ).optional(),
     videoCount: z.string().describe(
-      "The number of videos uploaded to the channel.",
+      "The number of public videos uploaded to the channel. Private and unlisted videos aren't included, even when requested by the channel owner.",
     ).optional(),
     viewCount: z.string().describe(
       "The sum of the number of times all the videos in all formats have been viewed for a channel. For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts) on a channel, `viewCount` includes co-views when multiple people watch together on a television screen.",
@@ -1154,11 +1206,9 @@ const InputsSchema = z.object({
   }).describe("The statistics object encapsulates statistics for the channel.")
     .optional(),
   status: z.object({
-    isChannelMonetizationEnabled: z.boolean().describe(
-      "Whether the channel is considered ypp monetization enabled. See go/yppornot for more details.",
-    ).optional(),
+    isChannelMonetizationEnabled: z.boolean().optional(),
     isLinked: z.boolean().describe(
-      "If true, then the user is linked to either a YouTube username or G+ account. Otherwise, the user doesn't have a public YouTube identity.",
+      "Indicates whether the user is linked to a YouTube channel identity. For existing channels, this property is always `true`.",
     ).optional(),
     longUploadsStatus: z.enum([
       "longUploadsUnspecified",
@@ -1166,13 +1216,17 @@ const InputsSchema = z.object({
       "eligible",
       "disallowed",
     ]).describe(
-      "The long uploads status of this channel. See https://support.google.com/youtube/answer/71673 for more information.",
+      "The long uploads status of this channel, indicating whether it can upload videos longer than 15 minutes. An `allowed` channel can upload longer videos. An `eligible` channel can upload longer videos after the owner verifies their account at [youtube.com/verify](https://www.youtube.com/verify). A `disallowed` channel isn't eligible to upload longer videos and can't unlock the feature through account verification (for example, due to account eligibility restrictions or a copyright or [Community Guidelines](https://www.youtube.com/t/community_guidelines) strike). Requests not authorized by the channel owner always return `longUploadsUnspecified`. See the [YouTube Help Center](https://support.google.com/youtube/answer/71673) for details.",
     ).optional(),
-    madeForKids: z.boolean().optional(),
+    madeForKids: z.boolean().describe(
+      "Indicates whether the channel is designated as child-directed, and contains the channel's \"made for kids\" status as determined by the creator's setting (`selfDeclaredMadeForKids`) or YouTube's determination. See the [YouTube Help Center](https://support.google.com/youtube/answer/9527654) for details. This property is read-only.",
+    ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "Privacy status of the channel.",
+      "Privacy status of the channel. Although the shared enum includes `unlisted`, channels only use `public` and `private`. Private channels are returned only to the channel owner or authorized delegates.",
     ).optional(),
-    selfDeclaredMadeForKids: z.boolean().optional(),
+    selfDeclaredMadeForKids: z.boolean().describe(
+      'In a `channels.list` response, this property indicates whether the channel owner designated the channel as child-directed. In a [`channels.update`](https://developers.google.com/youtube/data/reference/rest/v3/channels/update) request, set this property to designate the channel as "made for kids" (`true`) or not (`false`). This property is writable and is returned only to an authorized owner of the channel.',
+    ).optional(),
   }).describe(
     "The status object encapsulates information about the privacy status of the channel.",
   ).optional(),
@@ -1181,16 +1235,16 @@ const InputsSchema = z.object({
       "A list of Wikipedia URLs that describe the channel's content.",
     ).optional(),
     topicIds: z.array(z.string()).describe(
-      "A list of Freebase topic IDs associated with the channel. You can retrieve information about each topic using the Freebase Topic API.",
+      "Deprecated: A list of Freebase topic IDs associated with the channel. Freebase topic IDs were deprecated on November 10, 2016, as announced in the [API revision history](https://developers.google.com/youtube/data/revision_history#release_notes_11_10_2016); use `topicCategories` instead.",
     ).optional(),
   }).describe(
-    "The topicDetails object encapsulates information about Freebase topics associated with the channel.",
+    "Encapsulates information about topics associated with the channel. Freebase topic IDs (`topicDetails.topicIds`) were deprecated on November 10, 2016, as announced in the [API revision history](https://developers.google.com/youtube/data/revision_history#release_notes_11_10_2016); use `topicDetails.topicCategories` instead.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies a comma-separated list of one or more channel resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in a channel resource, the contentDetails property contains other properties, such as the uploads properties. As such, if you set *part=contentDetails*, the API response will also contain all of those nested properties.",
+    "Required. Specifies a comma-separated list of one or more `channel` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in a `channel` resource, the `contentDetails` property contains other properties, such as `uploads`. As such, if you set `part=contentDetails`, the API response also contains all of those nested properties. Valid part values are `auditDetails`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `localizations`, `snippet`, `statistics`, `status`, and `topicDetails`.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "The *onBehalfOfContentOwner* parameter indicates that the authenticated user is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The actual CMS account that the user authenticates with needs to be linked to the specified YouTube content owner. This parameter must be provided if the request is authenticated with credentials for a CMS content owner user acting on a managed channel. If omitted, the request executes under the authenticated user's direct context and returns an HTTP 403 Forbidden error.",
+    "Indicates that the authenticated user is acting on behalf of the content owner specified in the parameter value. This parameter is intended exclusively for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and access all their video and channel data, without having to provide authentication credentials for each individual channel. You must use OAuth 2.0 authorization when setting this parameter, and the actual CMS account that the user authenticates with must be linked to the specified YouTube content owner. If this parameter is omitted, a request authenticated with credentials for a CMS content owner user acting on a managed channel executes under the authenticated user's direct context and returns an HTTP 403 Forbidden error.",
   ).optional(),
 });
 
@@ -1220,7 +1274,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Channels. Registered at `@swamp/gcp/youtube/channels`. */
 export const model = {
   type: "@swamp/gcp/youtube/channels",
-  version: "2026.11.18.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1399,6 +1453,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1615,37 +1674,35 @@ export const model = {
     list: {
       description: "List channels resources",
       arguments: z.object({
-        categoryId: z.string().describe(
-          "Return the channels within the specified guide category ID.",
-        ).optional(),
         forHandle: z.string().describe(
-          "Return the channel associated with a YouTube handle.",
+          "Specifies a YouTube handle, thereby requesting the channel associated with that handle. The string can optionally begin with the `@` symbol. For example, specify `GoogleDevelopers` or `@GoogleDevelopers` for the Google for Developers channel.",
         ).optional(),
         forUsername: z.string().describe(
-          "Return the channel associated with a YouTube username.",
+          "Specifies a YouTube username, thereby requesting the channel associated with that username.",
         ).optional(),
         hl: z.string().describe(
-          'Stands for "host language". Specifies the localization language of the metadata to be filled into snippet.localized. The field is filled with the default metadata if there is no localization in the specified language. The parameter value must be a language code included in the list returned by the i18nLanguages.list method (e.g. en_US, es_MX).',
+          "Instructs the API to return localized resource metadata for a specific application language that the YouTube website supports. The API returns the localized metadata in `snippet.localized`. If no localization exists for the specified language, the API falls back to `snippet.defaultLanguage`. The parameter value must be a language code included in the list returned by the [`i18nLanguages.list`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list) method of the [`i18nLanguages`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages) resource (for example, `en_US` or `es_MX`).",
         ).optional(),
-        id: z.string().describe("Return the channels with the specified IDs.")
-          .optional(),
+        id: z.string().describe(
+          "Specifies a comma-separated list of the YouTube channel ID(s) for the resource(s) that are being retrieved. A single request can specify up to 50 channel IDs.",
+        ).optional(),
         managedByMe: z.boolean().describe(
-          "Return the channels managed by the authenticated user.",
+          "Indicates whether to return only channels managed by the authenticated YouTube content owner. This parameter is intended only for YouTube content partners, and you must also set the `onBehalfOfContentOwner` parameter.",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items that should be returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`.",
         ).optional(),
         mine: z.boolean().describe(
-          "Return the ids of channels owned by the authenticated user.",
+          "Indicates whether to return only channels owned by the authenticated user. Set this parameter to `true` to instruct the API to only return channels owned by the authenticated user.",
         ).optional(),
         mySubscribers: z.boolean().describe(
           "Return the channels subscribed to the authenticated user",
         ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended exclusively for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and access all their video and channel data, without having to provide authentication credentials for each individual channel. You must use OAuth 2.0 authorization when setting this parameter, and the CMS account that the user authenticates with must be linked to the specified YouTube content owner. This parameter can't be combined with the `mine` filter, and is intended for use with the `id` and `managedByMe` filters.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more channel resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in a channel resource, the contentDetails property contains other properties, such as the uploads properties. As such, if you set *part=contentDetails*, the API response will also contain all of those nested properties.",
+          "Required. Specifies a comma-separated list of one or more `channel` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in a `channel` resource, the `contentDetails` property contains other properties, such as `uploads`. As such, if you set `part=contentDetails`, the API response also contains all of those nested properties. Valid part values are `auditDetails`, `brandingSettings`, `contentDetails`, `contentOwnerDetails`, `id`, `localizations`, `snippet`, `statistics`, `status`, and `topicDetails`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
@@ -1659,9 +1716,6 @@ export const model = {
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         if (g["part"] !== undefined) params["part"] = String(g["part"]);
-        if (args["categoryId"] !== undefined) {
-          params["categoryId"] = String(args["categoryId"]);
-        }
         if (args["forHandle"] !== undefined) {
           params["forHandle"] = String(args["forHandle"]);
         }

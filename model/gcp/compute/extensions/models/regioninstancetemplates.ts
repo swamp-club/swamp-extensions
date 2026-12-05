@@ -520,7 +520,7 @@ const GlobalArgsSchema = z.object({
           "The type of configuration. In accessConfigs (IPv4), the default and only option is ONE_TO_ONE_NAT. Inipv6AccessConfigs, the default and only option isDIRECT_IPV6.",
         ).optional(),
         ipCollection: z.unknown().describe(
-          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as inhttps://www.googleapis.com/compute/v1/projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - Partial URL, as in - projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - regions/region/publicDelegatedPrefixes/pdp-name",
+          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as in `https://www.googleapis.com/compute/v1/projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - Partial URL, as in - `projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - `regions/{region}/publicDelegatedPrefixes/{pdp-name}`",
         ).optional(),
       })).describe(
         "An array of configurations for this interface. Currently, only one access config, ONE_TO_ONE_NAT, is supported. If there are noaccessConfigs specified, then this instance will have no external internet access.",
@@ -589,7 +589,7 @@ const GlobalArgsSchema = z.object({
           "The type of configuration. In accessConfigs (IPv4), the default and only option is ONE_TO_ONE_NAT. Inipv6AccessConfigs, the default and only option isDIRECT_IPV6.",
         ).optional(),
         ipCollection: z.unknown().describe(
-          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as inhttps://www.googleapis.com/compute/v1/projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - Partial URL, as in - projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - regions/region/publicDelegatedPrefixes/pdp-name",
+          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as in `https://www.googleapis.com/compute/v1/projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - Partial URL, as in - `projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - `regions/{region}/publicDelegatedPrefixes/{pdp-name}`",
         ).optional(),
       })).describe(
         "An array of IPv6 access configurations for this interface. Currently, only one IPv6 access config, DIRECT_IPV6, is supported. If there is no ipv6AccessConfig specified, then this instance will have no external IPv6 Internet access.",
@@ -1509,7 +1509,7 @@ const InputsSchema = z.object({
           "The type of configuration. In accessConfigs (IPv4), the default and only option is ONE_TO_ONE_NAT. Inipv6AccessConfigs, the default and only option isDIRECT_IPV6.",
         ).optional(),
         ipCollection: z.unknown().describe(
-          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as inhttps://www.googleapis.com/compute/v1/projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - Partial URL, as in - projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - regions/region/publicDelegatedPrefixes/pdp-name",
+          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as in `https://www.googleapis.com/compute/v1/projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - Partial URL, as in - `projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - `regions/{region}/publicDelegatedPrefixes/{pdp-name}`",
         ).optional(),
       })).describe(
         "An array of configurations for this interface. Currently, only one access config, ONE_TO_ONE_NAT, is supported. If there are noaccessConfigs specified, then this instance will have no external internet access.",
@@ -1578,7 +1578,7 @@ const InputsSchema = z.object({
           "The type of configuration. In accessConfigs (IPv4), the default and only option is ONE_TO_ONE_NAT. Inipv6AccessConfigs, the default and only option isDIRECT_IPV6.",
         ).optional(),
         ipCollection: z.unknown().describe(
-          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as inhttps://www.googleapis.com/compute/v1/projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - Partial URL, as in - projects/projectId/regions/region/publicDelegatedPrefixes/pdp-name - regions/region/publicDelegatedPrefixes/pdp-name",
+          "Reference to the source of external IPv4 addresses, like a PublicDelegatedPrefix (PDP) for BYOIP. The PDP must support enhanced IPv4 allocations. Use one of the following formats to specify a PDP when allocating an external IPv4 address using BYOIP. - Full resource URL, as in `https://www.googleapis.com/compute/v1/projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - Partial URL, as in - `projects/{projectId}/regions/{region}/publicDelegatedPrefixes/{pdp-name}` - `regions/{region}/publicDelegatedPrefixes/{pdp-name}`",
         ).optional(),
       })).describe(
         "An array of IPv6 access configurations for this interface. Currently, only one IPv6 access config, DIRECT_IPV6, is supported. If there is no ipv6AccessConfig specified, then this instance will have no external IPv6 Internet access.",
@@ -1896,7 +1896,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine RegionInstanceTemplates. Registered at `@swamp/gcp/compute/regioninstancetemplates`. */
 export const model = {
   type: "@swamp/gcp/compute/regioninstancetemplates",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -2180,6 +2180,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

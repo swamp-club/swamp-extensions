@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data I18nRegions.
  *
- * A *i18nRegion* resource identifies a region where YouTube is available.
+ * An `i18nRegion` resource identifies a geographic area that a YouTube user can select as the preferred content region, also called a content locale. On the YouTube website, a content region can be selected automatically from heuristics such as the YouTube domain or the user's IP location, or manually from the YouTube site footer. Each `i18nRegion` resource identifies a region code and a name. Use the region code as the value of the `regionCode` parameter when calling API methods such as `search.list`, `videos.list`, and `videoCategories.list`.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -91,7 +91,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the i18nRegion resource properties that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `i18nRegion` resource properties that the API response includes. Set the parameter value to `snippet` (or `id` to return only region IDs).",
   ),
 });
 
@@ -116,7 +116,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the i18nRegion resource properties that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `i18nRegion` resource properties that the API response includes. Set the parameter value to `snippet` (or `id` to return only region IDs).",
   ).optional(),
 });
 
@@ -146,7 +146,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data I18nRegions. Registered at `@swamp/gcp/youtube/i18nregions`. */
 export const model = {
   type: "@swamp/gcp/youtube/i18nregions",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -278,13 +278,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *i18nRegion* resource identifies a region where YouTube is available.",
+        "An `i18nRegion` resource identifies a geographic area that a YouTube user can...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -392,9 +397,11 @@ export const model = {
     list: {
       description: "List i18nRegions resources",
       arguments: z.object({
-        hl: z.string().optional(),
+        hl: z.string().describe(
+          "Specifies the language used for text values in the API response. The default value is `en_US`.",
+        ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the i18nRegion resource properties that the API response will include. Set the parameter value to snippet.",
+          "Required. Specifies the `i18nRegion` resource properties that the API response includes. Set the parameter value to `snippet` (or `id` to return only region IDs).",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

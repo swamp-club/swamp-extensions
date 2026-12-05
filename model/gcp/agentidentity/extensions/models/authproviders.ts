@@ -180,13 +180,16 @@ const GlobalArgsSchema = z.object({
       apiKey: z.string().describe(
         "Optional. Input only. The API key for this auth provider.",
       ).optional(),
+      apiKeySecretVersion: z.string().describe(
+        "Optional. Secret Manager secret version for the API key. This field is mutually exclusive with `api_key`. If both are provided, the request will fail.",
+      ).optional(),
     }).describe("Parameters for API key authentication.").optional(),
     connectorReferenceAuthProvider: z.object({
       authorizationDetails: z.array(z.record(z.string(), z.string())).describe(
         "Optional. Rich Authorization Requests (RFC 9396) detailing targeted OAuth resources/scopes, formatted as a JSON array of JSON objects.",
       ).optional(),
       connector: z.string().describe(
-        "Required. The name of the referenced connector.",
+        "Required. The name of the referenced connector. For Gemini Enterprise, this is either a Data Connector name (`projects/{project}/locations/{location}/collections/{collection}/dataConnector`) or an Authorization name (`projects/{project}/locations/{location}/authorizations/{authorization}`).",
       ).optional(),
     }).describe("Parameters for Connector Reference authentication.")
       .optional(),
@@ -202,6 +205,9 @@ const GlobalArgsSchema = z.object({
       ).optional(),
       clientSecret: z.string().describe(
         "Optional. Input only. The client secret of the OAuth client.",
+      ).optional(),
+      clientSecretSecretVersion: z.string().describe(
+        "Optional. Secret Manager secret version for the client secret. This field is mutually exclusive with `client_secret`. If both are provided, the request will fail.",
       ).optional(),
       defaultContinueUri: z.string().describe(
         "Optional. The default continue URI for the 3LO flow, used when no continue URI is provided in the RetrieveCredentials request.",
@@ -223,6 +229,9 @@ const GlobalArgsSchema = z.object({
       ).optional(),
       clientSecret: z.string().describe(
         "Optional. Input only. The client secret of the OAuth client.",
+      ).optional(),
+      clientSecretSecretVersion: z.string().describe(
+        "Optional. Secret Manager secret version for the client secret. This field is mutually exclusive with `client_secret`. If both are provided, the request will fail.",
       ).optional(),
       tokenUrl: z.string().describe(
         "Optional. The token endpoint of the OAuth client.",
@@ -313,6 +322,7 @@ const StateSchema = z.object({
   authProviderTypeParams: z.object({
     apiKey: z.object({
       apiKey: z.string(),
+      apiKeySecretVersion: z.string(),
     }).partial(),
     connectorReferenceAuthProvider: z.object({
       authorizationDetails: z.array(z.record(z.string(), z.unknown())),
@@ -323,6 +333,7 @@ const StateSchema = z.object({
       authorizationUrl: z.string(),
       clientId: z.string(),
       clientSecret: z.string(),
+      clientSecretSecretVersion: z.string(),
       defaultContinueUri: z.string(),
       enablePkce: z.boolean(),
       redirectUrl: z.string(),
@@ -331,6 +342,7 @@ const StateSchema = z.object({
     twoLeggedOauth: z.object({
       clientId: z.string(),
       clientSecret: z.string(),
+      clientSecretSecretVersion: z.string(),
       tokenUrl: z.string(),
     }).partial(),
     xaaAuthProvider: z.object({
@@ -363,6 +375,10 @@ const StateSchema = z.object({
   expireTime: z.string().optional(),
   labels: z.record(z.string(), z.unknown()).optional(),
   name: z.string(),
+  policyMember: z.object({
+    iamPolicyNamePrincipal: z.string(),
+    iamPolicyUidPrincipal: z.string(),
+  }).partial().optional(),
   state: z.string().optional(),
   updateTime: z.string().optional(),
   workloadIds: z.array(z.string()).optional(),
@@ -385,13 +401,16 @@ const InputsSchema = z.object({
       apiKey: z.string().describe(
         "Optional. Input only. The API key for this auth provider.",
       ).optional(),
+      apiKeySecretVersion: z.string().describe(
+        "Optional. Secret Manager secret version for the API key. This field is mutually exclusive with `api_key`. If both are provided, the request will fail.",
+      ).optional(),
     }).describe("Parameters for API key authentication.").optional(),
     connectorReferenceAuthProvider: z.object({
       authorizationDetails: z.array(z.record(z.string(), z.string())).describe(
         "Optional. Rich Authorization Requests (RFC 9396) detailing targeted OAuth resources/scopes, formatted as a JSON array of JSON objects.",
       ).optional(),
       connector: z.string().describe(
-        "Required. The name of the referenced connector.",
+        "Required. The name of the referenced connector. For Gemini Enterprise, this is either a Data Connector name (`projects/{project}/locations/{location}/collections/{collection}/dataConnector`) or an Authorization name (`projects/{project}/locations/{location}/authorizations/{authorization}`).",
       ).optional(),
     }).describe("Parameters for Connector Reference authentication.")
       .optional(),
@@ -407,6 +426,9 @@ const InputsSchema = z.object({
       ).optional(),
       clientSecret: z.string().describe(
         "Optional. Input only. The client secret of the OAuth client.",
+      ).optional(),
+      clientSecretSecretVersion: z.string().describe(
+        "Optional. Secret Manager secret version for the client secret. This field is mutually exclusive with `client_secret`. If both are provided, the request will fail.",
       ).optional(),
       defaultContinueUri: z.string().describe(
         "Optional. The default continue URI for the 3LO flow, used when no continue URI is provided in the RetrieveCredentials request.",
@@ -428,6 +450,9 @@ const InputsSchema = z.object({
       ).optional(),
       clientSecret: z.string().describe(
         "Optional. Input only. The client secret of the OAuth client.",
+      ).optional(),
+      clientSecretSecretVersion: z.string().describe(
+        "Optional. Secret Manager secret version for the client secret. This field is mutually exclusive with `client_secret`. If both are provided, the request will fail.",
       ).optional(),
       tokenUrl: z.string().describe(
         "Optional. The token endpoint of the OAuth client.",
@@ -539,7 +564,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Identity AuthProviders. Registered at `@swamp/gcp/agentidentity/authproviders`. */
 export const model = {
   type: "@swamp/gcp/agentidentity/authproviders",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -605,6 +630,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

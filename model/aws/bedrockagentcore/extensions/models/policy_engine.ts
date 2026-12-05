@@ -38,6 +38,37 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const ApiKeyCredentialProviderSchema = z.object({
+  Arn: z.string().regex(
+    new RegExp("^arn:([^:]*):([^:]*):([^:]*):([0-9]{12})?:(.+)$"),
+  ).describe("The ARN of the API key credential provider."),
+});
+
+const PolicyInformationProviderCredentialProviderSchema = z.object({
+  ApiKey: ApiKeyCredentialProviderSchema.describe(
+    "An API key credential provider used by a policy information provider to authenticate outbound requests.",
+  ).optional(),
+  Iam: z.record(z.string(), z.unknown()).describe(
+    "Marker indicating the policy information provider authenticates using the policy engine's IAM identity.",
+  ).optional(),
+});
+
+const PolicyInformationProviderConfigurationSchema = z.object({
+  CredentialProvider: PolicyInformationProviderCredentialProviderSchema
+    .describe(
+      "The credential provider a policy information provider uses to authenticate outbound requests.",
+    ),
+  Url: z.string().min(1).max(2048).regex(
+    new RegExp(
+      "^https://(?:[A-Za-z0-9.-]+|\\[[0-9A-Fa-f:.]+\\])(?::[0-9]+)?(?:[/?#]\\S*)?$",
+    ),
+  ).describe("The HTTPS endpoint the policy information provider calls.")
+    .optional(),
+  Settings: z.record(z.string(), z.unknown()).describe(
+    "Customer-configurable provider settings. windowSize is managed by the service and cannot be specified.",
+  ).optional(),
+});
+
 const TagSchema = z.object({
   Key: z.string().min(1).max(128),
   Value: z.string().min(0).max(256),
@@ -76,6 +107,12 @@ const GlobalArgsSchema = z.object({
     ),
   ).describe("The ARN of the KMS key used to encrypt the policy engine data")
     .optional(),
+  PolicyInformationProviderConfiguration: z.record(
+    z.string(),
+    PolicyInformationProviderConfigurationSchema,
+  ).describe(
+    "The policy information provider configurations associated with the policy engine, keyed by provider template id.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "A list of tags to assign to the policy engine.",
   ).optional(),
@@ -91,6 +128,8 @@ const StateSchema = z.object({
   PolicyEngineArn: z.string(),
   Status: z.string().optional(),
   StatusReasons: z.array(z.string()).optional(),
+  PolicyInformationProviderConfiguration: z.record(z.string(), z.unknown())
+    .optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -114,6 +153,12 @@ const InputsSchema = z.object({
     ),
   ).describe("The ARN of the KMS key used to encrypt the policy engine data")
     .optional(),
+  PolicyInformationProviderConfiguration: z.record(
+    z.string(),
+    PolicyInformationProviderConfigurationSchema,
+  ).describe(
+    "The policy information provider configurations associated with the policy engine, keyed by provider template id.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "A list of tags to assign to the policy engine.",
   ).optional(),
@@ -138,7 +183,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore PolicyEngine. Registered at `@swamp/aws/bedrockagentcore/policy-engine`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/policy-engine",
-  version: "2026.11.08.2",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -208,6 +253,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Added: PolicyInformationProviderConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

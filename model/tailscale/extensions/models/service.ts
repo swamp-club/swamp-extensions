@@ -80,6 +80,7 @@ const GlobalArgsSchema = z.object({
 });
 
 const ResourceSchema = z.object({
+  id: z.string().optional(),
   name: z.string().optional(),
   displayName: z.string().optional(),
   addrs: z.array(z.string()).optional(),
@@ -100,7 +101,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for a Tailscale service. Registered at `@swamp/tailscale/service`. */
 export const model = {
   type: "@swamp/tailscale/service",
-  version: "2026.10.23.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.10.02.2",
@@ -114,6 +115,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

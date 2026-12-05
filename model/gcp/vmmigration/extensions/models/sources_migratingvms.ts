@@ -333,7 +333,7 @@ const GlobalArgsSchema = z.object({
         "Optional. Defines whether the instance has Secure Boot enabled. This can be set to true only if the VM boot option is EFI.",
       ).optional(),
       serviceAccount: z.string().describe(
-        "Optional. The service account to associate the VM with.",
+        "Optional. The service account to associate the VM with. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
       ).optional(),
       vmName: z.string().describe("Required. The name of the VM to create.")
         .optional(),
@@ -511,7 +511,7 @@ const GlobalArgsSchema = z.object({
       "Defines whether the instance has Secure Boot enabled. This can be set to true only if the VM boot option is EFI.",
     ).optional(),
     serviceAccount: z.string().describe(
-      "Optional. The service account to associate the VM with.",
+      "Optional. The service account to associate the VM with. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
     ).optional(),
     storagePool: z.string().describe(
       'Optional. If specified this will be the storage pool in which the disk is created. This is the full path of the storage pool resource, for example: "projects/my-project/zones/us-central1-a/storagePools/my-storage-pool". The storage pool must be in the same project and zone as the target disks. The storage pool\'s type must match the disk type.',
@@ -1234,7 +1234,7 @@ const InputsSchema = z.object({
         "Optional. Defines whether the instance has Secure Boot enabled. This can be set to true only if the VM boot option is EFI.",
       ).optional(),
       serviceAccount: z.string().describe(
-        "Optional. The service account to associate the VM with.",
+        "Optional. The service account to associate the VM with. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
       ).optional(),
       vmName: z.string().describe("Required. The name of the VM to create.")
         .optional(),
@@ -1412,7 +1412,7 @@ const InputsSchema = z.object({
       "Defines whether the instance has Secure Boot enabled. This can be set to true only if the VM boot option is EFI.",
     ).optional(),
     serviceAccount: z.string().describe(
-      "Optional. The service account to associate the VM with.",
+      "Optional. The service account to associate the VM with. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
     ).optional(),
     storagePool: z.string().describe(
       'Optional. If specified this will be the storage pool in which the disk is created. This is the full path of the storage pool resource, for example: "projects/my-project/zones/us-central1-a/storagePools/my-storage-pool". The storage pool must be in the same project and zone as the target disks. The storage pool\'s type must match the disk type.',
@@ -1482,7 +1482,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud VM Migration Sources.MigratingVms. Registered at `@swamp/gcp/vmmigration/sources-migratingvms`. */
 export const model = {
   type: "@swamp/gcp/vmmigration/sources-migratingvms",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1666,6 +1666,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

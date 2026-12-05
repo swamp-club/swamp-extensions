@@ -112,11 +112,13 @@ const ResourceSchema = z.object({
         display_name: z.string().optional(),
         id: z.string().optional(),
         path: z.string().optional(),
+        uri: z.string().optional(),
       })).optional(),
       projects: z.array(z.object({
         display_name: z.string().optional(),
         id: z.string().optional(),
         path: z.string().optional(),
+        uri: z.string().optional(),
       })).optional(),
     }).optional(),
   }).optional(),
@@ -179,7 +181,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Integrations. Registered at `@swamp/cloudflare/one/integrations`. */
 export const model = {
   type: "@swamp/cloudflare/one/integrations",
-  version: "2026.11.14.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.07.16.1",
@@ -244,6 +246,11 @@ export const model = {
     {
       toVersion: "2026.11.14.1",
       description: "Added: config",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -258,7 +258,7 @@ const GlobalArgsSchema = z.object({
             "Optional. Environment variables for the build.",
           ).optional(),
           imageRepositoryUri: z.unknown().describe(
-            "Required. Artifact Registry URI to store the built image.",
+            "Optional. Stores the built image in the given Artifact Registry repository. When not specified, Cloud Run will generate an Artifact Registry repository. The user is responsible for managing the repository, cleaning up images, and setting deletion policy.",
           ).optional(),
           serviceAccount: z.unknown().describe(
             "Optional. The service account to use for the build. Its resource name in the format `projects/{project}/serviceAccounts/{email}`.",
@@ -871,7 +871,7 @@ const InputsSchema = z.object({
             "Optional. Environment variables for the build.",
           ).optional(),
           imageRepositoryUri: z.unknown().describe(
-            "Required. Artifact Registry URI to store the built image.",
+            "Optional. Stores the built image in the given Artifact Registry repository. When not specified, Cloud Run will generate an Artifact Registry repository. The user is responsible for managing the repository, cleaning up images, and setting deletion policy.",
           ).optional(),
           serviceAccount: z.unknown().describe(
             "Optional. The service account to use for the build. Its resource name in the format `projects/{project}/serviceAccounts/{email}`.",
@@ -1211,7 +1211,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Run Admin Jobs. Registered at `@swamp/gcp/run/jobs`. */
 export const model = {
   type: "@swamp/gcp/run/jobs",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1506,6 +1506,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

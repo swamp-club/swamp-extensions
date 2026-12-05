@@ -1,0 +1,20 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/cloudflare/pay-per-use"
+version: "2026.12.05.1"
+license: "AGPL-3.0-or-later"
+description: "Cloudflare pay-per-use infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - cloudflare
+  - pay-per-use
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: deals
+models:
+  - deals.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

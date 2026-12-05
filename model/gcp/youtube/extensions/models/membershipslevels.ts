@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data MembershipsLevels.
  *
- * A *membershipsLevel* resource represents an offer made by YouTube creators for their fans. Users can become members of the channel by joining one of the available levels. They will provide recurring monetary support and receives special benefits.
+ * A `membershipsLevel` resource identifies a pricing level managed by a YouTube creator for channel memberships. Users can become channel members by joining an available level to provide recurring monetary support and receive perks. This resource is available only for the channel-memberships-enabled YouTube channel that authorized the API request.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -88,7 +88,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the membershipsLevel resource parts that the API response will include. Supported values are id and snippet.",
+    "Required. Specifies a comma-separated list of one or more `membershipsLevel` resource parts that the API response includes. Valid values are `id` and `snippet`. The `id` property is always included in each returned resource, even if you only request `snippet`.",
   ),
 });
 
@@ -115,7 +115,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the membershipsLevel resource parts that the API response will include. Supported values are id and snippet.",
+    "Required. Specifies a comma-separated list of one or more `membershipsLevel` resource parts that the API response includes. Valid values are `id` and `snippet`. The `id` property is always included in each returned resource, even if you only request `snippet`.",
   ).optional(),
 });
 
@@ -145,7 +145,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data MembershipsLevels. Registered at `@swamp/gcp/youtube/membershipslevels`. */
 export const model = {
   type: "@swamp/gcp/youtube/membershipslevels",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -277,13 +277,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *membershipsLevel* resource represents an offer made by YouTube creators fo...",
+        "A `membershipsLevel` resource identifies a pricing level managed by a YouTube...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -392,7 +397,7 @@ export const model = {
       description: "List membershipsLevels resources",
       arguments: z.object({
         part: z.string().describe(
-          "The *part* parameter specifies the membershipsLevel resource parts that the API response will include. Supported values are id and snippet.",
+          "Required. Specifies a comma-separated list of one or more `membershipsLevel` resource parts that the API response includes. Valid values are `id` and `snippet`. The `id` property is always included in each returned resource, even if you only request `snippet`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

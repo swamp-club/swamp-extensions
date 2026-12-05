@@ -154,7 +154,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Blockchain Node Engine Locations. Registered at `@swamp/gcp/blockchainnodeengine/locations`. */
 export const model = {
   type: "@swamp/gcp/blockchainnodeengine/locations",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -286,6 +286,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -396,7 +401,7 @@ export const model = {
       description: "List locations resources",
       arguments: z.object({
         extraLocationTypes: z.string().describe(
-          "Optional. A list of extra location types that should be used as conditions for controlling the visibility of the locations.",
+          "Optional. Do not use this field unless explicitly documented otherwise. This is primarily for internal usage.",
         ).optional(),
         filter: z.string().describe(
           'A filter to narrow down results to a preferred subset. The filtering language accepts strings like `"displayName=tokyo"`, and is documented in more detail in [AIP-160](https://google.aip.dev/160).',

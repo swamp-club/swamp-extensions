@@ -153,7 +153,7 @@ const GlobalArgsSchema = z.object({
     "The creation time of the cache instance in RFC 3339 format.",
   ).optional(),
   id: z.string().describe(
-    "The ID of the resource, including the project number, bucket name and rapid cache ID.",
+    "The ID of the resource, including the bucket name and Rapid Cache ID, in the format {bucket}/{rapidCacheId}. For example, example-bucket/us-east1-b.",
   ).optional(),
   ingestOnWrite: z.boolean().describe(
     "Specifies whether objects are ingested into the cache upon write.",
@@ -216,7 +216,7 @@ const InputsSchema = z.object({
     "The creation time of the cache instance in RFC 3339 format.",
   ).optional(),
   id: z.string().describe(
-    "The ID of the resource, including the project number, bucket name and rapid cache ID.",
+    "The ID of the resource, including the bucket name and Rapid Cache ID, in the format {bucket}/{rapidCacheId}. For example, example-bucket/us-east1-b.",
   ).optional(),
   ingestOnWrite: z.boolean().describe(
     "Specifies whether objects are ingested into the cache upon write.",
@@ -265,7 +265,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Storage JSON RapidCaches. Registered at `@swamp/gcp/storage/rapidcaches`. */
 export const model = {
   type: "@swamp/gcp/storage/rapidcaches",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.10.06.1",
@@ -284,6 +284,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

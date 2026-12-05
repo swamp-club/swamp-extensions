@@ -300,6 +300,7 @@ const GlobalArgsSchema = z.object({
       "FIREBASE",
       "GEMINI_CODE_ASSIST",
       "DATAFORM",
+      "CX_AGENT_STUDIO",
     ]).describe(
       "Required. Immutable. The GitHub Application that was installed to the GitHub user or organization.",
     ).optional(),
@@ -723,6 +724,7 @@ const InputsSchema = z.object({
       "FIREBASE",
       "GEMINI_CODE_ASSIST",
       "DATAFORM",
+      "CX_AGENT_STUDIO",
     ]).describe(
       "Required. Immutable. The GitHub Application that was installed to the GitHub user or organization.",
     ).optional(),
@@ -924,7 +926,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Developer Connect Connections. Registered at `@swamp/gcp/developerconnect/connections`. */
 export const model = {
   type: "@swamp/gcp/developerconnect/connections",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1086,6 +1088,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

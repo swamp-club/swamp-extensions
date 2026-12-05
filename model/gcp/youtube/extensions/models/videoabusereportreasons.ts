@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data VideoAbuseReportReasons.
  *
- * A `__videoAbuseReportReason__` resource identifies a reason that a video could be reported as abusive. Video abuse report reasons are used with `video.ReportAbuse`.
+ * A `videoAbuseReportReason` resource contains information about a reason that a video can be reported for containing abusive content. When your application calls the [`videos.reportAbuse`](https://developers.google.com/youtube/data/reference/rest/v3/videos/reportAbuse) method to report an abusive video, the request uses the information from a `videoAbuseReportReason` resource to identify the reason that the video is being reported.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -91,7 +91,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the videoCategory resource parts that the API response will include. Supported values are id and snippet.",
+    "Required. Specifies the `videoAbuseReportReason` resource parts that the API response includes. Supported values are `id` and `snippet`. Setting `part=snippet` also includes the `id` property in each returned resource. To request multiple parts, pass repeated `part` query parameters (for example, `part=id&part=snippet`) rather than a comma-separated list.",
   ),
 });
 
@@ -121,7 +121,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the videoCategory resource parts that the API response will include. Supported values are id and snippet.",
+    "Required. Specifies the `videoAbuseReportReason` resource parts that the API response includes. Supported values are `id` and `snippet`. Setting `part=snippet` also includes the `id` property in each returned resource. To request multiple parts, pass repeated `part` query parameters (for example, `part=id&part=snippet`) rather than a comma-separated list.",
   ).optional(),
 });
 
@@ -151,7 +151,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data VideoAbuseReportReasons. Registered at `@swamp/gcp/youtube/videoabusereportreasons`. */
 export const model = {
   type: "@swamp/gcp/youtube/videoabusereportreasons",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -283,13 +283,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A `__videoAbuseReportReason__` resource identifies a reason that a video coul...",
+        "A `videoAbuseReportReason` resource contains information about a reason that ...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -399,9 +404,11 @@ export const model = {
     list: {
       description: "List videoAbuseReportReasons resources",
       arguments: z.object({
-        hl: z.string().optional(),
+        hl: z.string().describe(
+          "Specifies the language used for text values in the API response. The default value is `en-US`. Specify a hyphenated language code supported by YouTube, such as `en-US`, `es`, or `fr` (available from the [`i18nLanguages.list`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list) method). Unsupported language codes return an HTTP 400 error; underscore locale identifiers such as `fr_FR` fall back to English (`en-US`).",
+        ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the videoCategory resource parts that the API response will include. Supported values are id and snippet.",
+          "Required. Specifies the `videoAbuseReportReason` resource parts that the API response includes. Supported values are `id` and `snippet`. Setting `part=snippet` also includes the `id` property in each returned resource. To request multiple parts, pass repeated `part` query parameters (for example, `part=id&part=snippet`) rather than a comma-separated list.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

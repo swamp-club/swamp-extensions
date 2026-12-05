@@ -191,8 +191,11 @@ const GlobalArgsSchema = z.object({
       uri: z.string().describe(
         "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) URI. The format is: projects/{project}/locations/{location}/revisions/{revision}",
       ).optional(),
+      workerPoolUri: z.string().describe(
+        "Output only. The URI of the worker pool that the revision belongs to. The format is: projects/{project}/locations/{location}/workerPools/{workerPool}. Mutually exclusive with service_uri.",
+      ).optional(),
     }).describe(
-      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) Applicable only to source endpoint.",
+      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get). Applicable to source endpoints for Cloud Run service and worker pool revisions, and to destination endpoints for Cloud Run worker pool revisions.",
     ).optional(),
     cloudSqlInstance: z.string().describe(
       "A [Cloud SQL](https://cloud.google.com/sql) instance URI.",
@@ -312,8 +315,11 @@ const GlobalArgsSchema = z.object({
       uri: z.string().describe(
         "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) URI. The format is: projects/{project}/locations/{location}/revisions/{revision}",
       ).optional(),
+      workerPoolUri: z.string().describe(
+        "Output only. The URI of the worker pool that the revision belongs to. The format is: projects/{project}/locations/{location}/workerPools/{workerPool}. Mutually exclusive with service_uri.",
+      ).optional(),
     }).describe(
-      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) Applicable only to source endpoint.",
+      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get). Applicable to source endpoints for Cloud Run service and worker pool revisions, and to destination endpoints for Cloud Run worker pool revisions.",
     ).optional(),
     cloudSqlInstance: z.string().describe(
       "A [Cloud SQL](https://cloud.google.com/sql) instance URI.",
@@ -419,6 +425,7 @@ const StateSchema = z.object({
     cloudRunRevision: z.object({
       serviceUri: z.string(),
       uri: z.string(),
+      workerPoolUri: z.string(),
     }).partial(),
     cloudSqlInstance: z.string(),
     datastreamPrivateConnection: z.string(),
@@ -524,6 +531,7 @@ const StateSchema = z.object({
             deliver: z.unknown(),
             description: z.unknown(),
             directVpcEgressConnection: z.unknown(),
+            directVpcIngressConnection: z.unknown(),
             dmsPrivateConnection: z.unknown(),
             drop: z.unknown(),
             endpoint: z.unknown(),
@@ -549,6 +557,7 @@ const StateSchema = z.object({
             redisCluster: z.unknown(),
             redisInstance: z.unknown(),
             route: z.unknown(),
+            serverlessEndpoint: z.unknown(),
             serverlessExternalConnection: z.unknown(),
             serverlessNeg: z.unknown(),
             state: z.unknown(),
@@ -597,6 +606,7 @@ const StateSchema = z.object({
             deliver: z.unknown(),
             description: z.unknown(),
             directVpcEgressConnection: z.unknown(),
+            directVpcIngressConnection: z.unknown(),
             dmsPrivateConnection: z.unknown(),
             drop: z.unknown(),
             endpoint: z.unknown(),
@@ -622,6 +632,7 @@ const StateSchema = z.object({
             redisCluster: z.unknown(),
             redisInstance: z.unknown(),
             route: z.unknown(),
+            serverlessEndpoint: z.unknown(),
             serverlessExternalConnection: z.unknown(),
             serverlessNeg: z.unknown(),
             state: z.unknown(),
@@ -648,6 +659,7 @@ const StateSchema = z.object({
     cloudRunRevision: z.object({
       serviceUri: z.string(),
       uri: z.string(),
+      workerPoolUri: z.string(),
     }).partial(),
     cloudSqlInstance: z.string(),
     datastreamPrivateConnection: z.string(),
@@ -711,8 +723,11 @@ const InputsSchema = z.object({
       uri: z.string().describe(
         "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) URI. The format is: projects/{project}/locations/{location}/revisions/{revision}",
       ).optional(),
+      workerPoolUri: z.string().describe(
+        "Output only. The URI of the worker pool that the revision belongs to. The format is: projects/{project}/locations/{location}/workerPools/{workerPool}. Mutually exclusive with service_uri.",
+      ).optional(),
     }).describe(
-      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) Applicable only to source endpoint.",
+      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get). Applicable to source endpoints for Cloud Run service and worker pool revisions, and to destination endpoints for Cloud Run worker pool revisions.",
     ).optional(),
     cloudSqlInstance: z.string().describe(
       "A [Cloud SQL](https://cloud.google.com/sql) instance URI.",
@@ -832,8 +847,11 @@ const InputsSchema = z.object({
       uri: z.string().describe(
         "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) URI. The format is: projects/{project}/locations/{location}/revisions/{revision}",
       ).optional(),
+      workerPoolUri: z.string().describe(
+        "Output only. The URI of the worker pool that the revision belongs to. The format is: projects/{project}/locations/{location}/workerPools/{workerPool}. Mutually exclusive with service_uri.",
+      ).optional(),
     }).describe(
-      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get) Applicable only to source endpoint.",
+      "A [Cloud Run](https://cloud.google.com/run) [revision](https://cloud.google.com/run/docs/reference/rest/v1/namespaces.revisions/get). Applicable to source endpoints for Cloud Run service and worker pool revisions, and to destination endpoints for Cloud Run worker pool revisions.",
     ).optional(),
     cloudSqlInstance: z.string().describe(
       "A [Cloud SQL](https://cloud.google.com/sql) instance URI.",
@@ -950,7 +968,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Management Global.ConnectivityTests. Registered at `@swamp/gcp/networkmanagement/global-connectivitytests`. */
 export const model = {
   type: "@swamp/gcp/networkmanagement/global-connectivitytests",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1228,6 +1246,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -40,7 +40,10 @@ import {
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
   limit: z.number().int().min(0).max(9007199254740991).describe(
-    "Maximum number of steps that may concurrently hold this key.",
+    "Maximum number of steps that may concurrently hold this key. On a grouped key this applies to each group value separately.",
+  ).optional(),
+  grouped: z.boolean().describe(
+    "Whether the limit applies to each group value separately. A step names a grouped key as `{ key, group }`. Set on creation and never changes.",
   ).optional(),
   name: z.string().min(1).max(255).describe(
     "Unique (per account) name of the concurrency key. Referenced by workflow steps via step config.",
@@ -58,6 +61,7 @@ const GlobalArgsSchema = z.object({
 
 const ResourceSchema = z.object({
   created_on: z.string().optional(),
+  grouped: z.boolean().optional(),
   id: z.string(),
   limit: z.number().optional(),
   name: z.string().optional(),
@@ -72,6 +76,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   account_id: z.string().optional(),
   limit: z.number().int().min(0).max(9007199254740991).optional(),
+  grouped: z.boolean().optional(),
   name: z.string().min(1).max(255).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -81,7 +86,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Concurrency. Registered at `@swamp/cloudflare/workflows/concurrency`. */
 export const model = {
   type: "@swamp/cloudflare/workflows/concurrency",
-  version: "2026.10.23.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -96,6 +101,11 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Added: grouped",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -133,6 +143,7 @@ export const model = {
         }
         const endpoint = "/accounts/" + g.account_id + "/workflows/concurrency";
         const body: Record<string, unknown> = {};
+        if (g.grouped !== undefined) body.grouped = g.grouped;
         if (g.limit !== undefined) body.limit = g.limit;
         if (g.name !== undefined) body.name = g.name;
         const result = await create(endpoint, body, {
@@ -190,6 +201,9 @@ export const model = {
         const endpoint = "/accounts/" + g.account_id + "/workflows/concurrency";
         const filters: [string, string][] = [];
         if (g.limit !== undefined) filters.push(["limit", String(g.limit)]);
+        if (g.grouped !== undefined) {
+          filters.push(["grouped", String(g.grouped)]);
+        }
         if (g.name !== undefined) filters.push(["name", String(g.name)]);
         if (filters.length === 0) {
           throw new Error(

@@ -83,6 +83,9 @@ const EbsSchema = z.object({
   Encrypted: z.boolean().describe(
     "Indicates whether the volume should be encrypted.",
   ).optional(),
+  Throughput: z.number().int().describe(
+    "The throughput that the volume supports, in MiB/s. This parameter is valid only for gp3 volumes. Valid Range: minimum value of 125, maximum value of 2000.",
+  ).optional(),
   Iops: z.number().int().describe(
     "The number of I/O operations per second (IOPS). For gp3, io1, and io2 volumes, this represents the number of IOPS that are provisioned for the volume. For gp2 volumes, this represents the baseline performance of the volume and the rate at which the volume accumulates I/O credits for bursting.",
   ).optional(),
@@ -216,6 +219,7 @@ const EbsStateSchema = z.object({
   VolumeType: z.string(),
   KmsKeyId: z.string(),
   Encrypted: z.boolean(),
+  Throughput: z.number(),
   Iops: z.number(),
   VolumeSize: z.number(),
   DeleteOnTermination: z.boolean(),
@@ -336,8 +340,11 @@ const GlobalArgsSchema = z.object({
     ThreadsPerCore: z.number().int().optional(),
     CoreCount: z.number().int().optional(),
   }).describe("The CPU options for the instance.").optional(),
+  AvailabilityZoneId: z.string().describe(
+    "The ID of the Availability Zone of the instance. On input, you can specify AvailabilityZone or AvailabilityZoneId, but not both. If you specify neither one, Amazon EC2 automatically selects an Availability Zone for you.",
+  ).optional(),
   AvailabilityZone: z.string().describe(
-    "The Availability Zone of the instance.",
+    "The Availability Zone of the instance. On input, you can specify AvailabilityZone or AvailabilityZoneId, but not both. If you specify neither one, Amazon EC2 automatically selects an Availability Zone for you.",
   ).optional(),
   PrivateDnsNameOptions: z.object({
     EnableResourceNameDnsARecord: z.boolean().describe(
@@ -476,6 +483,7 @@ const StateSchema = z.object({
     ThreadsPerCore: z.number(),
     CoreCount: z.number(),
   }).partial().optional(),
+  AvailabilityZoneId: z.string().optional(),
   AvailabilityZone: z.string().optional(),
   PrivateDnsNameOptions: z.object({
     EnableResourceNameDnsARecord: z.boolean(),
@@ -585,8 +593,11 @@ const InputsSchema = z.object({
     ThreadsPerCore: z.number().int().optional(),
     CoreCount: z.number().int().optional(),
   }).describe("The CPU options for the instance.").optional(),
+  AvailabilityZoneId: z.string().describe(
+    "The ID of the Availability Zone of the instance. On input, you can specify AvailabilityZone or AvailabilityZoneId, but not both. If you specify neither one, Amazon EC2 automatically selects an Availability Zone for you.",
+  ).optional(),
   AvailabilityZone: z.string().describe(
-    "The Availability Zone of the instance.",
+    "The Availability Zone of the instance. On input, you can specify AvailabilityZone or AvailabilityZoneId, but not both. If you specify neither one, Amazon EC2 automatically selects an Availability Zone for you.",
   ).optional(),
   PrivateDnsNameOptions: z.object({
     EnableResourceNameDnsARecord: z.boolean().describe(
@@ -718,7 +729,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 Instance. Registered at `@swamp/aws/ec2/instance`. */
 export const model = {
   type: "@swamp/aws/ec2/instance",
-  version: "2026.11.08.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -788,6 +799,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Added: AvailabilityZoneId",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -899,6 +915,7 @@ export const model = {
           desiredState,
           [
             "AvailabilityZone",
+            "AvailabilityZoneId",
             "CpuOptions",
             "ElasticGpuSpecifications",
             "ElasticInferenceAccelerators",

@@ -162,9 +162,6 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   certificateStatus: z.enum(["STATE_UNSPECIFIED", "ACTIVE", "EXPIRED"])
     .describe("Status of the certificate").optional(),
-  credentialId: z.string().describe(
-    "Immutable. Credential id that will be used to register with trawler",
-  ).optional(),
   description: z.string().describe("Description of the certificate").optional(),
   displayName: z.string().describe("Required. Name of the certificate")
     .optional(),
@@ -180,9 +177,6 @@ const GlobalArgsSchema = z.object({
     ).optional(),
   }).describe(
     "Input only. Raw client certificate which would be registered with trawler",
-  ).optional(),
-  requestorId: z.string().describe(
-    "Immutable. Requestor ID to be used to register certificate with trawler",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -220,9 +214,6 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   certificateStatus: z.enum(["STATE_UNSPECIFIED", "ACTIVE", "EXPIRED"])
     .describe("Status of the certificate").optional(),
-  credentialId: z.string().describe(
-    "Immutable. Credential id that will be used to register with trawler",
-  ).optional(),
   description: z.string().describe("Description of the certificate").optional(),
   displayName: z.string().describe("Required. Name of the certificate")
     .optional(),
@@ -238,9 +229,6 @@ const InputsSchema = z.object({
     ).optional(),
   }).describe(
     "Input only. Raw client certificate which would be registered with trawler",
-  ).optional(),
-  requestorId: z.string().describe(
-    "Immutable. Requestor ID to be used to register certificate with trawler",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -276,7 +264,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Application Integration Products.Certificates. Registered at `@swamp/gcp/integrations/products-certificates`. */
 export const model = {
   type: "@swamp/gcp/integrations/products-certificates",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -369,6 +357,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Removed: credentialId, requestorId",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const {
+          credentialId: _credentialId,
+          requestorId: _requestorId,
+          ...rest
+        } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -396,9 +396,6 @@ export const model = {
         if (g["certificateStatus"] !== undefined) {
           body["certificateStatus"] = g["certificateStatus"];
         }
-        if (g["credentialId"] !== undefined) {
-          body["credentialId"] = g["credentialId"];
-        }
         if (g["description"] !== undefined) {
           body["description"] = g["description"];
         }
@@ -407,9 +404,6 @@ export const model = {
         }
         if (g["rawCertificate"] !== undefined) {
           body["rawCertificate"] = g["rawCertificate"];
-        }
-        if (g["requestorId"] !== undefined) {
-          body["requestorId"] = g["requestorId"];
         }
         if (g["parent"] !== undefined && g["name"] !== undefined) {
           params["name"] = buildResourceName(

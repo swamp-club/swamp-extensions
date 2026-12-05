@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data VideoCategories.
  *
- * A *videoCategory* resource identifies a category that has been or could be associated with uploaded videos.
+ * A `videoCategory` resource identifies a category that has been or could be associated with uploaded videos.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -97,7 +97,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the videoCategory resource properties that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `videoCategory` resource properties that the API response includes. Valid values are `id` and `snippet` (the response includes `snippet` even when only `id` is specified).",
   ),
 });
 
@@ -123,7 +123,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the videoCategory resource properties that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `videoCategory` resource properties that the API response includes. Valid values are `id` and `snippet` (the response includes `snippet` even when only `id` is specified).",
   ).optional(),
 });
 
@@ -153,7 +153,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data VideoCategories. Registered at `@swamp/gcp/youtube/videocategories`. */
 export const model = {
   type: "@swamp/gcp/youtube/videocategories",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -285,13 +285,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *videoCategory* resource identifies a category that has been or could be as...",
+        "A `videoCategory` resource identifies a category that has been or could be as...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -399,14 +404,18 @@ export const model = {
     list: {
       description: "List videoCategories resources",
       arguments: z.object({
-        hl: z.string().optional(),
+        hl: z.string().describe(
+          "Specifies the language used for text values in the API response, such as `snippet.title`. Supported values are the language codes returned by [`i18nLanguages.list`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list). The default value is `en-US`.",
+        ).optional(),
         id: z.string().describe(
-          "Returns the video categories with the given IDs for Stubby or Apiary.",
+          "Specifies a comma-separated list of video category IDs for the resources to retrieve (without spaces around commas), or specify `id` multiple times (up to 50 IDs by default). Specify exactly one filter parameter (`id` or `regionCode`). Unrecognized category IDs are omitted from the response.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the videoCategory resource properties that the API response will include. Set the parameter value to snippet.",
+          "Required. Specifies the `videoCategory` resource properties that the API response includes. Valid values are `id` and `snippet` (the response includes `snippet` even when only `id` is specified).",
         ).optional(),
-        regionCode: z.string().optional(),
+        regionCode: z.string().describe(
+          "Instructs the API to return the list of video categories available in the specified country. The parameter value is an [ISO 3166-1 alpha-2](https://en.wikipedia.org/wiki/ISO_3166-1_alpha-2) country code. Specify exactly one filter parameter (`id` or `regionCode`).",
+        ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),

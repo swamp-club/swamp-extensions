@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data I18nLanguages.
  *
- * An *i18nLanguage* resource identifies a UI language currently supported by YouTube.
+ * An `i18nLanguage` resource identifies an application language that the YouTube website supports. The application language can also be referred to as a UI language. For the YouTube website, an application language can be automatically selected based on Google Account settings, browser language, or IP location, or manually selected from the YouTube site footer. Each `i18nLanguage` resource identifies a language code and a localized name. The language code can be used as the value of the `hl` parameter when calling API methods such as `videoCategories.list`, `i18nRegions.list`, `videos.list`, and `channels.list`.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -91,7 +91,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the i18nLanguage resource properties that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `i18nLanguage` resource properties that the API response includes. Set the parameter value to `snippet` (or `id` to omit the `snippet` object).",
   ),
 });
 
@@ -116,7 +116,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the i18nLanguage resource properties that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `i18nLanguage` resource properties that the API response includes. Set the parameter value to `snippet` (or `id` to omit the `snippet` object).",
   ).optional(),
 });
 
@@ -146,7 +146,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data I18nLanguages. Registered at `@swamp/gcp/youtube/i18nlanguages`. */
 export const model = {
   type: "@swamp/gcp/youtube/i18nlanguages",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -278,13 +278,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "An *i18nLanguage* resource identifies a UI language currently supported by Yo...",
+        "An `i18nLanguage` resource identifies an application language that the YouTub...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -392,9 +397,11 @@ export const model = {
     list: {
       description: "List i18nLanguages resources",
       arguments: z.object({
-        hl: z.string().optional(),
+        hl: z.string().describe(
+          "Specifies the language used for text values in the API response. The default value is `en_US`.",
+        ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the i18nLanguage resource properties that the API response will include. Set the parameter value to snippet.",
+          "Required. Specifies the `i18nLanguage` resource properties that the API response includes. Set the parameter value to `snippet` (or `id` to omit the `snippet` object).",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

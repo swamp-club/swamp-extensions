@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data Members.
  *
- * A *member* resource represents a member for a YouTube channel. A member provides recurring monetary support to a creator and receives special benefits.
+ * A `member` resource represents a channel member for a YouTube channel. A member provides recurring monetary support to a creator and receives special benefits. For example, members can chat when the creator turns on members-only mode for a chat. The following access restrictions apply: * Access to the `members` endpoint is limited to YouTube creators who have a dedicated YouTube Partner Manager. * Access requires allowlisting through your YouTube Partner Manager. Because of this allowlisting process, the `youtube.channel-memberships.creator` OAuth scope doesn't go through the standard Google Cloud OAuth verification process.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -103,7 +103,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the member resource parts that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `member` resource parts that the API response includes. Set the parameter value to `snippet`.",
   ),
 });
 
@@ -148,7 +148,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the member resource parts that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `member` resource parts that the API response includes. Set the parameter value to `snippet`.",
   ).optional(),
 });
 
@@ -178,7 +178,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Members. Registered at `@swamp/gcp/youtube/members`. */
 export const model = {
   type: "@swamp/gcp/youtube/members",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -310,13 +310,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *member* resource represents a member for a YouTube channel. A member provi...",
+        "A `member` resource represents a channel member for a YouTube channel. A memb...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -425,19 +430,19 @@ export const model = {
       description: "List members resources",
       arguments: z.object({
         filterByMemberChannelId: z.string().describe(
-          "Comma separated list of channel IDs. Only data about members that are part of this list will be included in the response.",
+          "Specifies a comma-separated list of YouTube channel IDs (for example, `UC_1,UC_2,UC_3`) to check the membership status of specific users. Only members in this list are included in the response, and unrecognized channel IDs are ignored. Up to 100 channel IDs can be specified per call.",
         ).optional(),
         hasAccessToLevel: z.string().describe(
-          "Filter members in the results set to the ones that have access to a level.",
+          "Specifies a membership level ID that sets the minimum level members in the result set must have access to. Corresponds to the [`id`](https://developers.google.com/youtube/data/reference/rest/v3/membershipsLevels#MembershipsLevel.FIELDS.id) property of a `membershipsLevel` resource.",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `0` to `1000`, inclusive. The default value is `5`.",
         ).optional(),
         mode: z.string().describe(
-          "Parameter that specifies which channel members to return.",
+          "Specifies which channel members to return. The default value is `all_current`. * `all_current` (default): Returns current members from newest to oldest. The end of the list is reached when the response doesn't contain a `nextPageToken`. * `updates`: Returns only members that joined, rejoined, or upgraded since the previous API call, ordered from oldest update to newest. The first call without a `pageToken` starts a new update stream and returns no members; poll with the returned `nextPageToken` before it expires to retrieve subsequent updates. Every `updates` response includes a `nextPageToken`.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the member resource parts that the API response will include. Set the parameter value to snippet.",
+          "Required. Specifies the `member` resource parts that the API response includes. Set the parameter value to `snippet`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

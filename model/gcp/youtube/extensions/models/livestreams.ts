@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data LiveStreams.
  *
- * A live stream describes a live ingestion point.
+ * A `liveStream` resource contains information about the video stream that you are transmitting to YouTube. The stream provides the content that is broadcast to YouTube users. Once created, a `liveStream` resource can be bound to one or more [`liveBroadcast`](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts) resources.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -173,32 +173,32 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   cdn: z.object({
     format: z.string().describe(
-      "The format of the video stream that you are sending to Youtube.",
+      "Deprecated: No longer supported; any supplied value is ignored. Use `cdn.frameRate` and `cdn.resolution` instead to specify the frame rate and resolution separately.",
     ).optional(),
     frameRate: z.enum(["30fps", "60fps", "variable"]).describe(
-      "The frame rate of the inbound video data.",
+      "The frame rate of the inbound video data. Set this property to `variable` to have YouTube automatically detect your streamed video's frame rate; when using `variable`, you must also set `cdn.resolution` to `variable`. The `60fps` value is only valid when `cdn.resolution` is `720p`, `1080p`, `1440p`, or `2160p`. See the YouTube Help Center for [recommended encoder settings](https://support.google.com/youtube/answer/2853702).",
     ).optional(),
     ingestionInfo: z.object({
       backupIngestionAddress: z.string().describe(
-        "The backup ingestion URL that you should use to stream video to YouTube. You have the option of simultaneously streaming the content that you are sending to the ingestionAddress to this URL.",
+        "Output only. The backup ingestion URL that you should use to stream video to YouTube if you use RTMP, DASH, or HLS. You have the option of simultaneously streaming the content that you are sending to `ingestionAddress` to this URL.",
       ).optional(),
       ingestionAddress: z.string().describe(
-        "The primary ingestion URL that you should use to stream video to YouTube. You must stream video to this URL. Depending on which application or tool you use to encode your video stream, you may need to enter the stream URL and stream name separately or you may need to concatenate them in the following format: *STREAM_URL/STREAM_NAME*",
+        "Output only. The primary ingestion URL that you should use to stream video to YouTube if you use RTMP, DASH, or HLS. You must stream video to this URL. Depending on which application or tool you use to encode your video stream, you may need to enter the stream URL and stream name separately or concatenate them in the format `STREAM_URL/STREAM_NAME`.",
       ).optional(),
       rtmpsBackupIngestionAddress: z.string().describe(
-        "This ingestion url may be used instead of backupIngestionAddress in order to stream via RTMPS. Not applicable to non-RTMP streams.",
+        "Output only. The backup ingestion URL that you should use to stream video to YouTube instead of `backupIngestionAddress` when streaming using RTMPS. Not applicable to non-RTMP streams.",
       ).optional(),
       rtmpsIngestionAddress: z.string().describe(
-        "This ingestion url may be used instead of ingestionAddress in order to stream via RTMPS. Not applicable to non-RTMP streams.",
+        "Output only. The primary ingestion URL that you should use to stream video to YouTube instead of `ingestionAddress` when streaming using RTMPS. Not applicable to non-RTMP streams. Depending on which application or tool you use to encode your video stream, you may need to enter the stream URL and stream name separately or concatenate them in the format `STREAM_URL/STREAM_NAME`.",
       ).optional(),
       streamName: z.string().describe(
-        "The stream name that YouTube assigns to the video stream.",
+        "Output only. The stream name that YouTube assigns to the video stream.",
       ).optional(),
     }).describe(
-      "The ingestionInfo object contains information that YouTube provides that you need to transmit your RTMP or HTTP stream to YouTube.",
+      "Output only. The `ingestionInfo` object contains information that YouTube provides that you need to transmit your stream to YouTube.",
     ).optional(),
     ingestionType: z.enum(["rtmp", "dash", "webrtc", "hls"]).describe(
-      "The method or protocol used to transmit the video stream.",
+      "The method or protocol used to transmit the video stream. The `rtmp` value includes RTMPS.",
     ).optional(),
     resolution: z.enum([
       "240p",
@@ -209,50 +209,55 @@ const GlobalArgsSchema = z.object({
       "1440p",
       "2160p",
       "variable",
-    ]).describe("The resolution of the inbound video data.").optional(),
+    ]).describe(
+      "The resolution of the inbound video data. Set this property to `variable` to have YouTube automatically detect your streamed video's resolution; when using `variable`, you must also set `cdn.frameRate` to `variable`. Setting `cdn.frameRate` to `60fps` requires a resolution of `720p`, `1080p`, `1440p`, or `2160p`. See the YouTube Help Center for [recommended encoder settings](https://support.google.com/youtube/answer/2853702).",
+    ).optional(),
   }).describe(
-    "The cdn object defines the live stream's content delivery network (CDN) settings. These settings provide details about the manner in which you stream your content to YouTube.",
+    "The `cdn` object defines the live stream's content delivery network (CDN) settings. These settings provide details about the manner in which you stream your content to YouTube.",
   ).optional(),
   contentDetails: z.object({
     closedCaptionsIngestionUrl: z.string().describe(
-      "The ingestion URL where the closed captions of this stream are sent.",
+      "Output only. The ingestion URL where the closed captions of this stream are sent.",
     ).optional(),
     isReusable: z.boolean().describe(
-      "Indicates whether the stream is reusable, which means that it can be bound to multiple broadcasts. It is common for broadcasters to reuse the same stream for many different broadcasts if those broadcasts occur at different times. If you set this value to false, then the stream will not be reusable, which means that it can only be bound to one broadcast. Non-reusable streams differ from reusable streams in the following ways: * A non-reusable stream can only be bound to one broadcast. * A non-reusable stream might be deleted by an automated process after the broadcast ends. * The [`liveStreams.list`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveStreams/list) method does not list non-reusable streams if you call the method and set the mine parameter to true. The only way to use that method to retrieve the resource for a non-reusable stream is to use the id parameter to identify the stream.",
+      "Indicates whether the stream is reusable, which means that it can be bound to multiple broadcasts. It is common for broadcasters to reuse the same stream for many different broadcasts if those broadcasts occur at different times. The default value is `true`, and this property can't be changed after the stream is created. If you set this value to `false`, the stream isn't reusable, which means that it can only be bound to one broadcast. Non-reusable streams differ from reusable streams in the following ways: * A non-reusable stream can only be bound to one broadcast. * A non-reusable stream might be deleted by an automated process after the broadcast ends. * The [`liveStreams.list`](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/list) method doesn't list non-reusable streams if you call the method and set the `mine` parameter to `true`. The only way to retrieve the resource for a non-reusable stream using that method is to specify the stream's `id` parameter.",
     ).optional(),
   }).describe(
-    "The content_details object contains information about the stream, including the closed captions ingestion URL.",
+    "The `contentDetails` object contains information about the stream, including the closed captions ingestion URL.",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube assigns to uniquely identify the stream.",
   ).optional(),
   snippet: z.object({
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that is transmitting the stream.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that is transmitting the stream.",
     ).optional(),
     description: z.string().describe(
-      "The stream's description. The value cannot be longer than 10000 characters.",
+      "The stream's description. The value can't exceed 10,000 bytes (UTF-8 encoded) and can't contain `` characters. Leading and trailing whitespace is trimmed.",
     ).optional(),
-    isDefaultStream: z.boolean().optional(),
+    isDefaultStream: z.boolean().describe(
+      "Output only. Deprecated: Indicates whether this stream is the channel's default stream. YouTube stopped creating default streams in October 2020, so this value is `false` for streams created after that time.",
+    ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the stream was created.",
     ).optional(),
     title: z.string().describe(
-      "The stream's title. The value must be between 1 and 128 characters long.",
+      "The stream's title. The value must be between 1 and 128 characters long and can't contain `` characters. Leading and trailing whitespace is trimmed.",
     ).optional(),
   }).describe(
-    "The snippet object contains basic details about the stream, including its channel, title, and description.",
+    "The `snippet` object contains basic details about the stream, including its channel, title, and description.",
   ).optional(),
   status: z.object({
     healthStatus: z.object({
       configurationIssues: z.array(z.object({
         description: z.string().describe(
-          "The long-form description of the issue and how to resolve it.",
+          "Output only. A detailed description of the issue and, when possible, how to resolve it. See [Configuration Issues for LiveStream Resources](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/health_status_messages) for details.",
         ).optional(),
-        reason: z.string().describe("The short-form reason for this issue.")
-          .optional(),
+        reason: z.string().describe(
+          "Output only. A short description of the issue. See [Configuration Issues for LiveStream Resources](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/health_status_messages) for the reason associated with each issue type.",
+        ).optional(),
         severity: z.enum(["info", "warning", "error"]).describe(
-          "How severe this issue is to the stream.",
+          "Output only. Indicates how severe the issue is to the stream. `info` means the video is broadcast to viewers with no adverse effect on performance; `warning` means the video is broadcast to viewers, but performance isn't optimal; `error` means the video can't be broadcast to viewers.",
         ).optional(),
         type: z.enum([
           "gopSizeOver",
@@ -289,28 +294,36 @@ const GlobalArgsSchema = z.object({
           "videoResolutionUnsupported",
           "videoIngestionStarved",
           "videoIngestionFasterThanRealtime",
-        ]).describe("The kind of error happening.").optional(),
-      })).describe("The configurations issues on this stream").optional(),
+        ]).describe(
+          "Output only. Identifies the type of configuration issue affecting the stream. See [Configuration Issues for LiveStream Resources](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/health_status_messages) for issue details. The `videoResolutionSuboptimal` enum value isn't emitted.",
+        ).optional(),
+      })).describe(
+        "Output only. A list of configuration issues affecting the stream.",
+      ).optional(),
       lastUpdateTimeSeconds: z.string().describe(
-        "The last time this status was updated (in seconds)",
+        "Output only. The last time that the stream's health status was updated, as a UNIX timestamp in seconds. The API doesn't populate this field.",
       ).optional(),
       status: z.enum(["good", "ok", "bad", "noData", "revoked"]).describe(
-        "The status code of this stream",
+        "Output only. The health status code of the stream. Live health data is populated only when `status.streamStatus` is `active`; otherwise the value is `noData`. Valid values: `good` (no configuration issues with severity `warning` or worse), `ok` (one or more configuration issues with severity `warning`, and none with severity `error`), `bad` (one or more configuration issues with severity `error`), and `noData` (YouTube's live streaming servers have no health information for the stream). The `revoked` enum value isn't returned.",
       ).optional(),
-    }).describe("The health status of the stream.").optional(),
+    }).describe(
+      "Output only. Contains information about the live stream's health status, which helps identify, diagnose, and resolve streaming problems.",
+    ).optional(),
     streamStatus: z.enum(["created", "ready", "active", "inactive", "error"])
-      .optional(),
+      .describe(
+        "Output only. The stream's status. The API returns `ready` (the stream has valid CDN settings), `active` (YouTube is receiving data on the stream), or `inactive` (YouTube isn't receiving data on the stream). Legacy enum values `created` (stream created without valid CDN settings) and `error` (an error condition exists on the stream) aren't returned.",
+      ).optional(),
   }).describe(
-    "The status object contains information about live stream's status.",
+    "The `status` object contains information about the live stream's status.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. The part properties that you can include in the parameter value are id, snippet, cdn, content_details, and status.",
+    "Required. Serves two purposes in this operation: it identifies the properties that the write operation sets as well as the properties that the API response includes. Valid `part` values are `cdn`, `contentDetails`, `id`, `snippet`, and `status`.",
   ),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "This parameter is intended exclusively for YouTube content partners. Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner. To target a channel managed by the content owner, also specify `onBehalfOfContentOwnerChannel`; without it, the request targets the authenticated user's own channel.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. Specifies the YouTube channel ID of the managed channel for the live stream request. Specify this parameter together with `onBehalfOfContentOwner` to target a channel managed by the content owner. This parameter can only be used with `onBehalfOfContentOwner`, the authenticating CMS account must be linked to that content owner, and the specified channel must be linked to that content owner. This parameter allows content owners to authenticate once and perform actions on behalf of the specified channel without providing authentication credentials for each separate channel.",
   ).optional(),
 });
 
@@ -371,32 +384,32 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   cdn: z.object({
     format: z.string().describe(
-      "The format of the video stream that you are sending to Youtube.",
+      "Deprecated: No longer supported; any supplied value is ignored. Use `cdn.frameRate` and `cdn.resolution` instead to specify the frame rate and resolution separately.",
     ).optional(),
     frameRate: z.enum(["30fps", "60fps", "variable"]).describe(
-      "The frame rate of the inbound video data.",
+      "The frame rate of the inbound video data. Set this property to `variable` to have YouTube automatically detect your streamed video's frame rate; when using `variable`, you must also set `cdn.resolution` to `variable`. The `60fps` value is only valid when `cdn.resolution` is `720p`, `1080p`, `1440p`, or `2160p`. See the YouTube Help Center for [recommended encoder settings](https://support.google.com/youtube/answer/2853702).",
     ).optional(),
     ingestionInfo: z.object({
       backupIngestionAddress: z.string().describe(
-        "The backup ingestion URL that you should use to stream video to YouTube. You have the option of simultaneously streaming the content that you are sending to the ingestionAddress to this URL.",
+        "Output only. The backup ingestion URL that you should use to stream video to YouTube if you use RTMP, DASH, or HLS. You have the option of simultaneously streaming the content that you are sending to `ingestionAddress` to this URL.",
       ).optional(),
       ingestionAddress: z.string().describe(
-        "The primary ingestion URL that you should use to stream video to YouTube. You must stream video to this URL. Depending on which application or tool you use to encode your video stream, you may need to enter the stream URL and stream name separately or you may need to concatenate them in the following format: *STREAM_URL/STREAM_NAME*",
+        "Output only. The primary ingestion URL that you should use to stream video to YouTube if you use RTMP, DASH, or HLS. You must stream video to this URL. Depending on which application or tool you use to encode your video stream, you may need to enter the stream URL and stream name separately or concatenate them in the format `STREAM_URL/STREAM_NAME`.",
       ).optional(),
       rtmpsBackupIngestionAddress: z.string().describe(
-        "This ingestion url may be used instead of backupIngestionAddress in order to stream via RTMPS. Not applicable to non-RTMP streams.",
+        "Output only. The backup ingestion URL that you should use to stream video to YouTube instead of `backupIngestionAddress` when streaming using RTMPS. Not applicable to non-RTMP streams.",
       ).optional(),
       rtmpsIngestionAddress: z.string().describe(
-        "This ingestion url may be used instead of ingestionAddress in order to stream via RTMPS. Not applicable to non-RTMP streams.",
+        "Output only. The primary ingestion URL that you should use to stream video to YouTube instead of `ingestionAddress` when streaming using RTMPS. Not applicable to non-RTMP streams. Depending on which application or tool you use to encode your video stream, you may need to enter the stream URL and stream name separately or concatenate them in the format `STREAM_URL/STREAM_NAME`.",
       ).optional(),
       streamName: z.string().describe(
-        "The stream name that YouTube assigns to the video stream.",
+        "Output only. The stream name that YouTube assigns to the video stream.",
       ).optional(),
     }).describe(
-      "The ingestionInfo object contains information that YouTube provides that you need to transmit your RTMP or HTTP stream to YouTube.",
+      "Output only. The `ingestionInfo` object contains information that YouTube provides that you need to transmit your stream to YouTube.",
     ).optional(),
     ingestionType: z.enum(["rtmp", "dash", "webrtc", "hls"]).describe(
-      "The method or protocol used to transmit the video stream.",
+      "The method or protocol used to transmit the video stream. The `rtmp` value includes RTMPS.",
     ).optional(),
     resolution: z.enum([
       "240p",
@@ -407,50 +420,55 @@ const InputsSchema = z.object({
       "1440p",
       "2160p",
       "variable",
-    ]).describe("The resolution of the inbound video data.").optional(),
+    ]).describe(
+      "The resolution of the inbound video data. Set this property to `variable` to have YouTube automatically detect your streamed video's resolution; when using `variable`, you must also set `cdn.frameRate` to `variable`. Setting `cdn.frameRate` to `60fps` requires a resolution of `720p`, `1080p`, `1440p`, or `2160p`. See the YouTube Help Center for [recommended encoder settings](https://support.google.com/youtube/answer/2853702).",
+    ).optional(),
   }).describe(
-    "The cdn object defines the live stream's content delivery network (CDN) settings. These settings provide details about the manner in which you stream your content to YouTube.",
+    "The `cdn` object defines the live stream's content delivery network (CDN) settings. These settings provide details about the manner in which you stream your content to YouTube.",
   ).optional(),
   contentDetails: z.object({
     closedCaptionsIngestionUrl: z.string().describe(
-      "The ingestion URL where the closed captions of this stream are sent.",
+      "Output only. The ingestion URL where the closed captions of this stream are sent.",
     ).optional(),
     isReusable: z.boolean().describe(
-      "Indicates whether the stream is reusable, which means that it can be bound to multiple broadcasts. It is common for broadcasters to reuse the same stream for many different broadcasts if those broadcasts occur at different times. If you set this value to false, then the stream will not be reusable, which means that it can only be bound to one broadcast. Non-reusable streams differ from reusable streams in the following ways: * A non-reusable stream can only be bound to one broadcast. * A non-reusable stream might be deleted by an automated process after the broadcast ends. * The [`liveStreams.list`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveStreams/list) method does not list non-reusable streams if you call the method and set the mine parameter to true. The only way to use that method to retrieve the resource for a non-reusable stream is to use the id parameter to identify the stream.",
+      "Indicates whether the stream is reusable, which means that it can be bound to multiple broadcasts. It is common for broadcasters to reuse the same stream for many different broadcasts if those broadcasts occur at different times. The default value is `true`, and this property can't be changed after the stream is created. If you set this value to `false`, the stream isn't reusable, which means that it can only be bound to one broadcast. Non-reusable streams differ from reusable streams in the following ways: * A non-reusable stream can only be bound to one broadcast. * A non-reusable stream might be deleted by an automated process after the broadcast ends. * The [`liveStreams.list`](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/list) method doesn't list non-reusable streams if you call the method and set the `mine` parameter to `true`. The only way to retrieve the resource for a non-reusable stream using that method is to specify the stream's `id` parameter.",
     ).optional(),
   }).describe(
-    "The content_details object contains information about the stream, including the closed captions ingestion URL.",
+    "The `contentDetails` object contains information about the stream, including the closed captions ingestion URL.",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube assigns to uniquely identify the stream.",
   ).optional(),
   snippet: z.object({
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that is transmitting the stream.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that is transmitting the stream.",
     ).optional(),
     description: z.string().describe(
-      "The stream's description. The value cannot be longer than 10000 characters.",
+      "The stream's description. The value can't exceed 10,000 bytes (UTF-8 encoded) and can't contain `` characters. Leading and trailing whitespace is trimmed.",
     ).optional(),
-    isDefaultStream: z.boolean().optional(),
+    isDefaultStream: z.boolean().describe(
+      "Output only. Deprecated: Indicates whether this stream is the channel's default stream. YouTube stopped creating default streams in October 2020, so this value is `false` for streams created after that time.",
+    ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the stream was created.",
     ).optional(),
     title: z.string().describe(
-      "The stream's title. The value must be between 1 and 128 characters long.",
+      "The stream's title. The value must be between 1 and 128 characters long and can't contain `` characters. Leading and trailing whitespace is trimmed.",
     ).optional(),
   }).describe(
-    "The snippet object contains basic details about the stream, including its channel, title, and description.",
+    "The `snippet` object contains basic details about the stream, including its channel, title, and description.",
   ).optional(),
   status: z.object({
     healthStatus: z.object({
       configurationIssues: z.array(z.object({
         description: z.string().describe(
-          "The long-form description of the issue and how to resolve it.",
+          "Output only. A detailed description of the issue and, when possible, how to resolve it. See [Configuration Issues for LiveStream Resources](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/health_status_messages) for details.",
         ).optional(),
-        reason: z.string().describe("The short-form reason for this issue.")
-          .optional(),
+        reason: z.string().describe(
+          "Output only. A short description of the issue. See [Configuration Issues for LiveStream Resources](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/health_status_messages) for the reason associated with each issue type.",
+        ).optional(),
         severity: z.enum(["info", "warning", "error"]).describe(
-          "How severe this issue is to the stream.",
+          "Output only. Indicates how severe the issue is to the stream. `info` means the video is broadcast to viewers with no adverse effect on performance; `warning` means the video is broadcast to viewers, but performance isn't optimal; `error` means the video can't be broadcast to viewers.",
         ).optional(),
         type: z.enum([
           "gopSizeOver",
@@ -487,28 +505,36 @@ const InputsSchema = z.object({
           "videoResolutionUnsupported",
           "videoIngestionStarved",
           "videoIngestionFasterThanRealtime",
-        ]).describe("The kind of error happening.").optional(),
-      })).describe("The configurations issues on this stream").optional(),
+        ]).describe(
+          "Output only. Identifies the type of configuration issue affecting the stream. See [Configuration Issues for LiveStream Resources](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams/health_status_messages) for issue details. The `videoResolutionSuboptimal` enum value isn't emitted.",
+        ).optional(),
+      })).describe(
+        "Output only. A list of configuration issues affecting the stream.",
+      ).optional(),
       lastUpdateTimeSeconds: z.string().describe(
-        "The last time this status was updated (in seconds)",
+        "Output only. The last time that the stream's health status was updated, as a UNIX timestamp in seconds. The API doesn't populate this field.",
       ).optional(),
       status: z.enum(["good", "ok", "bad", "noData", "revoked"]).describe(
-        "The status code of this stream",
+        "Output only. The health status code of the stream. Live health data is populated only when `status.streamStatus` is `active`; otherwise the value is `noData`. Valid values: `good` (no configuration issues with severity `warning` or worse), `ok` (one or more configuration issues with severity `warning`, and none with severity `error`), `bad` (one or more configuration issues with severity `error`), and `noData` (YouTube's live streaming servers have no health information for the stream). The `revoked` enum value isn't returned.",
       ).optional(),
-    }).describe("The health status of the stream.").optional(),
+    }).describe(
+      "Output only. Contains information about the live stream's health status, which helps identify, diagnose, and resolve streaming problems.",
+    ).optional(),
     streamStatus: z.enum(["created", "ready", "active", "inactive", "error"])
-      .optional(),
+      .describe(
+        "Output only. The stream's status. The API returns `ready` (the stream has valid CDN settings), `active` (YouTube is receiving data on the stream), or `inactive` (YouTube isn't receiving data on the stream). Legacy enum values `created` (stream created without valid CDN settings) and `error` (an error condition exists on the stream) aren't returned.",
+      ).optional(),
   }).describe(
-    "The status object contains information about live stream's status.",
+    "The `status` object contains information about the live stream's status.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. The part properties that you can include in the parameter value are id, snippet, cdn, content_details, and status.",
+    "Required. Serves two purposes in this operation: it identifies the properties that the write operation sets as well as the properties that the API response includes. Valid `part` values are `cdn`, `contentDetails`, `id`, `snippet`, and `status`.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "This parameter is intended exclusively for YouTube content partners. Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner. To target a channel managed by the content owner, also specify `onBehalfOfContentOwnerChannel`; without it, the request targets the authenticated user's own channel.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. Specifies the YouTube channel ID of the managed channel for the live stream request. Specify this parameter together with `onBehalfOfContentOwner` to target a channel managed by the content owner. This parameter can only be used with `onBehalfOfContentOwner`, the authenticating CMS account must be linked to that content owner, and the specified channel must be linked to that content owner. This parameter allows content owners to authenticate once and perform actions on behalf of the specified channel without providing authentication credentials for each separate channel.",
   ).optional(),
 });
 
@@ -538,7 +564,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data LiveStreams. Registered at `@swamp/gcp/youtube/livestreams`. */
 export const model = {
   type: "@swamp/gcp/youtube/livestreams",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -690,12 +716,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "A live stream describes a live ingestion point.",
+      description:
+        "A `liveStream` resource contains information about the video stream that you ...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -957,20 +989,22 @@ export const model = {
       description: "List liveStreams resources",
       arguments: z.object({
         id: z.string().describe(
-          "Return LiveStreams with the given ids from Stubby or Apiary.",
+          "Specifies a comma-separated list of YouTube stream IDs that identify the streams to retrieve (up to 50 IDs by default). Specify exactly one filter parameter (`id` or `mine`). Invalid or unauthorized stream IDs are ignored.",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`. Pagination applies only when using `mine=true`; when filtering by `id`, `maxResults` doesn't cap or paginate the returned streams (except that `maxResults=0` returns an empty list).",
         ).optional(),
-        mine: z.boolean().optional(),
+        mine: z.boolean().describe(
+          "Set this parameter's value to `true` to retrieve reusable streams owned by the authenticated user. Specify exactly one filter parameter (`id` or `mine`). Setting this parameter to `false` returns an error. Non-reusable streams (`contentDetails.isReusable` set to `false`) aren't returned when using `mine=true`; retrieve them using the `id` parameter instead.",
+        ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "This parameter is intended exclusively for YouTube content partners. Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner. To target a channel managed by the content owner, also specify `onBehalfOfContentOwnerChannel` (required when using `mine=true`).",
         ).optional(),
         onBehalfOfContentOwnerChannel: z.string().describe(
-          "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+          "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. Specifies the YouTube channel ID of the managed channel for the live stream request. Specify this parameter together with `onBehalfOfContentOwner` to target a channel managed by the content owner. This parameter can only be used with `onBehalfOfContentOwner`, the authenticating CMS account must be linked to that content owner, and the specified channel must be linked to that content owner. This parameter allows content owners to authenticate once and perform actions on behalf of the specified channel without providing authentication credentials for each separate channel.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more liveStream resource properties that the API response will include. The part names that you can include in the parameter value are id, snippet, cdn, and status.",
+          "Required. Specifies a comma-separated list of one or more `liveStream` resource properties that the API response includes. Valid `part` names are `cdn`, `contentDetails`, `id`, `snippet`, and `status`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data Captions.
  *
- * A *caption* resource represents a YouTube caption track. A caption track is associated with exactly one YouTube video.
+ * A `caption` resource represents a YouTube caption track. A caption track is associated with exactly one YouTube video.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -179,62 +179,62 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   snippet: z.object({
     audioTrackType: z.enum(["unknown", "primary", "commentary", "descriptive"])
-      .describe("The type of audio track associated with the caption track.")
-      .optional(),
+      .describe(
+        "The type of audio track associated with the caption track. `unknown` is the default value; `primary` corresponds to the video's primary audio track; `commentary` corresponds to an alternate audio track with commentary, such as director's commentary; `descriptive` corresponds to an alternate audio track with additional descriptive audio. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
+      ).optional(),
     failureReason: z.enum([
       "unknownFormat",
       "unsupportedFormat",
       "processingFailed",
     ]).describe(
-      "The reason that YouTube failed to process the caption track. This property is only present if the state property's value is failed.",
+      "The reason that YouTube failed to process the caption track. This property is only present if the `snippet.status` property's value is `failed`. `unknownFormat` means the track's format wasn't recognized; `unsupportedFormat` means the format isn't supported; `processingFailed` means YouTube failed to process the uploaded track. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     isAutoSynced: z.boolean().describe(
-      "Indicates whether YouTube synchronized the caption track to the audio track in the video. The value will be true if a sync was explicitly requested when the caption track was uploaded. For example, when calling the captions.insert or captions.update methods, you can set the sync parameter to true to instruct YouTube to sync the uploaded track to the video. If the value is false, YouTube uses the time codes in the uploaded caption track to determine when to display captions.",
+      "Indicates whether YouTube automatically synchronized the caption track to the video's audio track. If the value is `false`, YouTube uses the time codes in the uploaded caption track to determine when to display captions. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     isCC: z.boolean().describe(
-      "Indicates whether the track contains closed captions for the deaf and hard of hearing. The default value is false.",
+      "Indicates whether the track contains closed captions for the deaf and hard of hearing. The default value is `false`. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     isDraft: z.boolean().describe(
-      "Indicates whether the caption track is a draft. If the value is true, then the track is not publicly visible. The default value is false. @mutable youtube.captions.insert youtube.captions.update",
+      "Indicates whether the caption track is a draft. If the value is `true`, then the track is not publicly visible. The default value is `false`.",
     ).optional(),
     isEasyReader: z.boolean().describe(
-      'Indicates whether caption track is formatted for "easy reader," meaning it is at a third-grade level for language learners. The default value is false.',
+      'Indicates whether the caption track is formatted for "easy reader," meaning it is at a third-grade level for language learners. The default value is `false`. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.',
     ).optional(),
     isLarge: z.boolean().describe(
-      "Indicates whether the caption track uses large text for the vision-impaired. The default value is false.",
+      "Indicates whether the caption track uses large text for the vision-impaired. The default value is `false`. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     language: z.string().describe(
-      "The language of the caption track. The property value is a BCP-47 language tag.",
+      "The language of the caption track. The property value is a [BCP-47](https://www.rfc-editor.org/info/bcp47/) language tag.",
     ).optional(),
     lastUpdated: z.string().describe(
       "The date and time when the caption track was last updated.",
     ).optional(),
     name: z.string().describe(
-      "The name of the caption track. The name is intended to be visible to the user as an option during playback.",
+      "The name of the caption track. The name is intended to be visible to the user as an option during playback. The maximum supported length is 150 bytes (UTF-8 encoded).",
     ).optional(),
     status: z.enum(["serving", "syncing", "failed"]).describe(
-      "The caption track's status.",
+      "The caption track's status. `serving` indicates the track has been processed and is available to serve (draft tracks remain hidden from viewers); `syncing` indicates the track is being processed; `failed` indicates YouTube failed to process the track. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     trackKind: z.enum(["standard", "ASR", "forced"]).describe(
-      "The caption track's type.",
+      "The caption track's type. `standard` (the default) identifies a regular caption track; `ASR` identifies a track generated using automatic speech recognition; `forced` identifies a track that plays when no other track is selected in the player (for example, subtitles for an alien language). This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     videoId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the video associated with the caption track. @mutable youtube.captions.insert",
+      "The ID that YouTube uses to uniquely identify the video associated with the caption track.",
     ).optional(),
-  }).describe("The snippet object contains basic details about the caption.")
+  }).describe("The `snippet` object contains basic details about the caption.")
     .optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the caption resource parts that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `caption` resource parts that the API response includes. Set the value to `snippet` (or `id,snippet`); `snippet` is required because the request body includes the `snippet` object.",
   ),
-  videoId: z.string().describe("Returns the captions for the specified video."),
+  videoId: z.string().describe(
+    "Required. Specifies the YouTube video ID of the video for which the API returns caption tracks.",
+  ),
   onBehalfOf: z.string().describe(
     "ID of the Google+ Page for the channel that the request is be on behalf of",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The actual CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
-  ).optional(),
-  sync: z.string().describe(
-    "Extra parameter to allow automatically syncing the uploaded caption/transcript with the audio.",
+    "Intended exclusively for YouTube content partners and valid only in an authorized request. Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels.",
   ).optional(),
 });
 
@@ -274,63 +274,62 @@ const InputsSchema = z.object({
   ).optional(),
   snippet: z.object({
     audioTrackType: z.enum(["unknown", "primary", "commentary", "descriptive"])
-      .describe("The type of audio track associated with the caption track.")
-      .optional(),
+      .describe(
+        "The type of audio track associated with the caption track. `unknown` is the default value; `primary` corresponds to the video's primary audio track; `commentary` corresponds to an alternate audio track with commentary, such as director's commentary; `descriptive` corresponds to an alternate audio track with additional descriptive audio. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
+      ).optional(),
     failureReason: z.enum([
       "unknownFormat",
       "unsupportedFormat",
       "processingFailed",
     ]).describe(
-      "The reason that YouTube failed to process the caption track. This property is only present if the state property's value is failed.",
+      "The reason that YouTube failed to process the caption track. This property is only present if the `snippet.status` property's value is `failed`. `unknownFormat` means the track's format wasn't recognized; `unsupportedFormat` means the format isn't supported; `processingFailed` means YouTube failed to process the uploaded track. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     isAutoSynced: z.boolean().describe(
-      "Indicates whether YouTube synchronized the caption track to the audio track in the video. The value will be true if a sync was explicitly requested when the caption track was uploaded. For example, when calling the captions.insert or captions.update methods, you can set the sync parameter to true to instruct YouTube to sync the uploaded track to the video. If the value is false, YouTube uses the time codes in the uploaded caption track to determine when to display captions.",
+      "Indicates whether YouTube automatically synchronized the caption track to the video's audio track. If the value is `false`, YouTube uses the time codes in the uploaded caption track to determine when to display captions. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     isCC: z.boolean().describe(
-      "Indicates whether the track contains closed captions for the deaf and hard of hearing. The default value is false.",
+      "Indicates whether the track contains closed captions for the deaf and hard of hearing. The default value is `false`. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     isDraft: z.boolean().describe(
-      "Indicates whether the caption track is a draft. If the value is true, then the track is not publicly visible. The default value is false. @mutable youtube.captions.insert youtube.captions.update",
+      "Indicates whether the caption track is a draft. If the value is `true`, then the track is not publicly visible. The default value is `false`.",
     ).optional(),
     isEasyReader: z.boolean().describe(
-      'Indicates whether caption track is formatted for "easy reader," meaning it is at a third-grade level for language learners. The default value is false.',
+      'Indicates whether the caption track is formatted for "easy reader," meaning it is at a third-grade level for language learners. The default value is `false`. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.',
     ).optional(),
     isLarge: z.boolean().describe(
-      "Indicates whether the caption track uses large text for the vision-impaired. The default value is false.",
+      "Indicates whether the caption track uses large text for the vision-impaired. The default value is `false`. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     language: z.string().describe(
-      "The language of the caption track. The property value is a BCP-47 language tag.",
+      "The language of the caption track. The property value is a [BCP-47](https://www.rfc-editor.org/info/bcp47/) language tag.",
     ).optional(),
     lastUpdated: z.string().describe(
       "The date and time when the caption track was last updated.",
     ).optional(),
     name: z.string().describe(
-      "The name of the caption track. The name is intended to be visible to the user as an option during playback.",
+      "The name of the caption track. The name is intended to be visible to the user as an option during playback. The maximum supported length is 150 bytes (UTF-8 encoded).",
     ).optional(),
     status: z.enum(["serving", "syncing", "failed"]).describe(
-      "The caption track's status.",
+      "The caption track's status. `serving` indicates the track has been processed and is available to serve (draft tracks remain hidden from viewers); `syncing` indicates the track is being processed; `failed` indicates YouTube failed to process the track. This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     trackKind: z.enum(["standard", "ASR", "forced"]).describe(
-      "The caption track's type.",
+      "The caption track's type. `standard` (the default) identifies a regular caption track; `ASR` identifies a track generated using automatic speech recognition; `forced` identifies a track that plays when no other track is selected in the player (for example, subtitles for an alien language). This property is read-only; setting it in a `captions.insert` request fails with `400 invalidMetadata`.",
     ).optional(),
     videoId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the video associated with the caption track. @mutable youtube.captions.insert",
+      "The ID that YouTube uses to uniquely identify the video associated with the caption track.",
     ).optional(),
-  }).describe("The snippet object contains basic details about the caption.")
+  }).describe("The `snippet` object contains basic details about the caption.")
     .optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the caption resource parts that the API response will include. Set the parameter value to snippet.",
+    "Required. Specifies the `caption` resource parts that the API response includes. Set the value to `snippet` (or `id,snippet`); `snippet` is required because the request body includes the `snippet` object.",
   ).optional(),
-  videoId: z.string().describe("Returns the captions for the specified video.")
-    .optional(),
+  videoId: z.string().describe(
+    "Required. Specifies the YouTube video ID of the video for which the API returns caption tracks.",
+  ).optional(),
   onBehalfOf: z.string().describe(
     "ID of the Google+ Page for the channel that the request is be on behalf of",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The actual CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
-  ).optional(),
-  sync: z.string().describe(
-    "Extra parameter to allow automatically syncing the uploaded caption/transcript with the audio.",
+    "Intended exclusively for YouTube content partners and valid only in an authorized request. Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels.",
   ).optional(),
 });
 
@@ -360,7 +359,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Captions. Registered at `@swamp/gcp/youtube/captions`. */
 export const model = {
   type: "@swamp/gcp/youtube/captions",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -517,13 +516,21 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Removed: sync",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { sync: _sync, ...rest } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *caption* resource represents a YouTube caption track. A caption track is a...",
+        "A `caption` resource represents a YouTube caption track. A caption track is a...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -561,7 +568,6 @@ export const model = {
             g["onBehalfOfContentOwner"],
           );
         }
-        if (g["sync"] !== undefined) params["sync"] = String(g["sync"]);
         const result = await createResource(
           baseUrl,
           INSERT_CONFIG,
@@ -791,19 +797,19 @@ export const model = {
       description: "List captions resources",
       arguments: z.object({
         id: z.string().describe(
-          "Returns the captions with the given IDs for Stubby or Apiary.",
+          "Specifies one or more IDs identifying the `caption` resources to retrieve. Each ID must identify a caption track associated with the specified `videoId`.",
         ).optional(),
         onBehalfOf: z.string().describe(
           "ID of the Google+ Page for the channel that the request is on behalf of.",
         ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The actual CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "Intended exclusively for YouTube content partners and valid only in an authorized request. Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more caption resource parts that the API response will include. The part names that you can include in the parameter value are id and snippet.",
+          "Required. Specifies a comma-separated list of one or more `caption` resource parts that the API response includes. Valid values are `id` and `snippet`.",
         ).optional(),
         videoId: z.string().describe(
-          "Returns the captions for the specified video.",
+          "Required. Specifies the YouTube video ID of the video for which the API returns caption tracks.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
@@ -921,9 +927,6 @@ export const model = {
           params["onBehalfOfContentOwner"] = String(
             g["onBehalfOfContentOwner"],
           );
-        }
-        if (params["sync"] === undefined && g["sync"] !== undefined) {
-          params["sync"] = String(g["sync"]);
         }
         const missingArgs = ["part"].filter((q) => params[q] === undefined);
         if (missingArgs.length > 0) {

@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data Comments.
  *
- * A *comment* represents a single YouTube comment.
+ * A `comment` resource contains information about a single YouTube comment on a video or a post. The comment can be a top-level comment or a reply to a top-level comment. Comments on posts are in a pilot phase with access limited to select launch partners (approved Google Cloud projects). Broader public API access is planned for General Availability in 2027.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -155,30 +155,32 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   snippet: z.object({
     authorChannelId: z.object({
-      value: z.string().describe("The id of the author's YouTube channel.")
-        .optional(),
-    }).describe("Contains the id of the author's YouTube channel, if any.")
-      .optional(),
+      value: z.string().describe(
+        "The ID of the comment author's YouTube channel, if available.",
+      ).optional(),
+    }).describe(
+      "Encapsulates information about the comment author's YouTube channel, if available.",
+    ).optional(),
     authorChannelUrl: z.string().describe(
-      "Link to the author's YouTube channel, if any.",
+      "The URL of the comment author's YouTube channel, if available.",
     ).optional(),
     authorDisplayName: z.string().describe(
-      "The name of the user who posted the comment.",
+      "The display name of the user who posted the comment.",
     ).optional(),
     authorProfileImageUrl: z.string().describe(
       "The URL for the avatar of the user who posted the comment.",
     ).optional(),
     canRate: z.boolean().describe(
-      "Whether the current viewer can rate this comment.",
+      "Indicates whether the viewer can rate the comment.",
     ).optional(),
     channelId: z.string().describe(
-      "The id of the corresponding YouTube channel. In case of a channel comment this is the channel the comment refers to. In case of a video or post comment it's the video/post's channel.",
+      "The ID of the YouTube channel associated with the comment (the channel that owns the video or post the comment refers to).",
     ).optional(),
     imageUrl: z.string().describe(
       "Output only. The URL of the image or animated GIF attached to the comment, if any. This property is only present when a comment contains an image or GIF. The URL is served as a signed link with a six-hour time to live (TTL) and expires six hours after retrieval.",
     ).optional(),
     likeCount: z.number().int().describe(
-      "The total number of likes this comment has received.",
+      "The total number of likes (positive ratings) the comment has received.",
     ).optional(),
     moderationStatus: z.enum([
       "published",
@@ -186,33 +188,33 @@ const GlobalArgsSchema = z.object({
       "likelySpam",
       "rejected",
     ]).describe(
-      "The comment's moderation status. Will not be set if the comments were requested through the id filter.",
+      "The comment's moderation status. This property is populated whenever a returned comment is held for review (`heldForReview`) or flagged as spam (`likelySpam`), and is omitted for published comments.",
     ).optional(),
     parentId: z.string().describe(
-      "The unique id of the top-level comment, only set for replies.",
+      "The unique ID of the parent top-level comment. This property is only set if the comment was submitted as a reply to another comment.",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time when the comment was originally published.",
     ).optional(),
     textDisplay: z.string().describe(
-      "The comment's text. The format is either plain text or HTML dependent on what has been requested. Even the plain text representation may differ from the text originally posted in that it may replace video links with video titles etc.",
+      "The comment's text, formatted as either HTML or plain text depending on the `textFormat` parameter in `comments.list` and `commentThreads.list` requests (or plain text in `comments.insert` and `comments.update` responses).",
     ).optional(),
     textOriginal: z.string().describe(
-      "The comment's original raw text as initially posted or last updated. The original text will only be returned if it is accessible to the viewer, which is only guaranteed if the viewer is the comment's author.",
+      "The original, raw text of the comment as initially posted or last updated.",
     ).optional(),
     updatedAt: z.string().describe(
       "The date and time when the comment was last updated.",
     ).optional(),
     videoId: z.string().describe(
-      "The ID of the video the comment refers to, if any.",
+      "The ID of the video the comment refers to, if any. The API returns this field only for comments in a `commentThread` resource, in `snippet.topLevelComment` and `replies.comments[]`.",
     ).optional(),
     viewerRating: z.enum(["none", "like", "dislike"]).describe(
-      "The rating the viewer has given to this comment. For the time being this will never return RATE_TYPE_DISLIKE and instead return RATE_TYPE_NONE. This may change in the future.",
+      "The rating the viewer has given to this comment.",
     ).optional(),
-  }).describe("The snippet object contains basic details about the comment.")
+  }).describe("The `snippet` object contains basic details about the comment.")
     .optional(),
   part: z.string().describe(
-    "The *part* parameter identifies the properties that the API response will include. Set the parameter value to snippet. The snippet part has a quota cost of 2 units.",
+    "Required. The `part` parameter identifies the properties that the API response includes. Set the parameter value to `snippet`.",
   ),
 });
 
@@ -257,30 +259,32 @@ const InputsSchema = z.object({
   ).optional(),
   snippet: z.object({
     authorChannelId: z.object({
-      value: z.string().describe("The id of the author's YouTube channel.")
-        .optional(),
-    }).describe("Contains the id of the author's YouTube channel, if any.")
-      .optional(),
+      value: z.string().describe(
+        "The ID of the comment author's YouTube channel, if available.",
+      ).optional(),
+    }).describe(
+      "Encapsulates information about the comment author's YouTube channel, if available.",
+    ).optional(),
     authorChannelUrl: z.string().describe(
-      "Link to the author's YouTube channel, if any.",
+      "The URL of the comment author's YouTube channel, if available.",
     ).optional(),
     authorDisplayName: z.string().describe(
-      "The name of the user who posted the comment.",
+      "The display name of the user who posted the comment.",
     ).optional(),
     authorProfileImageUrl: z.string().describe(
       "The URL for the avatar of the user who posted the comment.",
     ).optional(),
     canRate: z.boolean().describe(
-      "Whether the current viewer can rate this comment.",
+      "Indicates whether the viewer can rate the comment.",
     ).optional(),
     channelId: z.string().describe(
-      "The id of the corresponding YouTube channel. In case of a channel comment this is the channel the comment refers to. In case of a video or post comment it's the video/post's channel.",
+      "The ID of the YouTube channel associated with the comment (the channel that owns the video or post the comment refers to).",
     ).optional(),
     imageUrl: z.string().describe(
       "Output only. The URL of the image or animated GIF attached to the comment, if any. This property is only present when a comment contains an image or GIF. The URL is served as a signed link with a six-hour time to live (TTL) and expires six hours after retrieval.",
     ).optional(),
     likeCount: z.number().int().describe(
-      "The total number of likes this comment has received.",
+      "The total number of likes (positive ratings) the comment has received.",
     ).optional(),
     moderationStatus: z.enum([
       "published",
@@ -288,33 +292,33 @@ const InputsSchema = z.object({
       "likelySpam",
       "rejected",
     ]).describe(
-      "The comment's moderation status. Will not be set if the comments were requested through the id filter.",
+      "The comment's moderation status. This property is populated whenever a returned comment is held for review (`heldForReview`) or flagged as spam (`likelySpam`), and is omitted for published comments.",
     ).optional(),
     parentId: z.string().describe(
-      "The unique id of the top-level comment, only set for replies.",
+      "The unique ID of the parent top-level comment. This property is only set if the comment was submitted as a reply to another comment.",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time when the comment was originally published.",
     ).optional(),
     textDisplay: z.string().describe(
-      "The comment's text. The format is either plain text or HTML dependent on what has been requested. Even the plain text representation may differ from the text originally posted in that it may replace video links with video titles etc.",
+      "The comment's text, formatted as either HTML or plain text depending on the `textFormat` parameter in `comments.list` and `commentThreads.list` requests (or plain text in `comments.insert` and `comments.update` responses).",
     ).optional(),
     textOriginal: z.string().describe(
-      "The comment's original raw text as initially posted or last updated. The original text will only be returned if it is accessible to the viewer, which is only guaranteed if the viewer is the comment's author.",
+      "The original, raw text of the comment as initially posted or last updated.",
     ).optional(),
     updatedAt: z.string().describe(
       "The date and time when the comment was last updated.",
     ).optional(),
     videoId: z.string().describe(
-      "The ID of the video the comment refers to, if any.",
+      "The ID of the video the comment refers to, if any. The API returns this field only for comments in a `commentThread` resource, in `snippet.topLevelComment` and `replies.comments[]`.",
     ).optional(),
     viewerRating: z.enum(["none", "like", "dislike"]).describe(
-      "The rating the viewer has given to this comment. For the time being this will never return RATE_TYPE_DISLIKE and instead return RATE_TYPE_NONE. This may change in the future.",
+      "The rating the viewer has given to this comment.",
     ).optional(),
-  }).describe("The snippet object contains basic details about the comment.")
+  }).describe("The `snippet` object contains basic details about the comment.")
     .optional(),
   part: z.string().describe(
-    "The *part* parameter identifies the properties that the API response will include. Set the parameter value to snippet. The snippet part has a quota cost of 2 units.",
+    "Required. The `part` parameter identifies the properties that the API response includes. Set the parameter value to `snippet`.",
   ).optional(),
 });
 
@@ -344,7 +348,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Comments. Registered at `@swamp/gcp/youtube/comments`. */
 export const model = {
   type: "@swamp/gcp/youtube/comments",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -501,12 +505,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "A *comment* represents a single YouTube comment.",
+      description:
+        "A `comment` resource contains information about a single YouTube comment on a...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -748,19 +758,19 @@ export const model = {
       description: "List comments resources",
       arguments: z.object({
         id: z.string().describe(
-          "Returns the comments with the given IDs for One Platform.",
+          "Returns the comments with the given IDs. Specify a single comment ID or a comma-separated list of comment IDs. A request must specify a value for either `id` or `parentId`, but not both. When using the `id` parameter, specify at most 50 comment IDs.",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "The `maxResults` parameter specifies the maximum number of items returned in the result set. Acceptable values are `1` to `100`, inclusive. The default value is `20`. This parameter isn't supported when filtering by `id`.",
         ).optional(),
         parentId: z.string().describe(
-          "Returns replies to the specified comment. Note, currently YouTube features only one level of replies (ie replies to top level comments). However replies to replies may be supported in the future.",
+          "Returns replies to the specified comment. YouTube supports one level of replies (replies to top-level comments), though replies to replies may be supported in the future. A request must specify a value for either `parentId` or `id`, but not both.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more comment resource properties that the API response will include.",
+          "Required. The `part` parameter specifies a comma-separated list of `comment` resource properties that the API response includes. Valid values are `id` and `snippet`.",
         ).optional(),
         textFormat: z.string().describe(
-          "The requested text format for the returned comments.",
+          "The requested text format for the returned comments. Defaults to `html`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

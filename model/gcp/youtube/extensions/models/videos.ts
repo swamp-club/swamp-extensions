@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data Videos.
  *
- * A *video* resource represents a YouTube video.
+ * A `video` resource represents a YouTube video.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -207,17 +207,17 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   brandPartner: z.object({
     channelHandle: z.string().describe(
-      'Required. Channel handle, must begin with "@"',
+      'Optional. Input only. Channel handle (must begin with `"@"`). Set either `channelId` or `channelHandle` when linking a brand partner. This field is accepted on write requests only; responses return `channelId`.',
     ).optional(),
     channelId: z.string().describe(
-      'Required. External Channel ID, must begin with "UC"',
+      'Optional. External channel ID (must begin with `"UC"`). Set either `channelId` or `channelHandle` when linking a brand partner (only `channelId` is returned in responses). Omitting both (or omitting the `brandPartner` object from the request body) when updating the `brandPartner` part removes an existing link.',
     ).optional(),
   }).describe(
-    "Details about the brand partner linked to the video for Creator Initiated Linking (CIL). Next ID: 6",
+    "The `brandPartner` object contains details about the brand partner linked to the video for Creator Initiated Brand Partner Access (CI BPA). Linking a brand partner automatically sets `paidProductPlacementDetails.hasPaidProductPlacement` to `true`.",
   ).optional(),
   contentDetails: z.object({
     caption: z.enum(["true", "false"]).describe(
-      "The value of captions indicates whether the video has captions or not.",
+      "Indicates whether captions are available for the video.",
     ).optional(),
     contentRating: z.object({
       acbRating: z.enum([
@@ -306,7 +306,7 @@ const GlobalArgsSchema = z.object({
         "catvUnrated",
         "catvE",
       ]).describe(
-        "Rating system for Canadian TV - Canadian TV Classification System The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian English-language broadcasts. For more information, see the Canadian Broadcast Standards Council website.",
+        "The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian English-language broadcasts. For more information, see the [Canadian Broadcast Standards Council](https://www.cbsc.ca/tools/ratings-classifications) website.",
       ).optional(),
       catvfrRating: z.enum([
         "catvfrUnspecified",
@@ -318,7 +318,7 @@ const GlobalArgsSchema = z.object({
         "catvfrUnrated",
         "catvfrE",
       ]).describe(
-        "The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian French-language broadcasts. For more information, see the Canadian Broadcast Standards Council website.",
+        "The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian French-language broadcasts. For more information, see the [Canadian Broadcast Standards Council](https://www.cbsc.ca/fr/les-outils/classifications) website.",
       ).optional(),
       cbfcRating: z.enum([
         "cbfcUnspecified",
@@ -355,7 +355,7 @@ const GlobalArgsSchema = z.object({
         "cceUnrated",
         "cceM14",
       ]).describe(
-        "The video's rating from Portugal's Comissão de Classificação de Espect´culos.",
+        "The video's rating from Portugal's Comissão de Classificação de Espectáculos.",
       ).optional(),
       chfilmRating: z.enum([
         "chfilmUnspecified",
@@ -409,7 +409,7 @@ const GlobalArgsSchema = z.object({
         "cncInterdiction",
         "cncUnrated",
       ]).describe(
-        "Rating system in France - Commission de classification cinematographique",
+        "Rating system in France - Commission de classification cinématographique.",
       ).optional(),
       csaRating: z.enum([
         "csaUnspecified",
@@ -421,7 +421,7 @@ const GlobalArgsSchema = z.object({
         "csaInterdiction",
         "csaUnrated",
       ]).describe(
-        "The video's rating from France's Conseil supérieur de l’audiovisuel, which rates broadcast content.",
+        "The video's rating from France's Conseil supérieur de l'audiovisuel, which rates broadcast content.",
       ).optional(),
       cscfRating: z.enum([
         "cscfUnspecified",
@@ -470,7 +470,7 @@ const GlobalArgsSchema = z.object({
         "djctq1618",
         "djctqUnrated",
       ]).describe(
-        "The video's Departamento de Justiça, Classificação, Qualificação e Títulos (DJCQT - Brazil) rating.",
+        "The video's Departamento de Justiça, Classificação, Qualificação e Títulos (DJCTQ - Brazil) rating.",
       ).optional(),
       djctqRatingReasons: z.array(
         z.enum([
@@ -493,7 +493,7 @@ const GlobalArgsSchema = z.object({
           "djctqFantasyViolence",
         ]),
       ).describe(
-        "Reasons that explain why the video received its DJCQT (Brazil) rating.",
+        "Reasons that explain why the video received its DJCTQ (Brazil) rating.",
       ).optional(),
       ecbmctRating: z.enum([
         "ecbmctUnspecified",
@@ -507,7 +507,7 @@ const GlobalArgsSchema = z.object({
         "ecbmct18plus",
         "ecbmctUnrated",
       ]).describe(
-        "Rating system in Turkey - Evaluation and Classification Board of the Ministry of Culture and Tourism",
+        "Rating system in Turkey - Evaluation and Classification Board of the Ministry of Culture and Tourism.",
       ).optional(),
       eefilmRating: z.enum([
         "eefilmUnspecified",
@@ -572,7 +572,7 @@ const GlobalArgsSchema = z.object({
         "fmocE",
         "fmocUnrated",
       ]).describe(
-        "This property has been deprecated. Use the contentDetails.contentRating.cncRating instead.",
+        "Deprecated: As of November 4, 2015, use `contentDetails.contentRating.cncRating` instead. The video's Centre national du cinéma et de l'image animée (French Ministry of Culture) rating.",
       ).optional(),
       fpbRating: z.enum([
         "fpbUnspecified",
@@ -655,7 +655,7 @@ const GlobalArgsSchema = z.object({
         "ifco18",
         "ifcoUnrated",
       ]).describe(
-        "The video's Irish Film Classification Office (IFCO - Ireland) rating. See the IFCO website for more information.",
+        "The video's Irish Film Classification Office (IFCO - Ireland) rating. See the [IFCO](https://www.ifco.ie/) website for more information.",
       ).optional(),
       ilfilmRating: z.enum([
         "ilfilmUnspecified",
@@ -757,7 +757,7 @@ const GlobalArgsSchema = z.object({
         "mcstC18",
         "mcstGPg",
         "mcstUnrated",
-      ]).describe("The video's rating system for Vietnam - MCST").optional(),
+      ]).describe("The video's rating system for Vietnam - MCST.").optional(),
       mdaRating: z.enum([
         "mdaUnspecified",
         "mdaG",
@@ -768,7 +768,7 @@ const GlobalArgsSchema = z.object({
         "mdaR21",
         "mdaUnrated",
       ]).describe(
-        "The video's rating from Singapore's Media Development Authority (MDA) and, specifically, it's Board of Film Censors (BFC).",
+        "The video's rating from Singapore's Media Development Authority (MDA) and, specifically, its Board of Film Censors (BFC).",
       ).optional(),
       medietilsynetRating: z.enum([
         "medietilsynetUnspecified",
@@ -802,9 +802,8 @@ const GlobalArgsSchema = z.object({
         "menaMpaaPg13",
         "menaMpaaR",
         "menaMpaaUnrated",
-      ]).describe(
-        "The rating system for MENA countries, a clone of MPAA. It is needed to prevent titles go live w/o additional QC check, since some of them can be inappropriate for the countries at all. See b/33408548 for more details.",
-      ).optional(),
+      ]).describe("The rating system for MENA countries, a clone of MPAA.")
+        .optional(),
       mibacRating: z.enum([
         "mibacUnspecified",
         "mibacT",
@@ -856,7 +855,7 @@ const GlobalArgsSchema = z.object({
         "The video's Motion Picture Association of America (MPAA) rating.",
       ).optional(),
       mpaatRating: z.enum(["mpaatUnspecified", "mpaatGb", "mpaatRb"]).describe(
-        "The rating system for trailer, DVD, and Ad in the US. See http://movielabs.com/md/ratings/v2.3/html/US_MPAAT_Ratings.html.",
+        "The rating system for trailer, DVD, and Ad in the US. See [US MPAAT Ratings](https://movielabs.com/md/ratings/v2.3/html/US_MPAAT_Ratings.html).",
       ).optional(),
       mtrcbRating: z.enum([
         "mtrcbUnspecified",
@@ -900,8 +899,9 @@ const GlobalArgsSchema = z.object({
         "nfrcD",
         "nfrcX",
         "nfrcUnrated",
-      ]).describe("The video's rating from the Bulgarian National Film Center.")
-        .optional(),
+      ]).describe(
+        "The video's rating from the [Bulgarian National Film Center](https://www.nfc.bg/).",
+      ).optional(),
       nfvcbRating: z.enum([
         "nfvcbUnspecified",
         "nfvcbG",
@@ -924,7 +924,7 @@ const GlobalArgsSchema = z.object({
         "nkclv18plus",
         "nkclvUnrated",
       ]).describe(
-        "The video's rating from the Nacionãlais Kino centrs (National Film Centre of Latvia).",
+        "The video's rating from the Nacionālais Kino centrs (National Film Centre of Latvia).",
       ).optional(),
       nmcRating: z.enum([
         "nmcUnspecified",
@@ -1070,22 +1070,22 @@ const GlobalArgsSchema = z.object({
         "A list of region codes that identify countries where the default policy do not apply.",
       ).optional(),
     }).describe(
-      "The countryRestriction object contains information about the countries where a video is (or is not) viewable.",
+      "The `countryRestriction` object contains information about the countries where a video is (or is not) viewable.",
     ).optional(),
     definition: z.enum(["sd", "hd"]).describe(
-      "The value of definition indicates whether the video is available in high definition or only in standard definition.",
+      "Indicates whether the video is available in high definition (`hd`) or only in standard definition (`sd`).",
     ).optional(),
     dimension: z.string().describe(
-      "The value of dimension indicates whether the video is available in 3D or in 2D.",
+      "Indicates whether the video is available in 3D or in 2D. Valid values are `2d` and `3d`.",
     ).optional(),
     duration: z.string().describe(
-      "The length of the video. The tag value is an ISO 8601 duration in the format PT#M#S, in which the letters PT indicate that the value specifies a period of time, and the letters M and S refer to length in minutes and seconds, respectively. The # characters preceding the M and S letters are both integers that specify the number of minutes (or seconds) of the video. For example, a value of PT15M51S indicates that the video is 15 minutes and 51 seconds long.",
+      "The length of the video. The value is an [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601#Durations) duration. For a video at least one minute long and less than one hour long, the duration is formatted as `PT#M#S` (`PT` indicates a period of time, and `M` and `S` specify minutes and seconds; for example, `PT15M51S`). For videos at least one hour long, the format is `PT#H#M#S`. For videos at least one day long, the format is `P#DT#H#M#S` (or `P#D` for exact whole days). Live broadcasts with zero duration return `P0D`, and upcoming or active live premieres omit this property. The returned duration might differ slightly (for example, by 1 second) from the actual playback duration due to transcoding and encoding differences.",
     ).optional(),
     hasCustomThumbnail: z.boolean().describe(
       "Indicates whether the video uploader has provided a custom thumbnail image for the video. This property is only visible to the video uploader.",
     ).optional(),
     licensedContent: z.boolean().describe(
-      "The value of is_license_content indicates whether the video is licensed content.",
+      "Indicates whether the video represents licensed content, meaning that the content was uploaded to a channel linked to a YouTube content partner and then claimed by that partner.",
     ).optional(),
     projection: z.enum(["rectangular", "360"]).describe(
       "Specifies the projection format of the video.",
@@ -1098,10 +1098,10 @@ const GlobalArgsSchema = z.object({
         "A list of region codes that identify countries where the video is blocked. If this property is present and a country is not listed in its value, then the video is viewable in that country. If this property is present and contains an empty list, the video is viewable in all countries.",
       ).optional(),
     }).describe(
-      "The regionRestriction object contains information about the countries where a video is (or is not) viewable. The object will contain either the contentDetails.regionRestriction.allowed property or the contentDetails.regionRestriction.blocked property.",
+      "The `regionRestriction` object contains information about the countries where a video is (or is not) viewable. The object contains either `contentDetails.regionRestriction.allowed` or `contentDetails.regionRestriction.blocked`.",
     ).optional(),
   }).describe(
-    "The contentDetails object contains information about the video content, including the length of the video and its aspect ratio.",
+    "The `contentDetails` object contains information about the video content, including the length of the video and an indication of whether captions are available for the video.",
   ).optional(),
   fileDetails: z.object({
     audioStreams: z.array(z.object({
@@ -1114,7 +1114,7 @@ const GlobalArgsSchema = z.object({
       codec: z.string().describe("The audio codec that the stream uses.")
         .optional(),
       vendor: z.string().describe(
-        "A value that uniquely identifies a video vendor. Typically, the value is a four-letter vendor code.",
+        "A value that uniquely identifies an audio vendor. Typically, the value is a four-letter vendor code.",
       ).optional(),
     })).describe(
       "A list of audio streams contained in the uploaded video file. Each item in the list contains detailed metadata about an audio stream.",
@@ -1126,7 +1126,7 @@ const GlobalArgsSchema = z.object({
       "The uploaded video file's container format.",
     ).optional(),
     creationTime: z.string().describe(
-      "The date and time when the uploaded video file was created. The value is specified in ISO 8601 format. Currently, the following ISO 8601 formats are supported: - Date only: YYYY-MM-DD - Naive time: YYYY-MM-DDTHH:MM:SS - Time with timezone: YYYY-MM-DDTHH:MM:SS+HH:MM",
+      "The date and time when the uploaded video file was created. The value is specified in [ISO 8601](https://www.w3.org/TR/NOTE-datetime) format. The following ISO 8601 formats are supported: * Date only: `YYYY-MM-DD` * Naive time: `YYYY-MM-DDTHH:MM:SS` * Time with timezone: `YYYY-MM-DDTHH:MM:SS+HH:MM`",
     ).optional(),
     durationMs: z.string().describe(
       "The length of the uploaded video in milliseconds.",
@@ -1146,7 +1146,7 @@ const GlobalArgsSchema = z.object({
       "project",
       "other",
     ]).describe(
-      "The uploaded file's type as detected by YouTube's video processing engine. Currently, YouTube only processes video files, but this field is present whether a video file or another type of file was uploaded.",
+      "The uploaded file's type as detected by YouTube's video processing engine. YouTube only processes video files, though this field is present whether a video file or another type of file was uploaded.",
     ).optional(),
     videoStreams: z.array(z.object({
       aspectRatio: z.number().describe(
@@ -1176,20 +1176,20 @@ const GlobalArgsSchema = z.object({
         "A value that uniquely identifies a video vendor. Typically, the value is a four-letter vendor code.",
       ).optional(),
       widthPixels: z.number().int().describe(
-        "The encoded video content's width in pixels. You can calculate the video's encoding aspect ratio as width_pixels / height_pixels.",
+        "The encoded video content's width in pixels. You can calculate the video's encoding aspect ratio as `widthPixels` / `heightPixels`.",
       ).optional(),
     })).describe(
       "A list of video streams contained in the uploaded video file. Each item in the list contains detailed metadata about a video stream.",
     ).optional(),
   }).describe(
-    "The fileDetails object encapsulates information about the video file that was uploaded to YouTube, including the file's resolution, duration, audio and video codecs, stream bitrates, and more. This data can only be retrieved by the video owner.",
+    "The `fileDetails` object encapsulates information about the video file that was uploaded to YouTube, including the file's resolution, duration, audio and video codecs, stream bitrates, and more. This data can only be retrieved by the video owner. Full file details are returned only when `processingDetails.fileDetailsAvailability` is `available` (basic fields such as `fileName` and `fileSize` can still appear from upload metadata).",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube uses to uniquely identify the video.",
   ).optional(),
   liveStreamingDetails: z.object({
     activeLiveChatId: z.string().describe(
-      "The ID of the currently active live chat attached to this video. This field is filled only if the video is a currently live broadcast that has live chat. Once the broadcast transitions to complete this field will be removed and the live chat closed down. For persistent broadcasts that live chat id will no longer be tied to this video but rather to the new video being displayed at the persistent page.",
+      "The ID of the active live chat attached to this video. This field is populated only if the video is an active live broadcast with live chat enabled. Once the broadcast transitions to complete, this field is removed and the live chat closes. For persistent broadcasts, the live chat ID is no longer tied to this video, and instead moves to the new video displayed on the persistent page.",
     ).optional(),
     actualEndTime: z.string().describe(
       "The time that the broadcast actually ended. This value will not be available until the broadcast is over.",
@@ -1198,7 +1198,7 @@ const GlobalArgsSchema = z.object({
       "The time that the broadcast actually started. This value will not be available until the broadcast begins.",
     ).optional(),
     concurrentViewers: z.string().describe(
-      "The number of viewers watching the broadcast at the time of the request. This count includes co-viewers when multiple people watch together on a television screen. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended. The concurrent viewer counts that the YouTube Data API returns might differ from the processed, despammed concurrent viewer counts available through YouTube Analytics. Learn more about live streaming metrics in the [YouTube Help Center](https://support.google.com/youtube/answer/2853833).",
+      "The number of viewers watching the broadcast at the time of the request. This count includes co-viewers when multiple people watch together on a television screen. The property and its value are present if the broadcast has active viewers and the broadcast owner hasn't hidden the viewcount for the video. YouTube stops tracking concurrent viewers when a broadcast ends, so this property isn't present for archived videos of completed broadcasts. The concurrent viewer counts that the YouTube Data API returns might differ from the processed, despammed concurrent viewer counts available through YouTube Analytics. Learn more about live streaming metrics in the [YouTube Help Center](https://support.google.com/youtube/answer/2853833).",
     ).optional(),
     scheduledEndTime: z.string().describe(
       "The time that the broadcast is scheduled to end. If the value is empty or the property is not present, then the broadcast is scheduled to continue indefinitely.",
@@ -1207,7 +1207,7 @@ const GlobalArgsSchema = z.object({
       "The time that the broadcast is scheduled to begin.",
     ).optional(),
   }).describe(
-    "The liveStreamingDetails object contains metadata about a live video broadcast. The object will only be present in a video resource if the video is an upcoming, live, or completed live broadcast.",
+    "The `liveStreamingDetails` object contains metadata about a live video broadcast. The object is only present in a `video` resource if the video is an upcoming, live, or completed live broadcast.",
   ).optional(),
   localizations: z.record(
     z.string(),
@@ -1219,7 +1219,7 @@ const GlobalArgsSchema = z.object({
         .optional(),
     }),
   ).describe(
-    "The localizations object contains localized versions of the basic details about the video, such as its title and description.",
+    "The `localizations` object contains localized versions of the basic details about the video, such as its title and description. Each key is a [BCP-47](https://tools.ietf.org/html/bcp47) language code, and its value contains localized `title` and `description` properties. Setting non-empty `localizations` requires `snippet.defaultLanguage` (or an existing default language on update). On update, a non-empty `localizations` map replaces existing non-default localizations.",
   ).optional(),
   monetizationDetails: z.object({
     access: z.object({
@@ -1233,30 +1233,34 @@ const GlobalArgsSchema = z.object({
       "The value of access indicates whether the video can be monetized or not.",
     ).optional(),
   }).describe(
-    "The monetizationDetails object encapsulates information about the monetization status of the video.",
+    "The `monetizationDetails` object encapsulates information about the monetization status of the video.",
   ).optional(),
   paidProductPlacementDetails: z.object({
     hasPaidProductPlacement: z.boolean().describe(
-      "This boolean represents whether the video contains Paid Product Placement, Studio equivalent: https://screenshot.googleplex.com/4Me79DE6AfT2ktp.png",
+      "Set to `true` if the content uses paid product placement. Set to `false` if the content doesn't use paid product placement. Omitting the `paidProductPlacementDetails` object leaves the declaration unset on `videos.insert` and unchanged on `videos.update`; sending `paidProductPlacementDetails` without this property sets the declaration to `false`. Linking a `brandPartner` on insert or update automatically sets this property to `true`.",
     ).optional(),
   }).describe(
-    "Details about paid content, such as paid product placement, sponsorships or endorsement, contained in a YouTube video and a method to inform viewers of paid promotion. This data can only be retrieved by the video owner.",
+    "The `paidProductPlacementDetails` object contains information about paid product placement in the video.",
   ).optional(),
   player: z.object({
-    embedHeight: z.string().optional(),
-    embedHtml: z.string().describe(
-      "An  tag that embeds a player that will play the video.",
+    embedHeight: z.string().describe(
+      "The height of the embedded player returned in `player.embedHtml`. Returned only if the request specifies [`maxHeight`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_height) or [`maxWidth`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_width) in [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) and the video's aspect ratio is known.",
     ).optional(),
-    embedWidth: z.string().describe("The embed width").optional(),
+    embedHtml: z.string().describe(
+      "An `` tag that embeds a player that plays the video. * If the request specifies [`maxHeight`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_height) or [`maxWidth`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_width) in [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list), the embedded player scales proportionally to fit within those dimensions. * If the video's aspect ratio is unknown, the embedded player defaults to a 4:3 format.",
+    ).optional(),
+    embedWidth: z.string().describe(
+      "The width of the embedded player returned in `player.embedHtml`. Returned only if the request specifies [`maxHeight`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_height) or [`maxWidth`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_width) in [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) and the video's aspect ratio is known.",
+    ).optional(),
   }).describe(
-    "The player object contains information that you would use to play the video in an embedded player.",
+    "The `player` object contains information that you would use to play the video in an embedded player.",
   ).optional(),
   processingDetails: z.object({
     editorSuggestionsAvailability: z.string().describe(
-      "This value indicates whether video editing suggestions, which might improve video quality or the playback experience, are available for the video. You can retrieve these suggestions by requesting the suggestions part in your videos.list() request.",
+      "Indicates whether video editing suggestions, which might improve video quality or the playback experience, are available for the video. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). You can retrieve these suggestions by requesting the `suggestions` part in your `videos.list` request.",
     ).optional(),
     fileDetailsAvailability: z.string().describe(
-      "This value indicates whether file details are available for the uploaded video. You can retrieve a video's file details by requesting the fileDetails part in your videos.list() request.",
+      "Indicates whether file details are available for the uploaded video. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). You can retrieve a video's file details by requesting the `fileDetails` part in your `videos.list` request.",
     ).optional(),
     processingFailureReason: z.enum([
       "uploadFailed",
@@ -1264,23 +1268,23 @@ const GlobalArgsSchema = z.object({
       "streamingFailed",
       "other",
     ]).describe(
-      "The reason that YouTube failed to process the video. This property will only have a value if the processingStatus property's value is failed.",
+      "The reason that YouTube failed to process the video. This property has a value only if the `processingStatus` property's value is `failed`.",
     ).optional(),
     processingIssuesAvailability: z.string().describe(
-      "This value indicates whether the video processing engine has generated suggestions that might improve YouTube's ability to process the the video, warnings that explain video processing problems, or errors that cause video processing problems. You can retrieve these suggestions by requesting the suggestions part in your videos.list() request.",
+      "Indicates whether the video processing engine has generated suggestions that might improve YouTube's ability to process the video, warnings that explain video processing problems, or errors that cause video processing problems. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). You can retrieve these suggestions by requesting the `suggestions` part in your `videos.list` request.",
     ).optional(),
     processingProgress: z.object({
       partsProcessed: z.string().describe(
-        "The number of parts of the video that YouTube has already processed. You can estimate the percentage of the video that YouTube has already processed by calculating: 100 * parts_processed / parts_total Note that since the estimated number of parts could increase without a corresponding increase in the number of parts that have already been processed, it is possible that the calculated progress could periodically decrease while YouTube processes a video.",
+        "The number of parts of the video that YouTube has already processed. You can estimate the percentage of the video that YouTube has already processed by calculating `100 * partsProcessed / partsTotal`. Since the estimated number of parts could increase without a corresponding increase in the number of parts that have already been processed, the calculated progress could periodically decrease while YouTube processes a video.",
       ).optional(),
       partsTotal: z.string().describe(
         "An estimate of the total number of parts that need to be processed for the video. The number may be updated with more precise estimates while YouTube processes the video.",
       ).optional(),
       timeLeftMs: z.string().describe(
-        "An estimate of the amount of time, in millseconds, that YouTube needs to finish processing the video.",
+        "An estimate of the amount of time, in milliseconds, that YouTube needs to finish processing the video.",
       ).optional(),
     }).describe(
-      "The processingProgress object contains information about the progress YouTube has made in processing the video. The values are really only relevant if the video's processing status is processing.",
+      "The `processingProgress` object contains information about the progress YouTube has made in processing the video. The values are relevant only if the video's processing status is `processing`.",
     ).optional(),
     processingStatus: z.enum([
       "processing",
@@ -1291,16 +1295,16 @@ const GlobalArgsSchema = z.object({
       "The video's processing status. This value indicates whether YouTube was able to process the video or if the video is still being processed.",
     ).optional(),
     tagSuggestionsAvailability: z.string().describe(
-      "This value indicates whether keyword (tag) suggestions are available for the video. Tags can be added to a video's metadata to make it easier for other users to find the video. You can retrieve these suggestions by requesting the suggestions part in your videos.list() request.",
+      "Indicates whether keyword (tag) suggestions are available for the video. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). Tags can be added to a video's metadata to make it easier for other users to find the video. You can retrieve these suggestions by requesting the `suggestions` part in your `videos.list` request.",
     ).optional(),
     thumbnailsAvailability: z.string().describe(
-      "This value indicates whether thumbnail images have been generated for the video.",
+      "Indicates whether thumbnail images have been generated for the video. Valid values are `available`, `inProgress`, and `notAvailable`.",
     ).optional(),
   }).describe(
-    "The processingDetails object encapsulates information about YouTube's progress in processing the uploaded video file. The properties in the object identify the current processing status and an estimate of the time remaining until YouTube finishes processing the video. This part also indicates whether different types of data or content, such as file details or thumbnail images, are available for the video. The processingProgress object is designed to be polled so that the video uploaded can track the progress that YouTube has made in processing the uploaded video file. This data can only be retrieved by the video owner.",
+    "The `processingDetails` object encapsulates information about YouTube's progress in processing the uploaded video file. The properties in the object identify the processing status and an estimate of the time remaining until YouTube finishes processing the video. This part also indicates whether different types of data or content, such as file details or thumbnail images, are available for the video. The `processingProgress` object is designed to be polled so that the video uploader can track the progress that YouTube has made in processing the uploaded video file. This data can only be retrieved by the video owner.",
   ).optional(),
   projectDetails: z.object({}).describe(
-    "The projectDetails object contains information about the project specific video metadata. b/157517979: This part was never populated after it was added. However, it sees non-zero traffic because there is generated client code in the wild that refers to it [1]. We keep this field and do NOT remove it because otherwise V3 would return an error when this part gets requested [2]. [1] https://developers.google.com/resources/api-libraries/documentation/youtube/v3/csharp/latest/classGoogle_1_1Apis_1_1YouTube_1_1v3_1_1Data_1_1VideoProjectDetails.html [2] http://google3/video/youtube/src/python/servers/data_api/common.py?l=1565-1569&rcl=344141677",
+    "Deprecated: This part is never populated. The `projectDetails` object contains information about the project specific video metadata.",
   ).optional(),
   recordingDetails: z.object({
     location: z.object({
@@ -1309,39 +1313,40 @@ const GlobalArgsSchema = z.object({
       ).optional(),
       latitude: z.number().describe("Latitude in degrees.").optional(),
       longitude: z.number().describe("Longitude in degrees.").optional(),
-    }).describe("The geolocation information associated with the video.")
-      .optional(),
+    }).describe(
+      "Deprecated: Effective June 1, 2017 (`latitude` and `longitude`) and July 9, 2018 (`altitude`). See the [June 1, 2017](https://developers.google.com/youtube/data/revision_history#release_notes_06_01_2017) and [July 9, 2018](https://developers.google.com/youtube/data/revision_history#release_notes_07_09_2018) deprecation announcements for details. This field is cleared on `videos.insert` and `videos.update` requests, though legacy coordinates (with `altitude` set to `0`) can still appear in `videos.list` responses. The geolocation information associated with the video.",
+    ).optional(),
     locationDescription: z.string().describe(
-      "The text description of the location where the video was recorded.",
+      "Deprecated: Effective June 1, 2017. See the [deprecation announcement](https://developers.google.com/youtube/data/revision_history#release_notes_06_01_2017) for details. This field is cleared on `videos.insert` and `videos.update` requests, though legacy values can still appear in `videos.list` responses. The text description of the location where the video was recorded.",
     ).optional(),
     recordingDate: z.string().describe(
       "The date and time when the video was recorded.",
     ).optional(),
   }).describe(
-    "The recordingDetails object encapsulates information about the location, date and address where the video was recorded.",
+    "The `recordingDetails` object encapsulates information about the location, date, and address where the video was recorded.",
   ).optional(),
   snippet: z.object({
     categoryId: z.string().describe(
-      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the video.",
+      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the video. You must set a value for this property if you call [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) and are updating the `snippet` part of a `video` resource.",
     ).optional(),
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that the video was uploaded to.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that the video was uploaded to. This value can change over time, such as when a video is reassigned to a different channel (for example, a topic channel or artist channel).",
     ).optional(),
     channelTitle: z.string().describe(
-      "Channel title for the channel that the video belongs to.",
+      "Output only. Channel title for the channel that the video belongs to.",
     ).optional(),
     defaultAudioLanguage: z.string().describe(
-      "The default_audio_language property specifies the language spoken in the video's default audio track.",
+      "The language spoken in the video's default audio track.",
     ).optional(),
     defaultLanguage: z.string().describe(
-      "The language of the videos's default snippet.",
+      "The language of the text in the `video` resource's `snippet.title` and `snippet.description` properties. This property is required when setting `localizations` on insert, or on update if the video doesn't already have a default language.",
     ).optional(),
     description: z.string().describe(
-      "The video's description. @mutable youtube.videos.insert youtube.videos.update",
+      "The video's description. The value has a maximum length of 5,000 characters and can contain any valid UTF-8 characters except ``. For URLs in the description to render as clickable links in YouTube UIs, the channel must meet platform-level requirements, such as channel verification or having Advanced Features enabled. You can create video chapters by including formatted timestamps (starting at `00:00`) in the description text.",
     ).optional(),
     liveBroadcastContent: z.enum(["none", "upcoming", "live", "completed"])
       .describe(
-        'Indicates if the video is an upcoming/active live broadcast. Or it\'s "none" if the video is not an upcoming/active live broadcast.',
+        "Output only. Indicates if the video is an upcoming or active live broadcast, or `none` if the video is not an upcoming or active live broadcast. For `video` resources, valid returned values are `live`, `none`, and `upcoming` (`completed` is not returned).",
       ).optional(),
     localized: z.object({
       description: z.string().describe(
@@ -1350,121 +1355,131 @@ const GlobalArgsSchema = z.object({
       title: z.string().describe("Localized version of the video's title.")
         .optional(),
     }).describe(
-      "Localized snippet selected with the hl parameter. If no such localization exists, this field is populated with the default snippet. (Read-only)",
+      "Output only. Localized snippet selected with the `hl` parameter, containing either a localized title and description or the default-language metadata. Localized text is returned if the `videos.list` request specifies a supported `hl` value and localization is available in that language. Otherwise, default-language metadata is returned. Use the `localizations` object to add, update, or delete localized metadata.",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time when the video was uploaded.",
     ).optional(),
     tags: z.array(z.string()).describe(
-      "A list of keyword tags associated with the video. Tags may contain spaces.",
+      "A list of keyword tags associated with the video. Tags can contain spaces. The value has a maximum total length of 500 characters, checked before filtering (each single-space separator between tags counts toward the limit, and tags containing spaces count as wrapped in quotation marks, adding 2 characters). Within the 500-character total limit, tags longer than 100 characters, single-character ASCII or Latin-1 tags, and duplicates are silently dropped without returning an error.",
     ).optional(),
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the video. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
+      "Output only. A map of thumbnail images associated with the video. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
     ).optional(),
     title: z.string().describe(
-      "The video's title. @mutable youtube.videos.insert youtube.videos.update",
+      "The video's title. The value has a maximum length of 100 characters and can contain any valid UTF-8 characters except ``. You must set a value for this property if you call [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) and are updating the `snippet` part of a `video` resource.",
     ).optional(),
   }).describe(
-    "The snippet object contains basic details about the video, such as its title, description, and category.",
+    "The `snippet` object contains basic details about the video, such as its title, description, and category.",
   ).optional(),
   statistics: z.object({
     commentCount: z.string().describe("The number of comments for the video.")
       .optional(),
     dislikeCount: z.string().describe(
-      "The number of users who have indicated that they disliked the video by giving it a negative rating.",
+      "The number of users who have indicated that they disliked the video by giving it a negative rating. The `statistics.dislikeCount` property was made private as of December 13, 2021. This property is included in an API response only if the API request is authenticated by the video owner. See the [revision history](https://developers.google.com/youtube/data/revision_history#release_notes_12_15_2021) for details.",
     ).optional(),
     favoriteCount: z.string().describe(
-      "The number of users who currently have the video marked as a favorite video.",
+      "Deprecated: Effective August 28, 2015, the property value is always `0`.",
     ).optional(),
     likeCount: z.string().describe(
       "The number of users who have indicated that they liked the video by giving it a positive rating.",
@@ -1472,14 +1487,14 @@ const GlobalArgsSchema = z.object({
     viewCount: z.string().describe(
       "The number of times the video has been viewed. For all video formats (long-form, Live, and Shorts), `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts), `viewCount` includes co-views when multiple people watch together on a television screen.",
     ).optional(),
-  }).describe("The statistics object contains statistics about the video.")
+  }).describe("The `statistics` object contains statistics about the video.")
     .optional(),
   status: z.object({
     containsSyntheticMedia: z.boolean().describe(
-      "Indicates if the video contains altered or synthetic media.",
+      "In a [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) or [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) request, allows the channel owner to disclose that a video contains realistic **Altered or Synthetic** (A/S) content (echoed in write responses, not returned by [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list)). Learn more about [YouTube policies related to A/S content](https://blog.youtube/inside-youtube/our-approach-to-responsible-ai-innovation/). Examples of A/S content include videos that: * Make a real person appear to say or do something they didn't actually say or do * Alter footage of a real event or place * Generate a realistic-looking scene that did not actually occur",
     ).optional(),
     embeddable: z.boolean().describe(
-      "This value indicates if the video can be embedded on another website. @mutable youtube.videos.insert youtube.videos.update",
+      "Indicates if the video can be embedded on another website. Defaults to `true` on upload; if omitted in a `videos.update` request with `part` including `status`, resets to `false`. Even if uploader settings allow embedding, videos can still be blocked from playback in embedded players due to platform policies or third-party claims (such as Content ID).",
     ).optional(),
     failureReason: z.enum([
       "conversion",
@@ -1489,17 +1504,19 @@ const GlobalArgsSchema = z.object({
       "codec",
       "uploadAborted",
     ]).describe(
-      "This value explains why a video failed to upload. This property is only present if the `uploadStatus` property indicates that the upload failed.",
+      "Output only. This value explains why a video failed to upload. This property is only present if the `uploadStatus` property indicates that the upload failed.",
     ).optional(),
     license: z.enum(["youtube", "creativeCommon"]).describe(
-      "The video's license. @mutable youtube.videos.insert youtube.videos.update",
+      "The video's license.",
     ).optional(),
-    madeForKids: z.boolean().optional(),
+    madeForKids: z.boolean().describe(
+      'Output only. Indicates whether the video is designated as child-directed ("made for kids"). For example, this status can reflect `selfDeclaredMadeForKids`. See the [YouTube Help Center](https://support.google.com/youtube/answer/9527654) for details on setting audience designations.',
+    ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "The video's privacy status. In a `videos.insert` request, if you don't specify a value for this property, the uploaded video's privacy status defaults to `public`. Videos uploaded from unverified API projects are not restricted to private viewing mode.",
+      "The video's privacy status. In a [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) request, if you don't specify a value for this property, the uploaded video's privacy status defaults to `public`. Videos uploaded from unverified API projects are not restricted to private viewing mode.",
     ).optional(),
     publicStatsViewable: z.boolean().describe(
-      "This value indicates if the extended video statistics on the watch page can be viewed by everyone. Note that the view count, likes, etc will still be visible if this is disabled. @mutable youtube.videos.insert youtube.videos.update",
+      "Indicates if the extended video statistics on the watch page can be viewed by everyone. Defaults to `true` on upload; if omitted in a `videos.update` request with `part` including `status`, resets to `false`. Statistics such as view counts and ratings remain publicly visible even if this property is set to `false`.",
     ).optional(),
     publishAt: z.string().describe(
       "The date and time when the video is scheduled to publish. It can be set only if the privacy status of the video is private..",
@@ -1516,18 +1533,20 @@ const GlobalArgsSchema = z.object({
       "trademark",
       "legal",
     ]).describe(
-      "This value explains why YouTube rejected an uploaded video. This property is only present if the `uploadStatus` property indicates that the upload was rejected.",
+      "Output only. This value explains why YouTube rejected an uploaded video. This property is only present if the `uploadStatus` property indicates that the upload was rejected.",
     ).optional(),
-    selfDeclaredMadeForKids: z.boolean().optional(),
+    selfDeclaredMadeForKids: z.boolean().describe(
+      "In a [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) or [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) request, allows the channel owner to designate the video as child-directed. In a [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) request, this property is returned only if the channel owner authorized the request.",
+    ).optional(),
     uploadStatus: z.enum([
       "uploaded",
       "processed",
       "failed",
       "rejected",
       "deleted",
-    ]).describe("The status of the uploaded video.").optional(),
+    ]).describe("Output only. The status of the uploaded video.").optional(),
   }).describe(
-    "The status object contains information about the video's uploading, processing, and privacy statuses.",
+    "The `status` object contains information about the video's uploading, processing, and privacy statuses.",
   ).optional(),
   suggestions: z.object({
     editorSuggestions: z.array(
@@ -1551,7 +1570,7 @@ const GlobalArgsSchema = z.object({
         "unsupportedSpatialAudioLayout",
       ]),
     ).describe(
-      "A list of errors that will prevent YouTube from successfully processing the uploaded video video. These errors indicate that, regardless of the video's current processing status, eventually, that status will almost certainly be failed.",
+      "A list of errors that will prevent YouTube from successfully processing the uploaded video. These errors indicate that, regardless of the video's `processingDetails.processingStatus` value, that status will almost certainly become `failed`.",
     ).optional(),
     processingHints: z.array(
       z.enum([
@@ -1581,11 +1600,11 @@ const GlobalArgsSchema = z.object({
         "problematicHdrLookupTable",
       ]),
     ).describe(
-      "A list of reasons why YouTube may have difficulty transcoding the uploaded video or that might result in an erroneous transcoding. These warnings are generated before YouTube actually processes the uploaded video file. In addition, they identify issues that are unlikely to cause the video processing to fail but that might cause problems such as sync issues, video artifacts, or a missing audio track.",
+      "A list of reasons why YouTube might have difficulty transcoding the uploaded video or that might result in an erroneous transcoding. These warnings are generated before YouTube processes the uploaded video file, and identify issues that don't necessarily indicate that video processing will fail, though they might cause problems such as sync issues, video artifacts, or a missing audio track.",
     ).optional(),
     tagSuggestions: z.array(z.object({
       categoryRestricts: z.array(z.string()).describe(
-        "A set of video categories for which the tag is relevant. You can use this information to display appropriate tag suggestions based on the video category that the video uploader associates with the video. By default, tag suggestions are relevant for all categories if there are no restricts defined for the keyword.",
+        "A set of category name strings (such as `MUSIC` or `GAMING`) for which the tag is relevant. You can use this information to display appropriate tag suggestions based on the video category that the video uploader associates with the video. By default, tag suggestions are relevant for all categories if there are no restricts defined for the keyword.",
       ).optional(),
       tag: z.string().describe("The keyword tag suggested for the video.")
         .optional(),
@@ -1593,35 +1612,35 @@ const GlobalArgsSchema = z.object({
       "A list of keyword tags that could be added to the video's metadata to increase the likelihood that users will locate your video when searching or browsing on YouTube.",
     ).optional(),
   }).describe(
-    "The suggestions object encapsulates suggestions that identify opportunities to improve the video quality or the metadata for the uploaded video. This data can only be retrieved by the video owner.",
+    "The `suggestions` object encapsulates suggestions that identify opportunities to improve the video quality or the metadata for the uploaded video. This data can only be retrieved by the video owner. The `suggestions` object is returned when processing issues, tag suggestions, or editor suggestions are available (`processingDetails.processingIssuesAvailability`, `processingDetails.tagSuggestionsAvailability`, or `processingDetails.editorSuggestionsAvailability` is `available`).",
   ).optional(),
   topicDetails: z.object({
     relevantTopicIds: z.array(z.string()).describe(
-      "Similar to topic_id, except that these topics are merely relevant to the video. These are topics that may be mentioned in, or appear in the video. You can retrieve information about each topic using Freebase Topic API.",
+      "Deprecated: Announced November 10, 2016, and supported until November 10, 2017. The API no longer returns values for this property; use `topicDetails.topicCategories` instead.",
     ).optional(),
     topicCategories: z.array(z.string()).describe(
       "A list of Wikipedia URLs that provide a high-level description of the video's content.",
     ).optional(),
     topicIds: z.array(z.string()).describe(
-      "A list of Freebase topic IDs that are centrally associated with the video. These are topics that are centrally featured in the video, and it can be said that the video is mainly about each of these. You can retrieve information about each topic using the Freebase Topic API.",
+      "Deprecated: Announced November 10, 2016; the API stopped returning values for this property after February 10, 2017. Use `topicDetails.topicCategories` instead.",
     ).optional(),
   }).describe(
-    "The topicDetails object encapsulates information about [Freebase](http://www.freebase.com) topics associated with the video.",
+    "The `topicDetails` object encapsulates information about topics associated with the video.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. Note that not all parts contain properties that can be set when inserting or updating a video. For example, the statistics object encapsulates statistics that YouTube calculates for a video and does not contain values that you can set or modify. If the parameter value specifies a part that does not contain mutable values, that part will still be included in the API response.",
+    "Required. Serves two purposes in this operation: it identifies the properties that the write operation sets as well as the properties that the API response includes. Accepted values are `brandPartner`, `contentDetails`, `id`, `liveStreamingDetails`, `localizations`, `paidProductPlacementDetails`, `player`, `recordingDetails`, `snippet`, `statistics`, and `status`. Parts that don't contain writable values (such as `statistics`) are still included in the API response when specified. Passing `fileDetails`, `processingDetails`, `suggestions`, or `topicDetails` returns `400 unexpectedPart`.",
   ),
   autoLevels: z.string().describe(
     "Should auto-levels be applied to the upload.",
   ).optional(),
   notifySubscribers: z.string().describe(
-    "Notify the channel subscribers about the new video. As default, the notification is enabled.",
+    "Indicates whether YouTube should notify channel subscribers about the new video. Set to `true` (default) to notify subscribers, or `false` to suppress notifications.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter can only be used in a properly authorized request and is intended exclusively for YouTube content partners. You must also specify `onBehalfOfContentOwnerChannel` when using this parameter with `videos.insert`. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Specifies the YouTube channel ID of the channel to which a video is being added. This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication) and is intended exclusively for YouTube content partners. This parameter is required when `onBehalfOfContentOwner` is set, and can only be used in conjunction with that parameter. The request must be authorized using a CMS account linked to the content owner specified by `onBehalfOfContentOwner`, and the channel specified by `onBehalfOfContentOwnerChannel` must also be linked to that content owner.",
   ).optional(),
   stabilize: z.string().describe("Should stabilize be applied to the upload.")
     .optional(),
@@ -1932,17 +1951,17 @@ const InputsSchema = z.object({
   ).optional(),
   brandPartner: z.object({
     channelHandle: z.string().describe(
-      'Required. Channel handle, must begin with "@"',
+      'Optional. Input only. Channel handle (must begin with `"@"`). Set either `channelId` or `channelHandle` when linking a brand partner. This field is accepted on write requests only; responses return `channelId`.',
     ).optional(),
     channelId: z.string().describe(
-      'Required. External Channel ID, must begin with "UC"',
+      'Optional. External channel ID (must begin with `"UC"`). Set either `channelId` or `channelHandle` when linking a brand partner (only `channelId` is returned in responses). Omitting both (or omitting the `brandPartner` object from the request body) when updating the `brandPartner` part removes an existing link.',
     ).optional(),
   }).describe(
-    "Details about the brand partner linked to the video for Creator Initiated Linking (CIL). Next ID: 6",
+    "The `brandPartner` object contains details about the brand partner linked to the video for Creator Initiated Brand Partner Access (CI BPA). Linking a brand partner automatically sets `paidProductPlacementDetails.hasPaidProductPlacement` to `true`.",
   ).optional(),
   contentDetails: z.object({
     caption: z.enum(["true", "false"]).describe(
-      "The value of captions indicates whether the video has captions or not.",
+      "Indicates whether captions are available for the video.",
     ).optional(),
     contentRating: z.object({
       acbRating: z.enum([
@@ -2031,7 +2050,7 @@ const InputsSchema = z.object({
         "catvUnrated",
         "catvE",
       ]).describe(
-        "Rating system for Canadian TV - Canadian TV Classification System The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian English-language broadcasts. For more information, see the Canadian Broadcast Standards Council website.",
+        "The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian English-language broadcasts. For more information, see the [Canadian Broadcast Standards Council](https://www.cbsc.ca/tools/ratings-classifications) website.",
       ).optional(),
       catvfrRating: z.enum([
         "catvfrUnspecified",
@@ -2043,7 +2062,7 @@ const InputsSchema = z.object({
         "catvfrUnrated",
         "catvfrE",
       ]).describe(
-        "The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian French-language broadcasts. For more information, see the Canadian Broadcast Standards Council website.",
+        "The video's rating from the Canadian Radio-Television and Telecommunications Commission (CRTC) for Canadian French-language broadcasts. For more information, see the [Canadian Broadcast Standards Council](https://www.cbsc.ca/fr/les-outils/classifications) website.",
       ).optional(),
       cbfcRating: z.enum([
         "cbfcUnspecified",
@@ -2080,7 +2099,7 @@ const InputsSchema = z.object({
         "cceUnrated",
         "cceM14",
       ]).describe(
-        "The video's rating from Portugal's Comissão de Classificação de Espect´culos.",
+        "The video's rating from Portugal's Comissão de Classificação de Espectáculos.",
       ).optional(),
       chfilmRating: z.enum([
         "chfilmUnspecified",
@@ -2134,7 +2153,7 @@ const InputsSchema = z.object({
         "cncInterdiction",
         "cncUnrated",
       ]).describe(
-        "Rating system in France - Commission de classification cinematographique",
+        "Rating system in France - Commission de classification cinématographique.",
       ).optional(),
       csaRating: z.enum([
         "csaUnspecified",
@@ -2146,7 +2165,7 @@ const InputsSchema = z.object({
         "csaInterdiction",
         "csaUnrated",
       ]).describe(
-        "The video's rating from France's Conseil supérieur de l’audiovisuel, which rates broadcast content.",
+        "The video's rating from France's Conseil supérieur de l'audiovisuel, which rates broadcast content.",
       ).optional(),
       cscfRating: z.enum([
         "cscfUnspecified",
@@ -2195,7 +2214,7 @@ const InputsSchema = z.object({
         "djctq1618",
         "djctqUnrated",
       ]).describe(
-        "The video's Departamento de Justiça, Classificação, Qualificação e Títulos (DJCQT - Brazil) rating.",
+        "The video's Departamento de Justiça, Classificação, Qualificação e Títulos (DJCTQ - Brazil) rating.",
       ).optional(),
       djctqRatingReasons: z.array(
         z.enum([
@@ -2218,7 +2237,7 @@ const InputsSchema = z.object({
           "djctqFantasyViolence",
         ]),
       ).describe(
-        "Reasons that explain why the video received its DJCQT (Brazil) rating.",
+        "Reasons that explain why the video received its DJCTQ (Brazil) rating.",
       ).optional(),
       ecbmctRating: z.enum([
         "ecbmctUnspecified",
@@ -2232,7 +2251,7 @@ const InputsSchema = z.object({
         "ecbmct18plus",
         "ecbmctUnrated",
       ]).describe(
-        "Rating system in Turkey - Evaluation and Classification Board of the Ministry of Culture and Tourism",
+        "Rating system in Turkey - Evaluation and Classification Board of the Ministry of Culture and Tourism.",
       ).optional(),
       eefilmRating: z.enum([
         "eefilmUnspecified",
@@ -2297,7 +2316,7 @@ const InputsSchema = z.object({
         "fmocE",
         "fmocUnrated",
       ]).describe(
-        "This property has been deprecated. Use the contentDetails.contentRating.cncRating instead.",
+        "Deprecated: As of November 4, 2015, use `contentDetails.contentRating.cncRating` instead. The video's Centre national du cinéma et de l'image animée (French Ministry of Culture) rating.",
       ).optional(),
       fpbRating: z.enum([
         "fpbUnspecified",
@@ -2380,7 +2399,7 @@ const InputsSchema = z.object({
         "ifco18",
         "ifcoUnrated",
       ]).describe(
-        "The video's Irish Film Classification Office (IFCO - Ireland) rating. See the IFCO website for more information.",
+        "The video's Irish Film Classification Office (IFCO - Ireland) rating. See the [IFCO](https://www.ifco.ie/) website for more information.",
       ).optional(),
       ilfilmRating: z.enum([
         "ilfilmUnspecified",
@@ -2482,7 +2501,7 @@ const InputsSchema = z.object({
         "mcstC18",
         "mcstGPg",
         "mcstUnrated",
-      ]).describe("The video's rating system for Vietnam - MCST").optional(),
+      ]).describe("The video's rating system for Vietnam - MCST.").optional(),
       mdaRating: z.enum([
         "mdaUnspecified",
         "mdaG",
@@ -2493,7 +2512,7 @@ const InputsSchema = z.object({
         "mdaR21",
         "mdaUnrated",
       ]).describe(
-        "The video's rating from Singapore's Media Development Authority (MDA) and, specifically, it's Board of Film Censors (BFC).",
+        "The video's rating from Singapore's Media Development Authority (MDA) and, specifically, its Board of Film Censors (BFC).",
       ).optional(),
       medietilsynetRating: z.enum([
         "medietilsynetUnspecified",
@@ -2527,9 +2546,8 @@ const InputsSchema = z.object({
         "menaMpaaPg13",
         "menaMpaaR",
         "menaMpaaUnrated",
-      ]).describe(
-        "The rating system for MENA countries, a clone of MPAA. It is needed to prevent titles go live w/o additional QC check, since some of them can be inappropriate for the countries at all. See b/33408548 for more details.",
-      ).optional(),
+      ]).describe("The rating system for MENA countries, a clone of MPAA.")
+        .optional(),
       mibacRating: z.enum([
         "mibacUnspecified",
         "mibacT",
@@ -2581,7 +2599,7 @@ const InputsSchema = z.object({
         "The video's Motion Picture Association of America (MPAA) rating.",
       ).optional(),
       mpaatRating: z.enum(["mpaatUnspecified", "mpaatGb", "mpaatRb"]).describe(
-        "The rating system for trailer, DVD, and Ad in the US. See http://movielabs.com/md/ratings/v2.3/html/US_MPAAT_Ratings.html.",
+        "The rating system for trailer, DVD, and Ad in the US. See [US MPAAT Ratings](https://movielabs.com/md/ratings/v2.3/html/US_MPAAT_Ratings.html).",
       ).optional(),
       mtrcbRating: z.enum([
         "mtrcbUnspecified",
@@ -2625,8 +2643,9 @@ const InputsSchema = z.object({
         "nfrcD",
         "nfrcX",
         "nfrcUnrated",
-      ]).describe("The video's rating from the Bulgarian National Film Center.")
-        .optional(),
+      ]).describe(
+        "The video's rating from the [Bulgarian National Film Center](https://www.nfc.bg/).",
+      ).optional(),
       nfvcbRating: z.enum([
         "nfvcbUnspecified",
         "nfvcbG",
@@ -2649,7 +2668,7 @@ const InputsSchema = z.object({
         "nkclv18plus",
         "nkclvUnrated",
       ]).describe(
-        "The video's rating from the Nacionãlais Kino centrs (National Film Centre of Latvia).",
+        "The video's rating from the Nacionālais Kino centrs (National Film Centre of Latvia).",
       ).optional(),
       nmcRating: z.enum([
         "nmcUnspecified",
@@ -2795,22 +2814,22 @@ const InputsSchema = z.object({
         "A list of region codes that identify countries where the default policy do not apply.",
       ).optional(),
     }).describe(
-      "The countryRestriction object contains information about the countries where a video is (or is not) viewable.",
+      "The `countryRestriction` object contains information about the countries where a video is (or is not) viewable.",
     ).optional(),
     definition: z.enum(["sd", "hd"]).describe(
-      "The value of definition indicates whether the video is available in high definition or only in standard definition.",
+      "Indicates whether the video is available in high definition (`hd`) or only in standard definition (`sd`).",
     ).optional(),
     dimension: z.string().describe(
-      "The value of dimension indicates whether the video is available in 3D or in 2D.",
+      "Indicates whether the video is available in 3D or in 2D. Valid values are `2d` and `3d`.",
     ).optional(),
     duration: z.string().describe(
-      "The length of the video. The tag value is an ISO 8601 duration in the format PT#M#S, in which the letters PT indicate that the value specifies a period of time, and the letters M and S refer to length in minutes and seconds, respectively. The # characters preceding the M and S letters are both integers that specify the number of minutes (or seconds) of the video. For example, a value of PT15M51S indicates that the video is 15 minutes and 51 seconds long.",
+      "The length of the video. The value is an [ISO 8601](https://en.wikipedia.org/wiki/ISO_8601#Durations) duration. For a video at least one minute long and less than one hour long, the duration is formatted as `PT#M#S` (`PT` indicates a period of time, and `M` and `S` specify minutes and seconds; for example, `PT15M51S`). For videos at least one hour long, the format is `PT#H#M#S`. For videos at least one day long, the format is `P#DT#H#M#S` (or `P#D` for exact whole days). Live broadcasts with zero duration return `P0D`, and upcoming or active live premieres omit this property. The returned duration might differ slightly (for example, by 1 second) from the actual playback duration due to transcoding and encoding differences.",
     ).optional(),
     hasCustomThumbnail: z.boolean().describe(
       "Indicates whether the video uploader has provided a custom thumbnail image for the video. This property is only visible to the video uploader.",
     ).optional(),
     licensedContent: z.boolean().describe(
-      "The value of is_license_content indicates whether the video is licensed content.",
+      "Indicates whether the video represents licensed content, meaning that the content was uploaded to a channel linked to a YouTube content partner and then claimed by that partner.",
     ).optional(),
     projection: z.enum(["rectangular", "360"]).describe(
       "Specifies the projection format of the video.",
@@ -2823,10 +2842,10 @@ const InputsSchema = z.object({
         "A list of region codes that identify countries where the video is blocked. If this property is present and a country is not listed in its value, then the video is viewable in that country. If this property is present and contains an empty list, the video is viewable in all countries.",
       ).optional(),
     }).describe(
-      "The regionRestriction object contains information about the countries where a video is (or is not) viewable. The object will contain either the contentDetails.regionRestriction.allowed property or the contentDetails.regionRestriction.blocked property.",
+      "The `regionRestriction` object contains information about the countries where a video is (or is not) viewable. The object contains either `contentDetails.regionRestriction.allowed` or `contentDetails.regionRestriction.blocked`.",
     ).optional(),
   }).describe(
-    "The contentDetails object contains information about the video content, including the length of the video and its aspect ratio.",
+    "The `contentDetails` object contains information about the video content, including the length of the video and an indication of whether captions are available for the video.",
   ).optional(),
   fileDetails: z.object({
     audioStreams: z.array(z.object({
@@ -2839,7 +2858,7 @@ const InputsSchema = z.object({
       codec: z.string().describe("The audio codec that the stream uses.")
         .optional(),
       vendor: z.string().describe(
-        "A value that uniquely identifies a video vendor. Typically, the value is a four-letter vendor code.",
+        "A value that uniquely identifies an audio vendor. Typically, the value is a four-letter vendor code.",
       ).optional(),
     })).describe(
       "A list of audio streams contained in the uploaded video file. Each item in the list contains detailed metadata about an audio stream.",
@@ -2851,7 +2870,7 @@ const InputsSchema = z.object({
       "The uploaded video file's container format.",
     ).optional(),
     creationTime: z.string().describe(
-      "The date and time when the uploaded video file was created. The value is specified in ISO 8601 format. Currently, the following ISO 8601 formats are supported: - Date only: YYYY-MM-DD - Naive time: YYYY-MM-DDTHH:MM:SS - Time with timezone: YYYY-MM-DDTHH:MM:SS+HH:MM",
+      "The date and time when the uploaded video file was created. The value is specified in [ISO 8601](https://www.w3.org/TR/NOTE-datetime) format. The following ISO 8601 formats are supported: * Date only: `YYYY-MM-DD` * Naive time: `YYYY-MM-DDTHH:MM:SS` * Time with timezone: `YYYY-MM-DDTHH:MM:SS+HH:MM`",
     ).optional(),
     durationMs: z.string().describe(
       "The length of the uploaded video in milliseconds.",
@@ -2871,7 +2890,7 @@ const InputsSchema = z.object({
       "project",
       "other",
     ]).describe(
-      "The uploaded file's type as detected by YouTube's video processing engine. Currently, YouTube only processes video files, but this field is present whether a video file or another type of file was uploaded.",
+      "The uploaded file's type as detected by YouTube's video processing engine. YouTube only processes video files, though this field is present whether a video file or another type of file was uploaded.",
     ).optional(),
     videoStreams: z.array(z.object({
       aspectRatio: z.number().describe(
@@ -2901,20 +2920,20 @@ const InputsSchema = z.object({
         "A value that uniquely identifies a video vendor. Typically, the value is a four-letter vendor code.",
       ).optional(),
       widthPixels: z.number().int().describe(
-        "The encoded video content's width in pixels. You can calculate the video's encoding aspect ratio as width_pixels / height_pixels.",
+        "The encoded video content's width in pixels. You can calculate the video's encoding aspect ratio as `widthPixels` / `heightPixels`.",
       ).optional(),
     })).describe(
       "A list of video streams contained in the uploaded video file. Each item in the list contains detailed metadata about a video stream.",
     ).optional(),
   }).describe(
-    "The fileDetails object encapsulates information about the video file that was uploaded to YouTube, including the file's resolution, duration, audio and video codecs, stream bitrates, and more. This data can only be retrieved by the video owner.",
+    "The `fileDetails` object encapsulates information about the video file that was uploaded to YouTube, including the file's resolution, duration, audio and video codecs, stream bitrates, and more. This data can only be retrieved by the video owner. Full file details are returned only when `processingDetails.fileDetailsAvailability` is `available` (basic fields such as `fileName` and `fileSize` can still appear from upload metadata).",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube uses to uniquely identify the video.",
   ).optional(),
   liveStreamingDetails: z.object({
     activeLiveChatId: z.string().describe(
-      "The ID of the currently active live chat attached to this video. This field is filled only if the video is a currently live broadcast that has live chat. Once the broadcast transitions to complete this field will be removed and the live chat closed down. For persistent broadcasts that live chat id will no longer be tied to this video but rather to the new video being displayed at the persistent page.",
+      "The ID of the active live chat attached to this video. This field is populated only if the video is an active live broadcast with live chat enabled. Once the broadcast transitions to complete, this field is removed and the live chat closes. For persistent broadcasts, the live chat ID is no longer tied to this video, and instead moves to the new video displayed on the persistent page.",
     ).optional(),
     actualEndTime: z.string().describe(
       "The time that the broadcast actually ended. This value will not be available until the broadcast is over.",
@@ -2923,7 +2942,7 @@ const InputsSchema = z.object({
       "The time that the broadcast actually started. This value will not be available until the broadcast begins.",
     ).optional(),
     concurrentViewers: z.string().describe(
-      "The number of viewers watching the broadcast at the time of the request. This count includes co-viewers when multiple people watch together on a television screen. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended. The concurrent viewer counts that the YouTube Data API returns might differ from the processed, despammed concurrent viewer counts available through YouTube Analytics. Learn more about live streaming metrics in the [YouTube Help Center](https://support.google.com/youtube/answer/2853833).",
+      "The number of viewers watching the broadcast at the time of the request. This count includes co-viewers when multiple people watch together on a television screen. The property and its value are present if the broadcast has active viewers and the broadcast owner hasn't hidden the viewcount for the video. YouTube stops tracking concurrent viewers when a broadcast ends, so this property isn't present for archived videos of completed broadcasts. The concurrent viewer counts that the YouTube Data API returns might differ from the processed, despammed concurrent viewer counts available through YouTube Analytics. Learn more about live streaming metrics in the [YouTube Help Center](https://support.google.com/youtube/answer/2853833).",
     ).optional(),
     scheduledEndTime: z.string().describe(
       "The time that the broadcast is scheduled to end. If the value is empty or the property is not present, then the broadcast is scheduled to continue indefinitely.",
@@ -2932,7 +2951,7 @@ const InputsSchema = z.object({
       "The time that the broadcast is scheduled to begin.",
     ).optional(),
   }).describe(
-    "The liveStreamingDetails object contains metadata about a live video broadcast. The object will only be present in a video resource if the video is an upcoming, live, or completed live broadcast.",
+    "The `liveStreamingDetails` object contains metadata about a live video broadcast. The object is only present in a `video` resource if the video is an upcoming, live, or completed live broadcast.",
   ).optional(),
   localizations: z.record(
     z.string(),
@@ -2944,7 +2963,7 @@ const InputsSchema = z.object({
         .optional(),
     }),
   ).describe(
-    "The localizations object contains localized versions of the basic details about the video, such as its title and description.",
+    "The `localizations` object contains localized versions of the basic details about the video, such as its title and description. Each key is a [BCP-47](https://tools.ietf.org/html/bcp47) language code, and its value contains localized `title` and `description` properties. Setting non-empty `localizations` requires `snippet.defaultLanguage` (or an existing default language on update). On update, a non-empty `localizations` map replaces existing non-default localizations.",
   ).optional(),
   monetizationDetails: z.object({
     access: z.object({
@@ -2958,30 +2977,34 @@ const InputsSchema = z.object({
       "The value of access indicates whether the video can be monetized or not.",
     ).optional(),
   }).describe(
-    "The monetizationDetails object encapsulates information about the monetization status of the video.",
+    "The `monetizationDetails` object encapsulates information about the monetization status of the video.",
   ).optional(),
   paidProductPlacementDetails: z.object({
     hasPaidProductPlacement: z.boolean().describe(
-      "This boolean represents whether the video contains Paid Product Placement, Studio equivalent: https://screenshot.googleplex.com/4Me79DE6AfT2ktp.png",
+      "Set to `true` if the content uses paid product placement. Set to `false` if the content doesn't use paid product placement. Omitting the `paidProductPlacementDetails` object leaves the declaration unset on `videos.insert` and unchanged on `videos.update`; sending `paidProductPlacementDetails` without this property sets the declaration to `false`. Linking a `brandPartner` on insert or update automatically sets this property to `true`.",
     ).optional(),
   }).describe(
-    "Details about paid content, such as paid product placement, sponsorships or endorsement, contained in a YouTube video and a method to inform viewers of paid promotion. This data can only be retrieved by the video owner.",
+    "The `paidProductPlacementDetails` object contains information about paid product placement in the video.",
   ).optional(),
   player: z.object({
-    embedHeight: z.string().optional(),
-    embedHtml: z.string().describe(
-      "An  tag that embeds a player that will play the video.",
+    embedHeight: z.string().describe(
+      "The height of the embedded player returned in `player.embedHtml`. Returned only if the request specifies [`maxHeight`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_height) or [`maxWidth`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_width) in [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) and the video's aspect ratio is known.",
     ).optional(),
-    embedWidth: z.string().describe("The embed width").optional(),
+    embedHtml: z.string().describe(
+      "An `` tag that embeds a player that plays the video. * If the request specifies [`maxHeight`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_height) or [`maxWidth`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_width) in [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list), the embedded player scales proportionally to fit within those dimensions. * If the video's aspect ratio is unknown, the embedded player defaults to a 4:3 format.",
+    ).optional(),
+    embedWidth: z.string().describe(
+      "The width of the embedded player returned in `player.embedHtml`. Returned only if the request specifies [`maxHeight`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_height) or [`maxWidth`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#body.QUERY_PARAMETERS.max_width) in [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) and the video's aspect ratio is known.",
+    ).optional(),
   }).describe(
-    "The player object contains information that you would use to play the video in an embedded player.",
+    "The `player` object contains information that you would use to play the video in an embedded player.",
   ).optional(),
   processingDetails: z.object({
     editorSuggestionsAvailability: z.string().describe(
-      "This value indicates whether video editing suggestions, which might improve video quality or the playback experience, are available for the video. You can retrieve these suggestions by requesting the suggestions part in your videos.list() request.",
+      "Indicates whether video editing suggestions, which might improve video quality or the playback experience, are available for the video. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). You can retrieve these suggestions by requesting the `suggestions` part in your `videos.list` request.",
     ).optional(),
     fileDetailsAvailability: z.string().describe(
-      "This value indicates whether file details are available for the uploaded video. You can retrieve a video's file details by requesting the fileDetails part in your videos.list() request.",
+      "Indicates whether file details are available for the uploaded video. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). You can retrieve a video's file details by requesting the `fileDetails` part in your `videos.list` request.",
     ).optional(),
     processingFailureReason: z.enum([
       "uploadFailed",
@@ -2989,23 +3012,23 @@ const InputsSchema = z.object({
       "streamingFailed",
       "other",
     ]).describe(
-      "The reason that YouTube failed to process the video. This property will only have a value if the processingStatus property's value is failed.",
+      "The reason that YouTube failed to process the video. This property has a value only if the `processingStatus` property's value is `failed`.",
     ).optional(),
     processingIssuesAvailability: z.string().describe(
-      "This value indicates whether the video processing engine has generated suggestions that might improve YouTube's ability to process the the video, warnings that explain video processing problems, or errors that cause video processing problems. You can retrieve these suggestions by requesting the suggestions part in your videos.list() request.",
+      "Indicates whether the video processing engine has generated suggestions that might improve YouTube's ability to process the video, warnings that explain video processing problems, or errors that cause video processing problems. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). You can retrieve these suggestions by requesting the `suggestions` part in your `videos.list` request.",
     ).optional(),
     processingProgress: z.object({
       partsProcessed: z.string().describe(
-        "The number of parts of the video that YouTube has already processed. You can estimate the percentage of the video that YouTube has already processed by calculating: 100 * parts_processed / parts_total Note that since the estimated number of parts could increase without a corresponding increase in the number of parts that have already been processed, it is possible that the calculated progress could periodically decrease while YouTube processes a video.",
+        "The number of parts of the video that YouTube has already processed. You can estimate the percentage of the video that YouTube has already processed by calculating `100 * partsProcessed / partsTotal`. Since the estimated number of parts could increase without a corresponding increase in the number of parts that have already been processed, the calculated progress could periodically decrease while YouTube processes a video.",
       ).optional(),
       partsTotal: z.string().describe(
         "An estimate of the total number of parts that need to be processed for the video. The number may be updated with more precise estimates while YouTube processes the video.",
       ).optional(),
       timeLeftMs: z.string().describe(
-        "An estimate of the amount of time, in millseconds, that YouTube needs to finish processing the video.",
+        "An estimate of the amount of time, in milliseconds, that YouTube needs to finish processing the video.",
       ).optional(),
     }).describe(
-      "The processingProgress object contains information about the progress YouTube has made in processing the video. The values are really only relevant if the video's processing status is processing.",
+      "The `processingProgress` object contains information about the progress YouTube has made in processing the video. The values are relevant only if the video's processing status is `processing`.",
     ).optional(),
     processingStatus: z.enum([
       "processing",
@@ -3016,16 +3039,16 @@ const InputsSchema = z.object({
       "The video's processing status. This value indicates whether YouTube was able to process the video or if the video is still being processed.",
     ).optional(),
     tagSuggestionsAvailability: z.string().describe(
-      "This value indicates whether keyword (tag) suggestions are available for the video. Tags can be added to a video's metadata to make it easier for other users to find the video. You can retrieve these suggestions by requesting the suggestions part in your videos.list() request.",
+      "Indicates whether keyword (tag) suggestions are available for the video. Valid values are `available` and `inProgress` (omitted if `processingStatus` is `terminated`). Tags can be added to a video's metadata to make it easier for other users to find the video. You can retrieve these suggestions by requesting the `suggestions` part in your `videos.list` request.",
     ).optional(),
     thumbnailsAvailability: z.string().describe(
-      "This value indicates whether thumbnail images have been generated for the video.",
+      "Indicates whether thumbnail images have been generated for the video. Valid values are `available`, `inProgress`, and `notAvailable`.",
     ).optional(),
   }).describe(
-    "The processingDetails object encapsulates information about YouTube's progress in processing the uploaded video file. The properties in the object identify the current processing status and an estimate of the time remaining until YouTube finishes processing the video. This part also indicates whether different types of data or content, such as file details or thumbnail images, are available for the video. The processingProgress object is designed to be polled so that the video uploaded can track the progress that YouTube has made in processing the uploaded video file. This data can only be retrieved by the video owner.",
+    "The `processingDetails` object encapsulates information about YouTube's progress in processing the uploaded video file. The properties in the object identify the processing status and an estimate of the time remaining until YouTube finishes processing the video. This part also indicates whether different types of data or content, such as file details or thumbnail images, are available for the video. The `processingProgress` object is designed to be polled so that the video uploader can track the progress that YouTube has made in processing the uploaded video file. This data can only be retrieved by the video owner.",
   ).optional(),
   projectDetails: z.object({}).describe(
-    "The projectDetails object contains information about the project specific video metadata. b/157517979: This part was never populated after it was added. However, it sees non-zero traffic because there is generated client code in the wild that refers to it [1]. We keep this field and do NOT remove it because otherwise V3 would return an error when this part gets requested [2]. [1] https://developers.google.com/resources/api-libraries/documentation/youtube/v3/csharp/latest/classGoogle_1_1Apis_1_1YouTube_1_1v3_1_1Data_1_1VideoProjectDetails.html [2] http://google3/video/youtube/src/python/servers/data_api/common.py?l=1565-1569&rcl=344141677",
+    "Deprecated: This part is never populated. The `projectDetails` object contains information about the project specific video metadata.",
   ).optional(),
   recordingDetails: z.object({
     location: z.object({
@@ -3034,39 +3057,40 @@ const InputsSchema = z.object({
       ).optional(),
       latitude: z.number().describe("Latitude in degrees.").optional(),
       longitude: z.number().describe("Longitude in degrees.").optional(),
-    }).describe("The geolocation information associated with the video.")
-      .optional(),
+    }).describe(
+      "Deprecated: Effective June 1, 2017 (`latitude` and `longitude`) and July 9, 2018 (`altitude`). See the [June 1, 2017](https://developers.google.com/youtube/data/revision_history#release_notes_06_01_2017) and [July 9, 2018](https://developers.google.com/youtube/data/revision_history#release_notes_07_09_2018) deprecation announcements for details. This field is cleared on `videos.insert` and `videos.update` requests, though legacy coordinates (with `altitude` set to `0`) can still appear in `videos.list` responses. The geolocation information associated with the video.",
+    ).optional(),
     locationDescription: z.string().describe(
-      "The text description of the location where the video was recorded.",
+      "Deprecated: Effective June 1, 2017. See the [deprecation announcement](https://developers.google.com/youtube/data/revision_history#release_notes_06_01_2017) for details. This field is cleared on `videos.insert` and `videos.update` requests, though legacy values can still appear in `videos.list` responses. The text description of the location where the video was recorded.",
     ).optional(),
     recordingDate: z.string().describe(
       "The date and time when the video was recorded.",
     ).optional(),
   }).describe(
-    "The recordingDetails object encapsulates information about the location, date and address where the video was recorded.",
+    "The `recordingDetails` object encapsulates information about the location, date, and address where the video was recorded.",
   ).optional(),
   snippet: z.object({
     categoryId: z.string().describe(
-      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the video.",
+      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the video. You must set a value for this property if you call [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) and are updating the `snippet` part of a `video` resource.",
     ).optional(),
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that the video was uploaded to.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that the video was uploaded to. This value can change over time, such as when a video is reassigned to a different channel (for example, a topic channel or artist channel).",
     ).optional(),
     channelTitle: z.string().describe(
-      "Channel title for the channel that the video belongs to.",
+      "Output only. Channel title for the channel that the video belongs to.",
     ).optional(),
     defaultAudioLanguage: z.string().describe(
-      "The default_audio_language property specifies the language spoken in the video's default audio track.",
+      "The language spoken in the video's default audio track.",
     ).optional(),
     defaultLanguage: z.string().describe(
-      "The language of the videos's default snippet.",
+      "The language of the text in the `video` resource's `snippet.title` and `snippet.description` properties. This property is required when setting `localizations` on insert, or on update if the video doesn't already have a default language.",
     ).optional(),
     description: z.string().describe(
-      "The video's description. @mutable youtube.videos.insert youtube.videos.update",
+      "The video's description. The value has a maximum length of 5,000 characters and can contain any valid UTF-8 characters except ``. For URLs in the description to render as clickable links in YouTube UIs, the channel must meet platform-level requirements, such as channel verification or having Advanced Features enabled. You can create video chapters by including formatted timestamps (starting at `00:00`) in the description text.",
     ).optional(),
     liveBroadcastContent: z.enum(["none", "upcoming", "live", "completed"])
       .describe(
-        'Indicates if the video is an upcoming/active live broadcast. Or it\'s "none" if the video is not an upcoming/active live broadcast.',
+        "Output only. Indicates if the video is an upcoming or active live broadcast, or `none` if the video is not an upcoming or active live broadcast. For `video` resources, valid returned values are `live`, `none`, and `upcoming` (`completed` is not returned).",
       ).optional(),
     localized: z.object({
       description: z.string().describe(
@@ -3075,121 +3099,131 @@ const InputsSchema = z.object({
       title: z.string().describe("Localized version of the video's title.")
         .optional(),
     }).describe(
-      "Localized snippet selected with the hl parameter. If no such localization exists, this field is populated with the default snippet. (Read-only)",
+      "Output only. Localized snippet selected with the `hl` parameter, containing either a localized title and description or the default-language metadata. Localized text is returned if the `videos.list` request specifies a supported `hl` value and localization is available in that language. Otherwise, default-language metadata is returned. Use the `localizations` object to add, update, or delete localized metadata.",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time when the video was uploaded.",
     ).optional(),
     tags: z.array(z.string()).describe(
-      "A list of keyword tags associated with the video. Tags may contain spaces.",
+      "A list of keyword tags associated with the video. Tags can contain spaces. The value has a maximum total length of 500 characters, checked before filtering (each single-space separator between tags counts toward the limit, and tags containing spaces count as wrapped in quotation marks, adding 2 characters). Within the 500-character total limit, tags longer than 100 characters, single-character ASCII or Latin-1 tags, and duplicates are silently dropped without returning an error.",
     ).optional(),
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the video. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
+      "Output only. A map of thumbnail images associated with the video. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
     ).optional(),
     title: z.string().describe(
-      "The video's title. @mutable youtube.videos.insert youtube.videos.update",
+      "The video's title. The value has a maximum length of 100 characters and can contain any valid UTF-8 characters except ``. You must set a value for this property if you call [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) and are updating the `snippet` part of a `video` resource.",
     ).optional(),
   }).describe(
-    "The snippet object contains basic details about the video, such as its title, description, and category.",
+    "The `snippet` object contains basic details about the video, such as its title, description, and category.",
   ).optional(),
   statistics: z.object({
     commentCount: z.string().describe("The number of comments for the video.")
       .optional(),
     dislikeCount: z.string().describe(
-      "The number of users who have indicated that they disliked the video by giving it a negative rating.",
+      "The number of users who have indicated that they disliked the video by giving it a negative rating. The `statistics.dislikeCount` property was made private as of December 13, 2021. This property is included in an API response only if the API request is authenticated by the video owner. See the [revision history](https://developers.google.com/youtube/data/revision_history#release_notes_12_15_2021) for details.",
     ).optional(),
     favoriteCount: z.string().describe(
-      "The number of users who currently have the video marked as a favorite video.",
+      "Deprecated: Effective August 28, 2015, the property value is always `0`.",
     ).optional(),
     likeCount: z.string().describe(
       "The number of users who have indicated that they liked the video by giving it a positive rating.",
@@ -3197,14 +3231,14 @@ const InputsSchema = z.object({
     viewCount: z.string().describe(
       "The number of times the video has been viewed. For all video formats (long-form, Live, and Shorts), `viewCount` counts views the moment a video begins to play (includes autoplay, hold the pointer over, and click/tap to play). For all video formats (long-form, Live, and Shorts), `viewCount` includes co-views when multiple people watch together on a television screen.",
     ).optional(),
-  }).describe("The statistics object contains statistics about the video.")
+  }).describe("The `statistics` object contains statistics about the video.")
     .optional(),
   status: z.object({
     containsSyntheticMedia: z.boolean().describe(
-      "Indicates if the video contains altered or synthetic media.",
+      "In a [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) or [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) request, allows the channel owner to disclose that a video contains realistic **Altered or Synthetic** (A/S) content (echoed in write responses, not returned by [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list)). Learn more about [YouTube policies related to A/S content](https://blog.youtube/inside-youtube/our-approach-to-responsible-ai-innovation/). Examples of A/S content include videos that: * Make a real person appear to say or do something they didn't actually say or do * Alter footage of a real event or place * Generate a realistic-looking scene that did not actually occur",
     ).optional(),
     embeddable: z.boolean().describe(
-      "This value indicates if the video can be embedded on another website. @mutable youtube.videos.insert youtube.videos.update",
+      "Indicates if the video can be embedded on another website. Defaults to `true` on upload; if omitted in a `videos.update` request with `part` including `status`, resets to `false`. Even if uploader settings allow embedding, videos can still be blocked from playback in embedded players due to platform policies or third-party claims (such as Content ID).",
     ).optional(),
     failureReason: z.enum([
       "conversion",
@@ -3214,17 +3248,19 @@ const InputsSchema = z.object({
       "codec",
       "uploadAborted",
     ]).describe(
-      "This value explains why a video failed to upload. This property is only present if the `uploadStatus` property indicates that the upload failed.",
+      "Output only. This value explains why a video failed to upload. This property is only present if the `uploadStatus` property indicates that the upload failed.",
     ).optional(),
     license: z.enum(["youtube", "creativeCommon"]).describe(
-      "The video's license. @mutable youtube.videos.insert youtube.videos.update",
+      "The video's license.",
     ).optional(),
-    madeForKids: z.boolean().optional(),
+    madeForKids: z.boolean().describe(
+      'Output only. Indicates whether the video is designated as child-directed ("made for kids"). For example, this status can reflect `selfDeclaredMadeForKids`. See the [YouTube Help Center](https://support.google.com/youtube/answer/9527654) for details on setting audience designations.',
+    ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "The video's privacy status. In a `videos.insert` request, if you don't specify a value for this property, the uploaded video's privacy status defaults to `public`. Videos uploaded from unverified API projects are not restricted to private viewing mode.",
+      "The video's privacy status. In a [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) request, if you don't specify a value for this property, the uploaded video's privacy status defaults to `public`. Videos uploaded from unverified API projects are not restricted to private viewing mode.",
     ).optional(),
     publicStatsViewable: z.boolean().describe(
-      "This value indicates if the extended video statistics on the watch page can be viewed by everyone. Note that the view count, likes, etc will still be visible if this is disabled. @mutable youtube.videos.insert youtube.videos.update",
+      "Indicates if the extended video statistics on the watch page can be viewed by everyone. Defaults to `true` on upload; if omitted in a `videos.update` request with `part` including `status`, resets to `false`. Statistics such as view counts and ratings remain publicly visible even if this property is set to `false`.",
     ).optional(),
     publishAt: z.string().describe(
       "The date and time when the video is scheduled to publish. It can be set only if the privacy status of the video is private..",
@@ -3241,18 +3277,20 @@ const InputsSchema = z.object({
       "trademark",
       "legal",
     ]).describe(
-      "This value explains why YouTube rejected an uploaded video. This property is only present if the `uploadStatus` property indicates that the upload was rejected.",
+      "Output only. This value explains why YouTube rejected an uploaded video. This property is only present if the `uploadStatus` property indicates that the upload was rejected.",
     ).optional(),
-    selfDeclaredMadeForKids: z.boolean().optional(),
+    selfDeclaredMadeForKids: z.boolean().describe(
+      "In a [`videos.insert`](https://developers.google.com/youtube/data/reference/rest/v3/videos/insert) or [`videos.update`](https://developers.google.com/youtube/data/reference/rest/v3/videos/update) request, allows the channel owner to designate the video as child-directed. In a [`videos.list`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list) request, this property is returned only if the channel owner authorized the request.",
+    ).optional(),
     uploadStatus: z.enum([
       "uploaded",
       "processed",
       "failed",
       "rejected",
       "deleted",
-    ]).describe("The status of the uploaded video.").optional(),
+    ]).describe("Output only. The status of the uploaded video.").optional(),
   }).describe(
-    "The status object contains information about the video's uploading, processing, and privacy statuses.",
+    "The `status` object contains information about the video's uploading, processing, and privacy statuses.",
   ).optional(),
   suggestions: z.object({
     editorSuggestions: z.array(
@@ -3276,7 +3314,7 @@ const InputsSchema = z.object({
         "unsupportedSpatialAudioLayout",
       ]),
     ).describe(
-      "A list of errors that will prevent YouTube from successfully processing the uploaded video video. These errors indicate that, regardless of the video's current processing status, eventually, that status will almost certainly be failed.",
+      "A list of errors that will prevent YouTube from successfully processing the uploaded video. These errors indicate that, regardless of the video's `processingDetails.processingStatus` value, that status will almost certainly become `failed`.",
     ).optional(),
     processingHints: z.array(
       z.enum([
@@ -3306,11 +3344,11 @@ const InputsSchema = z.object({
         "problematicHdrLookupTable",
       ]),
     ).describe(
-      "A list of reasons why YouTube may have difficulty transcoding the uploaded video or that might result in an erroneous transcoding. These warnings are generated before YouTube actually processes the uploaded video file. In addition, they identify issues that are unlikely to cause the video processing to fail but that might cause problems such as sync issues, video artifacts, or a missing audio track.",
+      "A list of reasons why YouTube might have difficulty transcoding the uploaded video or that might result in an erroneous transcoding. These warnings are generated before YouTube processes the uploaded video file, and identify issues that don't necessarily indicate that video processing will fail, though they might cause problems such as sync issues, video artifacts, or a missing audio track.",
     ).optional(),
     tagSuggestions: z.array(z.object({
       categoryRestricts: z.array(z.string()).describe(
-        "A set of video categories for which the tag is relevant. You can use this information to display appropriate tag suggestions based on the video category that the video uploader associates with the video. By default, tag suggestions are relevant for all categories if there are no restricts defined for the keyword.",
+        "A set of category name strings (such as `MUSIC` or `GAMING`) for which the tag is relevant. You can use this information to display appropriate tag suggestions based on the video category that the video uploader associates with the video. By default, tag suggestions are relevant for all categories if there are no restricts defined for the keyword.",
       ).optional(),
       tag: z.string().describe("The keyword tag suggested for the video.")
         .optional(),
@@ -3318,35 +3356,35 @@ const InputsSchema = z.object({
       "A list of keyword tags that could be added to the video's metadata to increase the likelihood that users will locate your video when searching or browsing on YouTube.",
     ).optional(),
   }).describe(
-    "The suggestions object encapsulates suggestions that identify opportunities to improve the video quality or the metadata for the uploaded video. This data can only be retrieved by the video owner.",
+    "The `suggestions` object encapsulates suggestions that identify opportunities to improve the video quality or the metadata for the uploaded video. This data can only be retrieved by the video owner. The `suggestions` object is returned when processing issues, tag suggestions, or editor suggestions are available (`processingDetails.processingIssuesAvailability`, `processingDetails.tagSuggestionsAvailability`, or `processingDetails.editorSuggestionsAvailability` is `available`).",
   ).optional(),
   topicDetails: z.object({
     relevantTopicIds: z.array(z.string()).describe(
-      "Similar to topic_id, except that these topics are merely relevant to the video. These are topics that may be mentioned in, or appear in the video. You can retrieve information about each topic using Freebase Topic API.",
+      "Deprecated: Announced November 10, 2016, and supported until November 10, 2017. The API no longer returns values for this property; use `topicDetails.topicCategories` instead.",
     ).optional(),
     topicCategories: z.array(z.string()).describe(
       "A list of Wikipedia URLs that provide a high-level description of the video's content.",
     ).optional(),
     topicIds: z.array(z.string()).describe(
-      "A list of Freebase topic IDs that are centrally associated with the video. These are topics that are centrally featured in the video, and it can be said that the video is mainly about each of these. You can retrieve information about each topic using the Freebase Topic API.",
+      "Deprecated: Announced November 10, 2016; the API stopped returning values for this property after February 10, 2017. Use `topicDetails.topicCategories` instead.",
     ).optional(),
   }).describe(
-    "The topicDetails object encapsulates information about [Freebase](http://www.freebase.com) topics associated with the video.",
+    "The `topicDetails` object encapsulates information about topics associated with the video.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. Note that not all parts contain properties that can be set when inserting or updating a video. For example, the statistics object encapsulates statistics that YouTube calculates for a video and does not contain values that you can set or modify. If the parameter value specifies a part that does not contain mutable values, that part will still be included in the API response.",
+    "Required. Serves two purposes in this operation: it identifies the properties that the write operation sets as well as the properties that the API response includes. Accepted values are `brandPartner`, `contentDetails`, `id`, `liveStreamingDetails`, `localizations`, `paidProductPlacementDetails`, `player`, `recordingDetails`, `snippet`, `statistics`, and `status`. Parts that don't contain writable values (such as `statistics`) are still included in the API response when specified. Passing `fileDetails`, `processingDetails`, `suggestions`, or `topicDetails` returns `400 unexpectedPart`.",
   ).optional(),
   autoLevels: z.string().describe(
     "Should auto-levels be applied to the upload.",
   ).optional(),
   notifySubscribers: z.string().describe(
-    "Notify the channel subscribers about the new video. As default, the notification is enabled.",
+    "Indicates whether YouTube should notify channel subscribers about the new video. Set to `true` (default) to notify subscribers, or `false` to suppress notifications.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter can only be used in a properly authorized request and is intended exclusively for YouTube content partners. You must also specify `onBehalfOfContentOwnerChannel` when using this parameter with `videos.insert`. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Specifies the YouTube channel ID of the channel to which a video is being added. This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication) and is intended exclusively for YouTube content partners. This parameter is required when `onBehalfOfContentOwner` is set, and can only be used in conjunction with that parameter. The request must be authorized using a CMS account linked to the content owner specified by `onBehalfOfContentOwner`, and the channel specified by `onBehalfOfContentOwnerChannel` must also be linked to that content owner.",
   ).optional(),
   stabilize: z.string().describe("Should stabilize be applied to the upload.")
     .optional(),
@@ -3378,7 +3416,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Videos. Registered at `@swamp/gcp/youtube/videos`. */
 export const model = {
   type: "@swamp/gcp/youtube/videos",
-  version: "2026.11.25.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3575,12 +3613,17 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "A *video* resource represents a YouTube video.",
+      description: "A `video` resource represents a YouTube video.",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -3923,33 +3966,37 @@ export const model = {
       description: "List videos resources",
       arguments: z.object({
         chart: z.string().describe(
-          "Return the videos that are in the specified chart.",
+          "Identifies the chart that you want to retrieve. Specify exactly one of `chart`, `id`, or `myRating`. Set to `mostPopular` to return the most popular videos for the specified `regionCode` and `videoCategoryId`.",
         ).optional(),
         hl: z.string().describe(
-          'Stands for "host language". Specifies the localization language of the metadata to be filled into snippet.localized. The field is filled with the default metadata if there is no localization in the specified language. The parameter value must be a language code included in the list returned by the i18nLanguages.list method (e.g. en_US, es_MX).',
+          "Specifies the localization language for metadata in `snippet.localized`. The value must be a language code from [`i18nLanguages.list`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list) (for example, `en-GB` or `es-419`; see [`i18nLanguages`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages)). Falls back to default-language metadata if no localization exists.",
         ).optional(),
-        id: z.string().describe("Return videos with the given ids.").optional(),
-        maxHeight: z.number().optional(),
+        id: z.string().describe(
+          "Specifies a comma-separated list of YouTube video IDs (up to 50 IDs per request). Specify exactly one of `chart`, `id`, or `myRating`. Invalid or inaccessible video IDs are omitted from `items`.",
+        ).optional(),
+        maxHeight: z.number().describe(
+          "Specifies the maximum height in pixels of the embedded player returned in the `player.embedHtml` property. Acceptable values are 72 to 8192, inclusive. If both `maxWidth` and `maxHeight` are specified, the embedded player might be shorter than `maxHeight` to preserve the video's aspect ratio.",
+        ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set. *Note:* This parameter is supported for use in conjunction with the [`myRating`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#myRating) and [`chart`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#chart) parameters, but it is not supported for use in conjunction with the [`id`](https://developers.google.com/youtube/data/reference/rest/v3/videos/list#id) parameter.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `1` to `50`, inclusive. The default value is `5`. Supported with `myRating` and `chart`; ignored when using `id`.",
         ).optional(),
         maxWidth: z.number().describe(
-          "Return the player with maximum height specified in",
+          "Specifies the maximum width in pixels of the embedded player returned in the `player.embedHtml` property. Acceptable values are 72 to 8192, inclusive. If both `maxWidth` and `maxHeight` are specified, the embedded player might be narrower than `maxWidth` to preserve the video's aspect ratio.",
         ).optional(),
         myRating: z.string().describe(
-          "Return videos liked/disliked by the authenticated user. Does not support RateType.RATED_TYPE_NONE.",
+          "Returns videos rated `like` or `dislike` by the authenticated user. Specify exactly one of `chart`, `id`, or `myRating`. Requires OAuth 2.0 authorization. Setting this parameter to `none` skips the rating lookup and returns an empty `items` list. Pagination stops at 1,000 videos even if `pageInfo.totalResults` is higher.",
         ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "Indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter can only be used in a properly authorized request and is intended exclusively for YouTube content partners. It allows content owners that own and manage multiple YouTube channels to authenticate once and access their video and channel data without providing separate authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more video resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in a video resource, the snippet property contains the channelId, title, description, tags, and categoryId properties. As such, if you set *part=snippet*, the API response will contain all of those properties.",
+          "Required. Specifies a comma-separated list of one or more `video` resource properties that the API response includes. Valid values are `brandPartner`, `contentDetails`, `fileDetails`, `id`, `liveStreamingDetails`, `localizations`, `paidProductPlacementDetails`, `player`, `processingDetails`, `recordingDetails`, `snippet`, `statistics`, `status`, `suggestions`, and `topicDetails`.",
         ).optional(),
         regionCode: z.string().describe(
-          "Use a chart that is specific to the specified region",
+          'Instructs the API to return a chart specific to the specified ISO 3166-1 alpha-2 country code. Use only with `chart`; the default value is `"US"`.',
         ).optional(),
         videoCategoryId: z.string().describe(
-          "Use chart that is specific to the specified video category",
+          'Identifies the [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories) for which the chart should be retrieved. Use only with `chart`; the default value is `"0"`, which doesn\'t restrict the chart to a category.',
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

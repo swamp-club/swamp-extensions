@@ -182,8 +182,74 @@ const GlobalArgsSchema = z.object({
       "The Y coordinate of the upper left corner of the cropping area in the background image. This is a value in the closed range of 0 to 1. This value represents the vertical distance from the top side of the entire image to the top side of the cropping area divided by the height of the entire image.",
     ).optional(),
   }).describe(
-    "An image file and cropping parameters from which a background image for this shared drive is set. This is a write only field; it can only be set on `drive.drives.update` requests that don't set `themeId`. When specified, all fields of the `backgroundImageFile` must be set.",
+    "An image file and cropping parameters from which a background image for a shared drive is set.",
   ).optional(),
+  capabilities: z.object({
+    canAddChildren: z.boolean().describe(
+      "Output only. Whether the current user can add children to folders in this shared drive.",
+    ).optional(),
+    canChangeCopyRequiresWriterPermissionRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change the `copyRequiresWriterPermission` restriction of this shared drive.",
+    ).optional(),
+    canChangeDomainUsersOnlyRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change the `domainUsersOnly` restriction of this shared drive.",
+    ).optional(),
+    canChangeDownloadRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change organizer-applied download restrictions of this shared drive.",
+    ).optional(),
+    canChangeDriveBackground: z.boolean().describe(
+      "Output only. Whether the current user can change the background of this shared drive.",
+    ).optional(),
+    canChangeDriveMembersOnlyRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change the `driveMembersOnly` restriction of this shared drive.",
+    ).optional(),
+    canChangeSharingFoldersRequiresOrganizerPermissionRestriction: z.boolean()
+      .describe(
+        "Output only. Whether the current user can change the `sharingFoldersRequiresOrganizerPermission` restriction of this shared drive.",
+      ).optional(),
+    canComment: z.boolean().describe(
+      "Output only. Whether the current user can comment on files in this shared drive.",
+    ).optional(),
+    canCopy: z.boolean().describe(
+      "Output only. Whether the current user can copy files in this shared drive.",
+    ).optional(),
+    canDeleteChildren: z.boolean().describe(
+      "Output only. Whether the current user can delete children from folders in this shared drive.",
+    ).optional(),
+    canDeleteDrive: z.boolean().describe(
+      "Output only. Whether the current user can delete this shared drive. Attempting to delete the shared drive may still fail if there are untrashed items inside the shared drive.",
+    ).optional(),
+    canDownload: z.boolean().describe(
+      "Output only. Whether the current user can download files in this shared drive.",
+    ).optional(),
+    canEdit: z.boolean().describe(
+      "Output only. Whether the current user can edit files in this shared drive",
+    ).optional(),
+    canListChildren: z.boolean().describe(
+      "Output only. Whether the current user can list the children of folders in this shared drive.",
+    ).optional(),
+    canManageMembers: z.boolean().describe(
+      "Output only. Whether the current user can add members to this shared drive or remove them or change their role.",
+    ).optional(),
+    canReadRevisions: z.boolean().describe(
+      "Output only. Whether the current user can read the revisions resource of files in this shared drive.",
+    ).optional(),
+    canRename: z.boolean().describe(
+      "Output only. Whether the current user can rename files or folders in this shared drive.",
+    ).optional(),
+    canRenameDrive: z.boolean().describe(
+      "Output only. Whether the current user can rename this shared drive.",
+    ).optional(),
+    canResetDriveRestrictions: z.boolean().describe(
+      "Output only. Whether the current user can reset the shared drive restrictions to defaults.",
+    ).optional(),
+    canShare: z.boolean().describe(
+      "Output only. Whether the current user can share files or folders in this shared drive.",
+    ).optional(),
+    canTrashChildren: z.boolean().describe(
+      "Output only. Whether the current user can trash children from folders in this shared drive.",
+    ).optional(),
+  }).describe("Capabilities a user has on a shared drive.").optional(),
   colorRgb: z.string().describe(
     "The color of this shared drive as an RGB hex string. It can only be set on a `drive.drives.update` request that does not set `themeId`.",
   ).optional(),
@@ -220,7 +286,7 @@ const GlobalArgsSchema = z.object({
       "If true, only users with the organizer role can share folders. If false, users with either the organizer role or the file organizer role can share folders.",
     ).optional(),
   }).describe(
-    "A set of restrictions that apply to this shared drive or items inside this shared drive. Note that restrictions can't be set when creating a shared drive. To add a restriction, first create a shared drive and then use `drives.update` to add restrictions.",
+    "A set of restrictions that apply to a shared drive or items inside a shared drive.",
   ).optional(),
   themeId: z.string().describe(
     "The ID of the theme from which the background image and color will be set. The set of possible `driveThemes` can be retrieved from a `drive.about.get` response. When not specified on a `drive.drives.create` request, a random theme is chosen from which the background image and color are set. This is a write-only field; it can only be set on requests that don't set `colorRgb` or `backgroundImageFile`.",
@@ -308,8 +374,74 @@ const InputsSchema = z.object({
       "The Y coordinate of the upper left corner of the cropping area in the background image. This is a value in the closed range of 0 to 1. This value represents the vertical distance from the top side of the entire image to the top side of the cropping area divided by the height of the entire image.",
     ).optional(),
   }).describe(
-    "An image file and cropping parameters from which a background image for this shared drive is set. This is a write only field; it can only be set on `drive.drives.update` requests that don't set `themeId`. When specified, all fields of the `backgroundImageFile` must be set.",
+    "An image file and cropping parameters from which a background image for a shared drive is set.",
   ).optional(),
+  capabilities: z.object({
+    canAddChildren: z.boolean().describe(
+      "Output only. Whether the current user can add children to folders in this shared drive.",
+    ).optional(),
+    canChangeCopyRequiresWriterPermissionRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change the `copyRequiresWriterPermission` restriction of this shared drive.",
+    ).optional(),
+    canChangeDomainUsersOnlyRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change the `domainUsersOnly` restriction of this shared drive.",
+    ).optional(),
+    canChangeDownloadRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change organizer-applied download restrictions of this shared drive.",
+    ).optional(),
+    canChangeDriveBackground: z.boolean().describe(
+      "Output only. Whether the current user can change the background of this shared drive.",
+    ).optional(),
+    canChangeDriveMembersOnlyRestriction: z.boolean().describe(
+      "Output only. Whether the current user can change the `driveMembersOnly` restriction of this shared drive.",
+    ).optional(),
+    canChangeSharingFoldersRequiresOrganizerPermissionRestriction: z.boolean()
+      .describe(
+        "Output only. Whether the current user can change the `sharingFoldersRequiresOrganizerPermission` restriction of this shared drive.",
+      ).optional(),
+    canComment: z.boolean().describe(
+      "Output only. Whether the current user can comment on files in this shared drive.",
+    ).optional(),
+    canCopy: z.boolean().describe(
+      "Output only. Whether the current user can copy files in this shared drive.",
+    ).optional(),
+    canDeleteChildren: z.boolean().describe(
+      "Output only. Whether the current user can delete children from folders in this shared drive.",
+    ).optional(),
+    canDeleteDrive: z.boolean().describe(
+      "Output only. Whether the current user can delete this shared drive. Attempting to delete the shared drive may still fail if there are untrashed items inside the shared drive.",
+    ).optional(),
+    canDownload: z.boolean().describe(
+      "Output only. Whether the current user can download files in this shared drive.",
+    ).optional(),
+    canEdit: z.boolean().describe(
+      "Output only. Whether the current user can edit files in this shared drive",
+    ).optional(),
+    canListChildren: z.boolean().describe(
+      "Output only. Whether the current user can list the children of folders in this shared drive.",
+    ).optional(),
+    canManageMembers: z.boolean().describe(
+      "Output only. Whether the current user can add members to this shared drive or remove them or change their role.",
+    ).optional(),
+    canReadRevisions: z.boolean().describe(
+      "Output only. Whether the current user can read the revisions resource of files in this shared drive.",
+    ).optional(),
+    canRename: z.boolean().describe(
+      "Output only. Whether the current user can rename files or folders in this shared drive.",
+    ).optional(),
+    canRenameDrive: z.boolean().describe(
+      "Output only. Whether the current user can rename this shared drive.",
+    ).optional(),
+    canResetDriveRestrictions: z.boolean().describe(
+      "Output only. Whether the current user can reset the shared drive restrictions to defaults.",
+    ).optional(),
+    canShare: z.boolean().describe(
+      "Output only. Whether the current user can share files or folders in this shared drive.",
+    ).optional(),
+    canTrashChildren: z.boolean().describe(
+      "Output only. Whether the current user can trash children from folders in this shared drive.",
+    ).optional(),
+  }).describe("Capabilities a user has on a shared drive.").optional(),
   colorRgb: z.string().describe(
     "The color of this shared drive as an RGB hex string. It can only be set on a `drive.drives.update` request that does not set `themeId`.",
   ).optional(),
@@ -346,7 +478,7 @@ const InputsSchema = z.object({
       "If true, only users with the organizer role can share folders. If false, users with either the organizer role or the file organizer role can share folders.",
     ).optional(),
   }).describe(
-    "A set of restrictions that apply to this shared drive or items inside this shared drive. Note that restrictions can't be set when creating a shared drive. To add a restriction, first create a shared drive and then use `drives.update` to add restrictions.",
+    "A set of restrictions that apply to a shared drive or items inside a shared drive.",
   ).optional(),
   themeId: z.string().describe(
     "The ID of the theme from which the background image and color will be set. The set of possible `driveThemes` can be retrieved from a `drive.about.get` response. When not specified on a `drive.drives.create` request, a random theme is chosen from which the background image and color are set. This is a write-only field; it can only be set on requests that don't set `colorRgb` or `backgroundImageFile`.",
@@ -385,7 +517,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Drive Drives. Registered at `@swamp/gcp/drive/drives`. */
 export const model = {
   type: "@swamp/gcp/drive/drives",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -582,6 +714,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Added: capabilities",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -617,6 +754,9 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g["backgroundImageFile"] !== undefined) {
           body["backgroundImageFile"] = g["backgroundImageFile"];
+        }
+        if (g["capabilities"] !== undefined) {
+          body["capabilities"] = g["capabilities"];
         }
         if (g["colorRgb"] !== undefined) body["colorRgb"] = g["colorRgb"];
         if (g["createdTime"] !== undefined) {
@@ -726,6 +866,9 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g["backgroundImageFile"] !== undefined) {
           body["backgroundImageFile"] = g["backgroundImageFile"];
+        }
+        if (g["capabilities"] !== undefined) {
+          body["capabilities"] = g["capabilities"];
         }
         if (g["colorRgb"] !== undefined) body["colorRgb"] = g["colorRgb"];
         if (g["createdTime"] !== undefined) {

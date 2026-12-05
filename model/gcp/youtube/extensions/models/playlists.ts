@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data Playlists.
  *
- * A *playlist* resource represents a YouTube playlist. A playlist is a collection of videos that can be viewed sequentially and shared with other users. A playlist can contain up to 200 videos, and YouTube does not limit the number of playlists that each user creates. By default, playlists are publicly visible to other users, but playlists can be public or private. YouTube also uses playlists to identify special collections of videos for a channel, such as: * uploaded videos * favorite videos * positively rated (liked) videos * watch history * watch later To be more specific, these lists are associated with a channel, which is a collection of a person, group, or company's videos, playlists, and other YouTube information. You can retrieve the playlist IDs for each of these lists from the [`channel resource`](https://developers.google.com/youtube/data/reference/rest/v3/channels) for a given channel. You can then use the [`playlistItems.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/list) method to retrieve any of those lists. You can also add or remove items from those lists by calling the [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) and [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) methods.
+ * A `playlist` resource represents a YouTube playlist. A playlist is a collection of videos that can be viewed sequentially and shared with other users. Playlists can be `public`, `private`, or `unlisted`; playlists created with the API default to `private`. YouTube also uses playlists to identify special collections of videos for a channel, such as uploaded videos and positively rated (liked) videos. These lists are associated with a channel, and you can retrieve their playlist IDs from the [channel resource](https://developers.google.com/youtube/data/reference/rest/v3/channels). You can call [`playlistItems.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/list) to retrieve any of those lists, and [`playlistItems.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/insert) or [`playlistItems.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistItems/delete) to add or remove items from supported lists.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -171,56 +171,44 @@ const GlobalArgsSchema = z.object({
   apiEndpoint: z.string().describe(
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
-  contentDetails: z.object({
-    itemCount: z.number().int().describe(
-      "The number of videos in the playlist.",
-    ).optional(),
-  }).describe(
-    "The contentDetails object contains information like video count.",
-  ).optional(),
   id: z.string().describe(
     "The ID that YouTube uses to uniquely identify the playlist.",
   ).optional(),
   localizations: z.record(
     z.string(),
     z.object({
-      description: z.string().describe(
-        "The localized strings for playlist's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for playlist's title.")
+      description: z.string().describe("The localized playlist description.")
         .optional(),
+      title: z.string().describe("The localized playlist title.").optional(),
     }),
-  ).describe("Localizations for different languages").optional(),
-  player: z.object({
-    embedHtml: z.string().describe(
-      "An  tag that embeds a player that will play the playlist.",
-    ).optional(),
-  }).describe(
-    "The player object contains information that you would use to play the playlist in an embedded player.",
+  ).describe(
+    "The `localizations` object encapsulates translations of the playlist's metadata. Each map key is a [BCP-47](https://www.rfc-editor.org/info/bcp47/) language code identifying the language of the localized title and description. Read responses include this object only when the playlist has a `defaultLanguage` or translations set.",
   ).optional(),
   snippet: z.object({
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that published the playlist.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that published the playlist.",
     ).optional(),
     channelTitle: z.string().describe(
-      "The channel title of the channel that the video belongs to.",
+      "Output only. The channel title of the channel that the playlist belongs to.",
     ).optional(),
     defaultLanguage: z.string().describe(
-      "The language of the playlist's default title and description.",
+      "The language of the text in the `playlist` resource's `snippet.title` and `snippet.description` properties, specified as a [BCP-47](https://www.rfc-editor.org/info/bcp47/) language code. Required whenever `localizations` is included in the `part` parameter on `playlists.insert` and `playlists.update` requests.",
     ).optional(),
-    description: z.string().describe("The playlist's description.").optional(),
+    description: z.string().describe(
+      "The playlist's description. The description can be up to 5,000 characters long and can't contain HTML tags.",
+    ).optional(),
     localized: z.object({
-      description: z.string().describe(
-        "The localized strings for playlist's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for playlist's title.")
+      description: z.string().describe("The localized playlist description.")
         .optional(),
-    }).describe("Localized title and description, read-only.").optional(),
+      title: z.string().describe("The localized playlist title.").optional(),
+    }).describe(
+      "Output only. Contains either a localized title and description for the playlist or the title and description in the playlist's default language. Localized text is returned when a [`playlists.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list) request specifies the `hl` parameter and localized text is available in that language. Otherwise, metadata for the default language is returned. Use the `localizations` object to add, update, or delete localized metadata.",
+    ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the playlist was created.",
     ).optional(),
     tags: z.array(z.string()).describe(
-      "Keyword tags associated with the playlist.",
+      "Deprecated: Keyword tags associated with the playlist. YouTube no longer supports playlist keyword tags.",
     ).optional(),
     thumbnailVideoId: z.string().describe(
       "Note: if the playlist has a custom thumbnail, this field will not be populated. The video id selected by the user that will be used as the thumbnail of this playlist. This field defaults to the first publicly viewable video in the playlist, if: 1. The user has never selected a video to be the thumbnail of the playlist. 2. The user selects a video to be the thumbnail, and then removes that video from the playlist. 3. The user selects a non-owned video to be the thumbnail, but that video becomes private, or gets deleted.",
@@ -228,117 +216,130 @@ const GlobalArgsSchema = z.object({
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the playlist. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
+      "Output only. A map of thumbnail images associated with the playlist. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
     ).optional(),
-    title: z.string().describe("The playlist's title.").optional(),
+    title: z.string().describe(
+      "The playlist's title. The title must be 1 to 150 characters long and can't contain HTML tags.",
+    ).optional(),
   }).describe(
-    "The snippet object contains basic details about the playlist, such as its title and description.",
+    "The `snippet` object contains basic details about the playlist, such as its title and description.",
   ).optional(),
   status: z.object({
     podcastStatus: z.enum(["enabled", "disabled"]).describe(
-      "The playlist's podcast status.",
+      "The playlist's podcast status. When set to `enabled`, the playlist is marked as a podcast show. This property is writable only in [`playlists.update`](https://developers.google.com/youtube/data/reference/rest/v3/playlists/update) requests. Before setting `podcastStatus` to `enabled`, the playlist must have a square [playlist image](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/insert) (aspect ratio within 5% of 1:1), or the API returns `400 failedPrecondition`.",
     ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "The playlist's privacy status.",
+      "The playlist's privacy status. Defaults to `private` when omitted in a `playlists.insert` request.",
     ).optional(),
-  }).describe("The status object contains status information for the playlist.")
-    .optional(),
+  }).describe(
+    "The `status` object contains status information for the playlist.",
+  ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include.",
+    "Required. Identifies the `playlist` resource properties that the write operation sets as well as the properties that the API response includes. Valid values are `contentDetails`, `id`, `localizations`, `player`, `snippet`, and `status`. You must include `snippet` and any other writable part (`status` or `localizations`) provided in the request body.",
   ),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and act on behalf of linked channels. You must also specify `onBehalfOfContentOwnerChannel` when using this parameter.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of the channel for which the playlist is being created. This parameter is required when `onBehalfOfContentOwner` is specified, and can only be used together with it. Both the authenticating CMS account and the specified channel must be linked to the content owner identified by `onBehalfOfContentOwner`.",
   ).optional(),
 });
 
@@ -430,56 +431,44 @@ const InputsSchema = z.object({
   scopes: z.string().optional(),
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
-  contentDetails: z.object({
-    itemCount: z.number().int().describe(
-      "The number of videos in the playlist.",
-    ).optional(),
-  }).describe(
-    "The contentDetails object contains information like video count.",
-  ).optional(),
   id: z.string().describe(
     "The ID that YouTube uses to uniquely identify the playlist.",
   ).optional(),
   localizations: z.record(
     z.string(),
     z.object({
-      description: z.string().describe(
-        "The localized strings for playlist's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for playlist's title.")
+      description: z.string().describe("The localized playlist description.")
         .optional(),
+      title: z.string().describe("The localized playlist title.").optional(),
     }),
-  ).describe("Localizations for different languages").optional(),
-  player: z.object({
-    embedHtml: z.string().describe(
-      "An  tag that embeds a player that will play the playlist.",
-    ).optional(),
-  }).describe(
-    "The player object contains information that you would use to play the playlist in an embedded player.",
+  ).describe(
+    "The `localizations` object encapsulates translations of the playlist's metadata. Each map key is a [BCP-47](https://www.rfc-editor.org/info/bcp47/) language code identifying the language of the localized title and description. Read responses include this object only when the playlist has a `defaultLanguage` or translations set.",
   ).optional(),
   snippet: z.object({
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that published the playlist.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that published the playlist.",
     ).optional(),
     channelTitle: z.string().describe(
-      "The channel title of the channel that the video belongs to.",
+      "Output only. The channel title of the channel that the playlist belongs to.",
     ).optional(),
     defaultLanguage: z.string().describe(
-      "The language of the playlist's default title and description.",
+      "The language of the text in the `playlist` resource's `snippet.title` and `snippet.description` properties, specified as a [BCP-47](https://www.rfc-editor.org/info/bcp47/) language code. Required whenever `localizations` is included in the `part` parameter on `playlists.insert` and `playlists.update` requests.",
     ).optional(),
-    description: z.string().describe("The playlist's description.").optional(),
+    description: z.string().describe(
+      "The playlist's description. The description can be up to 5,000 characters long and can't contain HTML tags.",
+    ).optional(),
     localized: z.object({
-      description: z.string().describe(
-        "The localized strings for playlist's description.",
-      ).optional(),
-      title: z.string().describe("The localized strings for playlist's title.")
+      description: z.string().describe("The localized playlist description.")
         .optional(),
-    }).describe("Localized title and description, read-only.").optional(),
+      title: z.string().describe("The localized playlist title.").optional(),
+    }).describe(
+      "Output only. Contains either a localized title and description for the playlist or the title and description in the playlist's default language. Localized text is returned when a [`playlists.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlists/list) request specifies the `hl` parameter and localized text is available in that language. Otherwise, metadata for the default language is returned. Use the `localizations` object to add, update, or delete localized metadata.",
+    ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the playlist was created.",
     ).optional(),
     tags: z.array(z.string()).describe(
-      "Keyword tags associated with the playlist.",
+      "Deprecated: Keyword tags associated with the playlist. YouTube no longer supports playlist keyword tags.",
     ).optional(),
     thumbnailVideoId: z.string().describe(
       "Note: if the playlist has a custom thumbnail, this field will not be populated. The video id selected by the user that will be used as the thumbnail of this playlist. This field defaults to the first publicly viewable video in the playlist, if: 1. The user has never selected a video to be the thumbnail of the playlist. 2. The user selects a video to be the thumbnail, and then removes that video from the playlist. 3. The user selects a non-owned video to be the thumbnail, but that video becomes private, or gets deleted.",
@@ -487,117 +476,130 @@ const InputsSchema = z.object({
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the playlist. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
+      "Output only. A map of thumbnail images associated with the playlist. For each object in the map, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
     ).optional(),
-    title: z.string().describe("The playlist's title.").optional(),
+    title: z.string().describe(
+      "The playlist's title. The title must be 1 to 150 characters long and can't contain HTML tags.",
+    ).optional(),
   }).describe(
-    "The snippet object contains basic details about the playlist, such as its title and description.",
+    "The `snippet` object contains basic details about the playlist, such as its title and description.",
   ).optional(),
   status: z.object({
     podcastStatus: z.enum(["enabled", "disabled"]).describe(
-      "The playlist's podcast status.",
+      "The playlist's podcast status. When set to `enabled`, the playlist is marked as a podcast show. This property is writable only in [`playlists.update`](https://developers.google.com/youtube/data/reference/rest/v3/playlists/update) requests. Before setting `podcastStatus` to `enabled`, the playlist must have a square [playlist image](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/insert) (aspect ratio within 5% of 1:1), or the API returns `400 failedPrecondition`.",
     ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "The playlist's privacy status.",
+      "The playlist's privacy status. Defaults to `private` when omitted in a `playlists.insert` request.",
     ).optional(),
-  }).describe("The status object contains status information for the playlist.")
-    .optional(),
+  }).describe(
+    "The `status` object contains status information for the playlist.",
+  ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include.",
+    "Required. Identifies the `playlist` resource properties that the write operation sets as well as the properties that the API response includes. Valid values are `contentDetails`, `id`, `localizations`, `player`, `snippet`, and `status`. You must include `snippet` and any other writable part (`status` or `localizations`) provided in the request body.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and act on behalf of linked channels. You must also specify `onBehalfOfContentOwnerChannel` when using this parameter.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of the channel for which the playlist is being created. This parameter is required when `onBehalfOfContentOwner` is specified, and can only be used together with it. Both the authenticating CMS account and the specified channel must be linked to the content owner identified by `onBehalfOfContentOwner`.",
   ).optional(),
 });
 
@@ -627,7 +629,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Playlists. Registered at `@swamp/gcp/youtube/playlists`. */
 export const model = {
   type: "@swamp/gcp/youtube/playlists",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -789,13 +791,22 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Removed: contentDetails, player",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { contentDetails: _contentDetails, player: _player, ...rest } =
+          old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *playlist* resource represents a YouTube playlist. A playlist is a collecti...",
+        "A `playlist` resource represents a YouTube playlist. A playlist is a collecti...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -814,14 +825,10 @@ export const model = {
         const params: Record<string, string> = { project: projectId };
         if (g["part"] !== undefined) params["part"] = String(g["part"]);
         const body: Record<string, unknown> = {};
-        if (g["contentDetails"] !== undefined) {
-          body["contentDetails"] = g["contentDetails"];
-        }
         if (g["id"] !== undefined) body["id"] = g["id"];
         if (g["localizations"] !== undefined) {
           body["localizations"] = g["localizations"];
         }
-        if (g["player"] !== undefined) body["player"] = g["player"];
         if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
         if (g["status"] !== undefined) body["status"] = g["status"];
         if (g["onBehalfOfContentOwner"] !== undefined) {
@@ -927,14 +934,10 @@ export const model = {
         }
         params["part"] = resourceId;
         const body: Record<string, unknown> = {};
-        if (g["contentDetails"] !== undefined) {
-          body["contentDetails"] = g["contentDetails"];
-        }
         if (g["id"] !== undefined) body["id"] = g["id"];
         if (g["localizations"] !== undefined) {
           body["localizations"] = g["localizations"];
         }
-        if (g["player"] !== undefined) body["player"] = g["player"];
         if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
         if (g["status"] !== undefined) body["status"] = g["status"];
         for (const key of Object.keys(existing)) {
@@ -1063,27 +1066,28 @@ export const model = {
       description: "List playlists resources",
       arguments: z.object({
         channelId: z.string().describe(
-          "Return the playlists owned by the specified channel ID.",
+          "Specifies a YouTube channel ID to return that channel's playlists. Specify exactly one filter parameter (`channelId`, `id`, or `mine`). Unauthenticated requests return public playlists; authenticated requests by the channel owner or an authorized content owner also return private and unlisted playlists.",
         ).optional(),
-        hl: z.string().describe("Return content in specified language")
-          .optional(),
+        hl: z.string().describe(
+          "Instructs the API to retrieve localized resource metadata for a specific [application language that YouTube supports](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages). The value must be a language code returned by [`i18nLanguages.list`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list). When localized details are available in that language, `snippet.localized` contains the localized values; otherwise, `snippet.localized` contains details in the playlist's default language.",
+        ).optional(),
         id: z.string().describe(
-          "Return the playlists with the given IDs for Stubby or Apiary.",
+          "Specifies a comma-separated list of up to 50 YouTube playlist IDs for the resources to retrieve. Specify exactly one filter parameter (`channelId`, `id`, or `mine`). Unreadable or unsupported playlist IDs are omitted from the response.",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`. Setting `0` returns an empty result set. When filtering by `id`, non-zero values are still validated and populate pagination metadata (`pageInfo.resultsPerPage` and page tokens), but do not limit the returned `items`.",
         ).optional(),
         mine: z.boolean().describe(
-          "Return the playlists owned by the authenticated user.",
+          "Set this parameter's value to `true` to return only playlists owned by the authenticated user. Requires OAuth 2.0 authorization, and setting `false` returns an error. Specify exactly one filter parameter (`channelId`, `id`, or `mine`).",
         ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels. When combining this parameter with `mine=true`, you must also specify `onBehalfOfContentOwnerChannel`.",
         ).optional(),
         onBehalfOfContentOwnerChannel: z.string().describe(
-          "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+          "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of the managed channel whose playlists are being retrieved. This parameter can only be used together with `onBehalfOfContentOwner`, and is required when using `onBehalfOfContentOwner` with `mine=true`. Both the authenticating CMS account and the specified channel must be linked to the content owner identified by `onBehalfOfContentOwner`.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more playlist resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in a playlist resource, the snippet property contains properties like author, title, description, tags, and timeCreated. As such, if you set *part=snippet*, the API response will contain all of those properties.",
+          "Required. Specifies a comma-separated list of one or more `playlist` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in a `playlist` resource, `snippet` contains properties such as `title`, `description`, `channelId`, and `publishedAt`, so setting `part=snippet` returns all of those properties. Valid values are `contentDetails`, `id`, `localizations`, `player`, `snippet`, and `status`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

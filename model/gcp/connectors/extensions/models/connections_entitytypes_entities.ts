@@ -128,6 +128,12 @@ const LIST_CONFIG = {
     "parent",
   ],
   "parameters": {
+    "conditionParameterTypes": {
+      "location": "query",
+    },
+    "conditionParameterValues": {
+      "location": "query",
+    },
     "conditions": {
       "location": "query",
     },
@@ -251,7 +257,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Connectors Connections.EntityTypes.Entities. Registered at `@swamp/gcp/connectors/connections-entitytypes-entities`. */
 export const model = {
   type: "@swamp/gcp/connectors/connections-entitytypes-entities",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -400,6 +406,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -666,6 +677,12 @@ export const model = {
     list: {
       description: "List entities resources",
       arguments: z.object({
+        conditionParameterTypes: z.string().describe(
+          "Optional. Data types for each entry in `condition_parameter_values`. Must be empty or the same length as `condition_parameter_values`; empty lists and `DATA_TYPE_UNSPECIFIED` entries default to `VARCHAR`.",
+        ).optional(),
+        conditionParameterValues: z.string().describe(
+          "Optional. Values bound, in order, to the `?` placeholders in `conditions`.",
+        ).optional(),
         conditions: z.string().describe(
           "Conditions to be used when listing entities. From a proto standpoint, There are no restrictions on what can be passed using this field. The connector documentation should have information about what format of filters/conditions are supported.",
         ).optional(),
@@ -693,6 +710,16 @@ export const model = {
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        if (args["conditionParameterTypes"] !== undefined) {
+          params["conditionParameterTypes"] = String(
+            args["conditionParameterTypes"],
+          );
+        }
+        if (args["conditionParameterValues"] !== undefined) {
+          params["conditionParameterValues"] = String(
+            args["conditionParameterValues"],
+          );
+        }
         if (args["conditions"] !== undefined) {
           params["conditions"] = String(args["conditions"]);
         }
@@ -741,6 +768,8 @@ export const model = {
         fields: z.any().optional(),
         metadata: z.any().optional(),
         name: z.any().optional(),
+        conditionParameterTypes: z.any().optional(),
+        conditionParameterValues: z.any().optional(),
         conditions: z.any().optional(),
         executionConfig_headers: z.any().optional(),
       }),
@@ -765,6 +794,16 @@ export const model = {
         const existing = JSON.parse(new TextDecoder().decode(content));
         params["entityType"] = existing["name"]?.toString() ??
           g["name"]?.toString() ?? "";
+        if (args["conditionParameterTypes"] !== undefined) {
+          params["conditionParameterTypes"] = String(
+            args["conditionParameterTypes"],
+          );
+        }
+        if (args["conditionParameterValues"] !== undefined) {
+          params["conditionParameterValues"] = String(
+            args["conditionParameterValues"],
+          );
+        }
         if (args["conditions"] !== undefined) {
           params["conditions"] = String(args["conditions"]);
         }
@@ -786,6 +825,8 @@ export const model = {
             "httpMethod": "POST",
             "parameterOrder": ["entityType"],
             "parameters": {
+              "conditionParameterTypes": { "location": "query" },
+              "conditionParameterValues": { "location": "query" },
               "conditions": { "location": "query" },
               "entityType": { "location": "path", "required": true },
               "executionConfig.headers": { "location": "query" },

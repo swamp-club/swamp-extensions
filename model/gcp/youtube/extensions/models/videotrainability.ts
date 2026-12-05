@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data VideoTrainability.
  *
- * Specifies who is allowed to train on the video.
+ * Specifies who is allowed to train AI models on a YouTube video.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -130,7 +130,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data VideoTrainability. Registered at `@swamp/gcp/youtube/videotrainability`. */
 export const model = {
   type: "@swamp/gcp/youtube/videotrainability",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -252,12 +252,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "Specifies who is allowed to train on the video.",
+      description:
+        "Specifies who is allowed to train AI models on a YouTube video.",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,

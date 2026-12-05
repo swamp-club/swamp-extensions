@@ -82,6 +82,12 @@ const InterfaceSchema = z.object({
   }).describe("Options for an HTTP interface."),
 });
 
+const InheritedExtensionKeySchema = z.object({
+  AccessKeyId: z.string().regex(new RegExp("^CXEK[A-Z0-9]{16}$")).describe(
+    "The service-generated access key id.",
+  ).optional(),
+});
+
 const InheritedAuthenticationSchema = z.object({
   None: z.boolean().describe(
     "Whether clients may interact with the extension interface without authenticating.",
@@ -89,12 +95,14 @@ const InheritedAuthenticationSchema = z.object({
   RuntimeCredentials: z.record(z.string(), z.unknown()).describe(
     "Clients sign their requests with SigV4 using the AWS credentials the runtime holds.",
   ).optional(),
-  ExtensionKey: z.object({
-    AccessKeyId: z.string().regex(new RegExp("^CXEK[A-Z0-9]{16}$")).describe(
-      "The service-generated access key id.",
-    ).optional(),
-  }).describe(
+  ExtensionKey: InheritedExtensionKeySchema.describe(
     "Clients sign their requests with SigV4 using a key the service issued for the profile. The secret key is never returned.",
+  ).optional(),
+});
+
+const InheritedHttpSchema = z.object({
+  Authentication: InheritedAuthenticationSchema.describe(
+    "The authentication inherited for HTTP interfaces.",
   ).optional(),
 });
 
@@ -123,12 +131,18 @@ const InterfaceStateSchema = z.object({
   }).partial(),
 }).partial();
 
+const InheritedExtensionKeyStateSchema = z.object({
+  AccessKeyId: z.string(),
+}).partial();
+
 const InheritedAuthenticationStateSchema = z.object({
   None: z.boolean(),
   RuntimeCredentials: z.record(z.string(), z.unknown()),
-  ExtensionKey: z.object({
-    AccessKeyId: z.string(),
-  }).partial(),
+  ExtensionKey: InheritedExtensionKeyStateSchema,
+}).partial();
+
+const InheritedHttpStateSchema = z.object({
+  Authentication: InheritedAuthenticationStateSchema,
 }).partial();
 
 const TagStateSchema = z.object({
@@ -211,11 +225,8 @@ const GlobalArgsSchema = z.object({
       ),
     ).describe("The execution role inherited from the profile.").optional(),
     InterfaceDefaults: z.object({
-      Http: z.object({
-        Authentication: InheritedAuthenticationSchema.describe(
-          "The authentication inherited for HTTP interfaces.",
-        ).optional(),
-      }).describe("The defaults for HTTP interfaces.").optional(),
+      Http: InheritedHttpSchema.describe("The defaults for HTTP interfaces.")
+        .optional(),
     }).describe("The interface defaults inherited from the profile.")
       .optional(),
   }).describe("The defaults the entry inherits from its profile.").optional(),
@@ -247,9 +258,7 @@ const StateSchema = z.object({
   Inherited: z.object({
     ExecutionRole: z.string(),
     InterfaceDefaults: z.object({
-      Http: z.object({
-        Authentication: InheritedAuthenticationStateSchema,
-      }).partial(),
+      Http: InheritedHttpStateSchema,
     }).partial(),
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
@@ -322,11 +331,8 @@ const InputsSchema = z.object({
       ),
     ).describe("The execution role inherited from the profile.").optional(),
     InterfaceDefaults: z.object({
-      Http: z.object({
-        Authentication: InheritedAuthenticationSchema.describe(
-          "The authentication inherited for HTTP interfaces.",
-        ).optional(),
-      }).describe("The defaults for HTTP interfaces.").optional(),
+      Http: InheritedHttpSchema.describe("The defaults for HTTP interfaces.")
+        .optional(),
     }).describe("The interface defaults inherited from the profile.")
       .optional(),
   }).describe("The defaults the entry inherits from its profile.").optional(),
@@ -353,7 +359,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudExtensions ProfileEntry. Registered at `@swamp/aws/cloudextensions/profile-entry`. */
 export const model = {
   type: "@swamp/aws/cloudextensions/profile-entry",
-  version: "2026.12.02.1",
+  version: "2026.12.05.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

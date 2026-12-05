@@ -89,6 +89,15 @@ const NumericQuestionPropertyValueAutomationSchema = z.object({
     "AGENT_INTERACTION_AND_HOLD_DURATION",
     "CUSTOMER_SENTIMENT_SCORE_WITHOUT_AGENT",
     "CUSTOMER_SENTIMENT_SCORE_WITH_AGENT",
+    "AI_SESSION_SELF_SERVICE_DURATION",
+    "AI_SESSION_GOAL_SUCCESS_RATE",
+    "AI_SESSION_COMPLETENESS_SCORE",
+    "AI_SESSION_FAITHFULNESS_SCORE",
+    "AI_AGENT_MAX_PROMPT_LATENCY",
+    "AI_TOOL_MAX_LATENCY",
+    "AI_TOOL_SELECTION_ACCURACY",
+    "AI_TOOL_PARAMETER_ACCURACY",
+    "AI_TOOL_UTILIZATION_ACCURACY",
   ]).describe("The property label of the automation."),
 });
 
@@ -311,18 +320,68 @@ const EvaluationFormMetricConfigurationSchema = z.object({
 });
 
 const EvaluationFormItemEnablementSourceSchema = z.object({
-  Type: z.enum(["QUESTION_REF_ID"]).describe("A type of source item."),
+  Type: z.enum([
+    "QUESTION_REF_ID",
+    "CONTACT",
+    "EVALUATION_METADATA",
+    "AI_METRICS",
+  ]).describe("A type of source item."),
   RefId: z.string().regex(new RegExp("^[a-zA-Z0-9._-]{1,40}$")).describe(
     "A referenceId of the source item.",
   ).optional(),
+  ContactField: z.enum([
+    "CATEGORIES",
+    "AGENT_ARN",
+    "QUEUE_ARN",
+    "ROUTING_PROFILE_ARN",
+    "CHANNEL",
+    "INITIATION_METHOD",
+    "IS_QUEUED",
+    "OVERALL_CUSTOMER_SENTIMENT_SCORE",
+    "OVERALL_AGENT_SENTIMENT_SCORE",
+    "CUSTOMER_SENTIMENT_SCORE_WITHOUT_AGENT",
+    "CUSTOMER_SENTIMENT_SCORE_WITH_AGENT",
+    "NON_TALK_TIME",
+    "NON_TALK_TIME_PERCENTAGE",
+    "NUMBER_OF_INTERRUPTIONS",
+    "CONTACT_DURATION",
+    "AGENT_INTERACTION_DURATION",
+    "CUSTOMER_HOLD_TIME",
+    "LONGEST_HOLD_DURATION",
+    "NUMBER_OF_HOLDS",
+    "AGENT_INTERACTION_AND_HOLD_DURATION",
+    "RECORDING_MEDIA_STREAM_TYPES",
+  ]).optional(),
+  ContactAttributeKey: z.string().min(1).max(32767).optional(),
+  SegmentAttributeKey: z.string().min(1).max(128).optional(),
+  EvaluationMetadataField: z.enum(["EVALUATION_TYPE"]).optional(),
+  AiMetricsField: z.enum([
+    "AI_SESSION_IS_HANDED_OFF",
+    "AI_SESSION_SELF_SERVICE_DURATION",
+    "AI_SESSION_GOAL_SUCCESS_RATE",
+    "AI_SESSION_COMPLETENESS_SCORE",
+    "AI_SESSION_FAITHFULNESS_SCORE",
+    "AI_AGENT_MAX_PROMPT_LATENCY",
+    "AI_TOOL_MAX_LATENCY",
+    "AI_TOOL_SELECTION_ACCURACY",
+    "AI_TOOL_PARAMETER_ACCURACY",
+    "AI_TOOL_UTILIZATION_ACCURACY",
+  ]).optional(),
 });
 
 const EvaluationFormItemEnablementSourceValueSchema = z.object({
-  Type: z.enum(["OPTION_REF_ID"]).describe("A type of source item value.")
-    .optional(),
+  Type: z.enum([
+    "OPTION_REF_ID",
+    "STRING_VALUE",
+    "NUMERIC_VALUE",
+    "BOOLEAN_VALUE",
+  ]).describe("A type of source item value.").optional(),
   RefId: z.string().regex(new RegExp("^[a-zA-Z0-9._-]{1,40}$")).describe(
     "A referenceId of the source value.",
   ).optional(),
+  StringValue: z.string().min(0).max(512).optional(),
+  NumericValue: z.number().optional(),
+  BooleanValue: z.boolean().optional(),
 });
 
 const EvaluationFormItemEnablementExpressionSchema = z.object({
@@ -332,15 +391,25 @@ const EvaluationFormItemEnablementExpressionSchema = z.object({
   Values: z.array(EvaluationFormItemEnablementSourceValueSchema).describe(
     "A list of values from source item.",
   ),
-  Comparator: z.enum(["IN", "NOT_IN", "ALL_IN", "EXACT"]).describe(
-    "A comparator to be used against list of values.",
-  ),
+  Comparator: z.enum([
+    "IN",
+    "NOT_IN",
+    "ALL_IN",
+    "EXACT",
+    "GREATER_THAN",
+    "LESS_THAN",
+    "GREATER_THAN_OR_EQUAL_TO",
+    "LESS_THAN_OR_EQUAL_TO",
+    "EQUAL_TO",
+    "NOT_EQUAL_TO",
+  ]).describe("A comparator to be used against list of values."),
 });
 
 const EvaluationFormItemEnablementConditionOperandSchema = z.object({
   Expression: EvaluationFormItemEnablementExpressionSchema.describe(
     "An expression of the enablement condition.",
   ).optional(),
+  Condition: z.record(z.string(), z.unknown()).optional(),
 });
 
 const EvaluationFormItemEnablementConditionSchema = z.object({
@@ -609,11 +678,19 @@ const EvaluationFormMetricConfigurationStateSchema = z.object({
 const EvaluationFormItemEnablementSourceStateSchema = z.object({
   Type: z.string(),
   RefId: z.string(),
+  ContactField: z.string(),
+  ContactAttributeKey: z.string(),
+  SegmentAttributeKey: z.string(),
+  EvaluationMetadataField: z.string(),
+  AiMetricsField: z.string(),
 }).partial();
 
 const EvaluationFormItemEnablementSourceValueStateSchema = z.object({
   Type: z.string(),
   RefId: z.string(),
+  StringValue: z.string(),
+  NumericValue: z.number(),
+  BooleanValue: z.boolean(),
 }).partial();
 
 const EvaluationFormItemEnablementExpressionStateSchema = z.object({
@@ -624,6 +701,7 @@ const EvaluationFormItemEnablementExpressionStateSchema = z.object({
 
 const EvaluationFormItemEnablementConditionOperandStateSchema = z.object({
   Expression: EvaluationFormItemEnablementExpressionStateSchema,
+  Condition: z.record(z.string(), z.unknown()),
 }).partial();
 
 const EvaluationFormItemEnablementConditionStateSchema = z.object({
@@ -1091,7 +1169,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect EvaluationForm. Registered at `@swamp/aws/connect/evaluation-form`. */
 export const model = {
   type: "@swamp/aws/connect/evaluation-form",
-  version: "2026.11.17.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1200,6 +1278,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

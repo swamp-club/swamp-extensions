@@ -125,6 +125,12 @@ const GlobalArgsSchema = z.object({
   environment: z.record(z.string(), z.unknown()).describe(
     "Environment variables passed into the MicroVM at boot, as key and value pairs. Not returned in responses.",
   ).optional(),
+  entrypoint: z.array(z.string().min(1).max(4096)).describe(
+    "Replaces the container image's `ENTRYPOINT`. Only valid with `source.oci_ref` and fixed at create. Rejected with `source.checkpoint_id`, because a restored MicroVM keeps its origin's entrypoint. Setting `entrypoint` without `command` also drops the image's `CMD`, as with `docker run --entrypoint`. Up to 128 non-empty elements, each up to 4096 bytes and 64 KiB in total. Not returned in responses. Do not put secrets here; use `environment` instead.",
+  ).optional(),
+  command: z.array(z.string().min(1).max(4096)).describe(
+    "Replaces the container image's `CMD`, the arguments passed to the entrypoint. Set it alone to keep the image's `ENTRYPOINT`. Follows the same rules and limits as `entrypoint`.",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -235,13 +241,15 @@ const InputsSchema = z.object({
   http_protocol: z.enum(["http", "http2"]).optional(),
   ports: z.array(z.number().int()).optional(),
   environment: z.record(z.string(), z.unknown()).optional(),
+  entrypoint: z.array(z.string().min(1).max(4096)).optional(),
+  command: z.array(z.string().min(1).max(4096)).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.11.19.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -266,6 +274,11 @@ export const model = {
     {
       toVersion: "2026.11.19.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Added: entrypoint, command",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -326,6 +339,8 @@ export const model = {
         if (g.http_protocol !== undefined) body.http_protocol = g.http_protocol;
         if (g.ports !== undefined) body.ports = g.ports;
         if (g.environment !== undefined) body.environment = g.environment;
+        if (g.entrypoint !== undefined) body.entrypoint = g.entrypoint;
+        if (g.command !== undefined) body.command = g.command;
         if (g.tags !== undefined) body.tags = g.tags;
         const result = await create(
           "/v2/microvms",

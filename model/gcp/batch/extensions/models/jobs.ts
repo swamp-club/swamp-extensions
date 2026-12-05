@@ -158,6 +158,28 @@ const GlobalArgsSchema = z.object({
       instanceSelections: z.record(
         z.string(),
         z.object({
+          bootDisk: z.object({
+            diskInterface: z.unknown().describe(
+              'Local SSDs are available through both "SCSI" and "NVMe" interfaces. If not indicated, "NVMe" will be the default one for local ssds. This field is ignored for persistent disks as the interface is chosen automatically. See https://cloud.google.com/compute/docs/disks/persistent-disks#choose_an_interface.',
+            ).optional(),
+            image: z.unknown().describe(
+              "URL for a VM image to use as the data source for this disk. For example, the following are all valid URLs: * Specify the image by its family name: projects/{project}/global/images/family/{image_family} * Specify the image version: projects/{project}/global/images/{image_version} You can also use Batch customized image in short names. The following image values are supported for a boot disk: * `batch-debian`: use Batch Debian images. * `batch-cos`: use Batch Container-Optimized images. * `batch-hpc-rocky`: use Batch HPC Rocky Linux images.",
+            ).optional(),
+            sizeGb: z.unknown().describe(
+              "Disk size in GB. **Non-Boot Disk**: If the `type` specifies a persistent disk, this field is ignored if `data_source` is set as `image` or `snapshot`. If the `type` specifies a local SSD, this field should be a multiple of 375 GB, otherwise, the final size will be the next greater multiple of 375 GB. **Boot Disk**: Batch will calculate the boot disk size based on source image and task requirements if you do not speicify the size. If both this field and the `boot_disk_mib` field in task spec's `compute_resource` are defined, Batch will only honor this field. Also, this field should be no smaller than the source disk's size when the `data_source` is set as `snapshot` or `image`. For example, if you set an image as the `data_source` field and the image's default disk size 30 GB, you can only use this field to make the disk larger or equal to 30 GB.",
+            ).optional(),
+            snapshot: z.unknown().describe(
+              "Name of a snapshot used as the data source. Snapshot is not supported as boot disk now.",
+            ).optional(),
+            type: z.unknown().describe(
+              'Disk type as shown in `gcloud compute disk-types list`. For example, local SSD uses type "local-ssd". Persistent disks and boot disks use "pd-balanced", "pd-extreme", "pd-ssd" or "pd-standard". If not specified, "pd-standard" will be used as the default type for non-boot disks, "pd-balanced" will be used as the default type for boot disks.',
+            ).optional(),
+          }).describe(
+            "Optional. Boot disk to be created and attached to instances created from this selection. It overrides the boot disk specified in the instance properties. (e.g., overriding `boot` disk type to Hyperdisk for 4th-gen machine types)",
+          ).optional(),
+          disks: z.array(z.unknown()).describe(
+            "Optional. List of disks to be attached to instances created from this selection. They override the disks specified in the instance properties.",
+          ).optional(),
           machineTypes: z.array(z.unknown()).describe(
             "Required. The Compute Engine machine type IDs. Only the machine type ID is supported, such as `n1-standard-16`. Full or partial URLs are not accepted. The total maximum number of machine types across all instance selections is 200. Exceeding this limit results in a validation error with code `INVALID_ARGUMENT`.",
           ).optional(),
@@ -667,6 +689,28 @@ const InputsSchema = z.object({
       instanceSelections: z.record(
         z.string(),
         z.object({
+          bootDisk: z.object({
+            diskInterface: z.unknown().describe(
+              'Local SSDs are available through both "SCSI" and "NVMe" interfaces. If not indicated, "NVMe" will be the default one for local ssds. This field is ignored for persistent disks as the interface is chosen automatically. See https://cloud.google.com/compute/docs/disks/persistent-disks#choose_an_interface.',
+            ).optional(),
+            image: z.unknown().describe(
+              "URL for a VM image to use as the data source for this disk. For example, the following are all valid URLs: * Specify the image by its family name: projects/{project}/global/images/family/{image_family} * Specify the image version: projects/{project}/global/images/{image_version} You can also use Batch customized image in short names. The following image values are supported for a boot disk: * `batch-debian`: use Batch Debian images. * `batch-cos`: use Batch Container-Optimized images. * `batch-hpc-rocky`: use Batch HPC Rocky Linux images.",
+            ).optional(),
+            sizeGb: z.unknown().describe(
+              "Disk size in GB. **Non-Boot Disk**: If the `type` specifies a persistent disk, this field is ignored if `data_source` is set as `image` or `snapshot`. If the `type` specifies a local SSD, this field should be a multiple of 375 GB, otherwise, the final size will be the next greater multiple of 375 GB. **Boot Disk**: Batch will calculate the boot disk size based on source image and task requirements if you do not speicify the size. If both this field and the `boot_disk_mib` field in task spec's `compute_resource` are defined, Batch will only honor this field. Also, this field should be no smaller than the source disk's size when the `data_source` is set as `snapshot` or `image`. For example, if you set an image as the `data_source` field and the image's default disk size 30 GB, you can only use this field to make the disk larger or equal to 30 GB.",
+            ).optional(),
+            snapshot: z.unknown().describe(
+              "Name of a snapshot used as the data source. Snapshot is not supported as boot disk now.",
+            ).optional(),
+            type: z.unknown().describe(
+              'Disk type as shown in `gcloud compute disk-types list`. For example, local SSD uses type "local-ssd". Persistent disks and boot disks use "pd-balanced", "pd-extreme", "pd-ssd" or "pd-standard". If not specified, "pd-standard" will be used as the default type for non-boot disks, "pd-balanced" will be used as the default type for boot disks.',
+            ).optional(),
+          }).describe(
+            "Optional. Boot disk to be created and attached to instances created from this selection. It overrides the boot disk specified in the instance properties. (e.g., overriding `boot` disk type to Hyperdisk for 4th-gen machine types)",
+          ).optional(),
+          disks: z.array(z.unknown()).describe(
+            "Optional. List of disks to be attached to instances created from this selection. They override the disks specified in the instance properties.",
+          ).optional(),
           machineTypes: z.array(z.unknown()).describe(
             "Required. The Compute Engine machine type IDs. Only the machine type ID is supported, such as `n1-standard-16`. Full or partial URLs are not accepted. The total maximum number of machine types across all instance selections is 200. Exceeding this limit results in a validation error with code `INVALID_ARGUMENT`.",
           ).optional(),
@@ -1025,7 +1069,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Batch Jobs. Registered at `@swamp/gcp/batch/jobs`. */
 export const model = {
   type: "@swamp/gcp/batch/jobs",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1187,6 +1231,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

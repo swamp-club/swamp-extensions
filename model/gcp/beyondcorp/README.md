@@ -13,8 +13,8 @@ the live state in GCP. Available methods:
 - **delete** — remove the resource from GCP
 - **sync** — refresh all resource properties from the API
 
-Use `swamp model type describe @swamp/gcp/beyondcorp/appconnections` to see the
-full list of configurable properties and available methods for this model.
+Use `swamp model type describe @swamp/gcp/beyondcorp/locations` to see the full
+list of configurable properties and available methods for this model.
 
 ## Authentication
 
@@ -65,17 +65,17 @@ gcloud config set project my-project
 ## Usage
 
 ```bash
-# Create a new appconnections model
-swamp model create @swamp/gcp/beyondcorp/appconnections my-appconnections
+# Create a new locations model
+swamp model create @swamp/gcp/beyondcorp/locations my-locations
 
 # Edit the model to configure its properties
-swamp model edit my-appconnections
+swamp model edit my-locations
 
 # Create the resource in GCP
-swamp model method run my-appconnections create
+swamp model method run my-locations create
 
 # Sync current state from GCP
-swamp model method run my-appconnections sync
+swamp model method run my-locations sync
 ```
 
 ## License

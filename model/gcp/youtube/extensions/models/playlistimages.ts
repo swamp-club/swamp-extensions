@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data PlaylistImages.
  *
- * Retrieves a list of resources, possibly filtered.
+ * A `playlistImage` resource identifies a thumbnail image associated with a playlist.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -152,26 +152,32 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   id: z.string().describe(
-    "Identifies this resource (playlist id and image type).",
+    "The ID that YouTube uses to uniquely identify the playlist image (combines the playlist ID and image type).",
   ).optional(),
   snippet: z.object({
-    height: z.number().int().describe("The image height.").optional(),
-    playlistId: z.string().describe(
-      "The Playlist ID of the playlist this image is associated with.",
+    height: z.number().int().describe(
+      "Read-only. The image height, in pixels. The server computes this value from the uploaded image and rejects requests that specify it on insert or update.",
     ).optional(),
-    type: z.enum(["hero"]).describe("The image type.").optional(),
-    width: z.number().int().describe("The image width.").optional(),
+    playlistId: z.string().describe(
+      "The ID of the playlist that this image is associated with.",
+    ).optional(),
+    type: z.enum(["hero"]).describe(
+      "The image type. `hero` identifies the main custom thumbnail image for the playlist.",
+    ).optional(),
+    width: z.number().int().describe(
+      "Read-only. The image width, in pixels. The server computes this value from the uploaded image and rejects requests that specify it on insert or update.",
+    ).optional(),
   }).describe(
-    "A *playlistImage* resource identifies another resource, such as a image, that is associated with a playlist. In addition, the playlistImage resource contains details about the included resource that pertain specifically to how that resource is used in that playlist. YouTube uses playlists to identify special collections of videos for a channel, such as: * uploaded videos * favorite videos * positively rated (liked) videos * watch history To be more specific, these lists are associated with a channel, which is a collection of a person, group, or company's videos, playlists, and other YouTube information. You can retrieve the playlist IDs for each of these lists from the [`channel resource`](https://developers.google.com/youtube/data/reference/rest/v3/channels) for a given channel. You can then use the [`playlistImages.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/list) method to retrieve image data for any of those playlists. You can also add or remove images from those lists by calling the [`playlistImages.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/insert) and [`playlistImages.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/delete) methods.",
+    "The `snippet` object contains basic details about the playlist image, such as its associated playlist, type, and dimensions.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of a channel managed by the content owner in `onBehalfOfContentOwner`. This parameter is optional when `onBehalfOfContentOwner` is set, and can only be used together with `onBehalfOfContentOwner`. The authenticating CMS account and the specified channel must both be linked to that content owner.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the properties that the API response will include.",
+    "Required. Specifies a comma-separated list of one or more `playlistImage` resource properties that the API response includes. The only supported value is `snippet`, which returns `snippet` and its child properties.",
   ).optional(),
 });
 
@@ -197,26 +203,32 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   id: z.string().describe(
-    "Identifies this resource (playlist id and image type).",
+    "The ID that YouTube uses to uniquely identify the playlist image (combines the playlist ID and image type).",
   ).optional(),
   snippet: z.object({
-    height: z.number().int().describe("The image height.").optional(),
-    playlistId: z.string().describe(
-      "The Playlist ID of the playlist this image is associated with.",
+    height: z.number().int().describe(
+      "Read-only. The image height, in pixels. The server computes this value from the uploaded image and rejects requests that specify it on insert or update.",
     ).optional(),
-    type: z.enum(["hero"]).describe("The image type.").optional(),
-    width: z.number().int().describe("The image width.").optional(),
+    playlistId: z.string().describe(
+      "The ID of the playlist that this image is associated with.",
+    ).optional(),
+    type: z.enum(["hero"]).describe(
+      "The image type. `hero` identifies the main custom thumbnail image for the playlist.",
+    ).optional(),
+    width: z.number().int().describe(
+      "Read-only. The image width, in pixels. The server computes this value from the uploaded image and rejects requests that specify it on insert or update.",
+    ).optional(),
   }).describe(
-    "A *playlistImage* resource identifies another resource, such as a image, that is associated with a playlist. In addition, the playlistImage resource contains details about the included resource that pertain specifically to how that resource is used in that playlist. YouTube uses playlists to identify special collections of videos for a channel, such as: * uploaded videos * favorite videos * positively rated (liked) videos * watch history To be more specific, these lists are associated with a channel, which is a collection of a person, group, or company's videos, playlists, and other YouTube information. You can retrieve the playlist IDs for each of these lists from the [`channel resource`](https://developers.google.com/youtube/data/reference/rest/v3/channels) for a given channel. You can then use the [`playlistImages.list`](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/list) method to retrieve image data for any of those playlists. You can also add or remove images from those lists by calling the [`playlistImages.insert`](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/insert) and [`playlistImages.delete`](https://developers.google.com/youtube/data/reference/rest/v3/playlistImages/delete) methods.",
+    "The `snippet` object contains basic details about the playlist image, such as its associated playlist, type, and dimensions.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of a channel managed by the content owner in `onBehalfOfContentOwner`. This parameter is optional when `onBehalfOfContentOwner` is set, and can only be used together with `onBehalfOfContentOwner`. The authenticating CMS account and the specified channel must both be linked to that content owner.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the properties that the API response will include.",
+    "Required. Specifies a comma-separated list of one or more `playlistImage` resource properties that the API response includes. The only supported value is `snippet`, which returns `snippet` and its child properties.",
   ).optional(),
 });
 
@@ -246,7 +258,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data PlaylistImages. Registered at `@swamp/gcp/youtube/playlistimages`. */
 export const model = {
   type: "@swamp/gcp/youtube/playlistimages",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -393,12 +405,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "Retrieves a list of resources, possibly filtered.",
+      description:
+        "A `playlistImage` resource identifies a thumbnail image associated with a pla...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -620,19 +638,19 @@ export const model = {
       description: "List playlistImages resources",
       arguments: z.object({
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`.",
         ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels.",
         ).optional(),
         onBehalfOfContentOwnerChannel: z.string().describe(
-          "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+          "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of a channel managed by the content owner in `onBehalfOfContentOwner`. This parameter is optional when `onBehalfOfContentOwner` is set, and can only be used together with `onBehalfOfContentOwner`. The authenticating CMS account and the specified channel must both be linked to that content owner.",
         ).optional(),
         parent: z.string().describe(
-          "Return PlaylistImages for this playlist id.",
+          "Required. Specifies the unique ID of the playlist whose images to retrieve. Only standard playlists (`PL` prefix) are supported.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more playlistImage resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response.",
+          "Required. Specifies a comma-separated list of one or more `playlistImage` resource properties that the API response includes. The only supported value is `snippet`, which returns `snippet` and its child properties.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

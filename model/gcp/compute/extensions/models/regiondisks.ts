@@ -390,7 +390,7 @@ const GlobalArgsSchema = z.object({
     "URL of the disk type resource describing which disk type to use to create the disk. Provide this when creating the disk. For example:projects/project/zones/zone/diskTypes/pd-ssd. See Persistent disk types.",
   ).optional(),
   sourceMachineImage: z.string().describe(
-    "The machine image to create the disk from. You can provide this as a partial or full URL to the resource. For example, the following are valid values: - https://www.googleapis.com/compute/v1/projects/project/global/machineImages/machineImage - projects/project/global/machineImages/machineImage - global/machineImages/machineImage",
+    "The machine image to create the disk from. You can provide this as a partial or full URL to the resource. For example, the following are valid values: - `https://www.googleapis.com/compute/v1/projects/{project}/global/machineImages/{machineImage}` - `projects/{project}/global/machineImages/{machineImage}` - `global/machineImages/{machineImage}`",
   ).optional(),
   sourceMachineImageDiskDeviceName: z.string().describe(
     "The device name of a disk within a given machine image. The source_machine_image must be specified.",
@@ -706,7 +706,7 @@ const InputsSchema = z.object({
     "URL of the disk type resource describing which disk type to use to create the disk. Provide this when creating the disk. For example:projects/project/zones/zone/diskTypes/pd-ssd. See Persistent disk types.",
   ).optional(),
   sourceMachineImage: z.string().describe(
-    "The machine image to create the disk from. You can provide this as a partial or full URL to the resource. For example, the following are valid values: - https://www.googleapis.com/compute/v1/projects/project/global/machineImages/machineImage - projects/project/global/machineImages/machineImage - global/machineImages/machineImage",
+    "The machine image to create the disk from. You can provide this as a partial or full URL to the resource. For example, the following are valid values: - `https://www.googleapis.com/compute/v1/projects/{project}/global/machineImages/{machineImage}` - `projects/{project}/global/machineImages/{machineImage}` - `global/machineImages/{machineImage}`",
   ).optional(),
   sourceMachineImageDiskDeviceName: z.string().describe(
     "The device name of a disk within a given machine image. The source_machine_image must be specified.",
@@ -762,7 +762,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine RegionDisks. Registered at `@swamp/gcp/compute/regiondisks`. */
 export const model = {
   type: "@swamp/gcp/compute/regiondisks",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -1045,6 +1045,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

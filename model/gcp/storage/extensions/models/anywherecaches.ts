@@ -152,7 +152,7 @@ const GlobalArgsSchema = z.object({
     "The creation time of the cache instance in RFC 3339 format.",
   ).optional(),
   id: z.string().describe(
-    "The ID of the resource, including the project number, bucket name and anywhere cache ID.",
+    "The ID of the resource, including the bucket name and Anywhere Cache ID, in the format {bucket}/{anywhereCacheId}. For example, example-bucket/us-east1-b.",
   ).optional(),
   ingestOnWrite: z.boolean().describe(
     "Specifies whether objects are ingested into the cache upon write.",
@@ -211,7 +211,7 @@ const InputsSchema = z.object({
     "The creation time of the cache instance in RFC 3339 format.",
   ).optional(),
   id: z.string().describe(
-    "The ID of the resource, including the project number, bucket name and anywhere cache ID.",
+    "The ID of the resource, including the bucket name and Anywhere Cache ID, in the format {bucket}/{anywhereCacheId}. For example, example-bucket/us-east1-b.",
   ).optional(),
   ingestOnWrite: z.boolean().describe(
     "Specifies whether objects are ingested into the cache upon write.",
@@ -258,7 +258,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Storage JSON AnywhereCaches. Registered at `@swamp/gcp/storage/anywherecaches`. */
 export const model = {
   type: "@swamp/gcp/storage/anywherecaches",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -412,6 +412,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data LiveBroadcasts.
  *
- * A *liveBroadcast* resource represents an event that will be streamed, via live video, on YouTube.
+ * A `liveBroadcast` resource represents an event that is streamed as live video on YouTube.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -181,7 +181,7 @@ const GlobalArgsSchema = z.object({
     availabilityConfig: z.object({
       globalConfig: z.object({
         excludedRegionCodes: z.array(z.string()).describe(
-          "Optional. Regions where video is blocked",
+          "Optional. Regions where the video is blocked, specified as uppercase two-letter ISO 3166-1 alpha-2 country codes.",
         ).optional(),
         interval: z.object({
           endTime: z.string().describe(
@@ -191,7 +191,7 @@ const GlobalArgsSchema = z.object({
             "Optional. Inclusive start of the interval. If specified, a Timestamp matching this interval will have to be the same or after the start.",
           ).optional(),
         }).describe(
-          "Default time window where video is available for all non-blocked regions Not supported for upcoming / active live broadcasts. If start time is unspecified, video is already available If end time is unspecified, video is available forever Specified start and end times cannot be more than five years in the future.",
+          "Default time window when the video is available for all non-blocked regions. Required for VODs and completed live broadcasts (pass an empty `{}` object for immediate, indefinite availability); not supported for upcoming or active live broadcasts. If the start time is unspecified, the video is available immediately. If the end time is unspecified, the video is available indefinitely. Start and end times can't be more than five years in the future.",
         ).optional(),
       }).describe(
         "Video is available in all regions except the ones specified in the config.",
@@ -199,21 +199,21 @@ const GlobalArgsSchema = z.object({
       regionsConfig: z.object({
         regionIntervals: z.array(z.object({
           interval: z.unknown().describe(
-            "Time window where video is available for the region. Not supported for upcoming / active live broadcasts. If start time is unspecified, video is already available If end time is unspecified, video is available forever Specified start and end times cannot be more than five years in the future.",
+            "Time window when the video is available for the region. Required for VODs and completed live broadcasts (pass an empty `{}` object for immediate, indefinite availability); not supported for upcoming or active live broadcasts. If the start time is unspecified, the video is available immediately. If the end time is unspecified, the video is available indefinitely. Start and end times can't be more than five years in the future.",
           ).optional(),
           regionCode: z.unknown().describe(
-            "Required. Region where video is available",
+            "Required. Region where the video is available, specified as an uppercase two-letter ISO 3166-1 alpha-2 country code.",
           ).optional(),
         })).describe(
-          "Required. List of regions and time windows where video is available. If a region is specified multiple times, the union of all intervals is used.",
+          "Required. A list of regions and time windows where the video is available. If a region is specified multiple times, the union of all intervals is used.",
         ).optional(),
       }).describe("Video is available in the specified regions only.")
         .optional(),
     }).describe(
-      "Optional. The broadcast's availability config. Used to set specific region availability or block specific regions It is optional - if not set, it is not enforced.",
+      "Optional. The broadcast's region availability or restriction configuration. If unset, no region restriction is enforced. Setting this property requires creator geo-restriction eligibility (`403 forbidden` otherwise).",
     ).optional(),
     boundStreamId: z.string().describe(
-      "This value uniquely identifies the [`live stream`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveStreams) bound to the broadcast.",
+      "Output only. The unique ID of the [live stream](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams) bound to the broadcast.",
     ).optional(),
     boundStreamLastUpdateTimeMs: z.string().describe(
       "The date and time that the live stream referenced by boundStreamId was last updated.",
@@ -223,27 +223,29 @@ const GlobalArgsSchema = z.object({
       "closedCaptionsDisabled",
       "closedCaptionsHttpPost",
       "closedCaptionsEmbedded",
-    ]).optional(),
+    ]).describe(
+      "Configures closed captioning for the broadcast. Valid values are `closedCaptionsDisabled` (the default; disables closed captions), `closedCaptionsHttpPost` (send captions using HTTP POST to the ingestion URL returned on the bound [`liveStream`](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams#LiveStream.FIELDS.content_details) resource), and `closedCaptionsEmbedded` (captions encoded in the video using EIA-608 or CEA-708). This property is unsupported with `ultraLow` latency and can't be modified once `testing` or `live` starts. Omitting both `closedCaptionsType` and `enableClosedCaptions` in `liveBroadcasts.update` when `part` includes `contentDetails` disables captions before testing; once `testing` or `live` starts, omitting them fails if captions are enabled on the broadcast and succeeds if captions are already disabled.",
+    ).optional(),
     enableAutoStart: z.boolean().describe(
-      "This setting indicates whether auto start is enabled for this broadcast. The default value for this property is false. This setting can only be used by Events.",
+      "Whether the broadcast starts automatically when you begin streaming video to the bound live stream, transitioning directly to `live` without calling `liveBroadcasts.transition`. The default value is `false`. This property can be modified only before `testing` or `live` starts and while the bound ingestion is inactive. This setting can be used only for events.",
     ).optional(),
     enableAutoStop: z.boolean().describe(
-      "This setting indicates whether auto stop is enabled for this broadcast. The default value for this property is false. This setting can only be used by Events.",
+      "Whether the broadcast stops automatically about one minute after you stop streaming video to the bound live stream. The default value is `false`. This setting can be used only for events.",
     ).optional(),
     enableClosedCaptions: z.boolean().describe(
-      "This setting indicates whether HTTP POST closed captioning is enabled for this broadcast. The ingestion URL of the closed captions is returned through the liveStreams API. This is mutually exclusive with using the closed_captions_type property, and is equivalent to setting closed_captions_type to CLOSED_CAPTIONS_HTTP_POST.",
+      "Deprecated: Use `closedCaptionsType` instead. Whether HTTP POST closed captioning is enabled for this broadcast (`false` corresponds to `closedCaptionsDisabled`, and `true` corresponds to `closedCaptionsHttpPost`). When enabled, the captions ingestion URL is returned on the bound [`liveStream`](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams#LiveStream.FIELDS.content_details) resource. Setting this to `true` is mutually exclusive with setting `closedCaptionsType` to `closedCaptionsEmbedded`. Omitting both closed-caption properties in `liveBroadcasts.update` when `part` includes `contentDetails` disables captions before testing; once `testing` or `live` starts, omitting them fails if captions are enabled on the broadcast and succeeds if captions are already disabled.",
     ).optional(),
     enableContentEncryption: z.boolean().describe(
-      "This setting indicates whether YouTube should enable content encryption for the broadcast.",
+      "Whether YouTube enables content encryption for the broadcast. Accepted in `liveBroadcasts.insert` and returned in responses; ignored in `liveBroadcasts.update`.",
     ).optional(),
     enableDvr: z.boolean().describe(
-      "This setting determines whether viewers can access DVR controls while watching the video. DVR controls enable the viewer to control the video playback experience by pausing, rewinding, or fast forwarding content. The default value for this property is true. *Important:* You must set the value to true and also set the enableArchive property's value to true if you want to make playback available immediately after the broadcast ends.",
+      "Whether viewers can access DVR controls (pausing, rewinding, or fast forwarding) while watching the video. The default value is `true`. Set both `enableDvr` and `recordFromStart` to `true` to make playback available immediately after the broadcast ends. Omitting this property in `liveBroadcasts.update` preserves its existing value, and it can be updated while the broadcast is live.",
     ).optional(),
     enableEmbed: z.boolean().describe(
-      "This setting indicates whether the broadcast video can be played in an embedded player. If you choose to archive the video (using the enableArchive property), this setting will also apply to the archived video.",
+      "Whether the broadcast video can play in an embedded player. If you also record the video (using `recordFromStart`), this setting applies to the recorded video. The default value is `true`. Omitting this property in `liveBroadcasts.update` preserves its existing value. Enabling embedding requires live embedding eligibility for the video.",
     ).optional(),
     enableLowLatency: z.boolean().describe(
-      "Indicates whether this broadcast has low latency enabled.",
+      "Deprecated: Use `latencyPreference` instead. Whether low latency is enabled for this broadcast. Incompatible with a nonzero `broadcastStreamDelayMs`. If both `enableLowLatency` and `latencyPreference` are set, they must match (`false` matches `normal`, `true` matches `low`, and `ultraLow` requires omitting `enableLowLatency`). Can't be modified once `testing` or `live` starts.",
     ).optional(),
     latencyPreference: z.enum([
       "latencyPreferenceUnspecified",
@@ -251,30 +253,30 @@ const GlobalArgsSchema = z.object({
       "low",
       "ultraLow",
     ]).describe(
-      "If both this and enable_low_latency are set, they must match. LATENCY_NORMAL should match enable_low_latency=false LATENCY_LOW should match enable_low_latency=true LATENCY_ULTRA_LOW should have enable_low_latency omitted.",
+      "The broadcast latency mode. Valid values are `normal` (best for highest-quality viewer playback and higher resolutions), `low` (near real-time interaction with minimal buffering; doesn't support a nonzero `broadcastStreamDelayMs`), and `ultraLow` (real-time interaction; doesn't support closed captions, a nonzero `broadcastStreamDelayMs`, or resolutions above 1080p such as 1440p and 4K). If both `latencyPreference` and the deprecated `enableLowLatency` property are set, they must match (`normal` matches `false`, `low` matches `true`, and `ultraLow` requires omitting `enableLowLatency`). Can't be modified once `testing` or `live` starts.",
     ).optional(),
     mesh: z.string().describe(
-      "The mesh for projecting the video if projection is mesh. The mesh value must be a UTF-8 string containing the base-64 encoding of 3D mesh data that follows the [Spherical Video V2 RFC specification](https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md) for an mshp box, excluding the box size and type but including the following four reserved zero bytes for the version and flags.",
+      "The projection mesh when `projection` is `mesh`. Required if and only if `projection` is `mesh` when creating a broadcast, and can't be modified once `testing` or `live` starts. The value must be a UTF-8 string containing the base64-encoded 3D mesh data following the [Spherical Video V2 RFC specification](https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md) for an `mshp` box, excluding the box size and type but including the following four reserved zero bytes for the version and flags.",
     ).optional(),
     monitorStream: z.object({
       broadcastStreamDelayMs: z.number().int().describe(
-        "If you have set the [`enableMonitorStream`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveBroadcasts#contentDetails.monitorStream.enableMonitorStream) property to true, then this property determines the length of the live broadcast delay.",
+        "Length of the live broadcast delay in milliseconds when `enableMonitorStream` is `true`. The default value is `0`. Nonzero delays aren't supported with `low` or `ultraLow` latency. This property is required in `liveBroadcasts.update` when `part` includes `contentDetails` and `enableMonitorStream` is `true`.",
       ).optional(),
       embedHtml: z.string().describe(
-        "HTML code that embeds a player that plays the monitor stream.",
+        "Output only. HTML code that embeds a player for the monitor stream, populated when `enableMonitorStream` is `true`.",
       ).optional(),
       enableMonitorStream: z.boolean().describe(
-        "This value determines whether the monitor stream is enabled for the broadcast. If the monitor stream is enabled, then YouTube will broadcast the event content on a special stream intended only for the broadcaster's consumption. The broadcaster can use the stream to review the event content and also to identify the optimal times to insert cuepoints. You need to set this value to true if you intend to have a broadcast delay for your event. *Note:* This property cannot be updated once the broadcast is in the testing or live state.",
+        "Whether the monitor stream is enabled for the broadcast. When `true` (the default), YouTube streams event content to a special stream visible only to the broadcaster so you can review the video before going live, and you must change the broadcast status to `testing` before moving to `live`. Set this to `true` to use `broadcastStreamDelayMs`. When `false`, you can move directly to `live`. This property is required in `liveBroadcasts.update` when `part` includes `contentDetails`, and can't be modified once `testing` or `live` starts.",
       ).optional(),
     }).describe(
-      "The monitorStream object contains information about the monitor stream, which the broadcaster can use to review the event content before the broadcast stream is shown publicly.",
+      "The `monitorStream` object contains information about the monitor stream, which the broadcaster can use to review the event content before the broadcast stream is shown publicly.",
     ).optional(),
     projection: z.enum(["projectionUnspecified", "rectangular", "360", "mesh"])
       .describe(
-        "The projection format of this broadcast. This defaults to rectangular.",
+        'The projection format of this broadcast. Valid values are `rectangular` (the default), `360`, and `mesh`. Can\'t be modified once `testing` or `live` starts. When updating `contentDetails` on a `360` broadcast after testing starts, continue to include `projection: "360"`.',
       ).optional(),
     recordFromStart: z.boolean().describe(
-      "Automatically start recording after the event goes live. The default value for this property is true. *Important:* You must also set the enableDvr property's value to true if you want the playback to be available immediately after the broadcast ends. If you set this property's value to true but do not also set the enableDvr property to true, there may be a delay of around one day before the archived video will be available for playback.",
+      "Whether YouTube automatically starts recording when the event goes live. The default value is `true`. Setting this property to `false` requires permission to modify recording settings (`403 forbidden` otherwise), and it can't be modified once the broadcast is `live`. Set both `recordFromStart` and `enableDvr` to `true` to make recorded playback available immediately after the broadcast ends; if `recordFromStart` is `true` and `enableDvr` is `false`, recorded playback can take up to one day to become available.",
     ).optional(),
     startWithSlate: z.boolean().describe(
       "This setting indicates whether the broadcast should automatically begin with an [in-stream slate](https://developers.google.com/youtube/data/live/getting-started#Displaying_Slates) when you update the broadcast's status to live. After updating the status, you then need to send a [`liveCuepoints.insert`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveCuepoints/insert) request that sets the cuepoint's eventState to end to remove the in-stream slate and make your broadcast stream visible to viewers.",
@@ -288,7 +290,7 @@ const GlobalArgsSchema = z.object({
       "The 3D stereo layout of this broadcast. This defaults to mono.",
     ).optional(),
   }).describe(
-    "The contentDetails object contains information about the event's video content, such as whether the content can be shown in an embedded video player or if it will be archived and therefore available for viewing after the event has concluded.",
+    "The `contentDetails` object contains information about the event's video content, such as whether the content can play in an embedded player or is recorded so viewers can watch it after the event ends.",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube assigns to uniquely identify the broadcast.",
@@ -296,10 +298,10 @@ const GlobalArgsSchema = z.object({
   monetizationDetails: z.object({
     cuepointSchedule: z.object({
       enabled: z.boolean().describe(
-        "This field is semantically required. If it is set false or not set, other fields in this message will be ignored.",
+        "Whether automated midroll ad insertion is enabled (`false` by default). Required when updating `monetizationDetails` with `adsMonetizationStatus` set to `on`, except for pause-only updates that specify only `cuepointSchedule.pauseAdsUntil`. If `false`, other `cuepointSchedule` fields must be omitted.",
       ).optional(),
       pauseAdsUntil: z.string().describe(
-        'If set, automatic cuepoint insertion is paused until this timestamp ("No Ad Zone"). The value is specified in ISO 8601 format.',
+        "Pauses automatic cuepoint insertion until this timestamp, in [ISO 8601](https://www.w3.org/TR/NOTE-datetime) format. The timestamp can be at most 10 minutes in the future and is valid only while the broadcast is `live` and ads automation is enabled. Setting an empty string or a past timestamp resumes automatic cuepoint insertion.",
       ).optional(),
       repeatIntervalSecs: z.number().int().describe(
         "Interval frequency in seconds that api uses to insert cuepoints automatically.",
@@ -310,10 +312,10 @@ const GlobalArgsSchema = z.object({
         "nonConcurrent",
       ]).describe("The strategy to use when scheduling cuepoints.").optional(),
     }).describe(
-      "Schedule to insert cuepoints into a broadcast by ads automator.",
+      "Automated midroll ad cuepoint schedule for the broadcast. Required when `adsMonetizationStatus` is `on`, and must be omitted when `adsMonetizationStatus` is `off`. Pause-only updates can set only `cuepointSchedule.pauseAdsUntil` without specifying `adsMonetizationStatus` or `cuepointSchedule.enabled`.",
     ).optional(),
   }).describe(
-    "The monetizationDetails object contains information about the event's monetization details.",
+    "The `monetizationDetails` object contains monetization details for the broadcast. This object is available only to channels eligible for monetization through the YouTube Partner Program (YPP).",
   ).optional(),
   snippet: z.object({
     actualEndTime: z.string().describe(
@@ -323,19 +325,19 @@ const GlobalArgsSchema = z.object({
       "The date and time that the broadcast actually started. This information is only available once the broadcast's state is live.",
     ).optional(),
     categoryId: z.string().describe(
-      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the video broadcast.",
+      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the broadcast. If omitted when creating a broadcast, YouTube assigns the Entertainment category.",
     ).optional(),
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that is publishing the broadcast.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that is publishing the broadcast.",
     ).optional(),
     description: z.string().describe(
-      "The broadcast's description. As with the title, you can set this field by modifying the broadcast resource or by setting the [`description`](https://developers.google.com/youtube/data/reference/rest/v3/videos#snippet.description) field of the corresponding video resource.",
+      "The broadcast's description, up to 5000 characters long. You can set this field by modifying the broadcast resource or by setting the [`description`](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.snippet) field of the corresponding video resource.",
     ).optional(),
     isDefaultBroadcast: z.boolean().describe(
-      "Indicates whether this broadcast is the default broadcast. Internal only.",
+      "Whether this broadcast is the channel's default broadcast for the deprecated Stream Now workflow. See the [YouTube Live Streaming API revision history](https://developers.google.com/youtube/data/live/revision_history#release_notes_04_16_2020) for details. This field is read-only; setting it to `true` in `liveBroadcasts.insert` or changing it in `liveBroadcasts.update` returns an error.",
     ).optional(),
     liveChatId: z.string().describe(
-      "The id of the live chat for this broadcast.",
+      "Output only. The ID of the live chat bound to this broadcast. You can use this value with `liveChatMessages`, `liveChatModerators`, and `liveChatBans` methods to manage live chat messages (see the [`liveChatMessage`](https://developers.google.com/youtube/data/reference/rest/v3/liveChatMessages#LiveChatMessage) resource).",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the broadcast was added to YouTube's live broadcast schedule.",
@@ -349,108 +351,111 @@ const GlobalArgsSchema = z.object({
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the broadcast. For each nested object in this object, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
+      "Output only. A map of thumbnail images associated with the broadcast. For each nested object in this object, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
     ).optional(),
     title: z.string().describe(
-      "The broadcast's title. Note that the broadcast represents exactly one YouTube video. You can set this field by modifying the broadcast resource or by setting the [`title`](https://developers.google.com/youtube/data/reference/rest/v3/videos#snippet.title) field of the corresponding video resource.",
+      "The broadcast's title, up to 100 characters long. Required when creating a broadcast. Each broadcast represents one YouTube video, so you can set this field by modifying the broadcast resource or by setting the [`title`](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.snippet) field of the corresponding video resource.",
     ).optional(),
   }).describe(
-    "The snippet object contains basic details about the event, including its title, description, start time, and end time.",
-  ).optional(),
-  statistics: z.object({
-    concurrentViewers: z.string().describe(
-      "The number of viewers currently watching the broadcast. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended.",
-    ).optional(),
-  }).describe(
-    "The statistics object contains info about the event's current stats. These include concurrent viewers and total chat count. Statistics can change (in either direction) during the lifetime of an event. Statistics are only returned while the event is live.",
+    "The `snippet` object contains basic details about the event, including its title, description, start time, and end time.",
   ).optional(),
   status: z.object({
     lifeCycleStatus: z.enum([
@@ -464,7 +469,7 @@ const GlobalArgsSchema = z.object({
       "testStarting",
       "liveStarting",
     ]).describe(
-      "The broadcast's status. The status can be updated using the API's [`liveBroadcasts.transition`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveBroadcasts/transition) method.",
+      "Output only. The broadcast's status, updated using the [`liveBroadcasts.transition`](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts/transition) method. Valid values are `complete` (the broadcast is finished), `created` (incomplete settings, but otherwise valid), `live` (the broadcast is visible to its audience), `liveStarting` (moving into the `live` state), `ready` (complete settings, ready to start), `revoked` (removed by admin action), `testStarting` (moving into the `testing` state), and `testing` (visible only to the partner).",
     ).optional(),
     liveBroadcastPriority: z.enum([
       "liveBroadcastPriorityUnspecified",
@@ -474,31 +479,33 @@ const GlobalArgsSchema = z.object({
     ]).describe("Priority of the live broadcast event (internal state).")
       .optional(),
     madeForKids: z.boolean().describe(
-      "Whether the broadcast is made for kids or not, decided by YouTube instead of the creator. This field is read only.",
+      "Whether YouTube designates the broadcast as made for kids. This field is read-only; setting it in `liveBroadcasts.insert` or changing it in `liveBroadcasts.update` returns an error.",
     ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "The broadcast's privacy status. Note that the broadcast represents exactly one YouTube video, so the privacy settings are identical to those supported for videos. In addition, you can set this field by modifying the broadcast resource or by setting the [`privacyStatus`](https://developers.google.com/youtube/data/reference/rest/v3/videos#status.privacyStatus) field of the corresponding video resource.",
+      "The broadcast's privacy status. Each broadcast represents one YouTube video, so privacy settings match those supported for videos. You can set this field by modifying the broadcast resource or by setting the [`privacyStatus`](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.status) field of the corresponding video resource. Valid values are `private`, `public`, and `unlisted`.",
     ).optional(),
     recordingStatus: z.enum([
       "liveBroadcastRecordingStatusUnspecified",
       "notRecording",
       "recording",
       "recorded",
-    ]).describe("The broadcast's recording status.").optional(),
+    ]).describe(
+      "Output only. The broadcast's recording status. Valid values are `notRecording` (the recording has not started), `recorded` (the recording is complete and can't restart), and `recording` (the recording is active).",
+    ).optional(),
     selfDeclaredMadeForKids: z.boolean().describe(
-      "This field will be set to True if the creator declares the broadcast to be kids only: go/live-cw-work.",
+      "Whether the creator declares the broadcast to be made for kids. You can set this value only when creating a broadcast with `liveBroadcasts.insert`; it can't be modified in `liveBroadcasts.update`. In `liveBroadcasts.list` responses, this property is returned only when the request is authorized by the channel owner.",
     ).optional(),
   }).describe(
-    "The status object contains information about the event's status.",
+    "The `status` object contains information about the event's status.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. The part properties that you can include in the parameter value are id, snippet, contentDetails, and status.",
+    "Required. Identifies the properties that the write operation sets as well as the properties that the API response includes. Settable parts are `contentDetails`, `snippet`, and `status`. Response parts are `contentDetails`, `id`, `monetizationDetails`, `snippet`, `statistics`, and `status`.",
   ),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels. The CMS account must be linked to the specified YouTube content owner.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of the channel to act on behalf of for this broadcast request. Required whenever `onBehalfOfContentOwner` is set, and usable only in conjunction with that parameter. The CMS account must be linked to the content owner specified by `onBehalfOfContentOwner`, and that content owner must link the channel specified by `onBehalfOfContentOwnerChannel`.",
   ).optional(),
 });
 
@@ -641,7 +648,7 @@ const InputsSchema = z.object({
     availabilityConfig: z.object({
       globalConfig: z.object({
         excludedRegionCodes: z.array(z.string()).describe(
-          "Optional. Regions where video is blocked",
+          "Optional. Regions where the video is blocked, specified as uppercase two-letter ISO 3166-1 alpha-2 country codes.",
         ).optional(),
         interval: z.object({
           endTime: z.string().describe(
@@ -651,7 +658,7 @@ const InputsSchema = z.object({
             "Optional. Inclusive start of the interval. If specified, a Timestamp matching this interval will have to be the same or after the start.",
           ).optional(),
         }).describe(
-          "Default time window where video is available for all non-blocked regions Not supported for upcoming / active live broadcasts. If start time is unspecified, video is already available If end time is unspecified, video is available forever Specified start and end times cannot be more than five years in the future.",
+          "Default time window when the video is available for all non-blocked regions. Required for VODs and completed live broadcasts (pass an empty `{}` object for immediate, indefinite availability); not supported for upcoming or active live broadcasts. If the start time is unspecified, the video is available immediately. If the end time is unspecified, the video is available indefinitely. Start and end times can't be more than five years in the future.",
         ).optional(),
       }).describe(
         "Video is available in all regions except the ones specified in the config.",
@@ -659,21 +666,21 @@ const InputsSchema = z.object({
       regionsConfig: z.object({
         regionIntervals: z.array(z.object({
           interval: z.unknown().describe(
-            "Time window where video is available for the region. Not supported for upcoming / active live broadcasts. If start time is unspecified, video is already available If end time is unspecified, video is available forever Specified start and end times cannot be more than five years in the future.",
+            "Time window when the video is available for the region. Required for VODs and completed live broadcasts (pass an empty `{}` object for immediate, indefinite availability); not supported for upcoming or active live broadcasts. If the start time is unspecified, the video is available immediately. If the end time is unspecified, the video is available indefinitely. Start and end times can't be more than five years in the future.",
           ).optional(),
           regionCode: z.unknown().describe(
-            "Required. Region where video is available",
+            "Required. Region where the video is available, specified as an uppercase two-letter ISO 3166-1 alpha-2 country code.",
           ).optional(),
         })).describe(
-          "Required. List of regions and time windows where video is available. If a region is specified multiple times, the union of all intervals is used.",
+          "Required. A list of regions and time windows where the video is available. If a region is specified multiple times, the union of all intervals is used.",
         ).optional(),
       }).describe("Video is available in the specified regions only.")
         .optional(),
     }).describe(
-      "Optional. The broadcast's availability config. Used to set specific region availability or block specific regions It is optional - if not set, it is not enforced.",
+      "Optional. The broadcast's region availability or restriction configuration. If unset, no region restriction is enforced. Setting this property requires creator geo-restriction eligibility (`403 forbidden` otherwise).",
     ).optional(),
     boundStreamId: z.string().describe(
-      "This value uniquely identifies the [`live stream`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveStreams) bound to the broadcast.",
+      "Output only. The unique ID of the [live stream](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams) bound to the broadcast.",
     ).optional(),
     boundStreamLastUpdateTimeMs: z.string().describe(
       "The date and time that the live stream referenced by boundStreamId was last updated.",
@@ -683,27 +690,29 @@ const InputsSchema = z.object({
       "closedCaptionsDisabled",
       "closedCaptionsHttpPost",
       "closedCaptionsEmbedded",
-    ]).optional(),
+    ]).describe(
+      "Configures closed captioning for the broadcast. Valid values are `closedCaptionsDisabled` (the default; disables closed captions), `closedCaptionsHttpPost` (send captions using HTTP POST to the ingestion URL returned on the bound [`liveStream`](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams#LiveStream.FIELDS.content_details) resource), and `closedCaptionsEmbedded` (captions encoded in the video using EIA-608 or CEA-708). This property is unsupported with `ultraLow` latency and can't be modified once `testing` or `live` starts. Omitting both `closedCaptionsType` and `enableClosedCaptions` in `liveBroadcasts.update` when `part` includes `contentDetails` disables captions before testing; once `testing` or `live` starts, omitting them fails if captions are enabled on the broadcast and succeeds if captions are already disabled.",
+    ).optional(),
     enableAutoStart: z.boolean().describe(
-      "This setting indicates whether auto start is enabled for this broadcast. The default value for this property is false. This setting can only be used by Events.",
+      "Whether the broadcast starts automatically when you begin streaming video to the bound live stream, transitioning directly to `live` without calling `liveBroadcasts.transition`. The default value is `false`. This property can be modified only before `testing` or `live` starts and while the bound ingestion is inactive. This setting can be used only for events.",
     ).optional(),
     enableAutoStop: z.boolean().describe(
-      "This setting indicates whether auto stop is enabled for this broadcast. The default value for this property is false. This setting can only be used by Events.",
+      "Whether the broadcast stops automatically about one minute after you stop streaming video to the bound live stream. The default value is `false`. This setting can be used only for events.",
     ).optional(),
     enableClosedCaptions: z.boolean().describe(
-      "This setting indicates whether HTTP POST closed captioning is enabled for this broadcast. The ingestion URL of the closed captions is returned through the liveStreams API. This is mutually exclusive with using the closed_captions_type property, and is equivalent to setting closed_captions_type to CLOSED_CAPTIONS_HTTP_POST.",
+      "Deprecated: Use `closedCaptionsType` instead. Whether HTTP POST closed captioning is enabled for this broadcast (`false` corresponds to `closedCaptionsDisabled`, and `true` corresponds to `closedCaptionsHttpPost`). When enabled, the captions ingestion URL is returned on the bound [`liveStream`](https://developers.google.com/youtube/data/reference/rest/v3/liveStreams#LiveStream.FIELDS.content_details) resource. Setting this to `true` is mutually exclusive with setting `closedCaptionsType` to `closedCaptionsEmbedded`. Omitting both closed-caption properties in `liveBroadcasts.update` when `part` includes `contentDetails` disables captions before testing; once `testing` or `live` starts, omitting them fails if captions are enabled on the broadcast and succeeds if captions are already disabled.",
     ).optional(),
     enableContentEncryption: z.boolean().describe(
-      "This setting indicates whether YouTube should enable content encryption for the broadcast.",
+      "Whether YouTube enables content encryption for the broadcast. Accepted in `liveBroadcasts.insert` and returned in responses; ignored in `liveBroadcasts.update`.",
     ).optional(),
     enableDvr: z.boolean().describe(
-      "This setting determines whether viewers can access DVR controls while watching the video. DVR controls enable the viewer to control the video playback experience by pausing, rewinding, or fast forwarding content. The default value for this property is true. *Important:* You must set the value to true and also set the enableArchive property's value to true if you want to make playback available immediately after the broadcast ends.",
+      "Whether viewers can access DVR controls (pausing, rewinding, or fast forwarding) while watching the video. The default value is `true`. Set both `enableDvr` and `recordFromStart` to `true` to make playback available immediately after the broadcast ends. Omitting this property in `liveBroadcasts.update` preserves its existing value, and it can be updated while the broadcast is live.",
     ).optional(),
     enableEmbed: z.boolean().describe(
-      "This setting indicates whether the broadcast video can be played in an embedded player. If you choose to archive the video (using the enableArchive property), this setting will also apply to the archived video.",
+      "Whether the broadcast video can play in an embedded player. If you also record the video (using `recordFromStart`), this setting applies to the recorded video. The default value is `true`. Omitting this property in `liveBroadcasts.update` preserves its existing value. Enabling embedding requires live embedding eligibility for the video.",
     ).optional(),
     enableLowLatency: z.boolean().describe(
-      "Indicates whether this broadcast has low latency enabled.",
+      "Deprecated: Use `latencyPreference` instead. Whether low latency is enabled for this broadcast. Incompatible with a nonzero `broadcastStreamDelayMs`. If both `enableLowLatency` and `latencyPreference` are set, they must match (`false` matches `normal`, `true` matches `low`, and `ultraLow` requires omitting `enableLowLatency`). Can't be modified once `testing` or `live` starts.",
     ).optional(),
     latencyPreference: z.enum([
       "latencyPreferenceUnspecified",
@@ -711,30 +720,30 @@ const InputsSchema = z.object({
       "low",
       "ultraLow",
     ]).describe(
-      "If both this and enable_low_latency are set, they must match. LATENCY_NORMAL should match enable_low_latency=false LATENCY_LOW should match enable_low_latency=true LATENCY_ULTRA_LOW should have enable_low_latency omitted.",
+      "The broadcast latency mode. Valid values are `normal` (best for highest-quality viewer playback and higher resolutions), `low` (near real-time interaction with minimal buffering; doesn't support a nonzero `broadcastStreamDelayMs`), and `ultraLow` (real-time interaction; doesn't support closed captions, a nonzero `broadcastStreamDelayMs`, or resolutions above 1080p such as 1440p and 4K). If both `latencyPreference` and the deprecated `enableLowLatency` property are set, they must match (`normal` matches `false`, `low` matches `true`, and `ultraLow` requires omitting `enableLowLatency`). Can't be modified once `testing` or `live` starts.",
     ).optional(),
     mesh: z.string().describe(
-      "The mesh for projecting the video if projection is mesh. The mesh value must be a UTF-8 string containing the base-64 encoding of 3D mesh data that follows the [Spherical Video V2 RFC specification](https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md) for an mshp box, excluding the box size and type but including the following four reserved zero bytes for the version and flags.",
+      "The projection mesh when `projection` is `mesh`. Required if and only if `projection` is `mesh` when creating a broadcast, and can't be modified once `testing` or `live` starts. The value must be a UTF-8 string containing the base64-encoded 3D mesh data following the [Spherical Video V2 RFC specification](https://github.com/google/spatial-media/blob/master/docs/spherical-video-v2-rfc.md) for an `mshp` box, excluding the box size and type but including the following four reserved zero bytes for the version and flags.",
     ).optional(),
     monitorStream: z.object({
       broadcastStreamDelayMs: z.number().int().describe(
-        "If you have set the [`enableMonitorStream`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveBroadcasts#contentDetails.monitorStream.enableMonitorStream) property to true, then this property determines the length of the live broadcast delay.",
+        "Length of the live broadcast delay in milliseconds when `enableMonitorStream` is `true`. The default value is `0`. Nonzero delays aren't supported with `low` or `ultraLow` latency. This property is required in `liveBroadcasts.update` when `part` includes `contentDetails` and `enableMonitorStream` is `true`.",
       ).optional(),
       embedHtml: z.string().describe(
-        "HTML code that embeds a player that plays the monitor stream.",
+        "Output only. HTML code that embeds a player for the monitor stream, populated when `enableMonitorStream` is `true`.",
       ).optional(),
       enableMonitorStream: z.boolean().describe(
-        "This value determines whether the monitor stream is enabled for the broadcast. If the monitor stream is enabled, then YouTube will broadcast the event content on a special stream intended only for the broadcaster's consumption. The broadcaster can use the stream to review the event content and also to identify the optimal times to insert cuepoints. You need to set this value to true if you intend to have a broadcast delay for your event. *Note:* This property cannot be updated once the broadcast is in the testing or live state.",
+        "Whether the monitor stream is enabled for the broadcast. When `true` (the default), YouTube streams event content to a special stream visible only to the broadcaster so you can review the video before going live, and you must change the broadcast status to `testing` before moving to `live`. Set this to `true` to use `broadcastStreamDelayMs`. When `false`, you can move directly to `live`. This property is required in `liveBroadcasts.update` when `part` includes `contentDetails`, and can't be modified once `testing` or `live` starts.",
       ).optional(),
     }).describe(
-      "The monitorStream object contains information about the monitor stream, which the broadcaster can use to review the event content before the broadcast stream is shown publicly.",
+      "The `monitorStream` object contains information about the monitor stream, which the broadcaster can use to review the event content before the broadcast stream is shown publicly.",
     ).optional(),
     projection: z.enum(["projectionUnspecified", "rectangular", "360", "mesh"])
       .describe(
-        "The projection format of this broadcast. This defaults to rectangular.",
+        'The projection format of this broadcast. Valid values are `rectangular` (the default), `360`, and `mesh`. Can\'t be modified once `testing` or `live` starts. When updating `contentDetails` on a `360` broadcast after testing starts, continue to include `projection: "360"`.',
       ).optional(),
     recordFromStart: z.boolean().describe(
-      "Automatically start recording after the event goes live. The default value for this property is true. *Important:* You must also set the enableDvr property's value to true if you want the playback to be available immediately after the broadcast ends. If you set this property's value to true but do not also set the enableDvr property to true, there may be a delay of around one day before the archived video will be available for playback.",
+      "Whether YouTube automatically starts recording when the event goes live. The default value is `true`. Setting this property to `false` requires permission to modify recording settings (`403 forbidden` otherwise), and it can't be modified once the broadcast is `live`. Set both `recordFromStart` and `enableDvr` to `true` to make recorded playback available immediately after the broadcast ends; if `recordFromStart` is `true` and `enableDvr` is `false`, recorded playback can take up to one day to become available.",
     ).optional(),
     startWithSlate: z.boolean().describe(
       "This setting indicates whether the broadcast should automatically begin with an [in-stream slate](https://developers.google.com/youtube/data/live/getting-started#Displaying_Slates) when you update the broadcast's status to live. After updating the status, you then need to send a [`liveCuepoints.insert`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveCuepoints/insert) request that sets the cuepoint's eventState to end to remove the in-stream slate and make your broadcast stream visible to viewers.",
@@ -748,7 +757,7 @@ const InputsSchema = z.object({
       "The 3D stereo layout of this broadcast. This defaults to mono.",
     ).optional(),
   }).describe(
-    "The contentDetails object contains information about the event's video content, such as whether the content can be shown in an embedded video player or if it will be archived and therefore available for viewing after the event has concluded.",
+    "The `contentDetails` object contains information about the event's video content, such as whether the content can play in an embedded player or is recorded so viewers can watch it after the event ends.",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube assigns to uniquely identify the broadcast.",
@@ -756,10 +765,10 @@ const InputsSchema = z.object({
   monetizationDetails: z.object({
     cuepointSchedule: z.object({
       enabled: z.boolean().describe(
-        "This field is semantically required. If it is set false or not set, other fields in this message will be ignored.",
+        "Whether automated midroll ad insertion is enabled (`false` by default). Required when updating `monetizationDetails` with `adsMonetizationStatus` set to `on`, except for pause-only updates that specify only `cuepointSchedule.pauseAdsUntil`. If `false`, other `cuepointSchedule` fields must be omitted.",
       ).optional(),
       pauseAdsUntil: z.string().describe(
-        'If set, automatic cuepoint insertion is paused until this timestamp ("No Ad Zone"). The value is specified in ISO 8601 format.',
+        "Pauses automatic cuepoint insertion until this timestamp, in [ISO 8601](https://www.w3.org/TR/NOTE-datetime) format. The timestamp can be at most 10 minutes in the future and is valid only while the broadcast is `live` and ads automation is enabled. Setting an empty string or a past timestamp resumes automatic cuepoint insertion.",
       ).optional(),
       repeatIntervalSecs: z.number().int().describe(
         "Interval frequency in seconds that api uses to insert cuepoints automatically.",
@@ -770,10 +779,10 @@ const InputsSchema = z.object({
         "nonConcurrent",
       ]).describe("The strategy to use when scheduling cuepoints.").optional(),
     }).describe(
-      "Schedule to insert cuepoints into a broadcast by ads automator.",
+      "Automated midroll ad cuepoint schedule for the broadcast. Required when `adsMonetizationStatus` is `on`, and must be omitted when `adsMonetizationStatus` is `off`. Pause-only updates can set only `cuepointSchedule.pauseAdsUntil` without specifying `adsMonetizationStatus` or `cuepointSchedule.enabled`.",
     ).optional(),
   }).describe(
-    "The monetizationDetails object contains information about the event's monetization details.",
+    "The `monetizationDetails` object contains monetization details for the broadcast. This object is available only to channels eligible for monetization through the YouTube Partner Program (YPP).",
   ).optional(),
   snippet: z.object({
     actualEndTime: z.string().describe(
@@ -783,19 +792,19 @@ const InputsSchema = z.object({
       "The date and time that the broadcast actually started. This information is only available once the broadcast's state is live.",
     ).optional(),
     categoryId: z.string().describe(
-      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the video broadcast.",
+      "The YouTube [video category](https://developers.google.com/youtube/data/reference/rest/v3/videoCategories/list) associated with the broadcast. If omitted when creating a broadcast, YouTube assigns the Entertainment category.",
     ).optional(),
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that is publishing the broadcast.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that is publishing the broadcast.",
     ).optional(),
     description: z.string().describe(
-      "The broadcast's description. As with the title, you can set this field by modifying the broadcast resource or by setting the [`description`](https://developers.google.com/youtube/data/reference/rest/v3/videos#snippet.description) field of the corresponding video resource.",
+      "The broadcast's description, up to 5000 characters long. You can set this field by modifying the broadcast resource or by setting the [`description`](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.snippet) field of the corresponding video resource.",
     ).optional(),
     isDefaultBroadcast: z.boolean().describe(
-      "Indicates whether this broadcast is the default broadcast. Internal only.",
+      "Whether this broadcast is the channel's default broadcast for the deprecated Stream Now workflow. See the [YouTube Live Streaming API revision history](https://developers.google.com/youtube/data/live/revision_history#release_notes_04_16_2020) for details. This field is read-only; setting it to `true` in `liveBroadcasts.insert` or changing it in `liveBroadcasts.update` returns an error.",
     ).optional(),
     liveChatId: z.string().describe(
-      "The id of the live chat for this broadcast.",
+      "Output only. The ID of the live chat bound to this broadcast. You can use this value with `liveChatMessages`, `liveChatModerators`, and `liveChatBans` methods to manage live chat messages (see the [`liveChatMessage`](https://developers.google.com/youtube/data/reference/rest/v3/liveChatMessages#LiveChatMessage) resource).",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time that the broadcast was added to YouTube's live broadcast schedule.",
@@ -809,108 +818,111 @@ const InputsSchema = z.object({
     thumbnails: z.object({
       default: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The default image for this resource.").optional(),
-      fhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The full high definition (1080p) quality image for this resource.",
+        "The default thumbnail image. For a video (or a resource that refers to a video, such as a playlist item or search result), this image is 120px wide and 90px tall. For a channel, this image is 88px wide and 88px tall.",
+      ).optional(),
+      fhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The full high definition (1080p) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 1920px wide and 1080px tall.",
       ).optional(),
       high: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The high quality image for this resource.").optional(),
-      maxres: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The maximum resolution quality image for this resource.")
-        .optional(),
-      medium: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The medium quality image for this resource.").optional(),
-      qhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The quad high definition (1440p / 2K) quality image for this resource.",
+        "A high resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 480px wide and 360px tall. For a channel, this image is 800px wide and 800px tall.",
+      ).optional(),
+      maxres: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A high resolution (720p) version of the thumbnail image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 1280px wide and 720px tall.",
+      ).optional(),
+      medium: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image. For a video (or a resource that refers to a video), this image is 320px wide and 180px tall. For a channel, this image is 240px wide and 240px tall.",
+      ).optional(),
+      qhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The quad high definition (1440p / 2K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 2560px wide and 1440px tall.",
       ).optional(),
       shortsAspectRatio: z.object({
         height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
+          "The thumbnail image's height in pixels.",
         ).optional(),
         url: z.string().describe("The thumbnail image's URL.").optional(),
         width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The Shorts aspect ratio (9:16) image for this resource.")
-        .optional(),
-      standard: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
-        ).optional(),
-      }).describe("The standard quality image for this resource.").optional(),
-      uhd: z.object({
-        height: z.number().int().describe(
-          "(Optional) Height of the thumbnail image.",
-        ).optional(),
-        url: z.string().describe("The thumbnail image's URL.").optional(),
-        width: z.number().int().describe(
-          "(Optional) Width of the thumbnail image.",
+          "The thumbnail image's width in pixels.",
         ).optional(),
       }).describe(
-        "The ultra-high resolution (4K) quality image for this resource.",
+        "The Shorts aspect ratio (9:16) version of the thumbnail image. This image size is available for YouTube Shorts that have a custom thumbnail set. Its dimensions depend on the uploaded image, up to 2160px wide and 3840px tall.",
+      ).optional(),
+      standard: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "A higher resolution version of the thumbnail image than the `high` resolution image. This image size is available for some videos and other resources that refer to videos, such as playlist items or search results. This image is 640px wide and 480px tall.",
+      ).optional(),
+      uhd: z.object({
+        height: z.number().int().describe(
+          "The thumbnail image's height in pixels.",
+        ).optional(),
+        url: z.string().describe("The thumbnail image's URL.").optional(),
+        width: z.number().int().describe(
+          "The thumbnail image's width in pixels.",
+        ).optional(),
+      }).describe(
+        "The ultra-high resolution (4K) version of the thumbnail image. This image size is available for some non-Shorts videos; YouTube generates at most one of `fhd`, `qhd`, or `uhd` based on the highest resolution the source image supports. This image is 3840px wide and 2160px tall.",
       ).optional(),
     }).describe(
-      "A map of thumbnail images associated with the broadcast. For each nested object in this object, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
+      "Output only. A map of thumbnail images associated with the broadcast. For each nested object in this object, the key is the name of the thumbnail image, and the value is an object that contains other information about the thumbnail.",
     ).optional(),
     title: z.string().describe(
-      "The broadcast's title. Note that the broadcast represents exactly one YouTube video. You can set this field by modifying the broadcast resource or by setting the [`title`](https://developers.google.com/youtube/data/reference/rest/v3/videos#snippet.title) field of the corresponding video resource.",
+      "The broadcast's title, up to 100 characters long. Required when creating a broadcast. Each broadcast represents one YouTube video, so you can set this field by modifying the broadcast resource or by setting the [`title`](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.snippet) field of the corresponding video resource.",
     ).optional(),
   }).describe(
-    "The snippet object contains basic details about the event, including its title, description, start time, and end time.",
-  ).optional(),
-  statistics: z.object({
-    concurrentViewers: z.string().describe(
-      "The number of viewers currently watching the broadcast. The property and its value will be present if the broadcast has current viewers and the broadcast owner has not hidden the viewcount for the video. Note that YouTube stops tracking the number of concurrent viewers for a broadcast when the broadcast ends. So, this property would not identify the number of viewers watching an archived video of a live broadcast that already ended.",
-    ).optional(),
-  }).describe(
-    "The statistics object contains info about the event's current stats. These include concurrent viewers and total chat count. Statistics can change (in either direction) during the lifetime of an event. Statistics are only returned while the event is live.",
+    "The `snippet` object contains basic details about the event, including its title, description, start time, and end time.",
   ).optional(),
   status: z.object({
     lifeCycleStatus: z.enum([
@@ -924,7 +936,7 @@ const InputsSchema = z.object({
       "testStarting",
       "liveStarting",
     ]).describe(
-      "The broadcast's status. The status can be updated using the API's [`liveBroadcasts.transition`](https://developers.google.com/youtube/data/live/reference/rest/v3/liveBroadcasts/transition) method.",
+      "Output only. The broadcast's status, updated using the [`liveBroadcasts.transition`](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts/transition) method. Valid values are `complete` (the broadcast is finished), `created` (incomplete settings, but otherwise valid), `live` (the broadcast is visible to its audience), `liveStarting` (moving into the `live` state), `ready` (complete settings, ready to start), `revoked` (removed by admin action), `testStarting` (moving into the `testing` state), and `testing` (visible only to the partner).",
     ).optional(),
     liveBroadcastPriority: z.enum([
       "liveBroadcastPriorityUnspecified",
@@ -934,31 +946,33 @@ const InputsSchema = z.object({
     ]).describe("Priority of the live broadcast event (internal state).")
       .optional(),
     madeForKids: z.boolean().describe(
-      "Whether the broadcast is made for kids or not, decided by YouTube instead of the creator. This field is read only.",
+      "Whether YouTube designates the broadcast as made for kids. This field is read-only; setting it in `liveBroadcasts.insert` or changing it in `liveBroadcasts.update` returns an error.",
     ).optional(),
     privacyStatus: z.enum(["public", "unlisted", "private"]).describe(
-      "The broadcast's privacy status. Note that the broadcast represents exactly one YouTube video, so the privacy settings are identical to those supported for videos. In addition, you can set this field by modifying the broadcast resource or by setting the [`privacyStatus`](https://developers.google.com/youtube/data/reference/rest/v3/videos#status.privacyStatus) field of the corresponding video resource.",
+      "The broadcast's privacy status. Each broadcast represents one YouTube video, so privacy settings match those supported for videos. You can set this field by modifying the broadcast resource or by setting the [`privacyStatus`](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.status) field of the corresponding video resource. Valid values are `private`, `public`, and `unlisted`.",
     ).optional(),
     recordingStatus: z.enum([
       "liveBroadcastRecordingStatusUnspecified",
       "notRecording",
       "recording",
       "recorded",
-    ]).describe("The broadcast's recording status.").optional(),
+    ]).describe(
+      "Output only. The broadcast's recording status. Valid values are `notRecording` (the recording has not started), `recorded` (the recording is complete and can't restart), and `recording` (the recording is active).",
+    ).optional(),
     selfDeclaredMadeForKids: z.boolean().describe(
-      "This field will be set to True if the creator declares the broadcast to be kids only: go/live-cw-work.",
+      "Whether the creator declares the broadcast to be made for kids. You can set this value only when creating a broadcast with `liveBroadcasts.insert`; it can't be modified in `liveBroadcasts.update`. In `liveBroadcasts.list` responses, this property is returned only when the request is authorized by the channel owner.",
     ).optional(),
   }).describe(
-    "The status object contains information about the event's status.",
+    "The `status` object contains information about the event's status.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. The part properties that you can include in the parameter value are id, snippet, contentDetails, and status.",
+    "Required. Identifies the properties that the write operation sets as well as the properties that the API response includes. Settable parts are `contentDetails`, `snippet`, and `status`. Response parts are `contentDetails`, `id`, `monetizationDetails`, `snippet`, `statistics`, and `status`.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels. The CMS account must be linked to the specified YouTube content owner.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of the channel to act on behalf of for this broadcast request. Required whenever `onBehalfOfContentOwner` is set, and usable only in conjunction with that parameter. The CMS account must be linked to the content owner specified by `onBehalfOfContentOwner`, and that content owner must link the channel specified by `onBehalfOfContentOwnerChannel`.",
   ).optional(),
 });
 
@@ -988,7 +1002,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data LiveBroadcasts. Registered at `@swamp/gcp/youtube/livebroadcasts`. */
 export const model = {
   type: "@swamp/gcp/youtube/livebroadcasts",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1160,13 +1174,21 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Removed: statistics",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { statistics: _statistics, ...rest } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *liveBroadcast* resource represents an event that will be streamed, via liv...",
+        "A `liveBroadcast` resource represents an event that is streamed as live video...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -1193,7 +1215,6 @@ export const model = {
           body["monetizationDetails"] = g["monetizationDetails"];
         }
         if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
-        if (g["statistics"] !== undefined) body["statistics"] = g["statistics"];
         if (g["status"] !== undefined) body["status"] = g["status"];
         if (g["onBehalfOfContentOwner"] !== undefined) {
           params["onBehalfOfContentOwner"] = String(
@@ -1306,7 +1327,6 @@ export const model = {
           body["monetizationDetails"] = g["monetizationDetails"];
         }
         if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
-        if (g["statistics"] !== undefined) body["statistics"] = g["statistics"];
         if (g["status"] !== undefined) body["status"] = g["status"];
         for (const key of Object.keys(existing)) {
           if (
@@ -1434,26 +1454,28 @@ export const model = {
       description: "List liveBroadcasts resources",
       arguments: z.object({
         broadcastStatus: z.string().describe(
-          "Return broadcasts with a certain status, e.g. active broadcasts.",
+          "Filters results to broadcasts with the specified status. You must specify exactly one filter parameter per request (`broadcastStatus`, `id`, or `mine`). Valid values are `active` (live broadcasts), `all` (all broadcasts), `completed` (ended broadcasts), and `upcoming` (broadcasts that haven't started).",
         ).optional(),
         broadcastType: z.string().describe(
-          "Return only broadcasts with the selected type.",
+          "Filters results to broadcasts of the specified type. The default value is `event`. Valid values are `all` (behaves identically to `event`), `event` (event broadcasts), and `persistent` (returns empty results because the Stream Now workflow is deprecated).",
         ).optional(),
         id: z.string().describe(
-          "Return broadcasts with the given ids from Stubby or Apiary.",
+          "A comma-separated list of YouTube broadcast IDs to retrieve. You must specify exactly one filter parameter per request (`broadcastStatus`, `id`, or `mine`).",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "The maximum number of items that should be returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`. Applies only to `broadcastStatus` and `mine` queries; `id` lookups return all matching broadcasts without capping or pagination.",
         ).optional(),
-        mine: z.boolean().optional(),
+        mine: z.boolean().describe(
+          "Set to `true` to retrieve only broadcasts owned by the authenticated user. You must specify exactly one filter parameter per request (`broadcastStatus`, `id`, or `mine`).",
+        ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Indicates that the request's authorization credentials identify a YouTube CMS user acting on behalf of the specified content owner, allowing partners that manage multiple channels to authenticate once and access data for linked channels. The CMS account must be linked to the specified YouTube content owner.",
         ).optional(),
         onBehalfOfContentOwnerChannel: z.string().describe(
-          "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+          "Intended exclusively for YouTube content partners and valid only in an [authorized request](https://developers.google.com/youtube/data/guides/authentication). Specifies the YouTube channel ID of the channel to act on behalf of for this broadcast request. Required whenever `onBehalfOfContentOwner` is set, and usable only in conjunction with that parameter. The CMS account must be linked to the content owner specified by `onBehalfOfContentOwner`, and that content owner must link the channel specified by `onBehalfOfContentOwnerChannel`.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more liveBroadcast resource properties that the API response will include. The part names that you can include in the parameter value are id, snippet, contentDetails, status and statistics.",
+          "Required. A comma-separated list of one or more `liveBroadcast` resource properties that the API response includes. Valid values are `id`, `snippet`, `contentDetails`, `monetizationDetails`, `status`, and `statistics`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

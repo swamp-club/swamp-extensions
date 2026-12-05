@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data ChannelSections.
  *
- * Retrieves a list of resources, possibly filtered.
+ * A `channelSection` resource contains information about a set of videos that a channel has chosen to feature. For example, a section can feature a channel's latest uploads, most popular uploads, or videos from one or more playlists. A channel can create a maximum of 10 channel sections.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -164,20 +164,20 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   contentDetails: z.object({
     channels: z.array(z.string()).describe(
-      "The channel ids for type multiple_channels.",
+      "A list of 1 to 100 unique public channel IDs featured in a channel section. Specify this property only when `snippet.type` is `multipleChannels`. The API returns `channelsNotExpected` for `singlePlaylist` and `multiplePlaylists` sections and ignores the property for other section types.",
     ).optional(),
     playlists: z.array(z.string()).describe(
-      "The playlist ids for type single_playlist and multiple_playlists. For singlePlaylist, only one playlistId is allowed.",
+      "A list of one or more unique public playlist IDs featured in a channel section. Specify this property only when `snippet.type` is `singlePlaylist` or `multiplePlaylists`. The API returns `playlistsNotExpected` for `multipleChannels` sections and ignores the property for other section types. For `singlePlaylist`, specify exactly one playlist ID. For `multiplePlaylists`, specify between 1 and 100 playlist IDs.",
     ).optional(),
   }).describe(
-    "The contentDetails object contains details about the channel section content, such as a list of playlists or channels featured in the section.",
+    "The `contentDetails` object contains details about the channel section's content, such as a list of playlists or channels featured in the section.",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube uses to uniquely identify the channel section.",
   ).optional(),
   snippet: z.object({
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that published the channel section.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that published the channel section.",
     ).optional(),
     defaultLanguage: z.string().describe(
       "The language of the channel section's default title and description.",
@@ -188,7 +188,7 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("Localized title, read-only.").optional(),
     position: z.number().int().describe(
-      "The position of the channel section in the channel.",
+      "The section's position on the channel page. This property uses a 0-based index, where `0` identifies the first section, `1` identifies the second section, and so forth. When omitted in a `channelSections.insert` request, the new section is appended to the end of the channel's sections; however, if the channel already has sections, the insert response returns the first existing section (`position` `0`) instead of the newly created section. When omitted in a `channelSections.update` request, the section keeps its existing position.",
     ).optional(),
     style: z.enum([
       "channelsectionStyleUnspecified",
@@ -196,7 +196,7 @@ const GlobalArgsSchema = z.object({
       "verticalList",
     ]).describe("The style of the channel section.").optional(),
     title: z.string().describe(
-      "The channel section's title for multiple_playlists and multiple_channels.",
+      "The section's title. This property should be set when `snippet.type` is `multiplePlaylists` or `multipleChannels` and has a maximum length of 100 bytes.",
     ).optional(),
     type: z.enum([
       "channelsectionTypeUndefined",
@@ -216,9 +216,11 @@ const GlobalArgsSchema = z.object({
       "postedVideos",
       "postedPlaylists",
       "subscriptions",
-    ]).describe("The type of the channel section.").optional(),
+    ]).describe(
+      "The channel section's type. `channelsectionTypeUndefined` is returned in read responses for channel section types that the API doesn't represent and can't be set in `channelSections.insert` or `channelSections.update` requests.",
+    ).optional(),
   }).describe(
-    "The snippet object contains basic details about the channel section, such as its type, style and title.",
+    "The `snippet` object contains basic details about the channel section, such as its type, title, and position.",
   ).optional(),
   targeting: z.object({
     countries: z.array(z.string()).describe(
@@ -234,13 +236,13 @@ const GlobalArgsSchema = z.object({
     "The targeting object contains basic targeting settings about the channel section.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. The part names that you can include in the parameter value are snippet and contentDetails.",
+    "Required. Serves two purposes in this operation: identifies the properties that the write operation sets and the properties that the API response includes. Valid values are `contentDetails`, `id`, and `snippet`. You must include `snippet`, and you must also include `contentDetails` when `snippet.type` is `singlePlaylist`, `multiplePlaylists`, or `multipleChannels`.",
   ),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. The `onBehalfOfContentOwner` parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner. To add a channel section to a channel managed by the content owner, also specify the `onBehalfOfContentOwnerChannel` parameter.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. The `onBehalfOfContentOwnerChannel` parameter specifies the YouTube channel ID of the channel to which the channel section is being added. Specify this parameter together with `onBehalfOfContentOwner` to target a channel managed by the content owner; without it, the request targets the authenticated user's own channel. This parameter can only be used with `onBehalfOfContentOwner`, the authenticating CMS account must be linked to that content owner, and the specified channel must be linked to that content owner. This parameter allows content owners to authenticate once and perform actions on behalf of the specified channel without providing authentication credentials for each separate channel.",
   ).optional(),
 });
 
@@ -283,20 +285,20 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   contentDetails: z.object({
     channels: z.array(z.string()).describe(
-      "The channel ids for type multiple_channels.",
+      "A list of 1 to 100 unique public channel IDs featured in a channel section. Specify this property only when `snippet.type` is `multipleChannels`. The API returns `channelsNotExpected` for `singlePlaylist` and `multiplePlaylists` sections and ignores the property for other section types.",
     ).optional(),
     playlists: z.array(z.string()).describe(
-      "The playlist ids for type single_playlist and multiple_playlists. For singlePlaylist, only one playlistId is allowed.",
+      "A list of one or more unique public playlist IDs featured in a channel section. Specify this property only when `snippet.type` is `singlePlaylist` or `multiplePlaylists`. The API returns `playlistsNotExpected` for `multipleChannels` sections and ignores the property for other section types. For `singlePlaylist`, specify exactly one playlist ID. For `multiplePlaylists`, specify between 1 and 100 playlist IDs.",
     ).optional(),
   }).describe(
-    "The contentDetails object contains details about the channel section content, such as a list of playlists or channels featured in the section.",
+    "The `contentDetails` object contains details about the channel section's content, such as a list of playlists or channels featured in the section.",
   ).optional(),
   id: z.string().describe(
     "The ID that YouTube uses to uniquely identify the channel section.",
   ).optional(),
   snippet: z.object({
     channelId: z.string().describe(
-      "The ID that YouTube uses to uniquely identify the channel that published the channel section.",
+      "Output only. The ID that YouTube uses to uniquely identify the channel that published the channel section.",
     ).optional(),
     defaultLanguage: z.string().describe(
       "The language of the channel section's default title and description.",
@@ -307,7 +309,7 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("Localized title, read-only.").optional(),
     position: z.number().int().describe(
-      "The position of the channel section in the channel.",
+      "The section's position on the channel page. This property uses a 0-based index, where `0` identifies the first section, `1` identifies the second section, and so forth. When omitted in a `channelSections.insert` request, the new section is appended to the end of the channel's sections; however, if the channel already has sections, the insert response returns the first existing section (`position` `0`) instead of the newly created section. When omitted in a `channelSections.update` request, the section keeps its existing position.",
     ).optional(),
     style: z.enum([
       "channelsectionStyleUnspecified",
@@ -315,7 +317,7 @@ const InputsSchema = z.object({
       "verticalList",
     ]).describe("The style of the channel section.").optional(),
     title: z.string().describe(
-      "The channel section's title for multiple_playlists and multiple_channels.",
+      "The section's title. This property should be set when `snippet.type` is `multiplePlaylists` or `multipleChannels` and has a maximum length of 100 bytes.",
     ).optional(),
     type: z.enum([
       "channelsectionTypeUndefined",
@@ -335,9 +337,11 @@ const InputsSchema = z.object({
       "postedVideos",
       "postedPlaylists",
       "subscriptions",
-    ]).describe("The type of the channel section.").optional(),
+    ]).describe(
+      "The channel section's type. `channelsectionTypeUndefined` is returned in read responses for channel section types that the API doesn't represent and can't be set in `channelSections.insert` or `channelSections.update` requests.",
+    ).optional(),
   }).describe(
-    "The snippet object contains basic details about the channel section, such as its type, style and title.",
+    "The `snippet` object contains basic details about the channel section, such as its type, title, and position.",
   ).optional(),
   targeting: z.object({
     countries: z.array(z.string()).describe(
@@ -353,13 +357,13 @@ const InputsSchema = z.object({
     "The targeting object contains basic targeting settings about the channel section.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response will include. The part names that you can include in the parameter value are snippet and contentDetails.",
+    "Required. Serves two purposes in this operation: identifies the properties that the write operation sets and the properties that the API response includes. Valid values are `contentDetails`, `id`, and `snippet`. You must include `snippet`, and you must also include `contentDetails` when `snippet.type` is `singlePlaylist`, `multiplePlaylists`, or `multipleChannels`.",
   ).optional(),
   onBehalfOfContentOwner: z.string().describe(
-    "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. The `onBehalfOfContentOwner` parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner. To add a channel section to a channel managed by the content owner, also specify the `onBehalfOfContentOwnerChannel` parameter.",
   ).optional(),
   onBehalfOfContentOwnerChannel: z.string().describe(
-    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication). *Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwnerChannel* parameter specifies the YouTube channel ID of the channel to which a video is being added. This parameter is required when a request specifies a value for the onBehalfOfContentOwner parameter, and it can only be used in conjunction with that parameter. In addition, the request must be authorized using a CMS account that is linked to the content owner that the onBehalfOfContentOwner parameter specifies. Finally, the channel that the onBehalfOfContentOwnerChannel parameter value specifies must be linked to the content owner that the onBehalfOfContentOwner parameter specifies. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and perform actions on behalf of the channel specified in the parameter value, without having to provide authentication credentials for each separate channel.",
+    "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. The `onBehalfOfContentOwnerChannel` parameter specifies the YouTube channel ID of the channel to which the channel section is being added. Specify this parameter together with `onBehalfOfContentOwner` to target a channel managed by the content owner; without it, the request targets the authenticated user's own channel. This parameter can only be used with `onBehalfOfContentOwner`, the authenticating CMS account must be linked to that content owner, and the specified channel must be linked to that content owner. This parameter allows content owners to authenticate once and perform actions on behalf of the specified channel without providing authentication credentials for each separate channel.",
   ).optional(),
 });
 
@@ -389,7 +393,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data ChannelSections. Registered at `@swamp/gcp/youtube/channelsections`. */
 export const model = {
   type: "@swamp/gcp/youtube/channelsections",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -541,12 +545,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
-      description: "Retrieves a list of resources, possibly filtered.",
+      description:
+        "A `channelSection` resource contains information about a set of videos that a...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -806,19 +816,19 @@ export const model = {
       description: "List channelSections resources",
       arguments: z.object({
         channelId: z.string().describe(
-          "Return the ChannelSections owned by the specified channel ID.",
+          "Specifies a YouTube channel ID to retrieve only that channel's sections. Specify exactly one filter parameter (`channelId`, `id`, or `mine`). Requests that specify `channelId` don't require OAuth 2.0 authorization for public channels.",
         ).optional(),
         id: z.string().describe(
-          "Return the ChannelSections with the given IDs for Stubby or Apiary.",
+          "Specifies a comma-separated list of IDs that uniquely identify the `channelSection` resources to retrieve (up to 50 IDs by default). Specify exactly one filter parameter (`channelId`, `id`, or `mine`). Requests that specify `id` don't require OAuth 2.0 authorization for public channels.",
         ).optional(),
         mine: z.boolean().describe(
-          "Return the ChannelSections owned by the authenticated user.",
+          "Set this parameter's value to `true` to retrieve a feed of the channel sections associated with the authenticated user's YouTube channel. Requires OAuth 2.0 authorization and can't be combined with `onBehalfOfContentOwner`. Specify exactly one filter parameter (`channelId`, `id`, or `mine`).",
         ).optional(),
         onBehalfOfContentOwner: z.string().describe(
-          "*Note:* This parameter is intended exclusively for YouTube content partners. The *onBehalfOfContentOwner* parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner.",
+          "This parameter can only be used in a properly [authorized request](https://developers.google.com/youtube/data/guides/authentication), and is intended exclusively for YouTube content partners. The `onBehalfOfContentOwner` parameter indicates that the request's authorization credentials identify a YouTube CMS user who is acting on behalf of the content owner specified in the parameter value. This parameter is intended for YouTube content partners that own and manage many different YouTube channels. It allows content owners to authenticate once and get access to all their video and channel data, without having to provide authentication credentials for each individual channel. The CMS account that the user authenticates with must be linked to the specified YouTube content owner. This parameter can't be combined with `mine=true`.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more channelSection resource properties that the API response will include. The part names that you can include in the parameter value are id, snippet, and contentDetails. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in a channelSection resource, the snippet property contains other properties, such as a display title for the channelSection. If you set *part=snippet*, the API response will also contain all of those nested properties.",
+          "Required. Specifies a comma-separated list of one or more `channelSection` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in a `channelSection` resource, the `snippet` property contains properties such as a display title for the section. Setting `part=snippet` returns all of those nested properties. Valid values are `contentDetails`, `id`, and `snippet`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

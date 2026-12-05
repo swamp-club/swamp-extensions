@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data SuperChatEvents.
  *
- * A `__superChatEvent__` resource represents a Super Chat purchase on a YouTube channel.
+ * A `superChatEvent` resource represents a Super Chat or Super Sticker purchase during a YouTube live stream. In live chat, Super Chats stand out from other messages in two ways: * Super Chats are highlighted with a color. * Super Chats stay pinned in the ticker for a set period of time. The highlight color, pin duration, and maximum message length depend on the purchase amount. See the [YouTube Help Center](https://support.google.com/youtube/answer/9178268) to learn more about Super Chats and Super Stickers.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -97,7 +97,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the superChatEvent resource parts that the API response will include. This parameter is currently not supported.",
+    "Required. Specifies the `superChatEvent` resource parts that the API response includes. Supported values are `id` and `snippet`. Both `id` and `snippet` are always returned in the response regardless of which supported value is requested. Other values return an `unknownPart` error.",
   ),
 });
 
@@ -139,7 +139,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies the superChatEvent resource parts that the API response will include. This parameter is currently not supported.",
+    "Required. Specifies the `superChatEvent` resource parts that the API response includes. Supported values are `id` and `snippet`. Both `id` and `snippet` are always returned in the response regardless of which supported value is requested. Other values return an `unknownPart` error.",
   ).optional(),
 });
 
@@ -169,7 +169,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data SuperChatEvents. Registered at `@swamp/gcp/youtube/superchatevents`. */
 export const model = {
   type: "@swamp/gcp/youtube/superchatevents",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -301,13 +301,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A `__superChatEvent__` resource represents a Super Chat purchase on a YouTube...",
+        "A `superChatEvent` resource represents a Super Chat or Super Sticker purchase...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -416,13 +421,13 @@ export const model = {
       description: "List superChatEvents resources",
       arguments: z.object({
         hl: z.string().describe(
-          "Return rendered funding amounts in specified language.",
+          "Specifies the language used to format `snippet.displayString` and localize `snippet.superStickerMetadata.altText`. The value must be a language code included in the list returned by the [`i18nLanguages.list`](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list) method. The default value is `en-US`, which formats display strings using English conventions (for example, `$1.00` rather than `1,00 $`).",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `1` to `50`, inclusive. The default value is `5`.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the superChatEvent resource parts that the API response will include. This parameter is currently not supported.",
+          "Required. Specifies the `superChatEvent` resource parts that the API response includes. Supported values are `id` and `snippet`. Both `id` and `snippet` are always returned in the response regardless of which supported value is requested. Other values return an `unknownPart` error.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

@@ -105,6 +105,12 @@ const GlobalArgsSchema = z.object({
   LambdaExclusionInput: z.enum(["enable", "disable"]).describe(
     "Used to enable or disable Lambda exclusion",
   ).optional(),
+  GlobalAcceleratorExclusionInput: z.enum(["enable", "disable"]).describe(
+    "Used to enable or disable Global Accelerator exclusion",
+  ).optional(),
+  ApiGatewayV2ExclusionInput: z.enum(["enable", "disable"]).describe(
+    "Used to enable or disable API Gateway V2 exclusion",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -122,6 +128,8 @@ const StateSchema = z.object({
   VpcLatticeExclusionInput: z.string().optional(),
   ElasticFileSystemExclusionInput: z.string().optional(),
   LambdaExclusionInput: z.string().optional(),
+  GlobalAcceleratorExclusionInput: z.string().optional(),
+  ApiGatewayV2ExclusionInput: z.string().optional(),
   ResourceExclusions: z.object({
     InternetGateway: VpcEncryptionControlExclusionStateSchema,
     EgressOnlyInternetGateway: VpcEncryptionControlExclusionStateSchema,
@@ -131,6 +139,8 @@ const StateSchema = z.object({
     VpcLattice: VpcEncryptionControlExclusionStateSchema,
     ElasticFileSystem: VpcEncryptionControlExclusionStateSchema,
     Lambda: VpcEncryptionControlExclusionStateSchema,
+    GlobalAccelerator: VpcEncryptionControlExclusionStateSchema,
+    ApiGatewayV2: VpcEncryptionControlExclusionStateSchema,
   }).partial().optional(),
 }).passthrough();
 
@@ -174,6 +184,12 @@ const InputsSchema = z.object({
   LambdaExclusionInput: z.enum(["enable", "disable"]).describe(
     "Used to enable or disable Lambda exclusion",
   ).optional(),
+  GlobalAcceleratorExclusionInput: z.enum(["enable", "disable"]).describe(
+    "Used to enable or disable Global Accelerator exclusion",
+  ).optional(),
+  ApiGatewayV2ExclusionInput: z.enum(["enable", "disable"]).describe(
+    "Used to enable or disable API Gateway V2 exclusion",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -195,7 +211,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 VPCEncryptionControl. Registered at `@swamp/aws/ec2/vpcencryption-control`. */
 export const model = {
   type: "@swamp/aws/ec2/vpcencryption-control",
-  version: "2026.11.08.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -260,6 +276,12 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
+      description:
+        "Added: GlobalAcceleratorExclusionInput, ApiGatewayV2ExclusionInput",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

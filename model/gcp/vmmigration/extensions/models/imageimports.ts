@@ -313,7 +313,7 @@ const GlobalArgsSchema = z.object({
         "Optional. The list of scopes to be made available for this service account.",
       ).optional(),
     }).describe(
-      "Optional. The service account to assign to the instance created by the machine image.",
+      "Optional. The service account to assign to the instance created by the machine image. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
     ).optional(),
     shieldedInstanceConfig: z.object({
       enableIntegrityMonitoring: z.boolean().describe(
@@ -708,7 +708,7 @@ const InputsSchema = z.object({
         "Optional. The list of scopes to be made available for this service account.",
       ).optional(),
     }).describe(
-      "Optional. The service account to assign to the instance created by the machine image.",
+      "Optional. The service account to assign to the instance created by the machine image. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
     ).optional(),
     shieldedInstanceConfig: z.object({
       enableIntegrityMonitoring: z.boolean().describe(
@@ -773,7 +773,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud VM Migration ImageImports. Registered at `@swamp/gcp/vmmigration/imageimports`. */
 export const model = {
   type: "@swamp/gcp/vmmigration/imageimports",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -922,6 +922,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

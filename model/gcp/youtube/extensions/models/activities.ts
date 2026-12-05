@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data Activities.
  *
- * An `activity` resource contains information about an action that a particular channel, or user, has taken on YouTube. The actions reported in activity feeds include sharing a video, uploading a video, and so forth. Each `activity` resource identifies the type of action, the channel associated with the action, and the resource(s) associated with the action, such as the video that was rated or uploaded.
+ * An `activity` resource contains information about an action that a particular channel, or user, has taken on YouTube. The actions reported in activity feeds include uploading a video, subscribing to a channel, and adding a video to a playlist. Each `activity` resource identifies the type of action, the channel associated with the action, and the resource(s) associated with the action, such as the uploaded video or subscribed channel.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -112,7 +112,7 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   part: z.string().describe(
-    "The *part* parameter specifies a comma-separated list of one or more activity resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in an activity resource, the snippet property contains other properties that identify the type of activity, a display title for the activity, and so forth. If you set *part=snippet*, the API response will also contain all of those nested properties.",
+    "Required. Specifies a comma-separated list of one or more `activity` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in an `activity` resource, the `snippet` property contains properties that identify the activity type, display title, and description. Setting `part=snippet` returns all of those nested properties. Valid values are `contentDetails`, `id`, and `snippet`.",
   ),
 });
 
@@ -275,7 +275,7 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   part: z.string().describe(
-    "The *part* parameter specifies a comma-separated list of one or more activity resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in an activity resource, the snippet property contains other properties that identify the type of activity, a display title for the activity, and so forth. If you set *part=snippet*, the API response will also contain all of those nested properties.",
+    "Required. Specifies a comma-separated list of one or more `activity` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in an `activity` resource, the `snippet` property contains properties that identify the activity type, display title, and description. Setting `part=snippet` returns all of those nested properties. Valid values are `contentDetails`, `id`, and `snippet`.",
   ).optional(),
 });
 
@@ -305,7 +305,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data Activities. Registered at `@swamp/gcp/youtube/activities`. */
 export const model = {
   type: "@swamp/gcp/youtube/activities",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -467,6 +467,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -581,16 +586,24 @@ export const model = {
     list: {
       description: "List activities resources",
       arguments: z.object({
-        channelId: z.string().optional(),
+        channelId: z.string().describe(
+          "Specifies a unique YouTube channel ID to retrieve that channel's activities. Specify exactly one filter parameter (`channelId` or `mine`). Requests that specify `channelId` don't require OAuth 2.0 authorization.",
+        ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`.",
         ).optional(),
-        mine: z.boolean().optional(),
+        mine: z.boolean().describe(
+          "Set this parameter's value to `true` to retrieve a feed of the authenticated user's activities. Requires OAuth 2.0 authorization. Specify exactly one filter parameter (`channelId` or `mine`).",
+        ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies a comma-separated list of one or more activity resource properties that the API response will include. If the parameter identifies a property that contains child properties, the child properties will be included in the response. For example, in an activity resource, the snippet property contains other properties that identify the type of activity, a display title for the activity, and so forth. If you set *part=snippet*, the API response will also contain all of those nested properties.",
+          "Required. Specifies a comma-separated list of one or more `activity` resource properties that the API response includes. If the parameter identifies a property that contains child properties, the child properties are included in the response. For example, in an `activity` resource, the `snippet` property contains properties that identify the activity type, display title, and description. Setting `part=snippet` returns all of those nested properties. Valid values are `contentDetails`, `id`, and `snippet`.",
         ).optional(),
-        publishedAfter: z.string().optional(),
-        publishedBefore: z.string().optional(),
+        publishedAfter: z.string().describe(
+          "Specifies the earliest date and time that an activity must occur to be included in the response.",
+        ).optional(),
+        publishedBefore: z.string().describe(
+          "Specifies the latest date and time before which an activity must occur to be included in the response.",
+        ).optional(),
         regionCode: z.string().optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

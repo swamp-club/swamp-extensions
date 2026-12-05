@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data LiveChatMessages.
  *
- * A *liveChatMessage* resource represents a chat message in a YouTube Live Chat.
+ * A `liveChatMessage` resource represents a chat message in a YouTube live chat. The resource can contain details about several types of messages, such as text messages, Super Chats, Super Stickers, membership events, live polls, and virtual gifts. Live chat is enabled by default for live broadcasts and is available while the live broadcast is active. After the broadcast ends, live chat is no longer available for that event.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -136,110 +136,93 @@ const GlobalArgsSchema = z.object({
   apiEndpoint: z.string().describe(
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
-  authorDetails: z.object({
-    channelId: z.string().describe("The YouTube channel ID.").optional(),
-    channelUrl: z.string().describe("The channel's URL.").optional(),
-    displayName: z.string().describe("The channel's display name.").optional(),
-    isChatModerator: z.boolean().describe(
-      "Whether the author is a moderator of the live chat.",
-    ).optional(),
-    isChatOwner: z.boolean().describe(
-      "Whether the author is the owner of the live chat.",
-    ).optional(),
-    isChatSponsor: z.boolean().describe(
-      "Whether the author is a sponsor of the live chat.",
-    ).optional(),
-    isVerified: z.boolean().describe(
-      "Whether the author's identity has been verified by YouTube.",
-    ).optional(),
-    profileImageUrl: z.string().describe("The channels's avatar URL.")
-      .optional(),
-  }).describe(
-    "The authorDetails object contains basic details about the user that posted this message.",
-  ).optional(),
-  id: z.string().describe(
-    "The ID that YouTube assigns to uniquely identify the message.",
-  ).optional(),
   snippet: z.object({
     authorChannelId: z.string().describe(
-      "The ID of the user that authored this message, this field is not always filled. textMessageEvent - the user that wrote the message fanFundingEvent - the user that funded the broadcast newSponsorEvent - the user that just became a sponsor memberMilestoneChatEvent - the member that sent the message membershipGiftingEvent - the user that made the purchase giftMembershipReceivedEvent - the user that received the gift membership messageDeletedEvent - the moderator that took the action. Unused. messageRetractedEvent - the author that retracted their message. Unused. userBannedEvent - the moderator that took the action superChatEvent - the user that made the purchase superStickerEvent - the user that made the purchase pollEvent - the user that created the poll",
+      "Output only. The ID of the user associated with authoring this message. This field is populated based on `snippet.type`: * `textMessageEvent`: The user who wrote the message. * `tombstone`: The original author of the deleted message. * `sponsorOnlyModeStartedEvent` and `sponsorOnlyModeEndedEvent`: The channel owner. * `superChatEvent`: The user who purchased the Super Chat. * `superStickerEvent`: The user who purchased the Super Sticker. * `newSponsorEvent`: The user who joined or upgraded a membership. * `memberMilestoneChatEvent`: The member who sent the milestone message. * `membershipGiftingEvent`: The user who purchased the gift memberships. * `giftMembershipReceivedEvent`: The user who received the gift membership. * `userBannedEvent`: The moderator who took the ban or timeout action. * `pollEvent`: The user who created the poll. * `giftEvent`: The user who sent the gift. * `fanFundingEvent` (deprecated): The user who funded the broadcast.",
     ).optional(),
     displayMessage: z.string().describe(
-      "Contains a string that can be displayed to the user. If this field is not present the message is silent, at the moment only messages of type TOMBSTONE and CHAT_ENDED_EVENT are silent.",
+      "Output only. Contains a string that can be displayed to users. Omitted for silent events that have no display message, such as `tombstone`, `userBannedEvent`, and `pollEvent`.",
     ).optional(),
     fanFundingEventDetails: z.object({
       amountDisplayString: z.string().describe(
-        "A rendered string that displays the fund amount and currency to the user.",
+        "A rendered string that displays the contribution amount and currency to the user.",
       ).optional(),
-      amountMicros: z.string().describe("The amount of the fund.").optional(),
-      currency: z.string().describe("The currency in which the fund was made.")
-        .optional(),
+      amountMicros: z.string().describe(
+        "The amount of the fan funding contribution, in micros of the contribution currency.",
+      ).optional(),
+      currency: z.string().describe(
+        "The currency in which the fan funding contribution was made.",
+      ).optional(),
       userComment: z.string().describe(
         "The comment added by the user to this fan funding event.",
       ).optional(),
     }).describe(
-      "Details about the funding event, this is only set if the type is `fanFundingEvent`.",
+      "Output only. Deprecated: As of February 28, 2017, `liveChatMessage` resources no longer return details for Fan Funding events. Only set if `snippet.type` is `fanFundingEvent`.",
     ).optional(),
     giftDetails: z.object({
       altText: z.string().describe(
-        "The alternative text to be used for accessibility.",
+        "The alternative text to use for accessibility.",
       ).optional(),
       comboCount: z.number().int().describe(
-        "The number of times the gift has been sent in a row.",
+        "The number of times the gift has been sent in a row. Omitted when the gift is not part of a combo.",
       ).optional(),
-      giftDuration: z.string().describe("The duration of the gift.").optional(),
+      giftDuration: z.string().describe("The duration to display the gift.")
+        .optional(),
       giftName: z.string().describe("The name of the gift.").optional(),
-      giftUrl: z.string().describe("The URL of the gift image.").optional(),
+      giftUrl: z.string().describe("The URL of the gift asset.").optional(),
       hasVisualEffect: z.boolean().describe(
         "Whether the gift involves a visual effect.",
       ).optional(),
       jewelsAmount: z.number().int().describe(
-        "The value of the gift in jewels.",
+        "The number of Jewels redeemed for the gift.",
       ).optional(),
-      language: z.string().describe("The BCP-47 language code of the gift.")
-        .optional(),
+      language: z.string().describe(
+        "The BCP-47 language code of `altText` and `giftName`.",
+      ).optional(),
     }).describe(
-      "Details about the gift event, this is only set if the type is `giftEvent`.",
+      "Output only. Details about the gift event. Only set if `snippet.type` is `giftEvent`.",
     ).optional(),
     giftMembershipReceivedDetails: z.object({
       associatedMembershipGiftingMessageId: z.string().describe(
-        "The ID of the membership gifting message that is related to this gift membership. This ID will always refer to a message whose type is `membershipGiftingEvent`.",
+        "The ID of the membership gifting message that is related to this gift membership. This ID refers to a message whose `snippet.type` is `membershipGiftingEvent`.",
       ).optional(),
       gifterChannelId: z.string().describe(
         "The ID of the user that made the membership gifting purchase. This matches the `snippet.authorChannelId` of the associated membership gifting message.",
       ).optional(),
       memberLevelName: z.string().describe(
-        "The name of the Level at which the viewer is a member. This matches the `snippet.membershipGiftingDetails.giftMembershipsLevelName` of the associated membership gifting message. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level at which the viewer is a member. This matches the `snippet.membershipGiftingDetails.giftMembershipsLevelName` of the associated membership gifting message. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
     }).describe(
-      "Details about the Gift Membership Received event, this is only set if the type is `giftMembershipReceivedEvent`.",
+      "Output only. Details about the Gift Membership Received event. Only set if `snippet.type` is `giftMembershipReceivedEvent`.",
     ).optional(),
     hasDisplayContent: z.boolean().describe(
-      "Whether the message has display content that should be displayed to users.",
+      "Output only. Whether the message has display content that should be displayed to users.",
     ).optional(),
-    liveChatId: z.string().optional(),
+    liveChatId: z.string().describe(
+      "The ID that uniquely identifies the live chat associated with this message. The live chat ID for a broadcast appears in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property or the [video](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.live_streaming_details) resource's `liveStreamingDetails.activeLiveChatId` property.",
+    ).optional(),
     memberMilestoneChatDetails: z.object({
       memberLevelName: z.string().describe(
-        "The name of the Level at which the viever is a member. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level at which the viewer is a member. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
       memberMonth: z.number().int().describe(
-        "The total amount of months (rounded up) the viewer has been a member that granted them this Member Milestone Chat. This is the same number of months as is being displayed to YouTube users.",
+        "The total number of months (rounded up) the viewer has been a member that granted them this Member Milestone Chat. This is the same number of months displayed to YouTube users.",
       ).optional(),
       userComment: z.string().describe(
-        "The comment added by the member to this Member Milestone Chat. This field is empty for messages without a comment from the member.",
+        "The comment added by the member to this Member Milestone Chat. Empty for messages without a comment from the member.",
       ).optional(),
     }).describe(
-      "Details about the Member Milestone Chat event, this is only set if the type is `memberMilestoneChatEvent`.",
+      "Output only. Details about the [Member Milestone Chat](https://support.google.com/youtube/answer/9072033#zippy=%2Cother-updates%2Cmonetization) event. Only set if `snippet.type` is `memberMilestoneChatEvent`.",
     ).optional(),
     membershipGiftingDetails: z.object({
       giftMembershipsCount: z.number().int().describe(
         "The number of gift memberships purchased by the user.",
       ).optional(),
       giftMembershipsLevelName: z.string().describe(
-        "The name of the level of the gift memberships purchased by the user. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level of the gift memberships purchased by the user. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
     }).describe(
-      "Details about the Membership Gifting event, this is only set if the type is `membershipGiftingEvent`.",
+      "Output only. Details about the Membership Gifting event. Only set if `snippet.type` is `membershipGiftingEvent`.",
     ).optional(),
     messageDeletedDetails: z.object({
       deletedMessageId: z.string().optional(),
@@ -249,81 +232,91 @@ const GlobalArgsSchema = z.object({
     }).optional(),
     newSponsorDetails: z.object({
       isUpgrade: z.boolean().describe(
-        "If the viewer just had upgraded from a lower level. For viewers that were not members at the time of purchase, this field is false.",
+        "Whether the viewer upgraded from a lower membership level. Set to `true` on upgrades; omitted or `false` when the viewer wasn't a member at the time of purchase.",
       ).optional(),
       memberLevelName: z.string().describe(
-        "The name of the Level that the viewer just had joined. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level that the viewer joined. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
     }).describe(
-      'Details about the New Member Announcement event, this is only set if the type is `newSponsorEvent`. The term "member" replaces "sponsor".',
+      'Output only. Details about the New Member Announcement event. Only set if `snippet.type` is `newSponsorEvent`. The term "member" replaces "sponsor".',
     ).optional(),
     pollDetails: z.object({
       metadata: z.object({
         options: z.array(z.object({
-          optionText: z.unknown().optional(),
-          tally: z.unknown().optional(),
+          optionText: z.unknown().describe(
+            "The text displayed for this poll choice. Maximum length is 35 characters.",
+          ).optional(),
+          tally: z.unknown().describe(
+            "Output only. The vote count for this poll option. For an active poll, present only when the request is authorized by the channel owner or a user who has voted; for a closed poll, present with the final vote count. Do not set this field when creating a poll.",
+          ).optional(),
         })).describe(
-          "The options will be returned in the order that is displayed in 1P",
+          "The list of poll choices, returned in display order. When creating a poll, provide between 2 and 4 options.",
         ).optional(),
-        questionText: z.string().optional(),
-      }).optional(),
-      status: z.enum(["unknown", "active", "closed"]).optional(),
+        questionText: z.string().describe(
+          "The question text for the live poll. Maximum length is 100 characters.",
+        ).optional(),
+      }).describe(
+        "Metadata for the live poll, including the question and options.",
+      ).optional(),
+      status: z.enum(["unknown", "active", "closed"]).describe(
+        "Output only. The poll's lifecycle status: `active` while open for voting, or `closed` once ended. Do not set this field when creating a poll.",
+      ).optional(),
     }).describe(
-      "Details about the poll event, this is only set if the type is `pollEvent`.",
+      "Details about the poll event. Only set if `snippet.type` is `pollEvent`.",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time when the message was orignally published.",
     ).optional(),
     superChatDetails: z.object({
       amountDisplayString: z.string().describe(
-        "A rendered string that displays the fund amount and currency to the user.",
+        "A rendered string that displays the purchase amount and currency (for example, `$1.00`) to the user.",
       ).optional(),
       amountMicros: z.string().describe(
-        "The amount purchased by the user, in micros (1,750,000 micros = 1.75).",
+        "The amount purchased by the user, in micros of the purchase currency (1,750,000 micros = 1.75).",
       ).optional(),
       currency: z.string().describe(
-        "The currency in which the purchase was made.",
+        "The currency in which the purchase was made, specified as an [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) currency code.",
       ).optional(),
       tier: z.number().int().describe(
-        "The tier in which the amount belongs. Lower amounts belong to lower tiers. The lowest tier is `1`.",
+        "The tier for the paid message, matching the `snippet.messageType` property in a [superChatEvent](https://developers.google.com/youtube/data/reference/rest/v3/superChatEvents#SuperChatEvent) resource. The tier is based on the purchase amount and determines the highlight color in the live chat UI, maximum message length, and ticker pin duration. Super Chat tiers are documented in the [YouTube Help Center](https://support.google.com/youtube/answer/7277005); the lowest purchase amount is tier `1`.",
       ).optional(),
       userComment: z.string().describe(
         "The comment added by the user to this Super Chat event.",
       ).optional(),
     }).describe(
-      "Details about the Super Chat event, this is only set if the type is `superChatEvent`.",
+      "Output only. Details about the Super Chat event. Only set if `snippet.type` is `superChatEvent`.",
     ).optional(),
     superStickerDetails: z.object({
       amountDisplayString: z.string().describe(
-        "A rendered string that displays the fund amount and currency to the user.",
+        "A rendered string that displays the purchase amount and currency (for example, `$1.00`) to the user.",
       ).optional(),
       amountMicros: z.string().describe(
-        "The amount purchased by the user, in micros (1,750,000 micros = 1.75).",
+        "The amount purchased by the user, in micros of the purchase currency (1,750,000 micros = 1.75).",
       ).optional(),
       currency: z.string().describe(
-        "The currency in which the purchase was made.",
+        "The currency in which the purchase was made, specified as an [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) currency code.",
       ).optional(),
       superStickerMetadata: z.object({
         altText: z.string().describe(
-          "Internationalized alt text that describes the sticker image and any animation associated with it.",
+          "Internationalized alt text that describes the sticker image and any animation associated with it. The `altTextLanguage` field identifies the language of this text. Set the `hl` request parameter to retrieve the text in a specific language.",
         ).optional(),
         altTextLanguage: z.string().describe(
-          "Specifies the localization language in which the alt text is returned.",
+          "Specifies the localization language in which `altText` is returned. The value is derived from the `hl` request parameter.",
         ).optional(),
         stickerId: z.string().describe(
-          "Unique identifier of the Super Sticker. This is a shorter form of the alt_text that includes pack name and a recognizable characteristic of the sticker.",
+          "Unique identifier of the Super Sticker. This is a shorter form of `altText` that includes the pack name and a recognizable characteristic of the sticker. The sticker image is displayed in YouTube live chat, and the image URL isn't available through the API. For reference, see the [Super Sticker ID to URL mapping CSV](https://youtube.googleapis.com/super_stickers/sticker_ids_to_urls.csv).",
         ).optional(),
       }).describe("Information about the Super Sticker.").optional(),
       tier: z.number().int().describe(
-        "The tier in which the amount belongs. Lower amounts belong to lower tiers. The lowest tier is `1`.",
+        "The tier for the paid message, matching the `snippet.messageType` property in a [superChatEvent](https://developers.google.com/youtube/data/reference/rest/v3/superChatEvents#SuperChatEvent) resource. The tier is based on the purchase amount and determines the highlight color in the live chat UI, maximum message length, and ticker pin duration. Super Chat tiers, which also cover Super Stickers, are documented in the [YouTube Help Center](https://support.google.com/youtube/answer/7277005); the lowest purchase amount is tier `1`.",
       ).optional(),
     }).describe(
-      "Details about the Super Sticker event, this is only set if the type is `superStickerEvent`.",
+      "Output only. Details about the Super Sticker event. Only set if `snippet.type` is `superStickerEvent`.",
     ).optional(),
     textMessageDetails: z.object({
       messageText: z.string().describe("The user's message.").optional(),
     }).describe(
-      "Details about the text message, this is only set if the type is `textMessageEvent`.",
+      "Details about the text message. Only set if `snippet.type` is `textMessageEvent`.",
     ).optional(),
     type: z.enum([
       "invalidType",
@@ -345,30 +338,33 @@ const GlobalArgsSchema = z.object({
       "pollEvent",
       "giftEvent",
     ]).describe(
-      "The type of message, this will always be present, it determines the contents of the message as well as which fields will be present.",
+      "The type of message. This property is always present and determines the contents of the message and which fields appear in the resource. * `textMessageEvent`: A user sent a text message. * `tombstone`: Signifies that a message used to exist with this ID and publish time, but has since been deleted. Only `snippet.liveChatId`, `snippet.type`, `snippet.authorChannelId`, and `snippet.publishedAt` are populated. Removed `superChatEvent`, `superStickerEvent`, `newSponsorEvent`, `membershipGiftingEvent`, `giftMembershipReceivedEvent`, and `giftEvent` messages are omitted instead of returning tombstones; removed `memberMilestoneChatEvent` messages return tombstones. * `fanFundingEvent`: Deprecated. As of February 28, 2017, `liveChatMessage` resources no longer return Fan Funding events. * `chatEndedEvent`: Legacy event type no longer emitted by the API. Once a live chat ends, requests return HTTP 403 `liveChatEnded`. * `sponsorOnlyModeStartedEvent`: The chat entered members-only mode, restricting new messages to channel members. Includes localized text in `snippet.displayMessage`. * `sponsorOnlyModeEndedEvent`: The chat exited members-only mode, allowing non-members to send messages. Includes localized text in `snippet.displayMessage`. * `newSponsorEvent`: A viewer joined or upgraded a channel membership. `snippet.authorChannelId` and `authorDetails` identify the member. * `memberMilestoneChatEvent`: A channel member sent a [Member Milestone Chat](https://support.google.com/youtube/answer/9072033#zippy=%2Cother-updates%2Cmonetization). * `membershipGiftingEvent`: A user purchased gift memberships for other viewers. * `giftMembershipReceivedEvent`: A viewer received a gift membership. * `userBannedEvent`: A moderator banned or timed out a user. `snippet.authorChannelId` and `authorDetails` identify the moderator. * `superChatEvent`: A user purchased a Super Chat. * `superStickerEvent`: A user purchased a Super Sticker. * `pollEvent`: A live poll was created or closed. * `giftEvent`: A user redeemed Jewels for a virtual gift.",
     ).optional(),
     userBannedDetails: z.object({
       banDurationSeconds: z.string().describe(
-        "The duration of the ban. This property is only present if the `banType` is `temporary`.",
+        "The duration of the ban, in seconds. This property is only present if `banType` is `temporary`.",
       ).optional(),
-      banType: z.enum(["permanent", "temporary"]).describe("The type of ban.")
-        .optional(),
+      banType: z.enum(["permanent", "temporary"]).describe(
+        "The type of ban. Valid values are `permanent` and `temporary`.",
+      ).optional(),
       bannedUserDetails: z.object({
         channelId: z.string().describe("The YouTube channel ID.").optional(),
         channelUrl: z.string().describe("The channel's URL.").optional(),
         displayName: z.string().describe("The channel's display name.")
           .optional(),
-        profileImageUrl: z.string().describe("The channels's avatar URL.")
+        profileImageUrl: z.string().describe("The channel's avatar URL.")
           .optional(),
       }).describe("The details of the user that was banned.").optional(),
-    }).optional(),
-  }).describe("The snippet object contains basic details about the message.")
+    }).describe(
+      "Output only. Details about a user banned or timed out from the live chat and details about the ban. Only set if `snippet.type` is `userBannedEvent`.",
+    ).optional(),
+  }).describe("The `snippet` object contains basic details about the message.")
     .optional(),
   part: z.string().describe(
-    "The `part` parameter serves two purposes. It identifies the properties that the write operation sets as well as the properties that the API response includes. Set the parameter value to `snippet`.",
+    "Required. Specifies the properties that the write operation sets and the resource parts that the API response includes. This parameter must include `snippet`, and can also include `id` and `authorDetails`.",
   ),
   liveChatId: z.string().describe(
-    "The ID of the live chat for which messages should be returned.",
+    "Required. The ID of the live chat for which messages should be returned. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property or the [video](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.live_streaming_details) resource's `liveStreamingDetails.activeLiveChatId` property.",
   ),
 });
 
@@ -489,110 +485,93 @@ const InputsSchema = z.object({
   scopes: z.string().optional(),
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
-  authorDetails: z.object({
-    channelId: z.string().describe("The YouTube channel ID.").optional(),
-    channelUrl: z.string().describe("The channel's URL.").optional(),
-    displayName: z.string().describe("The channel's display name.").optional(),
-    isChatModerator: z.boolean().describe(
-      "Whether the author is a moderator of the live chat.",
-    ).optional(),
-    isChatOwner: z.boolean().describe(
-      "Whether the author is the owner of the live chat.",
-    ).optional(),
-    isChatSponsor: z.boolean().describe(
-      "Whether the author is a sponsor of the live chat.",
-    ).optional(),
-    isVerified: z.boolean().describe(
-      "Whether the author's identity has been verified by YouTube.",
-    ).optional(),
-    profileImageUrl: z.string().describe("The channels's avatar URL.")
-      .optional(),
-  }).describe(
-    "The authorDetails object contains basic details about the user that posted this message.",
-  ).optional(),
-  id: z.string().describe(
-    "The ID that YouTube assigns to uniquely identify the message.",
-  ).optional(),
   snippet: z.object({
     authorChannelId: z.string().describe(
-      "The ID of the user that authored this message, this field is not always filled. textMessageEvent - the user that wrote the message fanFundingEvent - the user that funded the broadcast newSponsorEvent - the user that just became a sponsor memberMilestoneChatEvent - the member that sent the message membershipGiftingEvent - the user that made the purchase giftMembershipReceivedEvent - the user that received the gift membership messageDeletedEvent - the moderator that took the action. Unused. messageRetractedEvent - the author that retracted their message. Unused. userBannedEvent - the moderator that took the action superChatEvent - the user that made the purchase superStickerEvent - the user that made the purchase pollEvent - the user that created the poll",
+      "Output only. The ID of the user associated with authoring this message. This field is populated based on `snippet.type`: * `textMessageEvent`: The user who wrote the message. * `tombstone`: The original author of the deleted message. * `sponsorOnlyModeStartedEvent` and `sponsorOnlyModeEndedEvent`: The channel owner. * `superChatEvent`: The user who purchased the Super Chat. * `superStickerEvent`: The user who purchased the Super Sticker. * `newSponsorEvent`: The user who joined or upgraded a membership. * `memberMilestoneChatEvent`: The member who sent the milestone message. * `membershipGiftingEvent`: The user who purchased the gift memberships. * `giftMembershipReceivedEvent`: The user who received the gift membership. * `userBannedEvent`: The moderator who took the ban or timeout action. * `pollEvent`: The user who created the poll. * `giftEvent`: The user who sent the gift. * `fanFundingEvent` (deprecated): The user who funded the broadcast.",
     ).optional(),
     displayMessage: z.string().describe(
-      "Contains a string that can be displayed to the user. If this field is not present the message is silent, at the moment only messages of type TOMBSTONE and CHAT_ENDED_EVENT are silent.",
+      "Output only. Contains a string that can be displayed to users. Omitted for silent events that have no display message, such as `tombstone`, `userBannedEvent`, and `pollEvent`.",
     ).optional(),
     fanFundingEventDetails: z.object({
       amountDisplayString: z.string().describe(
-        "A rendered string that displays the fund amount and currency to the user.",
+        "A rendered string that displays the contribution amount and currency to the user.",
       ).optional(),
-      amountMicros: z.string().describe("The amount of the fund.").optional(),
-      currency: z.string().describe("The currency in which the fund was made.")
-        .optional(),
+      amountMicros: z.string().describe(
+        "The amount of the fan funding contribution, in micros of the contribution currency.",
+      ).optional(),
+      currency: z.string().describe(
+        "The currency in which the fan funding contribution was made.",
+      ).optional(),
       userComment: z.string().describe(
         "The comment added by the user to this fan funding event.",
       ).optional(),
     }).describe(
-      "Details about the funding event, this is only set if the type is `fanFundingEvent`.",
+      "Output only. Deprecated: As of February 28, 2017, `liveChatMessage` resources no longer return details for Fan Funding events. Only set if `snippet.type` is `fanFundingEvent`.",
     ).optional(),
     giftDetails: z.object({
       altText: z.string().describe(
-        "The alternative text to be used for accessibility.",
+        "The alternative text to use for accessibility.",
       ).optional(),
       comboCount: z.number().int().describe(
-        "The number of times the gift has been sent in a row.",
+        "The number of times the gift has been sent in a row. Omitted when the gift is not part of a combo.",
       ).optional(),
-      giftDuration: z.string().describe("The duration of the gift.").optional(),
+      giftDuration: z.string().describe("The duration to display the gift.")
+        .optional(),
       giftName: z.string().describe("The name of the gift.").optional(),
-      giftUrl: z.string().describe("The URL of the gift image.").optional(),
+      giftUrl: z.string().describe("The URL of the gift asset.").optional(),
       hasVisualEffect: z.boolean().describe(
         "Whether the gift involves a visual effect.",
       ).optional(),
       jewelsAmount: z.number().int().describe(
-        "The value of the gift in jewels.",
+        "The number of Jewels redeemed for the gift.",
       ).optional(),
-      language: z.string().describe("The BCP-47 language code of the gift.")
-        .optional(),
+      language: z.string().describe(
+        "The BCP-47 language code of `altText` and `giftName`.",
+      ).optional(),
     }).describe(
-      "Details about the gift event, this is only set if the type is `giftEvent`.",
+      "Output only. Details about the gift event. Only set if `snippet.type` is `giftEvent`.",
     ).optional(),
     giftMembershipReceivedDetails: z.object({
       associatedMembershipGiftingMessageId: z.string().describe(
-        "The ID of the membership gifting message that is related to this gift membership. This ID will always refer to a message whose type is `membershipGiftingEvent`.",
+        "The ID of the membership gifting message that is related to this gift membership. This ID refers to a message whose `snippet.type` is `membershipGiftingEvent`.",
       ).optional(),
       gifterChannelId: z.string().describe(
         "The ID of the user that made the membership gifting purchase. This matches the `snippet.authorChannelId` of the associated membership gifting message.",
       ).optional(),
       memberLevelName: z.string().describe(
-        "The name of the Level at which the viewer is a member. This matches the `snippet.membershipGiftingDetails.giftMembershipsLevelName` of the associated membership gifting message. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level at which the viewer is a member. This matches the `snippet.membershipGiftingDetails.giftMembershipsLevelName` of the associated membership gifting message. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
     }).describe(
-      "Details about the Gift Membership Received event, this is only set if the type is `giftMembershipReceivedEvent`.",
+      "Output only. Details about the Gift Membership Received event. Only set if `snippet.type` is `giftMembershipReceivedEvent`.",
     ).optional(),
     hasDisplayContent: z.boolean().describe(
-      "Whether the message has display content that should be displayed to users.",
+      "Output only. Whether the message has display content that should be displayed to users.",
     ).optional(),
-    liveChatId: z.string().optional(),
+    liveChatId: z.string().describe(
+      "The ID that uniquely identifies the live chat associated with this message. The live chat ID for a broadcast appears in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property or the [video](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.live_streaming_details) resource's `liveStreamingDetails.activeLiveChatId` property.",
+    ).optional(),
     memberMilestoneChatDetails: z.object({
       memberLevelName: z.string().describe(
-        "The name of the Level at which the viever is a member. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level at which the viewer is a member. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
       memberMonth: z.number().int().describe(
-        "The total amount of months (rounded up) the viewer has been a member that granted them this Member Milestone Chat. This is the same number of months as is being displayed to YouTube users.",
+        "The total number of months (rounded up) the viewer has been a member that granted them this Member Milestone Chat. This is the same number of months displayed to YouTube users.",
       ).optional(),
       userComment: z.string().describe(
-        "The comment added by the member to this Member Milestone Chat. This field is empty for messages without a comment from the member.",
+        "The comment added by the member to this Member Milestone Chat. Empty for messages without a comment from the member.",
       ).optional(),
     }).describe(
-      "Details about the Member Milestone Chat event, this is only set if the type is `memberMilestoneChatEvent`.",
+      "Output only. Details about the [Member Milestone Chat](https://support.google.com/youtube/answer/9072033#zippy=%2Cother-updates%2Cmonetization) event. Only set if `snippet.type` is `memberMilestoneChatEvent`.",
     ).optional(),
     membershipGiftingDetails: z.object({
       giftMembershipsCount: z.number().int().describe(
         "The number of gift memberships purchased by the user.",
       ).optional(),
       giftMembershipsLevelName: z.string().describe(
-        "The name of the level of the gift memberships purchased by the user. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level of the gift memberships purchased by the user. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
     }).describe(
-      "Details about the Membership Gifting event, this is only set if the type is `membershipGiftingEvent`.",
+      "Output only. Details about the Membership Gifting event. Only set if `snippet.type` is `membershipGiftingEvent`.",
     ).optional(),
     messageDeletedDetails: z.object({
       deletedMessageId: z.string().optional(),
@@ -602,81 +581,91 @@ const InputsSchema = z.object({
     }).optional(),
     newSponsorDetails: z.object({
       isUpgrade: z.boolean().describe(
-        "If the viewer just had upgraded from a lower level. For viewers that were not members at the time of purchase, this field is false.",
+        "Whether the viewer upgraded from a lower membership level. Set to `true` on upgrades; omitted or `false` when the viewer wasn't a member at the time of purchase.",
       ).optional(),
       memberLevelName: z.string().describe(
-        "The name of the Level that the viewer just had joined. The Level names are defined by the YouTube channel offering the Membership. In some situations this field isn't filled.",
+        "The name of the level that the viewer joined. Level names are defined by the YouTube channel offering the membership. In some situations this field isn't filled.",
       ).optional(),
     }).describe(
-      'Details about the New Member Announcement event, this is only set if the type is `newSponsorEvent`. The term "member" replaces "sponsor".',
+      'Output only. Details about the New Member Announcement event. Only set if `snippet.type` is `newSponsorEvent`. The term "member" replaces "sponsor".',
     ).optional(),
     pollDetails: z.object({
       metadata: z.object({
         options: z.array(z.object({
-          optionText: z.unknown().optional(),
-          tally: z.unknown().optional(),
+          optionText: z.unknown().describe(
+            "The text displayed for this poll choice. Maximum length is 35 characters.",
+          ).optional(),
+          tally: z.unknown().describe(
+            "Output only. The vote count for this poll option. For an active poll, present only when the request is authorized by the channel owner or a user who has voted; for a closed poll, present with the final vote count. Do not set this field when creating a poll.",
+          ).optional(),
         })).describe(
-          "The options will be returned in the order that is displayed in 1P",
+          "The list of poll choices, returned in display order. When creating a poll, provide between 2 and 4 options.",
         ).optional(),
-        questionText: z.string().optional(),
-      }).optional(),
-      status: z.enum(["unknown", "active", "closed"]).optional(),
+        questionText: z.string().describe(
+          "The question text for the live poll. Maximum length is 100 characters.",
+        ).optional(),
+      }).describe(
+        "Metadata for the live poll, including the question and options.",
+      ).optional(),
+      status: z.enum(["unknown", "active", "closed"]).describe(
+        "Output only. The poll's lifecycle status: `active` while open for voting, or `closed` once ended. Do not set this field when creating a poll.",
+      ).optional(),
     }).describe(
-      "Details about the poll event, this is only set if the type is `pollEvent`.",
+      "Details about the poll event. Only set if `snippet.type` is `pollEvent`.",
     ).optional(),
     publishedAt: z.string().describe(
       "The date and time when the message was orignally published.",
     ).optional(),
     superChatDetails: z.object({
       amountDisplayString: z.string().describe(
-        "A rendered string that displays the fund amount and currency to the user.",
+        "A rendered string that displays the purchase amount and currency (for example, `$1.00`) to the user.",
       ).optional(),
       amountMicros: z.string().describe(
-        "The amount purchased by the user, in micros (1,750,000 micros = 1.75).",
+        "The amount purchased by the user, in micros of the purchase currency (1,750,000 micros = 1.75).",
       ).optional(),
       currency: z.string().describe(
-        "The currency in which the purchase was made.",
+        "The currency in which the purchase was made, specified as an [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) currency code.",
       ).optional(),
       tier: z.number().int().describe(
-        "The tier in which the amount belongs. Lower amounts belong to lower tiers. The lowest tier is `1`.",
+        "The tier for the paid message, matching the `snippet.messageType` property in a [superChatEvent](https://developers.google.com/youtube/data/reference/rest/v3/superChatEvents#SuperChatEvent) resource. The tier is based on the purchase amount and determines the highlight color in the live chat UI, maximum message length, and ticker pin duration. Super Chat tiers are documented in the [YouTube Help Center](https://support.google.com/youtube/answer/7277005); the lowest purchase amount is tier `1`.",
       ).optional(),
       userComment: z.string().describe(
         "The comment added by the user to this Super Chat event.",
       ).optional(),
     }).describe(
-      "Details about the Super Chat event, this is only set if the type is `superChatEvent`.",
+      "Output only. Details about the Super Chat event. Only set if `snippet.type` is `superChatEvent`.",
     ).optional(),
     superStickerDetails: z.object({
       amountDisplayString: z.string().describe(
-        "A rendered string that displays the fund amount and currency to the user.",
+        "A rendered string that displays the purchase amount and currency (for example, `$1.00`) to the user.",
       ).optional(),
       amountMicros: z.string().describe(
-        "The amount purchased by the user, in micros (1,750,000 micros = 1.75).",
+        "The amount purchased by the user, in micros of the purchase currency (1,750,000 micros = 1.75).",
       ).optional(),
       currency: z.string().describe(
-        "The currency in which the purchase was made.",
+        "The currency in which the purchase was made, specified as an [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) currency code.",
       ).optional(),
       superStickerMetadata: z.object({
         altText: z.string().describe(
-          "Internationalized alt text that describes the sticker image and any animation associated with it.",
+          "Internationalized alt text that describes the sticker image and any animation associated with it. The `altTextLanguage` field identifies the language of this text. Set the `hl` request parameter to retrieve the text in a specific language.",
         ).optional(),
         altTextLanguage: z.string().describe(
-          "Specifies the localization language in which the alt text is returned.",
+          "Specifies the localization language in which `altText` is returned. The value is derived from the `hl` request parameter.",
         ).optional(),
         stickerId: z.string().describe(
-          "Unique identifier of the Super Sticker. This is a shorter form of the alt_text that includes pack name and a recognizable characteristic of the sticker.",
+          "Unique identifier of the Super Sticker. This is a shorter form of `altText` that includes the pack name and a recognizable characteristic of the sticker. The sticker image is displayed in YouTube live chat, and the image URL isn't available through the API. For reference, see the [Super Sticker ID to URL mapping CSV](https://youtube.googleapis.com/super_stickers/sticker_ids_to_urls.csv).",
         ).optional(),
       }).describe("Information about the Super Sticker.").optional(),
       tier: z.number().int().describe(
-        "The tier in which the amount belongs. Lower amounts belong to lower tiers. The lowest tier is `1`.",
+        "The tier for the paid message, matching the `snippet.messageType` property in a [superChatEvent](https://developers.google.com/youtube/data/reference/rest/v3/superChatEvents#SuperChatEvent) resource. The tier is based on the purchase amount and determines the highlight color in the live chat UI, maximum message length, and ticker pin duration. Super Chat tiers, which also cover Super Stickers, are documented in the [YouTube Help Center](https://support.google.com/youtube/answer/7277005); the lowest purchase amount is tier `1`.",
       ).optional(),
     }).describe(
-      "Details about the Super Sticker event, this is only set if the type is `superStickerEvent`.",
+      "Output only. Details about the Super Sticker event. Only set if `snippet.type` is `superStickerEvent`.",
     ).optional(),
     textMessageDetails: z.object({
       messageText: z.string().describe("The user's message.").optional(),
     }).describe(
-      "Details about the text message, this is only set if the type is `textMessageEvent`.",
+      "Details about the text message. Only set if `snippet.type` is `textMessageEvent`.",
     ).optional(),
     type: z.enum([
       "invalidType",
@@ -698,30 +687,33 @@ const InputsSchema = z.object({
       "pollEvent",
       "giftEvent",
     ]).describe(
-      "The type of message, this will always be present, it determines the contents of the message as well as which fields will be present.",
+      "The type of message. This property is always present and determines the contents of the message and which fields appear in the resource. * `textMessageEvent`: A user sent a text message. * `tombstone`: Signifies that a message used to exist with this ID and publish time, but has since been deleted. Only `snippet.liveChatId`, `snippet.type`, `snippet.authorChannelId`, and `snippet.publishedAt` are populated. Removed `superChatEvent`, `superStickerEvent`, `newSponsorEvent`, `membershipGiftingEvent`, `giftMembershipReceivedEvent`, and `giftEvent` messages are omitted instead of returning tombstones; removed `memberMilestoneChatEvent` messages return tombstones. * `fanFundingEvent`: Deprecated. As of February 28, 2017, `liveChatMessage` resources no longer return Fan Funding events. * `chatEndedEvent`: Legacy event type no longer emitted by the API. Once a live chat ends, requests return HTTP 403 `liveChatEnded`. * `sponsorOnlyModeStartedEvent`: The chat entered members-only mode, restricting new messages to channel members. Includes localized text in `snippet.displayMessage`. * `sponsorOnlyModeEndedEvent`: The chat exited members-only mode, allowing non-members to send messages. Includes localized text in `snippet.displayMessage`. * `newSponsorEvent`: A viewer joined or upgraded a channel membership. `snippet.authorChannelId` and `authorDetails` identify the member. * `memberMilestoneChatEvent`: A channel member sent a [Member Milestone Chat](https://support.google.com/youtube/answer/9072033#zippy=%2Cother-updates%2Cmonetization). * `membershipGiftingEvent`: A user purchased gift memberships for other viewers. * `giftMembershipReceivedEvent`: A viewer received a gift membership. * `userBannedEvent`: A moderator banned or timed out a user. `snippet.authorChannelId` and `authorDetails` identify the moderator. * `superChatEvent`: A user purchased a Super Chat. * `superStickerEvent`: A user purchased a Super Sticker. * `pollEvent`: A live poll was created or closed. * `giftEvent`: A user redeemed Jewels for a virtual gift.",
     ).optional(),
     userBannedDetails: z.object({
       banDurationSeconds: z.string().describe(
-        "The duration of the ban. This property is only present if the `banType` is `temporary`.",
+        "The duration of the ban, in seconds. This property is only present if `banType` is `temporary`.",
       ).optional(),
-      banType: z.enum(["permanent", "temporary"]).describe("The type of ban.")
-        .optional(),
+      banType: z.enum(["permanent", "temporary"]).describe(
+        "The type of ban. Valid values are `permanent` and `temporary`.",
+      ).optional(),
       bannedUserDetails: z.object({
         channelId: z.string().describe("The YouTube channel ID.").optional(),
         channelUrl: z.string().describe("The channel's URL.").optional(),
         displayName: z.string().describe("The channel's display name.")
           .optional(),
-        profileImageUrl: z.string().describe("The channels's avatar URL.")
+        profileImageUrl: z.string().describe("The channel's avatar URL.")
           .optional(),
       }).describe("The details of the user that was banned.").optional(),
-    }).optional(),
-  }).describe("The snippet object contains basic details about the message.")
+    }).describe(
+      "Output only. Details about a user banned or timed out from the live chat and details about the ban. Only set if `snippet.type` is `userBannedEvent`.",
+    ).optional(),
+  }).describe("The `snippet` object contains basic details about the message.")
     .optional(),
   part: z.string().describe(
-    "The `part` parameter serves two purposes. It identifies the properties that the write operation sets as well as the properties that the API response includes. Set the parameter value to `snippet`.",
+    "Required. Specifies the properties that the write operation sets and the resource parts that the API response includes. This parameter must include `snippet`, and can also include `id` and `authorDetails`.",
   ).optional(),
   liveChatId: z.string().describe(
-    "The ID of the live chat for which messages should be returned.",
+    "Required. The ID of the live chat for which messages should be returned. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property or the [video](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.live_streaming_details) resource's `liveStreamingDetails.activeLiveChatId` property.",
   ).optional(),
 });
 
@@ -751,7 +743,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data LiveChatMessages. Registered at `@swamp/gcp/youtube/livechatmessages`. */
 export const model = {
   type: "@swamp/gcp/youtube/livechatmessages",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -913,13 +905,21 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Removed: authorDetails, id",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { authorDetails: _authorDetails, id: _id, ...rest } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "A *liveChatMessage* resource represents a chat message in a YouTube Live Chat.",
+        "A `liveChatMessage` resource represents a chat message in a YouTube live chat...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,
@@ -938,10 +938,6 @@ export const model = {
         const params: Record<string, string> = { project: projectId };
         if (g["part"] !== undefined) params["part"] = String(g["part"]);
         const body: Record<string, unknown> = {};
-        if (g["authorDetails"] !== undefined) {
-          body["authorDetails"] = g["authorDetails"];
-        }
-        if (g["id"] !== undefined) body["id"] = g["id"];
         if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
         const result = await createResource(
           baseUrl,
@@ -1107,19 +1103,19 @@ export const model = {
       description: "List liveChatMessages resources",
       arguments: z.object({
         hl: z.string().describe(
-          "Specifies the localization language in which the system messages should be returned.",
+          "Specifies the localization language in which system messages, Super Sticker and gift text, and currency display strings are returned. For example, English (`en-US`, the default) formats currency as `$1.50`, whereas French (`fr`) formats it as `1,50 $`. The value must be a language code returned by [i18nLanguages.list](https://developers.google.com/youtube/data/reference/rest/v3/i18nLanguages/list).",
         ).optional(),
         liveChatId: z.string().describe(
-          "The ID of the live chat for which messages should be returned.",
+          "Required. The ID of the live chat for which messages should be returned. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property or the [video](https://developers.google.com/youtube/data/reference/rest/v3/videos#Video.FIELDS.live_streaming_details) resource's `liveStreamingDetails.activeLiveChatId` property.",
         ).optional(),
         maxResults: z.number().describe(
-          "The `maxResults` parameter specifies the maximum number of items that should be returned in the result set. Not used in the streaming RPC.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `200` to `2000`, inclusive (enforced on `liveChatMessages.list`), and the default value is `500`. On `liveChatMessages.streamList`, this caps each streamed response batch. An initial request made without a `pageToken` returns only the most recent messages (up to 75 messages plus ticker and gift events, which can be fewer than `maxResults`) and doesn't retrieve older messages.",
         ).optional(),
         part: z.string().describe(
-          "The `part` parameter specifies the `liveChatMessage` resource parts that the API response includes. Supported values are `id`, `snippet`, and `authorDetails`.",
+          "Required. Specifies a comma-separated list of `liveChatMessage` resource parts that the API response includes. Supported values are `id`, `snippet`, and `authorDetails`.",
         ).optional(),
         profileImageSize: z.number().describe(
-          "Specifies the size of the profile image that should be returned for each user.",
+          "Specifies the square dimensions, in pixels, of user profile images returned in `authorDetails.profileImageUrl`. Acceptable values are `16` to `720`, inclusive. The default value is `88` (88px by 88px); out-of-range values on `liveChatMessages.streamList` fall back to `88`.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

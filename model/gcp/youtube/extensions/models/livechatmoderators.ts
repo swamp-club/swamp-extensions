@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud YouTube Data LiveChatModerators.
  *
- * A *liveChatModerator* resource represents a moderator for a YouTube live chat. A chat moderator has the ability to ban/unban users from a chat, remove message, etc.
+ * A *liveChatModerator* resource represents a moderator for a YouTube live chat. A chat moderator has the ability to ban or unban users from a chat, remove messages, and perform other administrative actions for the live chat.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -130,28 +130,28 @@ const GlobalArgsSchema = z.object({
   apiEndpoint: z.string().describe(
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
-  id: z.string().describe(
-    "The ID that YouTube assigns to uniquely identify the moderator.",
-  ).optional(),
   snippet: z.object({
     liveChatId: z.string().describe(
-      "The ID of the live chat this moderator can act on.",
+      "Required. Input only. The ID of a live chat on the channel that the moderator has privileges to administer. The moderator role applies to all live chats on that channel. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property. Specify this property in `liveChatModerators.insert` requests. API responses don't populate this property.",
     ).optional(),
     moderatorDetails: z.object({
       channelId: z.string().describe("The YouTube channel ID.").optional(),
       channelUrl: z.string().describe("The channel's URL.").optional(),
       displayName: z.string().describe("The channel's display name.")
         .optional(),
-      profileImageUrl: z.string().describe("The channels's avatar URL.")
+      profileImageUrl: z.string().describe("The channel's avatar URL.")
         .optional(),
-    }).describe("Details about the moderator.").optional(),
-  }).describe("The snippet object contains basic details about the moderator.")
-    .optional(),
+    }).describe(
+      "Required. Details about the moderator. In `liveChatModerators.insert` requests, set only `channelId`; the API populates `channelUrl`, `displayName`, and `profileImageUrl` in the response.",
+    ).optional(),
+  }).describe(
+    "Required. The snippet object contains basic details about the moderator.",
+  ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response returns. Set the parameter value to snippet.",
+    "Required. The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response returns. Set the parameter value to snippet.",
   ),
   liveChatId: z.string().describe(
-    "The id of the live chat for which moderators should be returned.",
+    "Required. Specifies the YouTube live chat for which the API returns moderators. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property.",
   ),
 });
 
@@ -180,28 +180,28 @@ const InputsSchema = z.object({
   scopes: z.string().optional(),
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
-  id: z.string().describe(
-    "The ID that YouTube assigns to uniquely identify the moderator.",
-  ).optional(),
   snippet: z.object({
     liveChatId: z.string().describe(
-      "The ID of the live chat this moderator can act on.",
+      "Required. Input only. The ID of a live chat on the channel that the moderator has privileges to administer. The moderator role applies to all live chats on that channel. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property. Specify this property in `liveChatModerators.insert` requests. API responses don't populate this property.",
     ).optional(),
     moderatorDetails: z.object({
       channelId: z.string().describe("The YouTube channel ID.").optional(),
       channelUrl: z.string().describe("The channel's URL.").optional(),
       displayName: z.string().describe("The channel's display name.")
         .optional(),
-      profileImageUrl: z.string().describe("The channels's avatar URL.")
+      profileImageUrl: z.string().describe("The channel's avatar URL.")
         .optional(),
-    }).describe("Details about the moderator.").optional(),
-  }).describe("The snippet object contains basic details about the moderator.")
-    .optional(),
+    }).describe(
+      "Required. Details about the moderator. In `liveChatModerators.insert` requests, set only `channelId`; the API populates `channelUrl`, `displayName`, and `profileImageUrl` in the response.",
+    ).optional(),
+  }).describe(
+    "Required. The snippet object contains basic details about the moderator.",
+  ).optional(),
   part: z.string().describe(
-    "The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response returns. Set the parameter value to snippet.",
+    "Required. The *part* parameter serves two purposes in this operation. It identifies the properties that the write operation will set as well as the properties that the API response returns. Set the parameter value to snippet.",
   ).optional(),
   liveChatId: z.string().describe(
-    "The id of the live chat for which moderators should be returned.",
+    "Required. Specifies the YouTube live chat for which the API returns moderators. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property.",
   ).optional(),
 });
 
@@ -231,7 +231,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud YouTube Data LiveChatModerators. Registered at `@swamp/gcp/youtube/livechatmoderators`. */
 export const model = {
   type: "@swamp/gcp/youtube/livechatmoderators",
-  version: "2026.11.13.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -368,6 +368,14 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.05.1",
+      description: "Removed: id",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { id: _id, ...rest } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -393,7 +401,6 @@ export const model = {
         const params: Record<string, string> = { project: projectId };
         if (g["part"] !== undefined) params["part"] = String(g["part"]);
         const body: Record<string, unknown> = {};
-        if (g["id"] !== undefined) body["id"] = g["id"];
         if (g["snippet"] !== undefined) body["snippet"] = g["snippet"];
         const result = await createResource(
           baseUrl,
@@ -559,13 +566,13 @@ export const model = {
       description: "List liveChatModerators resources",
       arguments: z.object({
         liveChatId: z.string().describe(
-          "The id of the live chat for which moderators should be returned.",
+          "Required. Specifies the YouTube live chat for which the API returns moderators. The live chat ID associated with a broadcast is returned in the [liveBroadcast](https://developers.google.com/youtube/data/reference/rest/v3/liveBroadcasts#LiveBroadcast) resource's `snippet.liveChatId` property.",
         ).optional(),
         maxResults: z.number().describe(
-          "The *maxResults* parameter specifies the maximum number of items that should be returned in the result set.",
+          "Specifies the maximum number of items returned in the result set. Acceptable values are `0` to `50`, inclusive. The default value is `5`.",
         ).optional(),
         part: z.string().describe(
-          "The *part* parameter specifies the liveChatModerator resource parts that the API response will include. Supported values are id and snippet.",
+          "Required. The *part* parameter specifies the liveChatModerator resource parts that the API response will include. Supported values are id and snippet.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

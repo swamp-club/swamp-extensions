@@ -1255,23 +1255,6 @@ const GlobalArgsSchema = z.object({
     }).optional(),
     providerRiskScore: z.string().optional(),
     reachable: z.boolean().optional(),
-    runtimeInfo: z.object({
-      evidence: z.enum([
-        "RUNTIME_EVIDENCE_UNSPECIFIED",
-        "VULNERABLE_PACKAGE_NOT_LOADED",
-        "VULNERABLE_PACKAGE_LOADED",
-        "VULNERABLE_CLASS_OR_SCRIPT_LOADED",
-        "VULNERABLE_FUNCTION_EXECUTED",
-      ]).optional(),
-      firstObservedTime: z.string().optional(),
-      impact: z.enum([
-        "RUNTIME_IMPACT_UNSPECIFIED",
-        "NO_IMPACT",
-        "POTENTIAL_IMPACT",
-        "ACTIVE_IMPACT",
-      ]).optional(),
-      lastObservedTime: z.string().optional(),
-    }).optional(),
     securityBulletin: z.object({
       bulletinId: z.string().optional(),
       submissionTime: z.string().optional(),
@@ -2170,12 +2153,6 @@ const StateSchema = z.object({
       }).partial(),
       providerRiskScore: z.string(),
       reachable: z.boolean(),
-      runtimeInfo: z.object({
-        evidence: z.string(),
-        firstObservedTime: z.string(),
-        impact: z.string(),
-        lastObservedTime: z.string(),
-      }).partial(),
       securityBulletin: z.object({
         bulletinId: z.string(),
         submissionTime: z.string(),
@@ -3456,23 +3433,6 @@ const InputsSchema = z.object({
     }).optional(),
     providerRiskScore: z.string().optional(),
     reachable: z.boolean().optional(),
-    runtimeInfo: z.object({
-      evidence: z.enum([
-        "RUNTIME_EVIDENCE_UNSPECIFIED",
-        "VULNERABLE_PACKAGE_NOT_LOADED",
-        "VULNERABLE_PACKAGE_LOADED",
-        "VULNERABLE_CLASS_OR_SCRIPT_LOADED",
-        "VULNERABLE_FUNCTION_EXECUTED",
-      ]).optional(),
-      firstObservedTime: z.string().optional(),
-      impact: z.enum([
-        "RUNTIME_IMPACT_UNSPECIFIED",
-        "NO_IMPACT",
-        "POTENTIAL_IMPACT",
-        "ACTIVE_IMPACT",
-      ]).optional(),
-      lastObservedTime: z.string().optional(),
-    }).optional(),
     securityBulletin: z.object({
       bulletinId: z.string().optional(),
       submissionTime: z.string().optional(),
@@ -3507,7 +3467,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Security Command Center Sources.Findings. Registered at `@swamp/gcp/securitycenter/sources-findings`. */
 export const model = {
   type: "@swamp/gcp/securitycenter/sources-findings",
-  version: "2026.12.03.1",
+  version: "2026.12.05.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -3741,6 +3701,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.03.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.05.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
