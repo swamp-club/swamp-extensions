@@ -307,7 +307,7 @@ const GlobalArgsSchema = z.object({
         .optional(),
       job: z.object({
         name: z.string().describe(
-          "Optional. The name of the job that created the batch change. For example: projects/{project_number}/locations/{location_id}/enrichmentTasks/{enrichment_task_id}/runs/{enrichment_run_id}",
+          "Optional. The name of the job that created the batch change. For example: projects/{project_number}/locations/{location_id}/agentTasks/{agent_task_id}/runs/{agent_run_id}",
         ).optional(),
         runTime: z.string().describe(
           "Optional. The start time of the job run that created the batch change.",
@@ -1410,7 +1410,7 @@ const InputsSchema = z.object({
         .optional(),
       job: z.object({
         name: z.string().describe(
-          "Optional. The name of the job that created the batch change. For example: projects/{project_number}/locations/{location_id}/enrichmentTasks/{enrichment_task_id}/runs/{enrichment_run_id}",
+          "Optional. The name of the job that created the batch change. For example: projects/{project_number}/locations/{location_id}/agentTasks/{agent_task_id}/runs/{agent_run_id}",
         ).optional(),
         runTime: z.string().describe(
           "Optional. The start time of the job run that created the batch change.",
@@ -2081,7 +2081,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataplex ChangeRequests. Registered at `@swamp/gcp/dataplex/changerequests`. */
 export const model = {
   type: "@swamp/gcp/dataplex/changerequests",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -2176,6 +2176,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

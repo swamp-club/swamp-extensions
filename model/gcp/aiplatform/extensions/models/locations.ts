@@ -155,7 +155,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform Locations. Registered at `@swamp/gcp/aiplatform/locations`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/locations",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -339,6 +339,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1012,6 +1017,7 @@ export const model = {
       description: "generate instance rubrics",
       arguments: z.object({
         agentConfig: z.any().optional(),
+        allowCrossRegionModel: z.any().optional(),
         contents: z.any().optional(),
         location: z.any().optional(),
         metricResourceName: z.any().optional(),
@@ -1042,6 +1048,9 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (args["agentConfig"] !== undefined) {
           body["agentConfig"] = args["agentConfig"];
+        }
+        if (args["allowCrossRegionModel"] !== undefined) {
+          body["allowCrossRegionModel"] = args["allowCrossRegionModel"];
         }
         if (args["contents"] !== undefined) body["contents"] = args["contents"];
         if (args["location"] !== undefined) body["location"] = args["location"];

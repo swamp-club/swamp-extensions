@@ -122,6 +122,9 @@ const LIST_CONFIG = {
     "parent",
   ],
   "parameters": {
+    "filter": {
+      "location": "query",
+    },
     "pageSize": {
       "location": "query",
     },
@@ -228,6 +231,12 @@ const StateSchema = z.object({
   concurrency: z.string().optional(),
   creationTime: z.string().optional(),
   edition: z.string().optional(),
+  failoverEvent: z.object({
+    softFailoverStatus: z.object({
+      currentState: z.string(),
+      lastStateChangeTime: z.string(),
+    }).partial(),
+  }).partial().optional(),
   ignoreIdleSlots: z.boolean().optional(),
   labels: z.record(z.string(), z.unknown()).optional(),
   maxSlots: z.string().optional(),
@@ -358,7 +367,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud BigQuery Reservation Reservations. Registered at `@swamp/gcp/bigqueryreservation/reservations`. */
 export const model = {
   type: "@swamp/gcp/bigqueryreservation/reservations",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -528,6 +537,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -855,6 +869,9 @@ export const model = {
     list: {
       description: "List reservations resources",
       arguments: z.object({
+        filter: z.string().describe(
+          'Optional. The filter to apply to the list results. Only filtering by reservation group is supported. Examples: "reservation_group=my-group"',
+        ).optional(),
         pageSize: z.number().describe(
           "The maximum number of items to return per page.",
         ).optional(),
@@ -872,6 +889,9 @@ export const model = {
         params["parent"] = `projects/${projectId}/locations/${
           String(g["location"] ?? "")
         }`;
+        if (args["filter"] !== undefined) {
+          params["filter"] = String(args["filter"]);
+        }
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
         }

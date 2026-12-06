@@ -228,7 +228,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Apps. Registered at `@swamp/gcp/apigee/apps`. */
 export const model = {
   type: "@swamp/gcp/apigee/apps",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -365,6 +365,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -485,22 +490,22 @@ export const model = {
           "Optional. 'apptype' is no longer available. Use a 'filter' instead.",
         ).optional(),
         expand: z.boolean().describe(
-          "Optional. Flag that specifies whether to return an expanded list of apps for the organization. Defaults to `false`.",
+          "Optional. Flag that specifies whether to return an expanded list of apps for the organization. Defaults to `false`. **Note**: If set to `true`, the `apigee.apps.get` permission is required.",
         ).optional(),
         filter: z.string().describe(
-          'Optional. The filter expression to be used to get the list of apps, where filtering can be done on developerEmail, apiProduct, consumerKey, status, appId, appName, appType and appGroup. Examples: "developerEmail=foo@bar.com", "appType=AppGroup", or "appType=Developer" "filter" is supported from ver 1.10.0 and above.',
+          'Optional. The filter expression to be used to get the list of apps, where filtering can be done on developerEmail, apiProduct, consumerKey, status, appId, appName, appType and appGroup. Examples: "developerEmail=foo@bar.com", "appType=AppGroup", or "appType=Developer" "filter" is supported from ver 1.10.0 and above. **Note**: If set, the response contains expanded apps and the `apigee.apps.get` permission is required.',
         ).optional(),
         ids: z.string().describe(
           "Optional. Comma-separated list of app IDs on which to filter.",
         ).optional(),
         includeCred: z.boolean().describe(
-          "Optional. Flag that specifies whether to include credentials in the response.",
+          "Optional. Flag that specifies whether to include credentials in the response. **Note**: If set to `true`, the `apigee.apps.get` permission is required.",
         ).optional(),
         keyStatus: z.string().describe(
           "Optional. Key status of the app. Valid values include `approved` or `revoked`. Defaults to `approved`.",
         ).optional(),
         pageSize: z.number().describe(
-          'Optional. Count of apps a single page can have in the response. If unspecified, at most 1000 apps will be returned. The maximum value is 1000; values above 1000 will be coerced to 1000. "page_size" is supported from ver 1.10.0 and above.',
+          'Optional. Count of apps a single page can have in the response. If unspecified, at most 1000 apps will be returned. The maximum value is 1000; values above 1000 will be coerced to 1000. "page_size" is supported from ver 1.10.0 and above. **Note**: If set, the response contains expanded apps and the `apigee.apps.get` permission is required.',
         ).optional(),
         rows: z.string().describe(
           "Optional. Maximum number of app IDs to return. Defaults to 1000, which is also the upper limit. To get more than 1000, use pagination with 'pageSize' and 'pageToken' parameters.",

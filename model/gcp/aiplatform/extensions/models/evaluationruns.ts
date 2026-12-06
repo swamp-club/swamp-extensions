@@ -180,7 +180,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   evaluationConfig: z.object({
     allowCrossRegionModel: z.boolean().describe(
-      "Optional. Allows judge model calls to be made in a region other than the run location. The service picks the region for each judge model call as follows: 1. If this flag is true and the model is a fully-qualified publisher model name (`projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`), the call is made in `{location}`. 2. If this flag is true and the model is given by ID only, or is chosen by the service (for example, for predefined metrics), the call is made in the model family's default location: `global` for Gemini models, or a fixed regional endpoint for supported partner models. 3. Otherwise, the call is made in the run location. Without this flag, the location in a fully-qualified model name is ignored.",
+      "Optional. Allows judge models to be called outside the data residency jurisdiction of the run location (for example, on the `global` endpoint). A jurisdiction is the boundary ML processing is guaranteed to stay in, such as the US for `us-central1`. The service picks where to call each judge model as follows: 1. Fully-qualified model name (`projects/{project}/locations/{location}/publishers/{publisher}/models/{model}` or `projects/{project}/locations/{location}/endpoints/{endpoint}`): called in `{location}`. If `{location}` is outside the run location's jurisdiction, this flag must be true or the request fails. 2. Gemini model given by ID, or chosen by the service (for example, for predefined metrics): called in the run location. If the model isn't served there, it's called on the jurisdiction's multi-region endpoint (`us` for `us-*` regions). If it isn't served in the jurisdiction either, it's called on the `global` endpoint when this flag is true; otherwise the request fails. 3. Partner model given by ID: called in the model's default region. If that region is outside the run location's jurisdiction, this flag must be true or the request fails.",
     ).optional(),
     autoraterConfig: z.object({
       autoraterModel: z.string().describe(
@@ -1691,7 +1691,7 @@ const InputsSchema = z.object({
   ).optional(),
   evaluationConfig: z.object({
     allowCrossRegionModel: z.boolean().describe(
-      "Optional. Allows judge model calls to be made in a region other than the run location. The service picks the region for each judge model call as follows: 1. If this flag is true and the model is a fully-qualified publisher model name (`projects/{project}/locations/{location}/publishers/{publisher}/models/{model}`), the call is made in `{location}`. 2. If this flag is true and the model is given by ID only, or is chosen by the service (for example, for predefined metrics), the call is made in the model family's default location: `global` for Gemini models, or a fixed regional endpoint for supported partner models. 3. Otherwise, the call is made in the run location. Without this flag, the location in a fully-qualified model name is ignored.",
+      "Optional. Allows judge models to be called outside the data residency jurisdiction of the run location (for example, on the `global` endpoint). A jurisdiction is the boundary ML processing is guaranteed to stay in, such as the US for `us-central1`. The service picks where to call each judge model as follows: 1. Fully-qualified model name (`projects/{project}/locations/{location}/publishers/{publisher}/models/{model}` or `projects/{project}/locations/{location}/endpoints/{endpoint}`): called in `{location}`. If `{location}` is outside the run location's jurisdiction, this flag must be true or the request fails. 2. Gemini model given by ID, or chosen by the service (for example, for predefined metrics): called in the run location. If the model isn't served there, it's called on the jurisdiction's multi-region endpoint (`us` for `us-*` regions). If it isn't served in the jurisdiction either, it's called on the `global` endpoint when this flag is true; otherwise the request fails. 3. Partner model given by ID: called in the model's default region. If that region is outside the run location's jurisdiction, this flag must be true or the request fails.",
     ).optional(),
     autoraterConfig: z.object({
       autoraterModel: z.string().describe(
@@ -2862,7 +2862,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform EvaluationRuns. Registered at `@swamp/gcp/aiplatform/evaluationruns`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/evaluationruns",
-  version: "2026.11.21.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3133,6 +3133,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

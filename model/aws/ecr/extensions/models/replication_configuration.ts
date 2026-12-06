@@ -62,7 +62,7 @@ const ReplicationDestinationSchema = z.object({
 
 const DeleteReplicationSchema = z.object({
   Enabled: z.boolean().describe(
-    "Whether image deletions and image tag removals in the source registry are replicated to the replication destinations.",
+    "Specifies whether delete replication is enabled. If set to true, the service replicates image deletions and image tag removals from the source registry to each replication destination. If set to false, the service does not replicate image deletions or image tag removals.",
   ),
 });
 
@@ -73,7 +73,9 @@ const ReplicationRuleSchema = z.object({
   Destinations: z.array(ReplicationDestinationSchema).describe(
     "An array of objects representing the destination for a replication rule.",
   ),
-  DeleteReplication: DeleteReplicationSchema.optional(),
+  DeleteReplication: DeleteReplicationSchema.describe(
+    "The delete replication settings for the replication rule. When delete replication is enabled, the service replicates image deletions and image tag removals from the source registry to the replication destinations. If you do not specify this parameter, the service does not replicate image deletions or image tag removals for the replication rule.",
+  ).optional(),
 });
 
 const RepositoryFilterStateSchema = z.object({
@@ -160,7 +162,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECR ReplicationConfiguration. Registered at `@swamp/aws/ecr/replication-configuration`. */
 export const model = {
   type: "@swamp/aws/ecr/replication-configuration",
-  version: "2026.11.17.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -234,6 +236,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

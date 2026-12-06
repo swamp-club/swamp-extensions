@@ -110,6 +110,10 @@ const StateSchema = z.object({
   content: z.object({
     parts: z.array(
       z.object({
+        audioMetadata: z.object({
+          endOffset: z.string(),
+          startOffset: z.string(),
+        }).partial(),
         audioTranscription: z.object({
           speakerLabel: z.string(),
           text: z.string(),
@@ -119,6 +123,11 @@ const StateSchema = z.object({
           id: z.string(),
           outcome: z.string(),
           output: z.string(),
+        }).partial(),
+        documentMetadata: z.object({
+          contentLayers: z.array(z.unknown()),
+          endPage: z.number(),
+          startPage: z.number(),
         }).partial(),
         executableCode: z.object({
           code: z.string(),
@@ -149,12 +158,18 @@ const StateSchema = z.object({
           displayName: z.string(),
           mimeType: z.string(),
         }).partial(),
+        mediaProcessing: z.string(),
         mediaResolution: z.object({
           level: z.string(),
         }).partial(),
         speechMetadata: z.object({
           speaker: z.string(),
           style: z.string(),
+        }).partial(),
+        spreadsheetMetadata: z.object({
+          contentLayers: z.array(z.unknown()),
+          sheetIndex: z.number(),
+          visibleCells: z.string(),
         }).partial(),
         text: z.string(),
         thought: z.boolean(),
@@ -170,6 +185,7 @@ const StateSchema = z.object({
           toolType: z.string(),
         }).partial(),
         videoMetadata: z.object({
+          contentLayers: z.array(z.unknown()),
           endOffset: z.string(),
           fps: z.number(),
           startOffset: z.string(),
@@ -308,7 +324,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform ReasoningEngines.Sessions.Events. Registered at `@swamp/gcp/aiplatform/reasoningengines-sessions-events`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/reasoningengines-sessions-events",
-  version: "2026.11.21.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -502,6 +518,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

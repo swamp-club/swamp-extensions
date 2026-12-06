@@ -211,7 +211,7 @@ const GlobalArgsSchema = z.object({
     "EXT_PROC_GRPC",
     "EXT_AUTHZ_GRPC",
   ]).describe(
-    "Optional. The format of communication supported by the callout extension. This field is supported only for regional `AuthzExtension` resources. If not specified, the default value `EXT_PROC_GRPC` is used. Global `AuthzExtension` resources use the `EXT_PROC_GRPC` wire format.",
+    "Optional. The format of communication supported by the callout extension. If not specified, the default value `EXT_PROC_GRPC` is used.",
   ).optional(),
   authzExtensionId: z.string().describe(
     "Required. User-provided ID of the `AuthzExtension` resource to be created.",
@@ -292,7 +292,7 @@ const InputsSchema = z.object({
     "EXT_PROC_GRPC",
     "EXT_AUTHZ_GRPC",
   ]).describe(
-    "Optional. The format of communication supported by the callout extension. This field is supported only for regional `AuthzExtension` resources. If not specified, the default value `EXT_PROC_GRPC` is used. Global `AuthzExtension` resources use the `EXT_PROC_GRPC` wire format.",
+    "Optional. The format of communication supported by the callout extension. If not specified, the default value `EXT_PROC_GRPC` is used.",
   ).optional(),
   authzExtensionId: z.string().describe(
     "Required. User-provided ID of the `AuthzExtension` resource to be created.",
@@ -331,7 +331,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Services AuthzExtensions. Registered at `@swamp/gcp/networkservices/authzextensions`. */
 export const model = {
   type: "@swamp/gcp/networkservices/authzextensions",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -485,6 +485,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

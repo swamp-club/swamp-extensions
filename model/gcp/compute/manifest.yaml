@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/gcp/compute"
-version: "2026.12.05.1"
+version: "2026.12.06.1"
 license: "AGPL-3.0-or-later"
 description: "Google Cloud compute infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: addresses, disks, globaladdresses, instancetemplates, instances, nodetemplates, regioncommitments, regiondisks, regioninstancetemplates, regiontargethttpsproxies, regionurlmaps, targethttpsproxies, urlmaps
+  - Updated: crosssitenetworks, interconnectattachmentgroups, interconnectgroups, networkattachments, regionurlmaps, serviceattachments, wiregroups
 models:
   - acceleratortypes.ts
   - addresses.ts

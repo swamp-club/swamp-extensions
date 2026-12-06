@@ -60,6 +60,20 @@ const GlobalArgsSchema = z.object({
   ProviderDetails: z.record(z.string(), z.string()).optional(),
   IdpIdentifiers: z.array(z.string()).optional(),
   AttributeMapping: z.record(z.string(), z.string()).optional(),
+  AcrMapping: z.object({
+    Level1: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+    Level2: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+    Level3: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+    Level4: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+  }).optional(),
 });
 
 const StateSchema = z.object({
@@ -69,6 +83,12 @@ const StateSchema = z.object({
   ProviderDetails: z.record(z.string(), z.unknown()).optional(),
   IdpIdentifiers: z.array(z.string()).optional(),
   AttributeMapping: z.record(z.string(), z.unknown()).optional(),
+  AcrMapping: z.object({
+    Level1: z.string(),
+    Level2: z.string(),
+    Level3: z.string(),
+    Level4: z.string(),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -85,6 +105,20 @@ const InputsSchema = z.object({
   ProviderDetails: z.record(z.string(), z.string()).optional(),
   IdpIdentifiers: z.array(z.string()).optional(),
   AttributeMapping: z.record(z.string(), z.string()).optional(),
+  AcrMapping: z.object({
+    Level1: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+    Level2: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+    Level3: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+    Level4: z.string().min(1).max(64).regex(
+      new RegExp("[\\x21\\x23-\\x5B\\x5D-\\x7E]+"),
+    ).optional(),
+  }).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -106,7 +140,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Cognito UserPoolIdentityProvider. Registered at `@swamp/aws/cognito/user-pool-identity-provider`. */
 export const model = {
   type: "@swamp/aws/cognito/user-pool-identity-provider",
-  version: "2026.11.08.2",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -176,6 +210,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
+      description: "Added: AcrMapping",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

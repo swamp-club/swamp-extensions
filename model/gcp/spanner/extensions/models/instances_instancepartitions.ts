@@ -184,6 +184,8 @@ const GlobalArgsSchema = z.object({
           location: z.unknown().describe(
             'Required. Name of the location of the replicas (for example, "us-central1").',
           ).optional(),
+          replicaType: z.unknown().describe("Optional. The type of replica.")
+            .optional(),
         }).describe(
           "Required. Selects the replicas to which this AsymmetricAutoscalingOption applies. Only read-only replicas are supported.",
         ).optional(),
@@ -287,6 +289,7 @@ const StateSchema = z.object({
         }).partial(),
         replicaSelection: z.object({
           location: z.string(),
+          replicaType: z.string(),
         }).partial(),
       }).partial(),
     ),
@@ -352,6 +355,8 @@ const InputsSchema = z.object({
           location: z.unknown().describe(
             'Required. Name of the location of the replicas (for example, "us-central1").',
           ).optional(),
+          replicaType: z.unknown().describe("Optional. The type of replica.")
+            .optional(),
         }).describe(
           "Required. Selects the replicas to which this AsymmetricAutoscalingOption applies. Only read-only replicas are supported.",
         ).optional(),
@@ -463,7 +468,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Spanner Instances.InstancePartitions. Registered at `@swamp/gcp/spanner/instances-instancepartitions`. */
 export const model = {
   type: "@swamp/gcp/spanner/instances-instancepartitions",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -632,6 +637,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

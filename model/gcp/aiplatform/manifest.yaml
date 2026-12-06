@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/gcp/aiplatform"
-version: "2026.11.21.1"
+version: "2026.12.06.1"
 license: "AGPL-3.0-or-later"
 description: "Google Cloud aiplatform infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: agentanomalydetectionscopes, monitoredagents, monitoredagents_analyzedsessions, monitoredagents_analyzedsessions_analyzedinvocations
-  - Updated: agents, cachedcontents, evaluationmetrics, evaluationruns, evaluationsets, reasoningengines_sessions, reasoningengines_sessions_events, tuningjobs
+  - Added: voices
+  - Updated: locations, cachedcontents, evaluationruns, reasoningengines, reasoningengines_sessions_events
 models:
   - agentanomalydetectionscopes.ts
   - agents.ts
@@ -94,6 +94,7 @@ models:
   - tensorboards_experiments_runs_timeseries.ts
   - trainingpipelines.ts
   - tuningjobs.ts
+  - voices.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

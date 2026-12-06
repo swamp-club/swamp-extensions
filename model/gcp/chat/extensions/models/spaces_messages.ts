@@ -830,6 +830,36 @@ const GlobalArgsSchema = z.object({
     threadKey: z.string().describe(
       "Optional. Input for creating or updating a thread. Otherwise, output only. ID for the thread. Supports up to 4000 characters. This ID is unique to the Chat app that sets it. For example, if multiple Chat apps create a message using the same thread key, the messages are posted in different threads. To reply in a thread created by a person or another Chat app, specify the thread `name` field instead.",
     ).optional(),
+    threadMetadata: z.object({
+      icon: z.object({
+        altText: z.string().describe(
+          "Optional. The alternative text of this icon that's used for accessibility.",
+        ).optional(),
+        materialIcon: z.object({
+          fill: z.boolean().describe(
+            "Whether the icon renders as filled. Default value is false. To preview different icon settings, go to [Google Font Icons](https://fonts.google.com/icons) and adjust the settings under **Customize**.",
+          ).optional(),
+          grade: z.number().int().describe(
+            "Weight and grade affect a symbol’s thickness. Adjustments to grade are more granular than adjustments to weight and have a small impact on the size of the symbol. Choose from {-25, 0, 200}. If absent, default value is 0. If any other value is specified, the default value is used. To preview different icon settings, go to [Google Font Icons](https://fonts.google.com/icons) and adjust the settings under **Customize**.",
+          ).optional(),
+          name: z.string().describe(
+            "The icon name defined in the [Google Material Icon](https://fonts.google.com/icons), for example, `check_box`. Any invalid names are abandoned and replaced with empty string and results in the icon failing to render.",
+          ).optional(),
+          weight: z.number().int().describe(
+            "The stroke weight of the icon. Choose from {100, 200, 300, 400, 500, 600, 700}. If absent, default value is 400. If any other value is specified, the default value is used. To preview different icon settings, go to [Google Font Icons](https://fonts.google.com/icons) and adjust the settings under **Customize**.",
+          ).optional(),
+        }).describe(
+          'Displays one of the [Google Material Icons](https://fonts.google.com/icons). For example, to display a [checkbox icon](https://fonts.google.com/icons?selected=Material%20Symbols%20Outlined%3Acheck_box%3AFILL%400%3Bwght%40400%3BGRAD%400%3Bopsz%4048), use ` "material_icon": { "name": "check_box" } `',
+        ).optional(),
+      }).describe(
+        "Optional. Icon of the thread. An icon displayed next to the session title. Only material icons are supported. If not specified, it defaults to the [Notes](https://fonts.google.com/icons?selected=Material+Symbols+Outlined:notes) Material Icon.",
+      ).optional(),
+      title: z.string().describe(
+        "Optional. Title of the thread. A title describing the session's topic. The maximum length is 1024 characters. If not specified, it defaults to the first message in the session.",
+      ).optional(),
+    }).describe(
+      "Optional. Thread metadata for rendering and managing this thread as a session. For details, see [Organize conversations into sessions](https://developers.google.com/workspace/chat/sessions).",
+    ).optional(),
   }).describe(
     "The thread the message belongs to. For example usage, see [Start or reply to a message thread](https://developers.google.com/workspace/chat/create-messages#create-message-thread).",
   ).optional(),
@@ -1340,6 +1370,8 @@ const StateSchema = z.object({
       }).partial(),
     }).partial(),
     predefinedPermissionSettings: z.string(),
+    sessionEnableTime: z.string(),
+    sessionState: z.string(),
     singleUserBotDm: z.boolean(),
     spaceDetails: z.object({
       description: z.string(),
@@ -1356,6 +1388,18 @@ const StateSchema = z.object({
   thread: z.object({
     name: z.string(),
     threadKey: z.string(),
+    threadMetadata: z.object({
+      icon: z.object({
+        altText: z.string(),
+        materialIcon: z.object({
+          fill: z.boolean(),
+          grade: z.number(),
+          name: z.string(),
+          weight: z.number(),
+        }).partial(),
+      }).partial(),
+      title: z.string(),
+    }).partial(),
   }).partial().optional(),
   threadReply: z.boolean().optional(),
 }).passthrough();
@@ -1968,6 +2012,36 @@ const InputsSchema = z.object({
     threadKey: z.string().describe(
       "Optional. Input for creating or updating a thread. Otherwise, output only. ID for the thread. Supports up to 4000 characters. This ID is unique to the Chat app that sets it. For example, if multiple Chat apps create a message using the same thread key, the messages are posted in different threads. To reply in a thread created by a person or another Chat app, specify the thread `name` field instead.",
     ).optional(),
+    threadMetadata: z.object({
+      icon: z.object({
+        altText: z.string().describe(
+          "Optional. The alternative text of this icon that's used for accessibility.",
+        ).optional(),
+        materialIcon: z.object({
+          fill: z.boolean().describe(
+            "Whether the icon renders as filled. Default value is false. To preview different icon settings, go to [Google Font Icons](https://fonts.google.com/icons) and adjust the settings under **Customize**.",
+          ).optional(),
+          grade: z.number().int().describe(
+            "Weight and grade affect a symbol’s thickness. Adjustments to grade are more granular than adjustments to weight and have a small impact on the size of the symbol. Choose from {-25, 0, 200}. If absent, default value is 0. If any other value is specified, the default value is used. To preview different icon settings, go to [Google Font Icons](https://fonts.google.com/icons) and adjust the settings under **Customize**.",
+          ).optional(),
+          name: z.string().describe(
+            "The icon name defined in the [Google Material Icon](https://fonts.google.com/icons), for example, `check_box`. Any invalid names are abandoned and replaced with empty string and results in the icon failing to render.",
+          ).optional(),
+          weight: z.number().int().describe(
+            "The stroke weight of the icon. Choose from {100, 200, 300, 400, 500, 600, 700}. If absent, default value is 400. If any other value is specified, the default value is used. To preview different icon settings, go to [Google Font Icons](https://fonts.google.com/icons) and adjust the settings under **Customize**.",
+          ).optional(),
+        }).describe(
+          'Displays one of the [Google Material Icons](https://fonts.google.com/icons). For example, to display a [checkbox icon](https://fonts.google.com/icons?selected=Material%20Symbols%20Outlined%3Acheck_box%3AFILL%400%3Bwght%40400%3BGRAD%400%3Bopsz%4048), use ` "material_icon": { "name": "check_box" } `',
+        ).optional(),
+      }).describe(
+        "Optional. Icon of the thread. An icon displayed next to the session title. Only material icons are supported. If not specified, it defaults to the [Notes](https://fonts.google.com/icons?selected=Material+Symbols+Outlined:notes) Material Icon.",
+      ).optional(),
+      title: z.string().describe(
+        "Optional. Title of the thread. A title describing the session's topic. The maximum length is 1024 characters. If not specified, it defaults to the first message in the session.",
+      ).optional(),
+    }).describe(
+      "Optional. Thread metadata for rendering and managing this thread as a session. For details, see [Organize conversations into sessions](https://developers.google.com/workspace/chat/sessions).",
+    ).optional(),
   }).describe(
     "The thread the message belongs to. For example usage, see [Start or reply to a message thread](https://developers.google.com/workspace/chat/create-messages#create-message-thread).",
   ).optional(),
@@ -2017,7 +2091,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Chat Spaces.Messages. Registered at `@swamp/gcp/chat/spaces-messages`. */
 export const model = {
   type: "@swamp/gcp/chat/spaces-messages",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2273,6 +2347,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

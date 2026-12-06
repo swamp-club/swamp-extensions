@@ -187,6 +187,8 @@ const GlobalArgsSchema = z.object({
           location: z.unknown().describe(
             'Required. Name of the location of the replicas (for example, "us-central1").',
           ).optional(),
+          replicaType: z.unknown().describe("Optional. The type of replica.")
+            .optional(),
         }).describe(
           "Required. Selects the replicas to which this AsymmetricAutoscalingOption applies. Only read-only replicas are supported.",
         ).optional(),
@@ -291,6 +293,12 @@ const GlobalArgsSchema = z.object({
         location: z.string().describe(
           'Required. Name of the location of the replicas (for example, "us-central1").',
         ).optional(),
+        replicaType: z.enum([
+          "REPLICA_TYPE_UNSPECIFIED",
+          "READ_WRITE",
+          "READ_ONLY",
+          "WITNESS",
+        ]).describe("Optional. The type of replica.").optional(),
       }).describe(
         "Required. Identifies replicas by specified properties. All replicas in the selection have the same amount of compute capacity.",
       ).optional(),
@@ -338,6 +346,7 @@ const StateSchema = z.object({
         }).partial(),
         replicaSelection: z.object({
           location: z.string(),
+          replicaType: z.string(),
         }).partial(),
       }).partial(),
     ),
@@ -375,6 +384,7 @@ const StateSchema = z.object({
       processingUnits: z.number(),
       replicaSelection: z.object({
         location: z.string(),
+        replicaType: z.string(),
       }).partial(),
     }).partial(),
   ).optional(),
@@ -420,6 +430,8 @@ const InputsSchema = z.object({
           location: z.unknown().describe(
             'Required. Name of the location of the replicas (for example, "us-central1").',
           ).optional(),
+          replicaType: z.unknown().describe("Optional. The type of replica.")
+            .optional(),
         }).describe(
           "Required. Selects the replicas to which this AsymmetricAutoscalingOption applies. Only read-only replicas are supported.",
         ).optional(),
@@ -524,6 +536,12 @@ const InputsSchema = z.object({
         location: z.string().describe(
           'Required. Name of the location of the replicas (for example, "us-central1").',
         ).optional(),
+        replicaType: z.enum([
+          "REPLICA_TYPE_UNSPECIFIED",
+          "READ_WRITE",
+          "READ_ONLY",
+          "WITNESS",
+        ]).describe("Optional. The type of replica.").optional(),
       }).describe(
         "Required. Identifies replicas by specified properties. All replicas in the selection have the same amount of compute capacity.",
       ).optional(),
@@ -579,7 +597,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Spanner Instances. Registered at `@swamp/gcp/spanner/instances`. */
 export const model = {
   type: "@swamp/gcp/spanner/instances",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -738,6 +756,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

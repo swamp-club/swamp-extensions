@@ -153,6 +153,16 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   contents: z.array(z.object({
     parts: z.array(z.object({
+      audioMetadata: z.object({
+        endOffset: z.unknown().describe(
+          "Optional. The end offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+        startOffset: z.unknown().describe(
+          "Optional. The start offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+      }).describe(
+        "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
+      ).optional(),
       audioTranscription: z.object({
         speakerLabel: z.unknown().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
@@ -178,6 +188,18 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       }).describe("Optional. The result of executing the ExecutableCode.")
         .optional(),
+      documentMetadata: z.object({
+        contentLayers: z.unknown().describe(
+          "Optional. Content layers to return. If empty, defaults to [PAGE_IMAGE] when DocumentMediaMetadata is set. When DocumentMediaMetadata is not set, default document processing is used (for example, page images for PDFs).",
+        ).optional(),
+        endPage: z.unknown().describe("Optional. 1-indexed inclusive end page.")
+          .optional(),
+        startPage: z.unknown().describe(
+          "Optional. 1-indexed inclusive start page.",
+        ).optional(),
+      }).describe(
+        "Optional. Document metadata. The metadata should only be specified while the document data is presented in inline_data or file_data.",
+      ).optional(),
       executableCode: z.object({
         code: z.unknown().describe("Required. The code to be executed.")
           .optional(),
@@ -253,6 +275,13 @@ const GlobalArgsSchema = z.object({
       }).describe(
         "Optional. The inline data content of the part. This can be used to include images, audio, or video in a request.",
       ).optional(),
+      mediaProcessing: z.enum([
+        "MEDIA_PROCESSING_UNSPECIFIED",
+        "STATIC",
+        "AGENTIC",
+      ]).describe(
+        "Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field.",
+      ).optional(),
       mediaResolution: z.object({
         level: z.unknown().describe(
           "The tokenization quality used for given media.",
@@ -269,6 +298,19 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       }).describe(
         "Optional. Turn-level metadata for speech generation (e.g. Daikon speaker/style). May be set alongside `text` to attach speaker and style information to a text part.",
+      ).optional(),
+      spreadsheetMetadata: z.object({
+        contentLayers: z.unknown().describe(
+          "Optional. Content layers to return. If empty, defaults to [DATA, FORMULAS] when SpreadsheetMetadata is set.",
+        ).optional(),
+        sheetIndex: z.unknown().describe(
+          "Optional. The 1-indexed index of the sheet to extract, in workbook order. If not set, all sheets are extracted.",
+        ).optional(),
+        visibleCells: z.unknown().describe(
+          'Optional. The range of cells to extract, in A1 notation (e.g. "A1:D10"). If not set, the full occupied area of the sheet is used.',
+        ).optional(),
+      }).describe(
+        "Optional. Spreadsheet metadata. The metadata should only be specified while the spreadsheet data is presented in inline_data or file_data.",
       ).optional(),
       text: z.string().describe(
         "Optional. The text content of the part. When sent from the VSCode Gemini Code Assist extension, references to @mentioned items will be converted to markdown boldface text. For example `@my-repo` will be converted to and sent as `**my-repo**` by the IDE agent.",
@@ -305,6 +347,9 @@ const GlobalArgsSchema = z.object({
         "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
+        contentLayers: z.unknown().describe(
+          "Optional. Content layers to return. If empty, defaults to [FRAMES, AUDIO].",
+        ).optional(),
         endOffset: z.unknown().describe(
           "Optional. The end offset of the video.",
         ).optional(),
@@ -346,6 +391,16 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   systemInstruction: z.object({
     parts: z.array(z.object({
+      audioMetadata: z.object({
+        endOffset: z.string().describe(
+          "Optional. The end offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+        startOffset: z.string().describe(
+          "Optional. The start offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+      }).describe(
+        "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
+      ).optional(),
       audioTranscription: z.object({
         speakerLabel: z.string().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
@@ -374,6 +429,19 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       }).describe("Optional. The result of executing the ExecutableCode.")
         .optional(),
+      documentMetadata: z.object({
+        contentLayers: z.array(z.unknown()).describe(
+          "Optional. Content layers to return. If empty, defaults to [PAGE_IMAGE] when DocumentMediaMetadata is set. When DocumentMediaMetadata is not set, default document processing is used (for example, page images for PDFs).",
+        ).optional(),
+        endPage: z.number().int().describe(
+          "Optional. 1-indexed inclusive end page.",
+        ).optional(),
+        startPage: z.number().int().describe(
+          "Optional. 1-indexed inclusive start page.",
+        ).optional(),
+      }).describe(
+        "Optional. Document metadata. The metadata should only be specified while the document data is presented in inline_data or file_data.",
+      ).optional(),
       executableCode: z.object({
         code: z.string().describe("Required. The code to be executed.")
           .optional(),
@@ -454,6 +522,13 @@ const GlobalArgsSchema = z.object({
       }).describe(
         "Optional. The inline data content of the part. This can be used to include images, audio, or video in a request.",
       ).optional(),
+      mediaProcessing: z.enum([
+        "MEDIA_PROCESSING_UNSPECIFIED",
+        "STATIC",
+        "AGENTIC",
+      ]).describe(
+        "Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field.",
+      ).optional(),
       mediaResolution: z.object({
         level: z.enum([
           "MEDIA_RESOLUTION_UNSPECIFIED",
@@ -475,6 +550,19 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       }).describe(
         "Optional. Turn-level metadata for speech generation (e.g. Daikon speaker/style). May be set alongside `text` to attach speaker and style information to a text part.",
+      ).optional(),
+      spreadsheetMetadata: z.object({
+        contentLayers: z.array(z.unknown()).describe(
+          "Optional. Content layers to return. If empty, defaults to [DATA, FORMULAS] when SpreadsheetMetadata is set.",
+        ).optional(),
+        sheetIndex: z.number().int().describe(
+          "Optional. The 1-indexed index of the sheet to extract, in workbook order. If not set, all sheets are extracted.",
+        ).optional(),
+        visibleCells: z.string().describe(
+          'Optional. The range of cells to extract, in A1 notation (e.g. "A1:D10"). If not set, the full occupied area of the sheet is used.',
+        ).optional(),
+      }).describe(
+        "Optional. Spreadsheet metadata. The metadata should only be specified while the spreadsheet data is presented in inline_data or file_data.",
       ).optional(),
       text: z.string().describe(
         "Optional. The text content of the part. When sent from the VSCode Gemini Code Assist extension, references to @mentioned items will be converted to markdown boldface text. For example `@my-repo` will be converted to and sent as `**my-repo**` by the IDE agent.",
@@ -524,6 +612,9 @@ const GlobalArgsSchema = z.object({
         "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
+        contentLayers: z.array(z.unknown()).describe(
+          "Optional. Content layers to return. If empty, defaults to [FRAMES, AUDIO].",
+        ).optional(),
         endOffset: z.string().describe("Optional. The end offset of the video.")
           .optional(),
         fps: z.number().describe(
@@ -997,6 +1088,10 @@ const StateSchema = z.object({
     z.object({
       parts: z.array(
         z.object({
+          audioMetadata: z.object({
+            endOffset: z.unknown(),
+            startOffset: z.unknown(),
+          }).partial(),
           audioTranscription: z.object({
             speakerLabel: z.unknown(),
             text: z.unknown(),
@@ -1006,6 +1101,11 @@ const StateSchema = z.object({
             id: z.unknown(),
             outcome: z.unknown(),
             output: z.unknown(),
+          }).partial(),
+          documentMetadata: z.object({
+            contentLayers: z.unknown(),
+            endPage: z.unknown(),
+            startPage: z.unknown(),
           }).partial(),
           executableCode: z.object({
             code: z.unknown(),
@@ -1036,12 +1136,18 @@ const StateSchema = z.object({
             displayName: z.unknown(),
             mimeType: z.unknown(),
           }).partial(),
+          mediaProcessing: z.string(),
           mediaResolution: z.object({
             level: z.unknown(),
           }).partial(),
           speechMetadata: z.object({
             speaker: z.unknown(),
             style: z.unknown(),
+          }).partial(),
+          spreadsheetMetadata: z.object({
+            contentLayers: z.unknown(),
+            sheetIndex: z.unknown(),
+            visibleCells: z.unknown(),
           }).partial(),
           text: z.string(),
           thought: z.boolean(),
@@ -1057,6 +1163,7 @@ const StateSchema = z.object({
             toolType: z.unknown(),
           }).partial(),
           videoMetadata: z.object({
+            contentLayers: z.unknown(),
             endOffset: z.unknown(),
             fps: z.unknown(),
             startOffset: z.unknown(),
@@ -1077,6 +1184,10 @@ const StateSchema = z.object({
   systemInstruction: z.object({
     parts: z.array(
       z.object({
+        audioMetadata: z.object({
+          endOffset: z.string(),
+          startOffset: z.string(),
+        }).partial(),
         audioTranscription: z.object({
           speakerLabel: z.string(),
           text: z.string(),
@@ -1086,6 +1197,11 @@ const StateSchema = z.object({
           id: z.string(),
           outcome: z.string(),
           output: z.string(),
+        }).partial(),
+        documentMetadata: z.object({
+          contentLayers: z.array(z.unknown()),
+          endPage: z.number(),
+          startPage: z.number(),
         }).partial(),
         executableCode: z.object({
           code: z.string(),
@@ -1116,12 +1232,18 @@ const StateSchema = z.object({
           displayName: z.string(),
           mimeType: z.string(),
         }).partial(),
+        mediaProcessing: z.string(),
         mediaResolution: z.object({
           level: z.string(),
         }).partial(),
         speechMetadata: z.object({
           speaker: z.string(),
           style: z.string(),
+        }).partial(),
+        spreadsheetMetadata: z.object({
+          contentLayers: z.array(z.unknown()),
+          sheetIndex: z.number(),
+          visibleCells: z.string(),
         }).partial(),
         text: z.string(),
         thought: z.boolean(),
@@ -1137,6 +1259,7 @@ const StateSchema = z.object({
           toolType: z.string(),
         }).partial(),
         videoMetadata: z.object({
+          contentLayers: z.array(z.unknown()),
           endOffset: z.string(),
           fps: z.number(),
           startOffset: z.string(),
@@ -1333,6 +1456,16 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   contents: z.array(z.object({
     parts: z.array(z.object({
+      audioMetadata: z.object({
+        endOffset: z.unknown().describe(
+          "Optional. The end offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+        startOffset: z.unknown().describe(
+          "Optional. The start offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+      }).describe(
+        "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
+      ).optional(),
       audioTranscription: z.object({
         speakerLabel: z.unknown().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
@@ -1358,6 +1491,18 @@ const InputsSchema = z.object({
         ).optional(),
       }).describe("Optional. The result of executing the ExecutableCode.")
         .optional(),
+      documentMetadata: z.object({
+        contentLayers: z.unknown().describe(
+          "Optional. Content layers to return. If empty, defaults to [PAGE_IMAGE] when DocumentMediaMetadata is set. When DocumentMediaMetadata is not set, default document processing is used (for example, page images for PDFs).",
+        ).optional(),
+        endPage: z.unknown().describe("Optional. 1-indexed inclusive end page.")
+          .optional(),
+        startPage: z.unknown().describe(
+          "Optional. 1-indexed inclusive start page.",
+        ).optional(),
+      }).describe(
+        "Optional. Document metadata. The metadata should only be specified while the document data is presented in inline_data or file_data.",
+      ).optional(),
       executableCode: z.object({
         code: z.unknown().describe("Required. The code to be executed.")
           .optional(),
@@ -1433,6 +1578,13 @@ const InputsSchema = z.object({
       }).describe(
         "Optional. The inline data content of the part. This can be used to include images, audio, or video in a request.",
       ).optional(),
+      mediaProcessing: z.enum([
+        "MEDIA_PROCESSING_UNSPECIFIED",
+        "STATIC",
+        "AGENTIC",
+      ]).describe(
+        "Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field.",
+      ).optional(),
       mediaResolution: z.object({
         level: z.unknown().describe(
           "The tokenization quality used for given media.",
@@ -1449,6 +1601,19 @@ const InputsSchema = z.object({
         ).optional(),
       }).describe(
         "Optional. Turn-level metadata for speech generation (e.g. Daikon speaker/style). May be set alongside `text` to attach speaker and style information to a text part.",
+      ).optional(),
+      spreadsheetMetadata: z.object({
+        contentLayers: z.unknown().describe(
+          "Optional. Content layers to return. If empty, defaults to [DATA, FORMULAS] when SpreadsheetMetadata is set.",
+        ).optional(),
+        sheetIndex: z.unknown().describe(
+          "Optional. The 1-indexed index of the sheet to extract, in workbook order. If not set, all sheets are extracted.",
+        ).optional(),
+        visibleCells: z.unknown().describe(
+          'Optional. The range of cells to extract, in A1 notation (e.g. "A1:D10"). If not set, the full occupied area of the sheet is used.',
+        ).optional(),
+      }).describe(
+        "Optional. Spreadsheet metadata. The metadata should only be specified while the spreadsheet data is presented in inline_data or file_data.",
       ).optional(),
       text: z.string().describe(
         "Optional. The text content of the part. When sent from the VSCode Gemini Code Assist extension, references to @mentioned items will be converted to markdown boldface text. For example `@my-repo` will be converted to and sent as `**my-repo**` by the IDE agent.",
@@ -1485,6 +1650,9 @@ const InputsSchema = z.object({
         "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
+        contentLayers: z.unknown().describe(
+          "Optional. Content layers to return. If empty, defaults to [FRAMES, AUDIO].",
+        ).optional(),
         endOffset: z.unknown().describe(
           "Optional. The end offset of the video.",
         ).optional(),
@@ -1526,6 +1694,16 @@ const InputsSchema = z.object({
   ).optional(),
   systemInstruction: z.object({
     parts: z.array(z.object({
+      audioMetadata: z.object({
+        endOffset: z.string().describe(
+          "Optional. The end offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+        startOffset: z.string().describe(
+          "Optional. The start offset of the audio, relative to the start of the audio stream.",
+        ).optional(),
+      }).describe(
+        "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
+      ).optional(),
       audioTranscription: z.object({
         speakerLabel: z.string().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
@@ -1554,6 +1732,19 @@ const InputsSchema = z.object({
         ).optional(),
       }).describe("Optional. The result of executing the ExecutableCode.")
         .optional(),
+      documentMetadata: z.object({
+        contentLayers: z.array(z.unknown()).describe(
+          "Optional. Content layers to return. If empty, defaults to [PAGE_IMAGE] when DocumentMediaMetadata is set. When DocumentMediaMetadata is not set, default document processing is used (for example, page images for PDFs).",
+        ).optional(),
+        endPage: z.number().int().describe(
+          "Optional. 1-indexed inclusive end page.",
+        ).optional(),
+        startPage: z.number().int().describe(
+          "Optional. 1-indexed inclusive start page.",
+        ).optional(),
+      }).describe(
+        "Optional. Document metadata. The metadata should only be specified while the document data is presented in inline_data or file_data.",
+      ).optional(),
       executableCode: z.object({
         code: z.string().describe("Required. The code to be executed.")
           .optional(),
@@ -1634,6 +1825,13 @@ const InputsSchema = z.object({
       }).describe(
         "Optional. The inline data content of the part. This can be used to include images, audio, or video in a request.",
       ).optional(),
+      mediaProcessing: z.enum([
+        "MEDIA_PROCESSING_UNSPECIFIED",
+        "STATIC",
+        "AGENTIC",
+      ]).describe(
+        "Optional. The strategy used by the model to process this part's media. This field is only meaningful for video parts (`inline_data` or `file_data` with a video MIME type). Non-video parts ignore this field.",
+      ).optional(),
       mediaResolution: z.object({
         level: z.enum([
           "MEDIA_RESOLUTION_UNSPECIFIED",
@@ -1655,6 +1853,19 @@ const InputsSchema = z.object({
         ).optional(),
       }).describe(
         "Optional. Turn-level metadata for speech generation (e.g. Daikon speaker/style). May be set alongside `text` to attach speaker and style information to a text part.",
+      ).optional(),
+      spreadsheetMetadata: z.object({
+        contentLayers: z.array(z.unknown()).describe(
+          "Optional. Content layers to return. If empty, defaults to [DATA, FORMULAS] when SpreadsheetMetadata is set.",
+        ).optional(),
+        sheetIndex: z.number().int().describe(
+          "Optional. The 1-indexed index of the sheet to extract, in workbook order. If not set, all sheets are extracted.",
+        ).optional(),
+        visibleCells: z.string().describe(
+          'Optional. The range of cells to extract, in A1 notation (e.g. "A1:D10"). If not set, the full occupied area of the sheet is used.',
+        ).optional(),
+      }).describe(
+        "Optional. Spreadsheet metadata. The metadata should only be specified while the spreadsheet data is presented in inline_data or file_data.",
       ).optional(),
       text: z.string().describe(
         "Optional. The text content of the part. When sent from the VSCode Gemini Code Assist extension, references to @mentioned items will be converted to markdown boldface text. For example `@my-repo` will be converted to and sent as `**my-repo**` by the IDE agent.",
@@ -1704,6 +1915,9 @@ const InputsSchema = z.object({
         "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
+        contentLayers: z.array(z.unknown()).describe(
+          "Optional. Content layers to return. If empty, defaults to [FRAMES, AUDIO].",
+        ).optional(),
         endOffset: z.string().describe("Optional. The end offset of the video.")
           .optional(),
         fps: z.number().describe(
@@ -2198,7 +2412,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform CachedContents. Registered at `@swamp/gcp/aiplatform/cachedcontents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/cachedcontents",
-  version: "2026.11.21.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2440,6 +2654,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

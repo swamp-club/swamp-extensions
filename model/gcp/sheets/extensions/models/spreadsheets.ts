@@ -837,13 +837,13 @@ const GlobalArgsSchema = z.object({
             "The background fill color to filter by; only cells with this fill color are shown. Mutually exclusive with visible_foreground_color. Deprecated: Use visible_background_color_style.",
           ).optional(),
           visibleBackgroundColorStyle: z.unknown().describe(
-            "The background fill color to filter by; only cells with this fill color are shown. This field is mutually exclusive with visible_foreground_color, and must be set to an RGB-type color. If visible_background_color is also set, this field takes precedence.",
+            "The background fill color to filter by; only cells with this fill color are shown. This field is mutually exclusive with visible_foreground_color, and must be set to an RGB-type color. If visible_background_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
           ).optional(),
           visibleForegroundColor: z.unknown().describe(
             "The foreground color to filter by; only cells with this foreground color are shown. Mutually exclusive with visible_background_color. Deprecated: Use visible_foreground_color_style.",
           ).optional(),
           visibleForegroundColorStyle: z.unknown().describe(
-            "The foreground color to filter by; only cells with this foreground color are shown. This field is mutually exclusive with visible_background_color, and must be set to an RGB-type color. If visible_foreground_color is also set, this field takes precedence.",
+            "The foreground color to filter by; only cells with this foreground color are shown. This field is mutually exclusive with visible_background_color, and must be set to an RGB-type color. If visible_foreground_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
           ).optional(),
         }),
       ).describe(
@@ -881,7 +881,7 @@ const GlobalArgsSchema = z.object({
           "The background fill color to sort by; cells with this fill color are sorted to the top. Mutually exclusive with foreground_color. Deprecated: Use background_color_style.",
         ).optional(),
         backgroundColorStyle: z.unknown().describe(
-          "The background fill color to sort by; cells with this fill color are sorted to the top. Mutually exclusive with foreground_color, and must be an RGB-type color. If background_color is also set, this field takes precedence.",
+          "The background fill color to sort by; cells with this fill color are sorted to the top. Mutually exclusive with foreground_color, and must be an RGB-type color. If background_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
         ).optional(),
         dataSourceColumnReference: z.unknown().describe(
           "Reference to a data source column.",
@@ -893,7 +893,7 @@ const GlobalArgsSchema = z.object({
           "The foreground color to sort by; cells with this foreground color are sorted to the top. Mutually exclusive with background_color. Deprecated: Use foreground_color_style.",
         ).optional(),
         foregroundColorStyle: z.unknown().describe(
-          "The foreground color to sort by; cells with this foreground color are sorted to the top. Mutually exclusive with background_color, and must be an RGB-type color. If foreground_color is also set, this field takes precedence.",
+          "The foreground color to sort by; cells with this foreground color are sorted to the top. Mutually exclusive with background_color, and must be an RGB-type color. If foreground_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
         ).optional(),
         sortOrder: z.unknown().describe("The order data should be sorted.")
           .optional(),
@@ -1108,6 +1108,40 @@ const GlobalArgsSchema = z.object({
         "The metadata visibility. Developer metadata must always have visibility specified.",
       ).optional(),
     })).describe("The developer metadata associated with a sheet.").optional(),
+    drawings: z.array(z.object({
+      drawingId: z.number().int().describe("The ID of the drawing.").optional(),
+      position: z.object({
+        newSheet: z.unknown().describe(
+          "If true, the embedded object is put on a new sheet whose ID is chosen for you. Used only when writing.",
+        ).optional(),
+        overlayPosition: z.unknown().describe(
+          "The position at which the object is overlaid on top of a grid.",
+        ).optional(),
+        sheetId: z.unknown().describe(
+          "The sheet this is on. Set only if the embedded object is on its own sheet. Must be non-negative.",
+        ).optional(),
+      }).describe(
+        "The position of the drawing. Note that drawing can be positioned only on existing sheet. Also, width and height of drawing can be automatically adjusted to keep it within permitted limits.",
+      ).optional(),
+    })).describe("The drawings on this sheet. This field is read-only.")
+      .optional(),
+    embeddedImages: z.array(z.object({
+      embeddedImageId: z.number().int().describe(
+        "The ID of the embedded image.",
+      ).optional(),
+      position: z.object({
+        newSheet: z.unknown().describe(
+          "If true, the embedded object is put on a new sheet whose ID is chosen for you. Used only when writing.",
+        ).optional(),
+        overlayPosition: z.unknown().describe(
+          "The position at which the object is overlaid on top of a grid.",
+        ).optional(),
+        sheetId: z.unknown().describe(
+          "The sheet this is on. Set only if the embedded object is on its own sheet. Must be non-negative.",
+        ).optional(),
+      }).describe("The position of the embedded image.").optional(),
+    })).describe("The embedded images on this sheet. This field is read-only.")
+      .optional(),
     filterViews: z.array(z.object({
       criteria: z.record(z.string(), z.unknown()).describe(
         "The criteria for showing/hiding values per column. The map's key is the column index, and the value is the criteria for that column. This field is deprecated in favor of filter_specs.",
@@ -1901,6 +1935,26 @@ const StateSchema = z.object({
           metadataKey: z.string(),
           metadataValue: z.string(),
           visibility: z.string(),
+        }).partial(),
+      ),
+      drawings: z.array(
+        z.object({
+          drawingId: z.number(),
+          position: z.object({
+            newSheet: z.unknown(),
+            overlayPosition: z.unknown(),
+            sheetId: z.unknown(),
+          }).partial(),
+        }).partial(),
+      ),
+      embeddedImages: z.array(
+        z.object({
+          embeddedImageId: z.number(),
+          position: z.object({
+            newSheet: z.unknown(),
+            overlayPosition: z.unknown(),
+            sheetId: z.unknown(),
+          }).partial(),
         }).partial(),
       ),
       filterViews: z.array(
@@ -2796,13 +2850,13 @@ const InputsSchema = z.object({
             "The background fill color to filter by; only cells with this fill color are shown. Mutually exclusive with visible_foreground_color. Deprecated: Use visible_background_color_style.",
           ).optional(),
           visibleBackgroundColorStyle: z.unknown().describe(
-            "The background fill color to filter by; only cells with this fill color are shown. This field is mutually exclusive with visible_foreground_color, and must be set to an RGB-type color. If visible_background_color is also set, this field takes precedence.",
+            "The background fill color to filter by; only cells with this fill color are shown. This field is mutually exclusive with visible_foreground_color, and must be set to an RGB-type color. If visible_background_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
           ).optional(),
           visibleForegroundColor: z.unknown().describe(
             "The foreground color to filter by; only cells with this foreground color are shown. Mutually exclusive with visible_background_color. Deprecated: Use visible_foreground_color_style.",
           ).optional(),
           visibleForegroundColorStyle: z.unknown().describe(
-            "The foreground color to filter by; only cells with this foreground color are shown. This field is mutually exclusive with visible_background_color, and must be set to an RGB-type color. If visible_foreground_color is also set, this field takes precedence.",
+            "The foreground color to filter by; only cells with this foreground color are shown. This field is mutually exclusive with visible_background_color, and must be set to an RGB-type color. If visible_foreground_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
           ).optional(),
         }),
       ).describe(
@@ -2840,7 +2894,7 @@ const InputsSchema = z.object({
           "The background fill color to sort by; cells with this fill color are sorted to the top. Mutually exclusive with foreground_color. Deprecated: Use background_color_style.",
         ).optional(),
         backgroundColorStyle: z.unknown().describe(
-          "The background fill color to sort by; cells with this fill color are sorted to the top. Mutually exclusive with foreground_color, and must be an RGB-type color. If background_color is also set, this field takes precedence.",
+          "The background fill color to sort by; cells with this fill color are sorted to the top. Mutually exclusive with foreground_color, and must be an RGB-type color. If background_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
         ).optional(),
         dataSourceColumnReference: z.unknown().describe(
           "Reference to a data source column.",
@@ -2852,7 +2906,7 @@ const InputsSchema = z.object({
           "The foreground color to sort by; cells with this foreground color are sorted to the top. Mutually exclusive with background_color. Deprecated: Use foreground_color_style.",
         ).optional(),
         foregroundColorStyle: z.unknown().describe(
-          "The foreground color to sort by; cells with this foreground color are sorted to the top. Mutually exclusive with background_color, and must be an RGB-type color. If foreground_color is also set, this field takes precedence.",
+          "The foreground color to sort by; cells with this foreground color are sorted to the top. Mutually exclusive with background_color, and must be an RGB-type color. If foreground_color is also set, this field takes precedence. Theme colors can be used by converting them to RGB colors before setting based on SpreadsheetTheme.",
         ).optional(),
         sortOrder: z.unknown().describe("The order data should be sorted.")
           .optional(),
@@ -3067,6 +3121,40 @@ const InputsSchema = z.object({
         "The metadata visibility. Developer metadata must always have visibility specified.",
       ).optional(),
     })).describe("The developer metadata associated with a sheet.").optional(),
+    drawings: z.array(z.object({
+      drawingId: z.number().int().describe("The ID of the drawing.").optional(),
+      position: z.object({
+        newSheet: z.unknown().describe(
+          "If true, the embedded object is put on a new sheet whose ID is chosen for you. Used only when writing.",
+        ).optional(),
+        overlayPosition: z.unknown().describe(
+          "The position at which the object is overlaid on top of a grid.",
+        ).optional(),
+        sheetId: z.unknown().describe(
+          "The sheet this is on. Set only if the embedded object is on its own sheet. Must be non-negative.",
+        ).optional(),
+      }).describe(
+        "The position of the drawing. Note that drawing can be positioned only on existing sheet. Also, width and height of drawing can be automatically adjusted to keep it within permitted limits.",
+      ).optional(),
+    })).describe("The drawings on this sheet. This field is read-only.")
+      .optional(),
+    embeddedImages: z.array(z.object({
+      embeddedImageId: z.number().int().describe(
+        "The ID of the embedded image.",
+      ).optional(),
+      position: z.object({
+        newSheet: z.unknown().describe(
+          "If true, the embedded object is put on a new sheet whose ID is chosen for you. Used only when writing.",
+        ).optional(),
+        overlayPosition: z.unknown().describe(
+          "The position at which the object is overlaid on top of a grid.",
+        ).optional(),
+        sheetId: z.unknown().describe(
+          "The sheet this is on. Set only if the embedded object is on its own sheet. Must be non-negative.",
+        ).optional(),
+      }).describe("The position of the embedded image.").optional(),
+    })).describe("The embedded images on this sheet. This field is read-only.")
+      .optional(),
     filterViews: z.array(z.object({
       criteria: z.record(z.string(), z.unknown()).describe(
         "The criteria for showing/hiding values per column. The map's key is the column index, and the value is the criteria for that column. This field is deprecated in favor of filter_specs.",
@@ -3425,7 +3513,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Sheets Spreadsheets. Registered at `@swamp/gcp/sheets/spreadsheets`. */
 export const model = {
   type: "@swamp/gcp/sheets/spreadsheets",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3574,6 +3662,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

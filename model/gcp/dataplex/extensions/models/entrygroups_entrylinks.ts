@@ -36,6 +36,7 @@ import {
   type ExplicitGcpCredentials,
   getProjectId,
   isResourceNotFoundError,
+  listResources,
   readResource,
   updateResource,
 } from "./_lib/gcp.ts";
@@ -110,6 +111,30 @@ const DELETE_CONFIG = {
   ],
   "parameters": {
     "name": {
+      "location": "path",
+      "required": true,
+    },
+  },
+} as const;
+
+const LIST_CONFIG = {
+  "id": "dataplex.projects.locations.entryGroups.entryLinks.list",
+  "path": "v1/{+parent}/entryLinks",
+  "httpMethod": "GET",
+  "parameterOrder": [
+    "parent",
+  ],
+  "parameters": {
+    "filter": {
+      "location": "query",
+    },
+    "pageSize": {
+      "location": "query",
+    },
+    "pageToken": {
+      "location": "query",
+    },
+    "parent": {
       "location": "path",
       "required": true,
     },
@@ -325,7 +350,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataplex EntryGroups.EntryLinks. Registered at `@swamp/gcp/dataplex/entrygroups-entrylinks`. */
 export const model = {
   type: "@swamp/gcp/dataplex/entrygroups-entrylinks",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -474,6 +499,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -748,6 +778,58 @@ export const model = {
           }
           throw error;
         }
+      },
+    },
+    list: {
+      description: "List entryLinks resources",
+      arguments: z.object({
+        filter: z.string().describe(
+          'A filter on the entry links to return. Filters are case-sensitive. You can filter the request by the following fields: entry_link_type: Filters all the entry links of the specified entry link type. entry_references.name: Filters all the entry links that have the specified entry as a reference.Example filter expressions: entry_link_type="projects/{project_number}/locations/{location_id}/entryLinkTypes/{entry_link_type}" entry_references.name="projects/{project_number}/locations/{location_id}/entryGroups/{entry_group_id}/entries/{entry_id}"Note that filter supports only project number in the filter expression. Project ID is not supported.',
+        ).optional(),
+        pageSize: z.number().describe(
+          "Maximum number of EntryLinks to return. The service may return fewer than this value. If unspecified, at most 10 EntryLinks will be returned. The maximum value is 1000; values above 1000 will be coerced to 1000.",
+        ).optional(),
+        maxPages: z.number().describe(
+          "Maximum number of pages to fetch (default: 10)",
+        ).optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        if (args["filter"] !== undefined) {
+          params["filter"] = String(args["filter"]);
+        }
+        if (args["pageSize"] !== undefined) {
+          params["pageSize"] = String(args["pageSize"]);
+        }
+        const { items, nextPageToken } = await listResources(
+          baseUrl,
+          LIST_CONFIG,
+          params,
+          "entryLinks",
+          (args.maxPages as number | undefined) ?? 10,
+          credentials,
+        );
+        const dataHandles = [];
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i] as StateData;
+          const instanceName = (item.name?.toString() ?? String(i)).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+          const handle = await context.writeResource(
+            "state",
+            instanceName,
+            item,
+          );
+          dataHandles.push(handle);
+        }
+        return { dataHandles, result: { count: items.length, nextPageToken } };
       },
     },
   },

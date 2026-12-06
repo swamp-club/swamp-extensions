@@ -1130,9 +1130,8 @@ const GlobalArgsSchema = z.object({
   })).describe(
     "The list of expected URL mapping tests. Request to update theUrlMap succeeds only if all test cases pass. You can specify a maximum of 100 tests per UrlMap. Not supported when the URL map is bound to a target gRPC proxy that has validateForProxyless field set to true.",
   ).optional(),
-  requestId: z.string().describe(
-    "begin_interface: MixerMutationRequestBuilder Request ID to support idempotency.",
-  ).optional(),
+  requestId: z.string().describe("Request ID to support idempotency.")
+    .optional(),
 });
 
 const StateSchema = z.object({
@@ -2471,9 +2470,8 @@ const InputsSchema = z.object({
   })).describe(
     "The list of expected URL mapping tests. Request to update theUrlMap succeeds only if all test cases pass. You can specify a maximum of 100 tests per UrlMap. Not supported when the URL map is bound to a target gRPC proxy that has validateForProxyless field set to true.",
   ).optional(),
-  requestId: z.string().describe(
-    "begin_interface: MixerMutationRequestBuilder Request ID to support idempotency.",
-  ).optional(),
+  requestId: z.string().describe("Request ID to support idempotency.")
+    .optional(),
 });
 
 const _credentialKeys = new Set([
@@ -2502,7 +2500,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine RegionUrlMaps. Registered at `@swamp/gcp/compute/regionurlmaps`. */
 export const model = {
   type: "@swamp/gcp/compute/regionurlmaps",
-  version: "2026.12.05.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2721,6 +2719,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

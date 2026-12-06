@@ -258,7 +258,7 @@ const GlobalArgsSchema = z.object({
     "An array of URLs where each entry is the URL of a subnet provided by the service producer to use for NAT in this service attachment.",
   ).optional(),
   propagatedConnectionLimit: z.number().int().describe(
-    "The number of consumer spokes that connected Private Service Connect endpoints can be propagated to through Network Connectivity Center. This limit lets the service producer limit how many propagated Private Service Connect connections can be established to this service attachment from a single consumer. If the connection preference of the service attachment is ACCEPT_MANUAL, the limit applies to each project or network that is listed in the consumer accept list. If the connection preference of the service attachment is ACCEPT_AUTOMATIC, the limit applies to each project that contains a connected endpoint. If unspecified, the default propagated connection limit is 250.",
+    "The maximum number of propagated Private Service Connect connections that can be established to this service attachment from the following resources: - If the connection preference is ACCEPT_MANUAL, the limit applies to each project, network, or endpoint that is listed in the consumer accept list. - If the connection preference is ACCEPT_AUTOMATIC, the limit applies to each project that contains a connected endpoint. If unspecified, the default propagated connection limit is 250.",
   ).optional(),
   reconcileConnections: z.boolean().describe(
     "This flag determines whether a consumer accept/reject list change can reconcile the statuses of existing ACCEPTED or REJECTED PSC endpoints. - If false, connection policy update will only affect existing PENDING PSC endpoints. Existing ACCEPTED/REJECTED endpoints will remain untouched regardless how the connection policy is modified. - If true, update will affect both PENDING and ACCEPTED/REJECTED PSC endpoints. For example, an ACCEPTED PSC endpoint will be moved to REJECTED if its project is added to the reject list. For newly created service attachment, this boolean defaults to false.",
@@ -379,7 +379,7 @@ const InputsSchema = z.object({
     "An array of URLs where each entry is the URL of a subnet provided by the service producer to use for NAT in this service attachment.",
   ).optional(),
   propagatedConnectionLimit: z.number().int().describe(
-    "The number of consumer spokes that connected Private Service Connect endpoints can be propagated to through Network Connectivity Center. This limit lets the service producer limit how many propagated Private Service Connect connections can be established to this service attachment from a single consumer. If the connection preference of the service attachment is ACCEPT_MANUAL, the limit applies to each project or network that is listed in the consumer accept list. If the connection preference of the service attachment is ACCEPT_AUTOMATIC, the limit applies to each project that contains a connected endpoint. If unspecified, the default propagated connection limit is 250.",
+    "The maximum number of propagated Private Service Connect connections that can be established to this service attachment from the following resources: - If the connection preference is ACCEPT_MANUAL, the limit applies to each project, network, or endpoint that is listed in the consumer accept list. - If the connection preference is ACCEPT_AUTOMATIC, the limit applies to each project that contains a connected endpoint. If unspecified, the default propagated connection limit is 250.",
   ).optional(),
   reconcileConnections: z.boolean().describe(
     "This flag determines whether a consumer accept/reject list change can reconcile the statuses of existing ACCEPTED or REJECTED PSC endpoints. - If false, connection policy update will only affect existing PENDING PSC endpoints. Existing ACCEPTED/REJECTED endpoints will remain untouched regardless how the connection policy is modified. - If true, update will affect both PENDING and ACCEPTED/REJECTED PSC endpoints. For example, an ACCEPTED PSC endpoint will be moved to REJECTED if its project is added to the reject list. For newly created service attachment, this boolean defaults to false.",
@@ -421,7 +421,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine ServiceAttachments. Registered at `@swamp/gcp/compute/serviceattachments`. */
 export const model = {
   type: "@swamp/gcp/compute/serviceattachments",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -599,6 +599,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -516,6 +516,9 @@ const StateSchema = z.object({
   SynchronizedSource: z.object({
     S3: S3SynchronizedSourceStateSchema,
   }).partial().optional(),
+  QuarantineStatus: z.string().optional(),
+  QuarantinedBy: z.string().optional(),
+  QuarantinedAt: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -611,7 +614,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AgentRegistry RegistryRecord. Registered at `@swamp/aws/agentregistry/registry-record`. */
 export const model = {
   type: "@swamp/aws/agentregistry/registry-record",
-  version: "2026.11.22.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.08.28.1",
@@ -661,6 +664,11 @@ export const model = {
     {
       toVersion: "2026.11.22.1",
       description: "Added: Artifact, SynchronizedSource",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -93,6 +93,9 @@ const GlobalArgsSchema = z.object({
   apiEndpoint: z.string().describe(
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
+  etag: z.string().describe(
+    "This checksum is computed by the server based on the value of other fields, and may be sent on update and delete requests to ensure the client has an up-to-date value before proceeding. This etag is strongly validated as defined by RFC 7232.",
+  ).optional(),
   name: z.string().describe(
     "Required. The relative resource name of the App Attest configuration object, in the format: ` projects/{project_number}/apps/{app_id}/appAttestConfig `",
   ).optional(),
@@ -102,6 +105,7 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  etag: z.string().optional(),
   name: z.string(),
   tokenTtl: z.string().optional(),
 }).passthrough();
@@ -115,6 +119,9 @@ const InputsSchema = z.object({
   scopes: z.string().optional(),
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
+  etag: z.string().describe(
+    "This checksum is computed by the server based on the value of other fields, and may be sent on update and delete requests to ensure the client has an up-to-date value before proceeding. This etag is strongly validated as defined by RFC 7232.",
+  ).optional(),
   name: z.string().describe(
     "Required. The relative resource name of the App Attest configuration object, in the format: ` projects/{project_number}/apps/{app_id}/appAttestConfig `",
   ).optional(),
@@ -149,7 +156,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase App Check Apps.AppAttestConfig. Registered at `@swamp/gcp/firebaseappcheck/apps-appattestconfig`. */
 export const model = {
   type: "@swamp/gcp/firebaseappcheck/apps-appattestconfig",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -296,6 +303,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.06.1",
+      description: "Added: etag",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -380,6 +392,7 @@ export const model = {
         }
         params["name"] = resourceId;
         const body: Record<string, unknown> = {};
+        if (g["etag"] !== undefined) body["etag"] = g["etag"];
         if (g["tokenTtl"] !== undefined) body["tokenTtl"] = g["tokenTtl"];
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {

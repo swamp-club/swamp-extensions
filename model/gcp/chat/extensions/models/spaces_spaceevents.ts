@@ -381,6 +381,8 @@ const StateSchema = z.object({
             name: z.unknown(),
             permissionSettings: z.unknown(),
             predefinedPermissionSettings: z.unknown(),
+            sessionEnableTime: z.unknown(),
+            sessionState: z.unknown(),
             singleUserBotDm: z.unknown(),
             spaceDetails: z.unknown(),
             spaceHistoryState: z.unknown(),
@@ -394,6 +396,7 @@ const StateSchema = z.object({
           thread: z.object({
             name: z.unknown(),
             threadKey: z.unknown(),
+            threadMetadata: z.unknown(),
           }).partial(),
           threadReply: z.boolean(),
         }).partial(),
@@ -479,6 +482,8 @@ const StateSchema = z.object({
             name: z.unknown(),
             permissionSettings: z.unknown(),
             predefinedPermissionSettings: z.unknown(),
+            sessionEnableTime: z.unknown(),
+            sessionState: z.unknown(),
             singleUserBotDm: z.unknown(),
             spaceDetails: z.unknown(),
             spaceHistoryState: z.unknown(),
@@ -492,6 +497,7 @@ const StateSchema = z.object({
           thread: z.object({
             name: z.unknown(),
             threadKey: z.unknown(),
+            threadMetadata: z.unknown(),
           }).partial(),
           threadReply: z.boolean(),
         }).partial(),
@@ -577,6 +583,8 @@ const StateSchema = z.object({
             name: z.unknown(),
             permissionSettings: z.unknown(),
             predefinedPermissionSettings: z.unknown(),
+            sessionEnableTime: z.unknown(),
+            sessionState: z.unknown(),
             singleUserBotDm: z.unknown(),
             spaceDetails: z.unknown(),
             spaceHistoryState: z.unknown(),
@@ -590,6 +598,7 @@ const StateSchema = z.object({
           thread: z.object({
             name: z.unknown(),
             threadKey: z.unknown(),
+            threadMetadata: z.unknown(),
           }).partial(),
           threadReply: z.boolean(),
         }).partial(),
@@ -862,6 +871,8 @@ const StateSchema = z.object({
           }).partial(),
         }).partial(),
         predefinedPermissionSettings: z.string(),
+        sessionEnableTime: z.string(),
+        sessionState: z.string(),
         singleUserBotDm: z.boolean(),
         spaceDetails: z.object({
           description: z.string(),
@@ -878,6 +889,13 @@ const StateSchema = z.object({
       thread: z.object({
         name: z.string(),
         threadKey: z.string(),
+        threadMetadata: z.object({
+          icon: z.object({
+            altText: z.unknown(),
+            materialIcon: z.unknown(),
+          }).partial(),
+          title: z.string(),
+        }).partial(),
       }).partial(),
       threadReply: z.boolean(),
     }).partial(),
@@ -1148,6 +1166,8 @@ const StateSchema = z.object({
           }).partial(),
         }).partial(),
         predefinedPermissionSettings: z.string(),
+        sessionEnableTime: z.string(),
+        sessionState: z.string(),
         singleUserBotDm: z.boolean(),
         spaceDetails: z.object({
           description: z.string(),
@@ -1164,6 +1184,13 @@ const StateSchema = z.object({
       thread: z.object({
         name: z.string(),
         threadKey: z.string(),
+        threadMetadata: z.object({
+          icon: z.object({
+            altText: z.unknown(),
+            materialIcon: z.unknown(),
+          }).partial(),
+          title: z.string(),
+        }).partial(),
       }).partial(),
       threadReply: z.boolean(),
     }).partial(),
@@ -1434,6 +1461,8 @@ const StateSchema = z.object({
           }).partial(),
         }).partial(),
         predefinedPermissionSettings: z.string(),
+        sessionEnableTime: z.string(),
+        sessionState: z.string(),
         singleUserBotDm: z.boolean(),
         spaceDetails: z.object({
           description: z.string(),
@@ -1450,6 +1479,13 @@ const StateSchema = z.object({
       thread: z.object({
         name: z.string(),
         threadKey: z.string(),
+        threadMetadata: z.object({
+          icon: z.object({
+            altText: z.unknown(),
+            materialIcon: z.unknown(),
+          }).partial(),
+          title: z.string(),
+        }).partial(),
       }).partial(),
       threadReply: z.boolean(),
     }).partial(),
@@ -1587,6 +1623,8 @@ const StateSchema = z.object({
             viewSpaceMembership: z.unknown(),
           }).partial(),
           predefinedPermissionSettings: z.string(),
+          sessionEnableTime: z.string(),
+          sessionState: z.string(),
           singleUserBotDm: z.boolean(),
           spaceDetails: z.object({
             description: z.unknown(),
@@ -1680,6 +1718,8 @@ const StateSchema = z.object({
         }).partial(),
       }).partial(),
       predefinedPermissionSettings: z.string(),
+      sessionEnableTime: z.string(),
+      sessionState: z.string(),
       singleUserBotDm: z.boolean(),
       spaceDetails: z.object({
         description: z.string(),
@@ -1736,7 +1776,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Chat Spaces.SpaceEvents. Registered at `@swamp/gcp/chat/spaces-spaceevents`. */
 export const model = {
   type: "@swamp/gcp/chat/spaces-spaceevents",
-  version: "2026.11.13.1",
+  version: "2026.12.06.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -1940,6 +1980,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.06.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
