@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/digitalocean"
-version: "2026.12.05.1"
+version: "2026.12.07.1"
 license: "AGPL-3.0-or-later"
 description: "DigitalOcean infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -10,7 +10,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: microvm
+  - Added: sandbox_workspace
+  - Updated: database_cluster, microvm, sandbox
 models:
   - action_gateway_connection.ts
   - action_gateway_endpoint.ts
@@ -66,6 +67,7 @@ models:
   - reserved_ipv6.ts
   - sandbox.ts
   - sandbox_template.ts
+  - sandbox_workspace.ts
   - security_scan.ts
   - security_secret.ts
   - space_key.ts

@@ -181,7 +181,7 @@ const GlobalArgsSchema = z.object({
         "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
       ).optional(),
       retentionPeriod: z.string().describe(
-        "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+        "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
       ).optional(),
     }).describe(
       "If specified, automated backups are enabled for this table. Otherwise, automated backups are disabled.",
@@ -373,7 +373,7 @@ const GlobalArgsSchema = z.object({
         "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
       ).optional(),
       retentionPeriod: z.string().describe(
-        "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+        "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
       ).optional(),
     }).describe(
       "Output only. The effective automated backup policy applied to the table. This represents the policy actually in effect, which may be a system-default policy if the user has not explicitly configured one. Views: `SCHEMA_VIEW`, `FULL`.",
@@ -500,7 +500,7 @@ const GlobalArgsSchema = z.object({
       "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
     ).optional(),
     retentionPeriod: z.string().describe(
-      "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+      "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
     ).optional(),
   }).describe(
     "If specified, automated backups are enabled for this table. Otherwise, automated backups are disabled.",
@@ -745,7 +745,7 @@ const GlobalArgsSchema = z.object({
       "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
     ).optional(),
     retentionPeriod: z.string().describe(
-      "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+      "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
     ).optional(),
   }).describe(
     "Output only. The effective automated backup policy applied to the table. This represents the policy actually in effect, which may be a system-default policy if the user has not explicitly configured one. Views: `SCHEMA_VIEW`, `FULL`.",
@@ -908,7 +908,7 @@ const GlobalArgsSchema = z.object({
     "Rules to specify what data is stored in each storage tier. Different tiers store data differently, providing different trade-offs between cost and performance. Different parts of a table can be stored separately on different tiers. If a config is specified, tiered storage is enabled for this table. Otherwise, tiered storage is disabled. Only SSD instances can configure tiered storage.",
   ).optional(),
   ignoreWarnings: z.string().describe(
-    "Optional. If true, ignore safety checks when updating the table.",
+    "Optional. If true, ignore the following safety checks when updating the table: * Clearing `row_key_schema` on the table, which might be a backward-incompatible change. Otherwise, clearing an existing `row_key_schema` fails with an `INVALID_ARGUMENT` error. * Enabling `tiered_storage_config` on an existing table, which can increase read latency if appropriate time range filters are missing. Otherwise, enabling tiered storage on an existing table fails with a `FAILED_PRECONDITION` error.",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -1056,7 +1056,7 @@ const InputsSchema = z.object({
         "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
       ).optional(),
       retentionPeriod: z.string().describe(
-        "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+        "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
       ).optional(),
     }).describe(
       "If specified, automated backups are enabled for this table. Otherwise, automated backups are disabled.",
@@ -1248,7 +1248,7 @@ const InputsSchema = z.object({
         "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
       ).optional(),
       retentionPeriod: z.string().describe(
-        "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+        "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
       ).optional(),
     }).describe(
       "Output only. The effective automated backup policy applied to the table. This represents the policy actually in effect, which may be a system-default policy if the user has not explicitly configured one. Views: `SCHEMA_VIEW`, `FULL`.",
@@ -1375,7 +1375,7 @@ const InputsSchema = z.object({
       "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
     ).optional(),
     retentionPeriod: z.string().describe(
-      "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+      "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
     ).optional(),
   }).describe(
     "If specified, automated backups are enabled for this table. Otherwise, automated backups are disabled.",
@@ -1620,7 +1620,7 @@ const InputsSchema = z.object({
       "Optional. A list of Cloud Bigtable zones where automated backups are allowed to be created. If empty, automated backups will be created in all zones of the instance. Locations are in the format `projects/{project}/locations/{zone}`. You can set this field only for tables in Enterprise Plus instances.",
     ).optional(),
     retentionPeriod: z.string().describe(
-      "Required. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days.",
+      "Optional. How long the automated backups should be retained. Values must be at least 3 days and at most 90 days. Required unless automated backups are disabled.",
     ).optional(),
   }).describe(
     "Output only. The effective automated backup policy applied to the table. This represents the policy actually in effect, which may be a system-default policy if the user has not explicitly configured one. Views: `SCHEMA_VIEW`, `FULL`.",
@@ -1783,7 +1783,7 @@ const InputsSchema = z.object({
     "Rules to specify what data is stored in each storage tier. Different tiers store data differently, providing different trade-offs between cost and performance. Different parts of a table can be stored separately on different tiers. If a config is specified, tiered storage is enabled for this table. Otherwise, tiered storage is disabled. Only SSD instances can configure tiered storage.",
   ).optional(),
   ignoreWarnings: z.string().describe(
-    "Optional. If true, ignore safety checks when updating the table.",
+    "Optional. If true, ignore the following safety checks when updating the table: * Clearing `row_key_schema` on the table, which might be a backward-incompatible change. Otherwise, clearing an existing `row_key_schema` fails with an `INVALID_ARGUMENT` error. * Enabling `tiered_storage_config` on an existing table, which can increase read latency if appropriate time range filters are missing. Otherwise, enabling tiered storage on an existing table fails with a `FAILED_PRECONDITION` error.",
   ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
@@ -1819,7 +1819,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Bigtable Admin Instances.Tables. Registered at `@swamp/gcp/bigtableadmin/instances-tables`. */
 export const model = {
   type: "@swamp/gcp/bigtableadmin/instances-tables",
-  version: "2026.11.13.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2038,6 +2038,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.07.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

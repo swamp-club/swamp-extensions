@@ -47,6 +47,10 @@ const GlobalArgsSchema = z.object({
     .optional(),
   source: z.object({
     oci_ref: z.string().optional(),
+    registry_credential: z.object({
+      username: z.string().max(255),
+      password: z.string().max(8192).meta({ sensitive: true }),
+    }).optional(),
     checkpoint_id: z.string().optional(),
   }).describe(
     "What the MicroVM runs. Set exactly one of `oci_ref` or `checkpoint_id`.",
@@ -147,6 +151,10 @@ const ResourceSchema = z.object({
   }).optional(),
   source: z.object({
     oci_ref: z.string().optional(),
+    registry_credential: z.object({
+      username: z.string().optional(),
+      password: z.string().meta({ sensitive: true }).optional(),
+    }).optional(),
     checkpoint_id: z.string().optional(),
   }).optional(),
   state: z.string().optional(),
@@ -191,6 +199,10 @@ const InputsSchema = z.object({
   tags: z.array(z.string()).optional(),
   source: z.object({
     oci_ref: z.string().optional(),
+    registry_credential: z.object({
+      username: z.string().max(255),
+      password: z.string().max(8192).meta({ sensitive: true }),
+    }).optional(),
     checkpoint_id: z.string().optional(),
   }).optional(),
   region: z.enum([
@@ -249,7 +261,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.12.05.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -279,6 +291,11 @@ export const model = {
     {
       toVersion: "2026.12.05.1",
       description: "Added: entrypoint, command",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.07.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -345,6 +345,9 @@ const GlobalArgsSchema = z.object({
     maxAdditionalSubscriptions: z.number().int().describe(
       "Optional. Maximum number of additional subscriptions to use for the migration job.",
     ).optional(),
+    skipBinaryReplication: z.boolean().describe(
+      "Optional. Indicates whether binary format for initial data copy and logical replication (CDC) should be skipped (falling back to text format).",
+    ).optional(),
   }).describe("Optional. Configuration for PostgreSQL homogeneous migration.")
     .optional(),
   postgresToSqlserverConfig: z.object({
@@ -412,6 +415,9 @@ const GlobalArgsSchema = z.object({
       ).optional(),
       sourceAg: z.string().describe(
         "Required. The name of the source availability group. Only used by DAG migrations.",
+      ).optional(),
+      useManualSeeding: z.boolean().describe(
+        "Optional. Whether to use manual seeding via backups in Cloud Storage before joining the Distributed Availability Group. Only used by DAG migrations.",
       ).optional(),
     }).describe(
       "Optional. Configuration for distributed availability group (DAG) for the SQL Server homogeneous migration.",
@@ -601,6 +607,7 @@ const StateSchema = z.object({
   postgresHomogeneousConfig: z.object({
     isNativeLogical: z.boolean(),
     maxAdditionalSubscriptions: z.number(),
+    skipBinaryReplication: z.boolean(),
   }).partial().optional(),
   postgresToSqlserverConfig: z.object({
     postgresSourceConfig: z.object({
@@ -630,6 +637,7 @@ const StateSchema = z.object({
     dagConfig: z.object({
       linkedServer: z.string(),
       sourceAg: z.string(),
+      useManualSeeding: z.boolean(),
     }).partial(),
     databaseBackups: z.array(
       z.object({
@@ -847,6 +855,9 @@ const InputsSchema = z.object({
     maxAdditionalSubscriptions: z.number().int().describe(
       "Optional. Maximum number of additional subscriptions to use for the migration job.",
     ).optional(),
+    skipBinaryReplication: z.boolean().describe(
+      "Optional. Indicates whether binary format for initial data copy and logical replication (CDC) should be skipped (falling back to text format).",
+    ).optional(),
   }).describe("Optional. Configuration for PostgreSQL homogeneous migration.")
     .optional(),
   postgresToSqlserverConfig: z.object({
@@ -914,6 +925,9 @@ const InputsSchema = z.object({
       ).optional(),
       sourceAg: z.string().describe(
         "Required. The name of the source availability group. Only used by DAG migrations.",
+      ).optional(),
+      useManualSeeding: z.boolean().describe(
+        "Optional. Whether to use manual seeding via backups in Cloud Storage before joining the Distributed Availability Group. Only used by DAG migrations.",
       ).optional(),
     }).describe(
       "Optional. Configuration for distributed availability group (DAG) for the SQL Server homogeneous migration.",
@@ -1039,7 +1053,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Database Migration MigrationJobs. Registered at `@swamp/gcp/datamigration/migrationjobs`. */
 export const model = {
   type: "@swamp/gcp/datamigration/migrationjobs",
-  version: "2026.11.13.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1284,6 +1298,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.07.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

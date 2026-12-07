@@ -129,6 +129,34 @@ const PrivateEndpointOverrideSchema = z.object({
   ),
 });
 
+const S3CertificateConfigurationSchema = z.object({
+  Uri: z.string().regex(new RegExp("^s3://.{1,2043}$")).describe(
+    "The URI of the Amazon S3 object that contains the PEM-encoded certificate",
+  ),
+  BucketOwnerAccountId: z.string().regex(new RegExp("^[0-9]{12}$")).describe(
+    "The account ID of the Amazon S3 bucket owner, used for cross-account access to the bucket",
+  ).optional(),
+});
+
+const SecretsManagerCertificateConfigurationSchema = z.object({
+  SecretArn: z.string().regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:.+$",
+    ),
+  ).describe(
+    "The ARN of the AWS Secrets Manager secret that contains the PEM-encoded certificate",
+  ),
+});
+
+const CertificateConfigurationSchema = z.object({
+  S3: S3CertificateConfigurationSchema.describe(
+    "A reference to a PEM-encoded private CA certificate stored as an Amazon S3 object",
+  ).optional(),
+  SecretsManager: SecretsManagerCertificateConfigurationSchema.describe(
+    "A reference to a PEM-encoded private CA certificate stored in an AWS Secrets Manager secret",
+  ).optional(),
+});
+
 const CustomJWTAuthorizerConfigurationSchema = z.object({
   DiscoveryUrl: z.string().regex(
     new RegExp(
@@ -155,6 +183,9 @@ const CustomJWTAuthorizerConfigurationSchema = z.object({
   ).optional(),
   PrivateEndpointOverrides: z.array(PrivateEndpointOverrideSchema).describe(
     "List of private endpoint overrides",
+  ).optional(),
+  CertificateConfigurations: z.array(CertificateConfigurationSchema).describe(
+    "Private certificate authority (CA) configurations for the identity provider, referenced by Amazon S3 object or AWS Secrets Manager secret",
   ).optional(),
 });
 
@@ -232,6 +263,18 @@ const FilesystemConfigurationSchema = z.object({
   ).optional(),
 });
 
+const LinuxOperatingSystemConfigurationSchema = z.object({
+  PrivilegeMode: z.enum(["STANDARD", "PRIVILEGED"]).describe(
+    "The privilege mode for the operating system",
+  ).optional(),
+});
+
+const OperatingSystemConfigurationSchema = z.object({
+  Linux: LinuxOperatingSystemConfigurationSchema.describe(
+    "Linux-specific operating system configuration",
+  ).optional(),
+});
+
 const HttpPostLifecycleHookActionSchema = z.object({
   Path: z.string().min(1).max(32).regex(new RegExp("^/[A-Za-z0-9._~/-]*$"))
     .describe("Path the platform sends the POST to. Must start with a slash."),
@@ -261,6 +304,12 @@ const BuildLifecycleHooksSchema = z.object({
 const ResourceConfigurationSchema = z.object({
   MinimumMemoryInMiB: z.number().int().describe(
     "The minimum amount of memory in MiB to allocate to the agent runtime",
+  ),
+});
+
+const CpuConfigurationSchema = z.object({
+  Architecture: z.enum(["ARM64", "X86_64"]).describe(
+    "CPU architecture for the agent runtime",
   ),
 });
 
@@ -319,6 +368,20 @@ const PrivateEndpointOverrideStateSchema = z.object({
   PrivateEndpoint: z.record(z.string(), z.unknown()),
 }).partial();
 
+const S3CertificateConfigurationStateSchema = z.object({
+  Uri: z.string(),
+  BucketOwnerAccountId: z.string(),
+}).partial();
+
+const SecretsManagerCertificateConfigurationStateSchema = z.object({
+  SecretArn: z.string(),
+}).partial();
+
+const CertificateConfigurationStateSchema = z.object({
+  S3: S3CertificateConfigurationStateSchema,
+  SecretsManager: SecretsManagerCertificateConfigurationStateSchema,
+}).partial();
+
 const CustomJWTAuthorizerConfigurationStateSchema = z.object({
   DiscoveryUrl: z.string(),
   AllowedAudience: z.array(z.string()),
@@ -328,6 +391,7 @@ const CustomJWTAuthorizerConfigurationStateSchema = z.object({
   AllowedWorkloadConfiguration: AllowedWorkloadConfigurationStateSchema,
   PrivateEndpoint: z.record(z.string(), z.unknown()),
   PrivateEndpointOverrides: z.array(PrivateEndpointOverrideStateSchema),
+  CertificateConfigurations: z.array(CertificateConfigurationStateSchema),
 }).partial();
 
 const SessionStorageConfigurationStateSchema = z.object({
@@ -365,6 +429,14 @@ const FilesystemConfigurationStateSchema = z.object({
   S3BucketMount: S3BucketMountConfigurationStateSchema,
 }).partial();
 
+const LinuxOperatingSystemConfigurationStateSchema = z.object({
+  PrivilegeMode: z.string(),
+}).partial();
+
+const OperatingSystemConfigurationStateSchema = z.object({
+  Linux: LinuxOperatingSystemConfigurationStateSchema,
+}).partial();
+
 const HttpPostLifecycleHookActionStateSchema = z.object({
   Path: z.string(),
   Port: z.number(),
@@ -384,6 +456,10 @@ const BuildLifecycleHooksStateSchema = z.object({
 
 const ResourceConfigurationStateSchema = z.object({
   MinimumMemoryInMiB: z.number(),
+}).partial();
+
+const CpuConfigurationStateSchema = z.object({
+  Architecture: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -463,6 +539,9 @@ const GlobalArgsSchema = z.object({
         "^arn:aws(-[^:]+)?:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:capacity-provider/[a-zA-Z][a-zA-Z0-9_]{0,47}-[a-zA-Z0-9]{10}$",
       ),
     ).describe("ARN of the capacity provider"),
+    OperatingSystemConfiguration: OperatingSystemConfigurationSchema.describe(
+      "Operating system configuration for the agent runtime",
+    ).optional(),
   }).describe("Capacity provider configuration for the agent runtime")
     .optional(),
   HooksConfiguration: z.object({
@@ -472,6 +551,16 @@ const GlobalArgsSchema = z.object({
   }).describe("Lifecycle hooks for the agent runtime").optional(),
   ResourceConfigurations: z.array(ResourceConfigurationSchema).describe(
     "Resource configurations for the agent runtime",
+  ).optional(),
+  WorkloadIdentityTemplateArn: z.string().min(1).max(1011).regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+    ),
+  ).describe(
+    "ARN of the IAM workload identity template that the runtime's workload identity is issued from",
+  ).optional(),
+  CpuConfigurations: z.array(CpuConfigurationSchema).describe(
+    "CPU configurations for the agent runtime",
   ).optional(),
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string().min(1).max(1024).describe(
@@ -515,11 +604,14 @@ const StateSchema = z.object({
     .optional(),
   CapacityProviderConfiguration: z.object({
     CapacityProviderArn: z.string(),
+    OperatingSystemConfiguration: OperatingSystemConfigurationStateSchema,
   }).partial().optional(),
   HooksConfiguration: z.object({
     Build: BuildLifecycleHooksStateSchema,
   }).partial().optional(),
   ResourceConfigurations: z.array(ResourceConfigurationStateSchema).optional(),
+  WorkloadIdentityTemplateArn: z.string().optional(),
+  CpuConfigurations: z.array(CpuConfigurationStateSchema).optional(),
   AgentRuntimeVersion: z.string().optional(),
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string(),
@@ -600,6 +692,9 @@ const InputsSchema = z.object({
         "^arn:aws(-[^:]+)?:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:capacity-provider/[a-zA-Z][a-zA-Z0-9_]{0,47}-[a-zA-Z0-9]{10}$",
       ),
     ).describe("ARN of the capacity provider").optional(),
+    OperatingSystemConfiguration: OperatingSystemConfigurationSchema.describe(
+      "Operating system configuration for the agent runtime",
+    ).optional(),
   }).describe("Capacity provider configuration for the agent runtime")
     .optional(),
   HooksConfiguration: z.object({
@@ -609,6 +704,16 @@ const InputsSchema = z.object({
   }).describe("Lifecycle hooks for the agent runtime").optional(),
   ResourceConfigurations: z.array(ResourceConfigurationSchema).describe(
     "Resource configurations for the agent runtime",
+  ).optional(),
+  WorkloadIdentityTemplateArn: z.string().min(1).max(1011).regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+    ),
+  ).describe(
+    "ARN of the IAM workload identity template that the runtime's workload identity is issued from",
+  ).optional(),
+  CpuConfigurations: z.array(CpuConfigurationSchema).describe(
+    "CPU configurations for the agent runtime",
   ).optional(),
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string().min(1).max(1024).describe(
@@ -640,7 +745,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Runtime. Registered at `@swamp/aws/bedrockagentcore/runtime`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/runtime",
-  version: "2026.11.26.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -762,6 +867,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.07.1",
+      description: "Added: WorkloadIdentityTemplateArn, CpuConfigurations",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -876,7 +986,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["AgentRuntimeName"],
+          ["AgentRuntimeName", "CpuConfigurations"],
           credentials,
         );
         const handle = await context.writeResource(

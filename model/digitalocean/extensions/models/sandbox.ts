@@ -57,6 +57,9 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Create-time egress for a sandbox: optional forward-proxy allow lists and an optional customer VPC attachment. It is applied when the sandbox is created and is not returned when you get the sandbox. There is no way to change it afterward. When `network` is set, at least one of `allow_hosts`, `allow_ips`, or `vpc_uuid` is required.",
   ).optional(),
+  workspace_id: z.string().describe(
+    "The ID of a persistent workspace to attach to the sandbox. The workspace must be `WORKSPACE_STATE_AVAILABLE`. Create one with `POST /v2/sandboxes/workspaces`.",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -85,17 +88,23 @@ const InputsSchema = z.object({
     vpc_uuid: z.string().optional(),
     subnet_uuid: z.string().optional(),
   }).optional(),
+  workspace_id: z.string().optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.12.03.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.12.03.1",
       description: "Added: restore_from_snapshot_id, network",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.07.1",
+      description: "Added: workspace_id",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -138,6 +147,7 @@ export const model = {
           body.restore_from_snapshot_id = g.restore_from_snapshot_id;
         }
         if (g.network !== undefined) body.network = g.network;
+        if (g.workspace_id !== undefined) body.workspace_id = g.workspace_id;
         const result = await create(
           "/v2/sandboxes",
           body,

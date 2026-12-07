@@ -174,14 +174,12 @@ const GlobalArgsSchema = z.object({
   storage_size_mib: z.number().int().describe(
     "Additional storage added to the cluster, in MiB. If null, no additional storage is added to the cluster, beyond what is provided as a base amount from the 'size' and any previously added additional storage.",
   ).optional(),
-  autoscale: z.object({
-    storage: z.object({
-      enabled: z.boolean(),
-      threshold_percent: z.number().int().min(15).max(95).optional(),
-      increment_gib: z.number().int().min(10).max(500).optional(),
-    }).optional(),
+  storage_autoscale: z.object({
+    enabled: z.boolean(),
+    threshold_percent: z.number().int().min(15).max(95).optional(),
+    increment_gib: z.number().int().min(10).max(500).optional(),
   }).describe(
-    "Autoscaling configuration for the database cluster. Currently only supports storage autoscaling. If null, autoscaling is not configured for the cluster.",
+    "Storage autoscaling configuration to apply when creating the cluster. If omitted, storage autoscaling is not configured, except on Advanced Edition clusters (the `advanced_pg` and `advanced_mysql` engines), where it is enabled with an 80% threshold and 10 GiB increments. Responses return the configuration in `autoscale`. To change the configuration of an existing cluster, send a PUT request to `/v2/databases/$DATABASE_ID/autoscale`.",
   ).optional(),
   do_settings: z.object({
     service_cnames: z.array(
@@ -438,12 +436,10 @@ const InputsSchema = z.object({
     description: z.string().optional(),
   })).optional(),
   storage_size_mib: z.number().int().optional(),
-  autoscale: z.object({
-    storage: z.object({
-      enabled: z.boolean(),
-      threshold_percent: z.number().int().min(15).max(95).optional(),
-      increment_gib: z.number().int().min(10).max(500).optional(),
-    }).optional(),
+  storage_autoscale: z.object({
+    enabled: z.boolean(),
+    threshold_percent: z.number().int().min(15).max(95).optional(),
+    increment_gib: z.number().int().min(10).max(500).optional(),
   }).optional(),
   do_settings: z.object({
     service_cnames: z.array(
@@ -464,7 +460,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean database cluster. Registered at `@swamp/digitalocean/database-cluster`. */
 export const model = {
   type: "@swamp/digitalocean/database-cluster",
-  version: "2026.10.23.1",
+  version: "2026.12.07.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -556,6 +552,14 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.07.1",
+      description: "Added: storage_autoscale. Removed: autoscale",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const { autoscale: _autoscale, ...rest } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -638,7 +642,9 @@ export const model = {
         if (g.storage_size_mib !== undefined) {
           body.storage_size_mib = g.storage_size_mib;
         }
-        if (g.autoscale !== undefined) body.autoscale = g.autoscale;
+        if (g.storage_autoscale !== undefined) {
+          body.storage_autoscale = g.storage_autoscale;
+        }
         if (g.do_settings !== undefined) body.do_settings = g.do_settings;
         if (g.backup_restore !== undefined) {
           body.backup_restore = g.backup_restore;
