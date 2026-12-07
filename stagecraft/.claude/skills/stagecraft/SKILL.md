@@ -49,10 +49,12 @@ This skill covers **authoring** a factory and **driving** its work items.
   general change from plan to release; `content-review.yaml` reviews, approves
   and publishes a piece of writing; `incident-review.yaml` writes up an incident
   to a signed-off review; `openapi-models.yaml` turns an API's OpenAPI spec into
-  swamp models; `build-swamp-extension.yaml` builds a swamp extension. Each
-  factory definition's description says what it is for and what to change first.
-  A stage's prompts and skills may live in files of their own
-  (`{ file: <path> }`; `incident-review.yaml` keeps its prompts in
+  swamp models; `build-and-deploy.yaml` packages and deploys a merged change,
+  accepting a later build that contains the merge once a person approves it;
+  `build-swamp-extension.yaml` builds a swamp extension. Each factory
+  definition's description says what it is for and what to change first. A
+  stage's prompts and skills may live in files of their own (`{ file: <path> }`;
+  `incident-review.yaml` keeps its prompts in
   `references/examples/prompts/incident-review/`): see
   [references/authoring.md](references/authoring.md#authoring-rules), rule 9.
 - Saved scenarios, the paths `validate` checks a factory still allows: add one

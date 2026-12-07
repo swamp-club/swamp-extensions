@@ -113,6 +113,7 @@ with a bound. Pick the closest example to start from:
 | Writing that is reviewed, approved and published   | `content-review`        |
 | An incident written up, reviewed and signed off    | `incident-review`       |
 | An API's OpenAPI spec turned into swamp models     | `openapi-models`        |
+| A merged change built and deployed                 | `build-and-deploy`      |
 | A swamp extension built and released               | `build-swamp-extension` |
 
 For a process none of these fits, take the one with the closest shape (a review

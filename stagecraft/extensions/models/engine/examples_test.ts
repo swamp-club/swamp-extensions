@@ -42,6 +42,7 @@ const EXAMPLES = new URL(
  * a person grants an override to go round again.
  */
 const EXPECTED: Record<string, string[]> = {
+  "build-and-deploy.yaml": [],
   "build-swamp-extension.yaml": [
     "default-cycle-bound stages.0 (from stage 'plan')",
     "default-cycle-bound stages.2 (from stage 'implement')",

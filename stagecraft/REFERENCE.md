@@ -490,6 +490,8 @@ saved scenarios (`extensions/models/engine/examples_test.ts`):
 - `openapi-models.yaml`: an API's OpenAPI spec, or a slice of it, mapped to
   swamp models, implemented as an extension, checked, reviewed, optionally tried
   against the live API, and released.
+- `build-and-deploy.yaml`: a merged change, packaged and deployed; see
+  [A build that carries several merges](#a-build-that-carries-several-merges).
 - `build-swamp-extension.yaml`, below.
 
 `build-swamp-extension.yaml` takes a change to a swamp extension from plan to
@@ -526,6 +528,42 @@ stages, using the built-in tracker's default statuses: the planning stages are
 `open`, the work through release is `in_progress`, `done` is `shipped`, and
 `abandoned` is `closed`. The built-in tracker takes them as they are; a Linear
 instance maps them to its team's names.
+
+### A build that carries several merges
+
+When several merges land in a row and the first leaves main unbuildable until a
+later fix lands, the only honest build is a later commit that contains all of
+them. `build-and-deploy.yaml` accepts such a build at its `package` exit, with
+gates that already exist:
+
+```yaml
+- type: cel
+  config:
+    expr: >-
+      artifacts["image"].payload.builtFrom == "own" ?
+      artifacts["image"].payload.commit == evidence["merge"].payload.mergeCommit :
+      evidence["merge"].payload.mergeCommit in artifacts["image"].payload.carries
+- type: human-approval
+  config:
+    id: descendant-build
+    when: >-
+      "image" in artifacts && artifacts["image"].payload.builtFrom == "descendant"
+```
+
+- **Who checks ancestry:** the stage's work runs
+  `git merge-base --is-ancestor <merge commit> <build commit>` and lists the
+  merge in `carries` only when it exits 0. stagecraft runs no git: the engine
+  may run where there is no checkout of the code (a remote worker, a
+  datastore-only repository), so the person who approves is the check that
+  counts.
+- **Who approved:** the approval, with its note, is in the work item's journal
+  and summary under the approver's principal. Recording a different image
+  afterwards makes it stale, and a person approves the new build.
+- **One build, several work items:** record the same image, and later the same
+  deploy result, on each work item the build carries, with one approval each.
+- **Work items already waiting:** an edit reaches new work items only. One
+  pinned to the old definition reaches the new gate through `reset` with
+  `repin=true`, which starts it over.
 
 ## Saved scenarios
 

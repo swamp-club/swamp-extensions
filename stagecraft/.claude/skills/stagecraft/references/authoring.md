@@ -26,6 +26,7 @@ start → interviewed → drafted → validated → shown → started
 - [The tracker](#the-tracker)
 - [Authoring rules](#authoring-rules)
 - [Findings in plain words](#findings-in-plain-words)
+- [A build from a later commit](#a-build-from-a-later-commit)
 - [Change an existing factory](#change-an-existing-factory)
 
 ## Before starting
@@ -103,6 +104,7 @@ closest to the interview, then change it:
 | Writing reviewed, approved and published          | `content-review`        |
 | An incident written up and signed off             | `incident-review`       |
 | An OpenAPI spec turned into swamp models          | `openapi-models`        |
+| A merged change built and deployed                | `build-and-deploy`      |
 | A swamp extension                                 | `build-swamp-extension` |
 
 `starter` fits most software changes; for another process, start from the
@@ -462,6 +464,35 @@ A saved scenario that fails is printed as
 `scenarios.<index> (<name>) step <n> (<label>): <message>`. Either the scenario
 or the definition is wrong: read the message, and if it is not clear which, ask
 the person.
+
+## A build from a later commit
+
+A factory that requires an artifact to be built from each work item's own merge
+commit wedges when several merges land in a row and the first leaves main
+unbuildable until a later fix lands: the only honest build is a later commit
+that contains every one of those merges. The fix goes in the factory definition;
+`build-and-deploy.yaml` shows it whole. To add it to an existing definition:
+
+- **Record how the build relates to the merge.** Add `builtFrom` (`own` or
+  `descendant`) and `carries` (the merge commits a descendant build contains) to
+  the artifact's schema, with `carries` required for `descendant`.
+- **Accept either in the exit's `cel` gate.** An `own` build must name the
+  item's merge commit; a `descendant` build must list it in `carries`.
+- **Ask a person only for a descendant build.** Add a `human-approval` gate
+  whose `when` is true for `descendant`, guarded with
+  `"<artifact>" in
+  artifacts` so a missing artifact reads as not yet.
+  Recording a different build later makes the approval stale, and the journal
+  and summary name the approver.
+- **Have the work check ancestry.** stagecraft runs no git. The stage's
+  instructions say to list a merge commit in `carries` only after
+  `git merge-base --is-ancestor <merge commit> <build commit>` exits 0; the
+  approval is the check that counts.
+
+One build carried by several work items is recorded on each of them, with one
+approval each. Work items already waiting at the stage keep the definition they
+pinned (see below): they reach the edited gate only through a reset with
+`repin=true`, on the person's word.
 
 ## Change an existing factory
 

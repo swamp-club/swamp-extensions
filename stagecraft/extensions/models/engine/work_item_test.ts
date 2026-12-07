@@ -1428,6 +1428,140 @@ Deno.test("build-swamp-extension: plan to done through the work-item operations,
   }
 });
 
+Deno.test("build-and-deploy: one later build carried by two work items, recorded and approved on each, and the summary names the approver", async () => {
+  // Two merges land in a row; the first does not build until the second, a
+  // fix, lands. One build of the later commit carries both, and each work
+  // item records it and needs its own approval.
+  let ms = Date.UTC(2026, 11, 7, 12, 0, 0);
+  const env: Env = {
+    now: () => new Date(ms += 1000).toISOString(),
+    newEra: () => "era-1",
+  };
+  const swamp = fakeSwamp();
+  swamp.factory(
+    "deploys",
+    parseExample(
+      await Deno.readTextFile(
+        new URL(
+          "../../../.claude/skills/stagecraft/references/examples/build-and-deploy.yaml",
+          import.meta.url,
+        ),
+      ),
+    ).definition,
+  );
+  const { methods } = model;
+  const broken = "1".repeat(40);
+  const fix = "2".repeat(40);
+  const build = "3".repeat(40);
+  const image = {
+    commit: build,
+    reference: "registry.example.com/app@sha256:abcd",
+    builtFrom: "descendant",
+    carries: [broken, fix],
+  };
+
+  const drive = (item: string) => {
+    const ctx = (principal?: string) => swamp.context(item, principal);
+    const expectation = async () => {
+      const view = await describeStatus(ctx(), env);
+      return {
+        expectedStage: view.expected.expectedStage,
+        expectedCycle: String(view.expected.expectedCycle),
+        expectedEra: view.expected.expectedEra,
+      };
+    };
+    return {
+      ctx,
+      start: async () =>
+        await startWorkItem(
+          ctx(),
+          methods.start.arguments.parse({ factory: "deploys" }),
+          env,
+        ),
+      record: async (
+        kind: "artifact" | "evidence",
+        name: string,
+        payload: Record<string, unknown>,
+      ) =>
+        await recordProductMethod(
+          ctx(),
+          kind,
+          (kind === "artifact"
+            ? methods.record_artifact
+            : methods.record_evidence)
+            .arguments.parse({
+              name,
+              payload: JSON.stringify(payload),
+              ...await expectation(),
+            }),
+          env,
+        ),
+      go: async (transition: string) =>
+        await advanceMethod(
+          ctx(),
+          methods.advance.arguments.parse({
+            transition,
+            ...await expectation(),
+          }),
+          env,
+        ),
+      approve: async (gateId: string, principal: string) =>
+        await decide(
+          ctx(principal),
+          "approve",
+          methods.approve.arguments.parse({
+            gateId,
+            note: `build ${build.slice(0, 7)} contains the merge`,
+            ...await expectation(),
+          }),
+          env,
+        ),
+    };
+  };
+
+  for (const [item, mergeCommit] of [["deploy-a", broken], ["deploy-b", fix]]) {
+    const w = drive(item);
+    await w.start();
+    await w.record("evidence", "merge", {
+      pullRequest: `https://example.com/pulls/${item}`,
+      mergeCommit,
+    });
+    await w.go("merged");
+    await w.record("artifact", "image", image);
+    await assertRejects(
+      () => w.go("packaged"),
+      Error,
+      "awaiting approval 'descendant-build'",
+    );
+    await w.approve("descendant-build", "user:dana");
+    await w.go("packaged");
+    await w.record("evidence", "deploy-result", {
+      commit: build,
+      environment: "production",
+      status: "healthy",
+    });
+    await w.go("deployed");
+
+    const run = await loadRun(contextStore(w.ctx()));
+    assert(run !== null);
+    assertEquals(run.stage, "done", item);
+    const approval = run.journal.find((e) => e.type === "approval");
+    assert(approval?.type === "approval", item);
+    assertEquals(approval.gateId, "descendant-build");
+    assertEquals(approval.actor.principal, "user:dana");
+    await summary(w.ctx(), env);
+    const markdown = String(swamp.logs.at(-1)?.props?.summary);
+    const line = markdown.split("\n").find((l) =>
+      l.includes("approved 'descendant-build'")
+    );
+    assert(
+      line !== undefined && line.includes("user:dana") &&
+        line.includes(`build ${build.slice(0, 7)} contains the merge`),
+      `${item}: no approver line\n${markdown}`,
+    );
+  }
+});
+
 Deno.test("retarget: refused on a finished work item, and needs a reason and new refs", async () => {
   const swamp = await started();
   const refs = '{"linear": "b"}';

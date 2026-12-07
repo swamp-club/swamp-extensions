@@ -3646,8 +3646,10 @@ without the flag.
 
 What those flags do not limit:
 
-- `--allow-run=swamp` is not a sandbox. The spawned binary runs with the
-  caller's full rights.
+- `--allow-run=swamp,git` is not a sandbox. The spawned binaries run with the
+  caller's full rights. git is there for the descendant-build test, which plays
+  a stage's work checking ancestry in a temp repository with no user or system
+  git config.
 - `--allow-write` is unscoped, because the temp dir is only known at run time.
 
 What the suite depends on:
