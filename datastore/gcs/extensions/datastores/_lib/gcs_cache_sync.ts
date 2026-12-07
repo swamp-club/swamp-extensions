@@ -798,6 +798,29 @@ export class RepairUnpushedRefusedError extends Error {
 }
 
 /**
+ * `_meta.json` lists index shards the bucket no longer holds. Reading on would
+ * build an incomplete index, and rewriting the meta would drop their entries,
+ * so callers refuse; `code` is matched across the extension boundary.
+ */
+export class IndexShardMissingError extends Error {
+  override readonly name = "IndexShardMissingError";
+  readonly code = "index_shard_missing";
+  readonly missing: readonly string[];
+  readonly commitSeq: number;
+
+  constructor(missing: readonly string[], commitSeq: number) {
+    const sorted = [...missing].sort();
+    super(
+      `[gcs-sync] _meta.json (commitSeq ${commitSeq}) lists ${sorted.length} index shard(s) the bucket does not hold: ${
+        sorted.join(", ")
+      }. The index cannot be read or rewritten safely. Restore the missing shard object(s), for example from bucket versioning or a backup, then retry. Do not run 'swamp datastore migrate-index': it would drop their entries from the index.`,
+    );
+    this.missing = sorted;
+    this.commitSeq = commitSeq;
+  }
+}
+
+/**
  * Whether two index entries describe one remote object. `localMtime` is left
  * out: it is per-machine, and last-synced records this copy's own.
  */
@@ -808,6 +831,18 @@ function sameRemoteEntry(a: IndexEntry, b: IndexEntry): boolean {
 
 /** GCS cache sync service. */
 export class GcsCacheSyncService implements DatastoreSyncService {
+  private readonly warnedMissingShards = new Set<string>();
+
+  /** names the lost shards by their object keys, as callers see them */
+  private missingShardsError(
+    partitionKeys: readonly string[],
+    commitSeq: number,
+  ): IndexShardMissingError {
+    return new IndexShardMissingError(
+      partitionKeys.map((key) => this.shardKey(key)),
+      commitSeq,
+    );
+  }
   private readonly gcs: GcsClient;
   private readonly cachePath: string;
   private readonly indexPath: string;
@@ -1626,6 +1661,12 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     let retries = 0;
     let upToDate = true;
     const known = this.index?.entries ?? {};
+    // Shards are written before the meta lists them, so a listed shard that
+    // reads absent was lost; writing it would recreate or unlist it.
+    const listedMeta = (await this.readPartitionMetaVersioned(signal)).meta;
+    const listed = listedMeta?.version === 2
+      ? new Set(listedMeta.partitions)
+      : new Set<string>();
     // Written shard generation per partition; null when nothing was
     // written because the shard was absent and stayed empty.
     const written = new Map<
@@ -1655,6 +1696,12 @@ export class GcsCacheSyncService implements DatastoreSyncService {
         if (entries !== null && generation === null) {
           throw new Error(
             `[gcs-sync] GCS returned no generation for index shard "${partKey}"; compare-and-swap needs one to avoid clobbering concurrent writers. The push stays dirty; retry it.`,
+          );
+        }
+        if (entries === null && listed.has(partKey)) {
+          throw this.missingShardsError(
+            [partKey],
+            (listedMeta as PartitionMetaV2).commitSeq,
           );
         }
         const merged: Record<string, IndexEntry> = keepExisting
@@ -1722,6 +1769,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       );
       shardFailure = results.find((r) => r.status === "rejected")?.reason;
     }
+    // nothing committed, so there is nothing to list and no reason to bump
+    if (shardFailure !== undefined && written.size === 0) throw shardFailure;
 
     for (let attempt = 1;; attempt++) {
       throwIfAborted(signal);
@@ -1985,11 +2034,22 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             () => this.gcs.getMetadata(this.indexKey(), signal),
             { signal },
           );
-          if (
-            (existingMeta?.version === 2 || !monolith.exists) &&
-            (await this.listShardKeys(signal)).length > 0
-          ) {
+          const shardsFirst = existingMeta?.version === 2 || !monolith.exists;
+          const heldShards = shardsFirst
+            ? await this.listShardKeys(signal)
+            : [];
+          if (shardsFirst && heldShards.length > 0) {
             return await this.recoverMetaFromListing(signal);
+          }
+          // Every shard the meta lists is gone; reading on would reach
+          // discovery or rebuild the shards from a stale monolith.
+          if (
+            existingMeta?.version === 2 && existingMeta.partitions.length > 0
+          ) {
+            throw this.missingShardsError(
+              existingMeta.partitions,
+              existingMeta.commitSeq,
+            );
           }
           // Last-synced and local files stay as they are, except on a bucket
           // with no index at all, where discovery writes the one it builds. The
@@ -2097,6 +2157,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     const listedGenerations = await this.listShardGenerations(signal);
     let reused = 0;
     let fetched = 0;
+    const missing: string[] = [];
 
     for (let i = 0; i < v2Meta.partitions.length; i += batchSize) {
       throwIfAborted(signal);
@@ -2119,12 +2180,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
         }
         const shard = result.value.entries;
         if (shard === null) {
-          throw new Error(
-            `[gcs-sync] Shard ${
-              batch[j]
-            } listed in _meta.json v2 but missing from GCS — index is corrupt. ` +
-              `Run 'swamp datastore migrate-index' to rebuild.`,
-          );
+          missing.push(batch[j]);
+          continue;
         }
         if (result.value.reused) reused++;
         else fetched++;
@@ -2134,6 +2191,9 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       }
     }
 
+    if (missing.length > 0) {
+      throw this.missingShardsError(missing, v2Meta.commitSeq);
+    }
     await this.pruneCachedShards(new Set(v2Meta.partitions));
     const span = trace.getActiveSpan();
     span?.setAttribute(Attr.DATASTORE_SHARDS_REUSED, reused);
@@ -2247,6 +2307,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
 
     const entries: Record<string, IndexEntry> = {};
     const batchSize = 10;
+    const missing: string[] = [];
 
     for (let i = 0; i < toRead.length; i += batchSize) {
       throwIfAborted(signal);
@@ -2266,12 +2327,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           );
         }
         if (result.value === null) {
-          throw new Error(
-            `[gcs-sync] Shard ${
-              batch[j]
-            } listed in _meta.json v2 but missing from GCS — index is corrupt. ` +
-              `Run 'swamp datastore migrate-index' to rebuild.`,
-          );
+          missing.push(batch[j]);
+          continue;
         }
         for (const [rel, entry] of Object.entries(result.value)) {
           entries[rel] = entry;
@@ -2279,7 +2336,60 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       }
     }
 
+    if (missing.length > 0) {
+      throw this.missingShardsError(missing, v2Meta.commitSeq);
+    }
     return { entries, commitSeq: v2Meta.commitSeq, readKeys: new Set(toRead) };
+  }
+
+  /**
+   * Reads shards `meta` lists (all of them, or `keys` among them) and throws
+   * IndexShardMissingError naming every absent one. Writes nothing, locally or
+   * remotely, and never falls back to discovery or a meta rebuild.
+   */
+  private async readListedShards(
+    meta: PartitionMetaV2,
+    keys?: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<
+    Map<string, { entries: Record<string, IndexEntry>; version: string | null }>
+  > {
+    const listed = new Set(meta.partitions);
+    const toRead = (keys ?? meta.partitions).filter((key) => listed.has(key));
+    const shards = new Map<
+      string,
+      { entries: Record<string, IndexEntry>; version: string | null }
+    >();
+    const missing: string[] = [];
+    const batchSize = 10;
+    for (let i = 0; i < toRead.length; i += batchSize) {
+      throwIfAborted(signal);
+      const batch = toRead.slice(i, i + batchSize);
+      const results = await Promise.all(
+        batch.map((key) => this.readShardVersioned(key, signal)),
+      );
+      for (let j = 0; j < results.length; j++) {
+        const result = results[j];
+        if (result.invalid) {
+          throw new Error(
+            `[gcs-sync] Index shard "${
+              batch[j]
+            }" is present but is not a recognized v1 shard. Repair or remove it, then retry.`,
+          );
+        }
+        if (result.entries === null) missing.push(batch[j]);
+        else {
+          shards.set(batch[j], {
+            entries: result.entries,
+            version: result.generation ?? null,
+          });
+        }
+      }
+    }
+    if (missing.length > 0) {
+      throw this.missingShardsError(missing, meta.commitSeq);
+    }
+    return shards;
   }
 
   /** The keys of the `_index/` shards the bucket holds, `_meta.json` aside. */
@@ -2328,6 +2438,15 @@ export class GcsCacheSyncService implements DatastoreSyncService {
         );
       }
       const partitionKeys = await this.listShardKeys(signal);
+      // Rebuilding from the listing would unlist these and drop their entries,
+      // and the higher commitSeq would make every peer delete its copies.
+      if (existing?.version === 2) {
+        const held = new Set(partitionKeys);
+        const absent = existing.partitions.filter((key) => !held.has(key));
+        if (absent.length > 0) {
+          throw this.missingShardsError(absent, existing.commitSeq);
+        }
+      }
       const meta: PartitionMetaV2 = {
         version: 2,
         partitions: partitionKeys,
@@ -6134,6 +6253,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     signal?: AbortSignal,
   ): Promise<Record<string, IndexEntry> | null> {
     const merged: Record<string, IndexEntry> = {};
+    const absent: string[] = [];
 
     for (const model of models) {
       const keys = GcsCacheSyncService.partitionKeysFromModel(
@@ -6145,6 +6265,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
         if (entries === null && key.startsWith("data--")) {
           return null;
         }
+        if (entries === null) absent.push(key);
         if (entries) {
           for (const [rel, entry] of Object.entries(entries)) {
             merged[rel] = entry;
@@ -6160,6 +6281,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     const meta = await this.readPartitionMeta(signal);
     if (meta?.version === 2) {
       const listed = new Set(meta.partitions);
+      const missing = absent.filter((key) => listed.has(key));
       for (const model of models) {
         const own = new Set(
           GcsCacheSyncService.partitionKeysFromModel(
@@ -6176,14 +6298,31 @@ export class GcsCacheSyncService implements DatastoreSyncService {
         for (const key of keys) {
           if (own.has(key) || !listed.has(key)) continue;
           const entries = await this.readShard(key, signal, false);
+          if (entries === null) missing.push(key);
           for (const [rel, entry] of Object.entries(entries ?? {})) {
             if (rel.startsWith(`${dir}/`)) merged[rel] = entry;
           }
         }
       }
+      this.warnMissingShards(missing, meta.commitSeq);
     }
 
     return merged;
+  }
+
+  /**
+   * A scoped pull reads past a lost shard as empty, so a damaged bucket stays
+   * usable; each lost shard is named once per service.
+   */
+  private warnMissingShards(missing: readonly string[], commitSeq: number) {
+    const fresh = missing.filter((key) => !this.warnedMissingShards.has(key));
+    if (fresh.length === 0) return;
+    for (const key of fresh) this.warnedMissingShards.add(key);
+    console.warn(
+      `${
+        this.missingShardsError(fresh, commitSeq).message
+      } This scoped pull reads them as empty.`,
+    );
   }
 
   capabilities(): SyncCapabilities {
@@ -7012,6 +7151,16 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           // Read before anything is deleted: the rewrite below must exceed
           // it, and an unreadable _meta.json stops the repair here.
           const priorMeta = await this.readPartitionMeta(signal);
+          // A lost shard of this namespace refuses here, before any write; the
+          // foreign shards are dropped by the repair either way.
+          if (priorMeta?.version === 2) {
+            const foreign = new Set(foreignByNs.keys());
+            await this.readListedShards(
+              priorMeta,
+              priorMeta.partitions.filter((key) => !foreign.has(key)),
+              signal,
+            );
+          }
           // Before the deletes, so a failure here leaves the foreign objects in
           // place and a rerun repeats all of it. After them, a rerun would find
           // nothing foreign and report success with the rewrite never done.

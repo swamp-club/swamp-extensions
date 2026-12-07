@@ -655,6 +655,28 @@ following OTel semantic conventions (bucket, key, HTTP status).
   datastore subdirectory (`data`, `files`, `outputs`, …) are left alone, because
   their paths are ambiguous.
 
+## A shard `_meta.json` lists but the bucket lacks
+
+An index shard can go missing while `_meta.json` still lists it, for example
+after a manual cleanup or an old writer's bug (swamp-club#2327). Its entries
+cannot be rebuilt from the bucket, so the datastore refuses rather than guess:
+
+- A pull or push that needs the whole index, `migrate-index`, a commit into
+  that shard, and namespace-contamination repair all stop with
+  `IndexShardMissingError` (`code: "index_shard_missing"`), naming every
+  missing shard object and `_meta.json`'s `commitSeq`. None of them writes to
+  the bucket first. `migrate-index` no longer rebuilds `_meta.json` from the
+  `_index/` listing when that would unlist a lost shard: dropping it would
+  remove its entries from the index and make every peer delete its copies.
+- A model-scoped pull reads a lost `outputs--` or `definitions-evaluated--`
+  shard of its own model, or a lost shard of another model, as empty, as
+  before, so the checkout stays usable, and warns once per shard. A lost
+  `data--` shard of its own model sends it to the whole-index read, which
+  refuses.
+
+To recover, restore the shard object, for example from bucket object
+versioning or a backup, then retry. Do not run `migrate-index` to repair it.
+
 ## Recovering files a push never sent
 
 `repairUnpushedFiles` (driven by core's doctor stage) finds cache files the

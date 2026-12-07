@@ -28,6 +28,7 @@ import {
 import { dirname, join } from "jsr:@std/path@1";
 import { ensureDir, walk } from "jsr:@std/fs@1";
 import {
+  IndexShardMissingError,
   isDatastoreWideControlKey,
   isInsideNamespaceDir,
   isInternalCacheFile,
@@ -14653,7 +14654,19 @@ Deno.test({
       g.state.objects.delete("_index/data--@t--foo.json");
 
       const before = g.state.requests.length;
-      await service.pullChanged(scopedA4102);
+      const warnings: string[] = [];
+      const warn = console.warn;
+      console.warn = (...args: unknown[]) => warnings.push(args.join(" "));
+      try {
+        await service.pullChanged(scopedA4102);
+      } finally {
+        console.warn = warn;
+      }
+      // swamp-club#2349: still read as empty, but named once
+      assertEquals(
+        warnings.filter((w) => w.includes("_index/data--@t--foo.json")).length,
+        1,
+      );
       const shardReads = g.state.requests.slice(before).flatMap((r) =>
         r.method === "GET" && r.key?.startsWith("_index/data--") ? [r.key] : []
       );
@@ -16494,4 +16507,256 @@ Deno.test({
       });
     }
   },
+});
+
+// -- swamp-club#2349: a shard _meta.json lists but the bucket lacks ----------
+
+const TS_2349 = "2026-12-07T00:00:00.000Z";
+const ENTRIES_2349 = {
+  "data/t1/m1/d1/1/raw": {
+    key: "data/t1/m1/d1/1/raw",
+    size: 4,
+    lastModified: TS_2349,
+  },
+  "data/t2/m2/d2/1/raw": {
+    key: "data/t2/m2/d2/1/raw",
+    size: 4,
+    lastModified: TS_2349,
+  },
+};
+const SHARD_A_2349 = S3CacheSyncService.partitionKeyFromPath(
+  "data/t1/m1/d1/1/raw",
+)!;
+const SHARD_B_2349 = S3CacheSyncService.partitionKeyFromPath(
+  "data/t2/m2/d2/1/raw",
+)!;
+const objectKey2349 = (partition: string) => `_index/${partition}.json`;
+
+function seed2349(mock: ReturnType<typeof createMockS3Client>): Uint8Array {
+  seedV2Repo(mock, ENTRIES_2349, 7);
+  for (const rel of Object.keys(ENTRIES_2349)) {
+    mock.storage.set(rel, new TextEncoder().encode("aaa\n"));
+  }
+  return mock.storage.get("_index/_meta.json")!;
+}
+
+async function with2349(
+  fn: (
+    mock: ReturnType<typeof createMockS3Client>,
+    cachePath: string,
+    meta: Uint8Array,
+  ) => Promise<void>,
+): Promise<void> {
+  const cachePath = await Deno.makeTempDir({ prefix: "s3sync-2349-" });
+  try {
+    const mock = createMockS3Client();
+    const meta = seed2349(mock);
+    await fn(mock, cachePath, meta);
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
+}
+
+/** writes the bucket changed: puts and deletes, reads aside */
+function bucketWrites(mock: ReturnType<typeof createMockS3Client>): string[] {
+  return [
+    ...mock.puts.map((p) => `PUT ${p.key}`),
+    ...mock.deletes.map((k) => `DELETE ${k}`),
+  ];
+}
+
+Deno.test("swamp-club#2349: a whole-index pull refuses with every missing listed shard named", async () => {
+  await with2349(async (mock, cachePath) => {
+    mock.storage.delete(`_index/${SHARD_A_2349}.json`);
+    mock.storage.delete(`_index/${SHARD_B_2349}.json`);
+    const service = new S3CacheSyncService(mock, cachePath);
+    const error = await assertRejects(
+      () => service.pullChanged(),
+      IndexShardMissingError,
+    );
+    assertEquals(error.code, "index_shard_missing");
+    assertEquals(
+      error.missing,
+      [SHARD_A_2349, SHARD_B_2349].map(objectKey2349).sort(),
+    );
+    assertEquals(error.commitSeq, 7);
+    assertEquals(error.message.includes("migrate-index':"), true);
+  });
+});
+
+Deno.test("swamp-club#2349: a push into a lost shard refuses at its dirty-shard read and writes no index object", async () => {
+  await with2349(async (mock, cachePath) => {
+    const service = new S3CacheSyncService(mock, cachePath);
+    await service.pullChanged();
+    mock.storage.delete(`_index/${SHARD_A_2349}.json`);
+    await seedFile(cachePath, "data/t1/m1/d1/2/raw", "new\n");
+    await service.markDirty({ relPath: "data/t1/m1/d1/2/raw" });
+    mock.puts.length = 0;
+    await assertRejects(() => service.pushChanged(), IndexShardMissingError);
+    assertEquals(
+      mock.puts.filter((p) => p.key.startsWith("_index/")).map((p) => p.key),
+      [],
+    );
+    assertEquals(mock.storage.has(`_index/${SHARD_A_2349}.json`), false);
+  });
+});
+
+Deno.test("swamp-club#2349: a shard lost between reading the index and committing is not recreated, unlisted or re-sequenced", async () => {
+  await with2349(async (mock, cachePath, meta) => {
+    const service = new S3CacheSyncService(mock, cachePath);
+    await service.pullChanged();
+    await seedFile(cachePath, "data/t1/m1/d1/2/raw", "new\n");
+    await service.markDirty({ relPath: "data/t1/m1/d1/2/raw" });
+    // the shard goes once the push has read it, before the commit does
+    const shardKey = `_index/${SHARD_A_2349}.json`;
+    const getObject = mock.getObject.bind(mock);
+    let reads = 0;
+    mock.getObject = (key: string, signal?: AbortSignal) => {
+      if (key === shardKey && ++reads === 1) {
+        return getObject(key, signal).finally(() =>
+          mock.storage.delete(shardKey)
+        );
+      }
+      return getObject(key, signal);
+    };
+    mock.puts.length = 0;
+    await assertRejects(() => service.pushChanged(), IndexShardMissingError);
+    assertEquals(mock.storage.has(shardKey), false, "not recreated");
+    // byte-identical: still listed, and commitSeq not bumped for nothing
+    assertEquals(mock.storage.get("_index/_meta.json"), meta);
+  });
+});
+
+Deno.test("swamp-club#2349: migrate-index refuses before writing when a listed shard is lost", async () => {
+  await with2349(async (mock, cachePath, meta) => {
+    mock.storage.delete(`_index/${SHARD_A_2349}.json`);
+    const service = new S3CacheSyncService(mock, cachePath);
+    const error = await assertRejects(
+      () => service.migrateMonolithToShards(),
+      IndexShardMissingError,
+    );
+    assertEquals(error.missing, [objectKey2349(SHARD_A_2349)]);
+    assertEquals(bucketWrites(mock), []);
+    assertEquals(mock.storage.get("_index/_meta.json"), meta);
+  });
+});
+
+Deno.test("swamp-club#2349: migrate-index with every listed shard lost refuses rather than reach discovery", async () => {
+  await with2349(async (mock, cachePath, meta) => {
+    mock.storage.delete(`_index/${SHARD_A_2349}.json`);
+    mock.storage.delete(`_index/${SHARD_B_2349}.json`);
+    const service = new S3CacheSyncService(mock, cachePath);
+    const error = await assertRejects(
+      () => service.migrateMonolithToShards(),
+      IndexShardMissingError,
+    );
+    assertEquals(
+      error.missing,
+      [SHARD_A_2349, SHARD_B_2349].map(objectKey2349).sort(),
+    );
+    assertEquals(bucketWrites(mock), []);
+    assertEquals(mock.storage.has(".datastore-index.json"), false);
+    assertEquals(mock.storage.get("_index/_meta.json"), meta);
+  });
+});
+
+Deno.test("swamp-club#2349: contamination repair refuses on a lost shard of its own before any write", async () => {
+  const cachePath = await Deno.makeTempDir({ prefix: "s3sync-2349-ns-" });
+  try {
+    const mock = createMockS3Client();
+    const enc = (s: string) => new TextEncoder().encode(s);
+    const own = S3CacheSyncService.partitionKeyFromPath("data/t1/m1/d1/1/raw")!;
+    const meta = enc(
+      JSON.stringify({ version: 2, partitions: [own], commitSeq: 4 }),
+    );
+    mock.storage.set("dwh-infra/_index/_meta.json", meta);
+    mock.storage.set("dwh-infra/data/t1/m1/d1/1/raw", enc("own"));
+    mock.storage.set("dwh-infra/.namespace.json", enc("{}"));
+    mock.storage.set("asdlc/.namespace.json", enc("{}"));
+    mock.storage.set("dwh-infra/asdlc/data/@model/file.yaml", enc("foreign"));
+    const service = new S3CacheSyncService(mock, cachePath);
+    const error = await assertRejects(
+      () =>
+        service.repairNamespaceContamination({
+          namespace: "dwh-infra",
+          dryRun: false,
+        }),
+      IndexShardMissingError,
+    );
+    assertEquals(error.missing, [`dwh-infra/_index/${own}.json`]);
+    assertEquals(bucketWrites(mock), []);
+    assert(mock.storage.has("dwh-infra/asdlc/data/@model/file.yaml"));
+    assertEquals(mock.storage.get("dwh-infra/_index/_meta.json"), meta);
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
+});
+
+Deno.test("swamp-club#2349: readListedShards names every lost shard and writes nothing", async () => {
+  await with2349(async (mock, cachePath) => {
+    mock.storage.delete(`_index/${SHARD_A_2349}.json`);
+    mock.storage.delete(`_index/${SHARD_B_2349}.json`);
+    const service = new S3CacheSyncService(mock, cachePath) as unknown as {
+      readListedShards(
+        meta: { version: 2; partitions: string[]; commitSeq: number },
+      ): Promise<unknown>;
+    };
+    const error = await assertRejects(
+      () =>
+        service.readListedShards({
+          version: 2,
+          partitions: [SHARD_A_2349, SHARD_B_2349].sort(),
+          commitSeq: 7,
+        }),
+      IndexShardMissingError,
+    );
+    assertEquals(
+      error.missing,
+      [SHARD_A_2349, SHARD_B_2349].map(objectKey2349).sort(),
+    );
+    assertEquals(bucketWrites(mock), []);
+    const files: string[] = [];
+    for await (const f of walk(cachePath, { includeDirs: false })) {
+      files.push(f.path);
+    }
+    assertEquals(files, [], "no local cache write either");
+  });
+});
+
+Deno.test("swamp-club#2349: a scoped pull reads a lost outputs shard of its own model as empty, warns once, and succeeds", async () => {
+  const cachePath = await Deno.makeTempDir({ prefix: "s3sync-2349-own-" });
+  try {
+    const mock = createMockS3Client();
+    const outputs = "outputs/t1/m1/result.json";
+    const entries = {
+      ...ENTRIES_2349,
+      [outputs]: { key: outputs, size: 4, lastModified: TS_2349 },
+    };
+    seedV2Repo(mock, entries, 9);
+    for (const rel of Object.keys(entries)) {
+      mock.storage.set(rel, new TextEncoder().encode("aaa\n"));
+    }
+    const lost = S3CacheSyncService.partitionKeyFromPath(outputs)!;
+    assertEquals(lost, "outputs--t1--m1");
+    mock.storage.delete(objectKey2349(lost));
+    const service = new S3CacheSyncService(mock, cachePath);
+    const scoped = {
+      context: { models: [{ modelType: "t1", modelId: "m1" }] },
+    };
+    const warnings: string[] = [];
+    const warn = console.warn;
+    console.warn = (...args: unknown[]) => warnings.push(args.join(" "));
+    try {
+      await service.pullChanged(scoped);
+      await service.pullChanged(scoped);
+    } finally {
+      console.warn = warn;
+    }
+    assertEquals(
+      warnings.filter((w) => w.includes(objectKey2349(lost))).length,
+      1,
+    );
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
 });
