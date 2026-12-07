@@ -677,6 +677,34 @@ cannot be rebuilt from the bucket, so the datastore refuses rather than guess:
 To recover, restore the shard object, for example from bucket object
 versioning or a backup, then retry. Do not run `migrate-index` to repair it.
 
+## Reading a datastore for migration
+
+`readRemoteIndex`, `localSyncState` and `isInternalPath` let core migrate a
+datastore from a checkout's own cache without trusting anything it cannot prove.
+Neither read writes to the bucket or the cache.
+
+- `readRemoteIndex({ namespace })` reads the datastore's format marker (refusing
+  when that read fails, rather than failing open), the index and the namespace's
+  object listing, and joins each entry to its object: its generation, its size,
+  and an MD5 candidate, the object's `md5Hash` as lowercase hex; composite
+  objects have none, so none is offered. An entry with no object at its
+  namespaced key is looked up at its root key, as a pull falls back to it.
+- Reads refuse rather than guess, each with a `code`:
+  - `index_shard_missing`: `_meta.json` lists a shard the bucket lacks;
+  - `index_moved_during_read`: the index changed during three reads in a row,
+    for example under a writer that bypasses the datastore lock;
+  - `index_absent`: the bucket holds data or shards but no index to read them by
+    (run a sync once so it publishes one);
+  - `root_candidate_rejected`: a root object a pull would use lies inside
+    another namespace's directory, naming each path for the operator to resolve.
+- A pull records the generation each whole download at its own key returned,
+  which `localSyncState().fileRecord()` reports as `readVersion`. A download
+  from a root key, or one whose length differs from the one announced, records
+  none.
+- Under a credential scoped to one namespace, a lookup at a root key is denied,
+  and the read refuses rather than call the file lost: migrating needs read and
+  list access at the bucket root.
+
 ## Recovering files a push never sent
 
 `repairUnpushedFiles` (driven by core's doctor stage) finds cache files the

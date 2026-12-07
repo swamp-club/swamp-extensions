@@ -9,7 +9,7 @@
     "jsr:@std/path@1.1.4": "1.1.4",
     "jsr:@std/path@^1.1.4": "1.1.6",
     "jsr:@std/path@^1.1.5": "1.1.6",
-    "jsr:@swamp-club/swamp-testing@0.20261120.73": "0.20261120.73",
+    "jsr:@swamp-club/swamp-testing@0.20261207.78": "0.20261207.78",
     "npm:@marcbachmann/cel-js@7.6.1": "7.6.1",
     "npm:@opentelemetry/api@1.9.0": "1.9.0",
     "npm:zod@4.6.7": "4.6.7",
@@ -44,8 +44,8 @@
         "jsr:@std/internal@^1.0.14"
       ]
     },
-    "@swamp-club/swamp-testing@0.20261120.73": {
-      "integrity": "7674dc89301bce7e251564417c7001aed9912edec4d932c6f501c62973771792",
+    "@swamp-club/swamp-testing@0.20261207.78": {
+      "integrity": "10473ea550e5af2149d00b15f2a94f769017b104718f034b58562185e2c5be28",
       "dependencies": [
         "jsr:@std/assert",
         "jsr:@std/path@^1.1.4",
@@ -70,7 +70,7 @@
     "dependencies": [
       "jsr:@std/fs@1",
       "jsr:@std/path@1",
-      "jsr:@swamp-club/swamp-testing@0.20261120.73",
+      "jsr:@swamp-club/swamp-testing@0.20261207.78",
       "npm:@opentelemetry/api@1.9.0",
       "npm:zod@4.6.7"
     ]

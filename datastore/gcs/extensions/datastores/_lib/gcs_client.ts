@@ -101,6 +101,8 @@ export interface GcsObjectMetadata {
   updated?: Date;
   generation?: string;
   metadata?: Record<string, string>;
+  /** base64 MD5 of the bytes; absent for composite objects */
+  md5Hash?: string;
 }
 
 export interface GcsListEntry {
@@ -108,6 +110,8 @@ export interface GcsListEntry {
   size: number;
   generation?: string;
   updated?: Date;
+  /** base64 MD5 of the bytes; absent for composite objects */
+  md5Hash?: string;
 }
 
 export interface GcsListResult {
@@ -1193,7 +1197,13 @@ export class GcsClient {
   async getObjectStream(
     key: string,
     signal?: AbortSignal,
-  ): Promise<{ body: ReadableStream<Uint8Array>; generation?: string }> {
+  ): Promise<
+    {
+      body: ReadableStream<Uint8Array>;
+      generation?: string;
+      contentLength?: number;
+    }
+  > {
     const objectName = this.fullKey(key);
     const url = this.storageUrl(
       `/b/${encodeURIComponent(this.bucket)}/o/${
@@ -1221,7 +1231,14 @@ export class GcsClient {
         },
       );
     }
-    return { body: resp.body, generation };
+    // Absent when GCS transcodes, so such a download vouches for no version.
+    const length = resp.headers.get("content-length");
+    const contentLength = length === null ? undefined : Number(length);
+    return {
+      body: resp.body,
+      generation,
+      ...(Number.isSafeInteger(contentLength) ? { contentLength } : {}),
+    };
   }
 
   /** Deletes an object from GCS. Optionally conditional on generation. */
@@ -1283,6 +1300,7 @@ export class GcsClient {
         updated: meta.updated ? new Date(meta.updated) : undefined,
         generation: meta.generation,
         metadata: meta.metadata,
+        ...(typeof meta.md5Hash === "string" ? { md5Hash: meta.md5Hash } : {}),
       };
     } catch (err) {
       if (err instanceof NotFoundError) return { exists: false };
@@ -1547,6 +1565,7 @@ export class GcsClient {
         size?: string;
         generation?: string;
         updated?: string;
+        md5Hash?: string;
       }) => ({
         key: obj.name.slice(prefixLen),
         // GCS JSON API returns `size` as a numeric string. Number("…")
@@ -1556,6 +1575,7 @@ export class GcsClient {
         size: Number(obj.size) || 0,
         generation: obj.generation,
         updated: obj.updated ? new Date(obj.updated) : undefined,
+        ...(obj.md5Hash ? { md5Hash: obj.md5Hash } : {}),
       }),
     );
 

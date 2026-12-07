@@ -49,12 +49,15 @@ export async function atomicWriteTextFile(
  *
  * `beforeRename` runs after the whole body is on disk. When it returns false the
  * download is discarded and the target left alone. Returns whether the target
- * was replaced.
+ * was replaced. `written.stat` receives the temp file's stat taken just before
+ * the rename, which keeps its mtime and size: a stat of the target afterwards
+ * could see a write that landed in between.
  */
 export async function atomicWriteStream(
   path: string,
   body: ReadableStream<Uint8Array>,
   beforeRename?: () => Promise<boolean>,
+  written?: { stat?: Deno.FileInfo },
 ): Promise<boolean> {
   const tmpPath = join(dirname(path), `.${crypto.randomUUID()}.tmp`);
   let file: Deno.FsFile;
@@ -79,6 +82,7 @@ export async function atomicWriteStream(
       return false;
     }
     await copyModeOf(path, tmpPath);
+    if (written) written.stat = await Deno.stat(tmpPath);
     await Deno.rename(tmpPath, path);
     return true;
   } catch (error) {

@@ -15,7 +15,10 @@
 
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { join } from "jsr:@std/path@1";
-import { assertSyncServiceRoundTripConformance } from "@swamp-club/swamp-testing";
+import {
+  assertSyncServiceRoundTripConformance,
+  type SyncServiceRoundTripFixture,
+} from "@swamp-club/swamp-testing";
 import { GcsCacheSyncService, isInternalCacheFile } from "./gcs_cache_sync.ts";
 import { GcsClient } from "./gcs_client.ts";
 import {
@@ -1525,43 +1528,134 @@ Deno.test({
 
 // The other round-trip test in this suite uses an in-memory mock, which never
 // reaches the multipart client this method needs.
+const ROUND_TRIP_NAMESPACE = "conformance-ns";
+
+/** An empty v1 index, so pushes keep the monolith rather than start shards. */
+const EMPTY_MONOLITH = new TextEncoder().encode(
+  JSON.stringify({
+    version: 1,
+    lastPulled: new Date(0).toISOString(),
+    entries: {},
+  }),
+);
+
+/**
+ * One bucket and two caches. With `monolith`, the root and the namespace
+ * start from an empty monolith and the fixture's cleanup fails if a v2 shard
+ * meta appeared, so a monolith case never runs on shards.
+ */
+async function createRoundTripFixture(
+  monolith: boolean,
+): Promise<SyncServiceRoundTripFixture> {
+  const { handler, state } = createGcsEmulatorHandler();
+  if (monolith) {
+    for (
+      const key of [
+        ".datastore-index.json",
+        `${ROUND_TRIP_NAMESPACE}/.datastore-index.json`,
+      ]
+    ) {
+      state.objects.set(key, {
+        body: EMPTY_MONOLITH,
+        generation: 1,
+        updated: new Date(),
+      });
+    }
+  }
+  const server = Deno.serve(
+    { port: 0, hostname: "127.0.0.1", onListen() {} },
+    handler,
+  );
+  const { port } = server.addr as Deno.NetAddr;
+  const gcs = new GcsClient({
+    bucket: "test-bucket",
+    apiEndpoint: `http://127.0.0.1:${port}`,
+  });
+  const connect = async () => {
+    const cacheDir = await Deno.makeTempDir({ prefix: "gcsrepair-rt-" });
+    return { service: new GcsCacheSyncService(gcs, cacheDir), cacheDir };
+  };
+  const first = await connect();
+  const second = await connect();
+  // A first pull of an empty bucket leaves no sidecar, so the next push
+  // walks the whole cache. The repair cases need a cache that has synced
+  // and is clean, which takes one pull more than the suite's warm-up. A
+  // separate service, because a pull binds the namespace.
+  await new GcsCacheSyncService(gcs, first.cacheDir).pullChanged();
+  return {
+    first,
+    second,
+    namespace: ROUND_TRIP_NAMESPACE,
+    // By method: a metadata PATCH is recorded under the "metadata" kind.
+    remoteWrites: () =>
+      state.requests.filter((r) => r.method !== "GET" && r.method !== "HEAD")
+        .length,
+    removeRemoteObject: (key) => {
+      state.objects.delete(key);
+    },
+    // Through the client, so the generation moves as a real overwrite's does.
+    replaceRemoteObject: async (key, bytes) => {
+      await gcs.putObject(key, bytes);
+    },
+    putRootKeyObject: async (ns, relPath, bytes) => {
+      const cacheFile = join(first.cacheDir, ns, ...relPath.split("/"));
+      await Deno.mkdir(join(cacheFile, ".."), { recursive: true });
+      await Deno.writeFile(cacheFile, bytes);
+      await first.service.markDirty({ namespace: ns });
+      await first.service.pushChanged({ namespace: ns });
+      const moved = state.objects.get(`${ns}/${relPath}`);
+      if (!moved) throw new Error(`push stored no ${ns}/${relPath}`);
+      state.objects.delete(`${ns}/${relPath}`);
+      state.objects.set(relPath, moved);
+    },
+    md5: "content-digest",
+    reconnectSecond: () => new GcsCacheSyncService(gcs, second.cacheDir),
+    cleanup: async () => {
+      await server.shutdown();
+      await Deno.remove(first.cacheDir, { recursive: true });
+      await Deno.remove(second.cacheDir, { recursive: true });
+      // A monolith push dual-writes shards under a v1 meta; v2 means shards.
+      const metas = [...state.objects].filter(([key, object]) =>
+        key.endsWith("_index/_meta.json") &&
+        JSON.parse(new TextDecoder().decode(object.body)).version === 2
+      ).map(([key]) => key);
+      if (monolith && metas.length > 0) {
+        throw new Error(
+          `a monolith fixture's push started shards: ${metas.join(", ")}`,
+        );
+      }
+    },
+  };
+}
+
+/** The migration read cases, each run plain and namespaced. */
+const MIGRATION_READ_CASES = [
+  "read-only-methods-make-no-writes",
+  "remote-index-matches-push",
+  "remote-index-reports-missing-object",
+  "remote-index-version-changes",
+  "remote-index-reads-the-listing",
+  "local-sync-state-dirty",
+  "local-sync-state-file-record",
+  "local-sync-state-persists",
+  "local-sync-state-writes-nothing",
+  "internal-paths",
+];
+
+/** The cases the monolith factory runs again under `…-monolith`. */
+const MONOLITH_CASES = [
+  "remote-index-matches-push",
+  "remote-index-reports-missing-object",
+];
+
 Deno.test({
   ...opts,
   name: "GcsCacheSyncService passes the round-trip suite over the emulator",
   fn: async () => {
-    const result = await assertSyncServiceRoundTripConformance(async () => {
-      const { handler } = createGcsEmulatorHandler();
-      const server = Deno.serve(
-        { port: 0, hostname: "127.0.0.1", onListen() {} },
-        handler,
-      );
-      const { port } = server.addr as Deno.NetAddr;
-      const gcs = new GcsClient({
-        bucket: "test-bucket",
-        apiEndpoint: `http://127.0.0.1:${port}`,
-      });
-      const connect = async () => {
-        const cacheDir = await Deno.makeTempDir({ prefix: "gcsrepair-rt-" });
-        return { service: new GcsCacheSyncService(gcs, cacheDir), cacheDir };
-      };
-      const first = await connect();
-      const second = await connect();
-      // A first pull of an empty bucket leaves no sidecar, so the next push
-      // walks the whole cache. The repair cases need a cache that has synced
-      // and is clean, which takes one pull more than the suite's warm-up. A
-      // separate service, because a pull binds the namespace.
-      await new GcsCacheSyncService(gcs, first.cacheDir).pullChanged();
-      return {
-        first,
-        second,
-        namespace: "conformance-ns",
-        cleanup: async () => {
-          await server.shutdown();
-          await Deno.remove(first.cacheDir, { recursive: true });
-          await Deno.remove(second.cacheDir, { recursive: true });
-        },
-      };
-    });
+    const result = await assertSyncServiceRoundTripConformance(
+      () => createRoundTripFixture(false),
+      { monolithFactory: () => createRoundTripFixture(true) },
+    );
     for (
       const name of [
         "repair-unpushed",
@@ -1570,6 +1664,10 @@ Deno.test({
         "repair-unpushed-classifies",
         "repair-unpushed-peer-deleted",
         "repair-unpushed-already-present",
+        ...MIGRATION_READ_CASES,
+        ...MIGRATION_READ_CASES.map((name) => `${name}-namespaced`),
+        "remote-index-object-keys-namespaced",
+        ...MONOLITH_CASES.map((name) => `${name}-monolith`),
       ]
     ) {
       assert(result.passed.includes(name), `${name} did not run`);

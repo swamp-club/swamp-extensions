@@ -355,6 +355,70 @@ export interface DatastoreSyncService {
   repairUnpushedFiles?(
     options?: RepairUnpushedFilesOptions,
   ): Promise<UnpushedFilesSummary>;
+  /**
+   * The remote index joined to the object listing, as one read saw them.
+   * Issues no write of any kind, local or remote; throws rather than repairs
+   * an unreadable index, a listed shard that is missing included. Consistent
+   * only while the caller holds the datastore lock: without it, a writer's
+   * half-applied commit can show, so the fingerprint and entries are advisory.
+   */
+  readRemoteIndex?(options?: RemoteIndexOptions): Promise<RemoteIndexSnapshot>;
+  /** Parses the cache's own records as they stand; writes nothing. */
+  localSyncState?(options?: RemoteIndexOptions): Promise<LocalSyncState>;
+  /** True when a namespace-relative path is the sync's own bookkeeping. */
+  isInternalPath?(relPath: string): boolean;
+}
+
+/** Options for the read-only migration members. */
+export interface RemoteIndexOptions {
+  readonly namespace?: string;
+  readonly signal?: AbortSignal;
+}
+
+/** The remote index and, joined to it, the object listing. */
+export interface RemoteIndexSnapshot {
+  readonly fingerprint: string;
+  readonly entries: AsyncIterable<RemoteIndexEntry>;
+}
+
+/** One index entry and the object the listing holds for it. */
+export interface RemoteIndexEntry {
+  readonly relPath: string;
+  readonly objectKey: string;
+  readonly size: number;
+  readonly sha256?: string;
+  readonly object?: RemoteObjectState;
+}
+
+/** An object as the listing reports it. */
+export interface RemoteObjectState {
+  readonly size: number;
+  readonly version: string;
+  readonly md5?: string;
+}
+
+/** The cache's own sync records. */
+export interface LocalSyncState {
+  readonly dirty: boolean;
+  readonly dirtyPaths: readonly string[];
+  readonly dirtyPathsOverflowed: boolean;
+  readonly lazy: boolean;
+  readonly peerDeleted: readonly string[];
+  readonly dataKeyMigrated?: boolean;
+  readonly fingerprint?: string;
+  fileRecord(relPath: string): LocalFileRecord | undefined;
+}
+
+/**
+ * Trusted only by identity: readVersion equal to the listed version, else an
+ * md5 candidate equal to the bytes' MD5, else fetched. mtime and size only
+ * qualify the record, which counts while they equal the file's stat.
+ */
+export interface LocalFileRecord {
+  readonly mtime: string;
+  readonly size: number;
+  readonly readVersion?: string;
+  readonly sha256Verified: boolean;
 }
 
 /** Options for the namespace contamination repair operation. */

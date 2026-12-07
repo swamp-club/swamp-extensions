@@ -776,7 +776,13 @@ export class S3Client {
   async getObjectStream(
     key: string,
     signal?: AbortSignal,
-  ): Promise<{ body: ReadableStream<Uint8Array>; etag?: string }> {
+  ): Promise<
+    {
+      body: ReadableStream<Uint8Array>;
+      etag?: string;
+      contentLength?: number;
+    }
+  > {
     const response = await this.run(
       "getObject",
       new GetObjectCommand({
@@ -791,6 +797,7 @@ export class S3Client {
     return {
       body: response.Body.transformToWebStream() as ReadableStream<Uint8Array>,
       etag: response.ETag,
+      contentLength: response.ContentLength,
     };
   }
 

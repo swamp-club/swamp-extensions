@@ -49,6 +49,7 @@ import {
 } from "./gcs_client.ts";
 import type { GcsObjectMetadata, GcsWriteResult } from "./gcs_client.ts";
 import { assertSyncServiceRoundTripConformance } from "@swamp-club/swamp-testing";
+import { createHash } from "node:crypto";
 import {
   createGcsEmulatorHandler,
   type GcsEmulatorState,
@@ -86,6 +87,9 @@ function createMockGcsClient(): GcsClient & {
 } {
   const storage = new Map<string, Uint8Array>();
   const generations = new Map<string, number>();
+  // As GCS reports it: the base64 MD5 of the bytes.
+  const md5HashOf = (body: Uint8Array) =>
+    createHash("md5").update(body).digest("base64");
   const generationOverrides = new Map<string, string>();
   const putFailures = new Map<string, Error>();
   const deleteFailures = new Map<string, Error>();
@@ -203,7 +207,13 @@ function createMockGcsClient(): GcsClient & {
     getObjectStream(
       key: string,
       signal?: AbortSignal,
-    ): Promise<{ body: ReadableStream<Uint8Array>; generation?: string }> {
+    ): Promise<
+      {
+        body: ReadableStream<Uint8Array>;
+        generation?: string;
+        contentLength?: number;
+      }
+    > {
       throwIfAborted(signal);
       gets.push(key);
       const data = storage.get(key);
@@ -216,7 +226,11 @@ function createMockGcsClient(): GcsClient & {
           controller.close();
         },
       });
-      return Promise.resolve({ body, generation: genFor(key) });
+      return Promise.resolve({
+        body,
+        generation: genFor(key),
+        contentLength: data.length,
+      });
     },
 
     getMetadata(
@@ -232,6 +246,7 @@ function createMockGcsClient(): GcsClient & {
         size: data.length,
         updated: new Date(),
         generation: genFor(key),
+        md5Hash: md5HashOf(data),
       });
     },
 
@@ -257,6 +272,7 @@ function createMockGcsClient(): GcsClient & {
         size: number;
         generation?: string;
         updated?: Date;
+        md5Hash?: string;
       }>
     > {
       throwIfAborted(signal);
@@ -266,6 +282,7 @@ function createMockGcsClient(): GcsClient & {
           key,
           size: body.length,
           generation: genFor(key),
+          md5Hash: md5HashOf(body),
         }));
       return Promise.resolve(entries);
     },
@@ -10501,6 +10518,20 @@ Deno.test("swamp-club#2999: the next pull finishes removals an interrupted monol
 
 // -- fetchContent (swamp-club#3161) ------------------------------------------
 
+/** The migration read cases, each run plain and namespaced. */
+const MIGRATION_READ_CASES = [
+  "read-only-methods-make-no-writes",
+  "remote-index-matches-push",
+  "remote-index-reports-missing-object",
+  "remote-index-version-changes",
+  "remote-index-reads-the-listing",
+  "local-sync-state-dirty",
+  "local-sync-state-file-record",
+  "local-sync-state-persists",
+  "local-sync-state-writes-nothing",
+  "internal-paths",
+];
+
 Deno.test("fetchContent: passes core's round-trip conformance suite (swamp-club#3161)", async () => {
   const result = await assertSyncServiceRoundTripConformance(async () => {
     const mock = createMockGcsClient();
@@ -10519,11 +10550,33 @@ Deno.test("fetchContent: passes core's round-trip conformance suite (swamp-club#
     // and is clean, which takes one pull more than the suite's warm-up. A
     // separate service, because a pull binds the namespace.
     await new GcsCacheSyncService(mock, firstCache).pullChanged();
+    // Counts every mutating call, whichever method makes it.
+    let writes = 0;
+    for (
+      const method of [
+        "putObject",
+        "putObjectConditional",
+        "putObjectCas",
+        "deleteObject",
+        "copyObject",
+      ] as const
+    ) {
+      const inner = (mock[method] as (...args: unknown[]) => unknown).bind(
+        mock,
+      );
+      (mock as unknown as Record<string, unknown>)[method] = (
+        ...args: unknown[]
+      ) => {
+        writes++;
+        return inner(...args);
+      };
+    }
+    const first = {
+      service: new GcsCacheSyncService(mock, firstCache),
+      cacheDir: firstCache,
+    };
     return {
-      first: {
-        service: new GcsCacheSyncService(mock, firstCache),
-        cacheDir: firstCache,
-      },
+      first,
       second: {
         service: new GcsCacheSyncService(mock, secondCache),
         cacheDir: secondCache,
@@ -10531,6 +10584,27 @@ Deno.test("fetchContent: passes core's round-trip conformance suite (swamp-club#
       failNextPush: () => failOnce("putObject"),
       failNextFetch: () => failOnce("getObject"),
       namespace: "conf-ns",
+      remoteWrites: () => writes,
+      removeRemoteObject: (key) => {
+        mock.storage.delete(key);
+      },
+      // Through the client, so the generation moves as a real overwrite's does.
+      replaceRemoteObject: async (key, bytes) => {
+        await mock.putObject(key, bytes);
+      },
+      putRootKeyObject: async (ns, relPath, bytes) => {
+        const cacheFile = join(firstCache, ns, ...relPath.split("/"));
+        await Deno.mkdir(dirname(cacheFile), { recursive: true });
+        await Deno.writeFile(cacheFile, bytes);
+        await first.service.markDirty({ namespace: ns });
+        await first.service.pushChanged({ namespace: ns });
+        const moved = mock.storage.get(`${ns}/${relPath}`);
+        if (!moved) throw new Error(`push stored no ${ns}/${relPath}`);
+        mock.storage.delete(`${ns}/${relPath}`);
+        await mock.putObject(relPath, moved);
+      },
+      md5: "content-digest",
+      reconnectSecond: () => new GcsCacheSyncService(mock, secondCache),
       cleanup: async () => {
         await Deno.remove(firstCache, { recursive: true });
         await Deno.remove(secondCache, { recursive: true });
@@ -10559,6 +10633,9 @@ Deno.test("fetchContent: passes core's round-trip conformance suite (swamp-club#
       "repair-unpushed-classifies",
       "repair-unpushed-peer-deleted",
       "repair-unpushed-already-present",
+      ...MIGRATION_READ_CASES,
+      ...MIGRATION_READ_CASES.map((name) => `${name}-namespaced`),
+      "remote-index-object-keys-namespaced",
     ]
   ) {
     assert(result.passed.includes(name), `${name} did not run`);

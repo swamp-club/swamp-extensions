@@ -22,6 +22,7 @@
  */
 
 import { GcsClient } from "./gcs_client.ts";
+import { createHash } from "node:crypto";
 
 export interface GcsEmulatorOptions {
   /** Answers an object request with this response, when it returns one. */
@@ -80,6 +81,7 @@ function resource(name: string, o: GcsEmulatorObject) {
     generation: String(o.generation),
     updated: o.updated.toISOString(),
     metadata: o.metadata,
+    md5Hash: createHash("md5").update(o.body).digest("base64"),
   };
 }
 

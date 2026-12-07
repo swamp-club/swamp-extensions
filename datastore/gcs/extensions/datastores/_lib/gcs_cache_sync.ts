@@ -36,8 +36,13 @@ import type {
   ControlPlaneStore,
   DatastoreSyncOptions,
   DatastoreSyncService,
+  LocalSyncState,
   NamespaceContaminationSummary,
   PushManifest,
+  RemoteIndexEntry,
+  RemoteIndexOptions,
+  RemoteIndexSnapshot,
+  RemoteObjectState,
   RepairNamespaceContaminationOptions,
   RepairUnpushedFilesOptions,
   SyncCapabilities,
@@ -57,6 +62,7 @@ import {
   toKeyPath,
 } from "./path_containment.ts";
 import {
+  assertSyncableDatastoreFormat,
   DATASTORE_FORMAT_MARKER_KEY,
   DatastoreFormatGate,
 } from "./gcs_format_guard.ts";
@@ -127,6 +133,8 @@ interface OwnMtimeRecord {
   mtime: string;
   size: number;
   sha256?: string;
+  /** the generation a whole download at the entry's own key returned */
+  readVersion?: string;
   /**
    * For run records: hashes this copy held before `sha256`, oldest first. A
    * remote showing one of them is behind this copy (swamp-club#4411).
@@ -153,6 +161,9 @@ function parseOwnMtimes(parsed: unknown): Map<string, OwnMtimeRecord> {
         rec.held.every((h) => typeof h === "string"))
     ) {
       delete rec.held;
+    }
+    if (rec.readVersion !== undefined && typeof rec.readVersion !== "string") {
+      delete rec.readVersion;
     }
     records.set(rel, rec);
   }
@@ -681,6 +692,24 @@ interface DatastoreIndex {
   entries: Record<string, IndexEntry>;
 }
 
+/** One read of the remote index: its entries and each object it read. */
+interface RemoteIndexRead {
+  kind: "sharded" | "monolith" | "none";
+  /** a v1 meta: shards beside the monolith are its dual-write copies */
+  dualWrite?: boolean;
+  entries: Record<string, IndexEntry>;
+  /** object key to the generation read */
+  versions: Map<string, string>;
+  fingerprint: string;
+}
+
+/** An object as the GCS listing or metadata reports it. */
+interface GcsListedObject {
+  size?: number;
+  generation?: string;
+  md5Hash?: string;
+}
+
 /** Internal manifest for two-phase push, opaque to core. */
 interface InternalPushManifest {
   newEntries: Record<string, IndexEntry>;
@@ -807,6 +836,8 @@ export class IndexShardMissingError extends Error {
   readonly code = "index_shard_missing";
   readonly missing: readonly string[];
   readonly commitSeq: number;
+  /** the meta version the read saw, set by readRemoteIndex to judge a retry */
+  metaVersion?: string;
 
   constructor(missing: readonly string[], commitSeq: number) {
     const sorted = [...missing].sort();
@@ -819,6 +850,113 @@ export class IndexShardMissingError extends Error {
     this.commitSeq = commitSeq;
   }
 }
+
+/**
+ * The index changed while `readRemoteIndex` read it, on every attempt: its
+ * snapshot would mix two commits. `code` is matched across the extension
+ * boundary.
+ */
+export class IndexMovedDuringReadError extends Error {
+  override readonly name = "IndexMovedDuringReadError";
+  readonly code = "index_moved_during_read";
+
+  constructor(attempts: number) {
+    super(
+      `[gcs-sync] The remote index changed during each of ${attempts} reads, so no consistent snapshot was taken. Retry once writers are quiet, or under the datastore lock.`,
+    );
+  }
+}
+
+/**
+ * The backend reported no version for an index object, so no read can be
+ * shown consistent: retrying would only end in index_moved_during_read.
+ */
+export class VersionsUnavailableError extends Error {
+  override readonly name = "VersionsUnavailableError";
+  readonly code = "versions_unavailable";
+
+  constructor(key: string) {
+    super(
+      `[gcs-sync] The backend reported no generation for ${key}, so a consistent read of the index cannot be shown. Migrating needs a backend that reports object versions.`,
+    );
+  }
+}
+
+/**
+ * The remote holds data but no index to read it by. Pull would build one from
+ * the listing and publish it; a read-only reader cannot, so it refuses.
+ */
+export class IndexAbsentError extends Error {
+  override readonly name = "IndexAbsentError";
+  readonly code = "index_absent";
+
+  constructor(detail: string) {
+    super(
+      `[gcs-sync] ${detail} Run a sync once so it publishes an index, then retry.`,
+    );
+  }
+}
+
+/** One root object the read refused to attach to a namespace entry. */
+export interface RejectedRootCandidate {
+  readonly relPath: string;
+  readonly rootKey: string;
+  readonly namespaceDir: string;
+}
+
+/**
+ * Root objects pullFile's fallback would serve for namespace entries, but
+ * that lie inside another namespace's directory. Reporting them as absent
+ * would read as lost files and attaching them would hand over a foreign copy,
+ * so the read refuses and names each one.
+ */
+export class RootCandidateRejectedError extends Error {
+  override readonly name = "RootCandidateRejectedError";
+  readonly code = "root_candidate_rejected";
+  readonly rejected: readonly RejectedRootCandidate[];
+
+  constructor(rejected: readonly RejectedRootCandidate[]) {
+    const sorted = [...rejected].sort((a, b) =>
+      a.relPath < b.relPath ? -1 : a.relPath > b.relPath ? 1 : 0
+    );
+    super(
+      `[gcs-sync] ${sorted.length} index entr${
+        sorted.length === 1 ? "y has" : "ies have"
+      } no object at the namespaced key, and the root key pull would use instead lies inside another namespace's directory: ${
+        sorted.map((c) =>
+          `${c.relPath} (root key ${c.rootKey}, namespace ${c.namespaceDir})`
+        )
+          .join(", ")
+      }. Resolve each one, by restoring the namespaced object or confirming the root copy belongs here, then retry.`,
+    );
+    this.rejected = sorted;
+  }
+}
+
+/**
+ * A GCS md5Hash offered as an MD5 candidate, as lowercase hex: absent when it
+ * is missing or does not decode to 16 bytes.
+ */
+export function gcsMd5Candidate(
+  md5Hash: string | undefined,
+): string | undefined {
+  if (!md5Hash || !/^[A-Za-z0-9+/]{22}==$/.test(md5Hash)) return undefined;
+  let bytes: string;
+  try {
+    bytes = atob(md5Hash);
+  } catch {
+    return undefined;
+  }
+  if (bytes.length !== 16) return undefined;
+  return [...bytes].map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/** Most unmatched entries looked up one HEAD each; more are listed instead. */
+const ROOT_HEAD_LIMIT = 1000;
+
+/** Most reads of the index before readRemoteIndex gives up on a moving one. */
+const REMOTE_INDEX_ATTEMPTS = 3;
 
 /**
  * Whether two index entries describe one remote object. `localMtime` is left
@@ -837,9 +975,10 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   private missingShardsError(
     partitionKeys: readonly string[],
     commitSeq: number,
+    ns: string | undefined = this.namespace,
   ): IndexShardMissingError {
     return new IndexShardMissingError(
-      partitionKeys.map((key) => this.shardKey(key)),
+      partitionKeys.map((key) => this.shardKey(key, ns)),
       commitSeq,
     );
   }
@@ -983,21 +1122,20 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     }
   }
 
-  private indexKey(): string {
-    return this.namespace
-      ? `${this.namespace}/.datastore-index.json`
-      : ".datastore-index.json";
+  private indexKey(ns: string | undefined = this.namespace): string {
+    return ns ? `${ns}/.datastore-index.json` : ".datastore-index.json";
   }
 
-  private metaKey(): string {
-    return this.namespace
-      ? `${this.namespace}/_index/_meta.json`
-      : "_index/_meta.json";
+  private metaKey(ns: string | undefined = this.namespace): string {
+    return ns ? `${ns}/_index/_meta.json` : "_index/_meta.json";
   }
 
-  private shardKey(partitionKey: string): string {
-    return this.namespace
-      ? `${this.namespace}/_index/${partitionKey}.json`
+  private shardKey(
+    partitionKey: string,
+    ns: string | undefined = this.namespace,
+  ): string {
+    return ns
+      ? `${ns}/_index/${partitionKey}.json`
       : `_index/${partitionKey}.json`;
   }
 
@@ -1333,12 +1471,13 @@ export class GcsCacheSyncService implements DatastoreSyncService {
    */
   private async readPartitionMetaVersioned(
     signal?: AbortSignal,
+    ns: string | undefined = this.namespace,
   ): Promise<
     { meta: PartitionMeta | null; invalid: boolean; generation: string | null }
   > {
     try {
       const { data, generation } = await retryWithBackoff(
-        () => this.gcs.getObject(this.metaKey(), signal),
+        () => this.gcs.getObject(this.metaKey(ns), signal),
         { signal },
       );
       const text = new TextDecoder().decode(data);
@@ -1396,6 +1535,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   private async readShardVersioned(
     partitionKey: string,
     signal?: AbortSignal,
+    ns: string | undefined = this.namespace,
   ): Promise<
     {
       entries: Record<string, IndexEntry> | null;
@@ -1405,7 +1545,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   > {
     try {
       const { data, generation } = await retryWithBackoff(
-        () => this.gcs.getObject(this.shardKey(partitionKey), signal),
+        () => this.gcs.getObject(this.shardKey(partitionKey, ns), signal),
         { signal },
       );
       const text = new TextDecoder().decode(data);
@@ -2351,6 +2491,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     meta: PartitionMetaV2,
     keys?: readonly string[],
     signal?: AbortSignal,
+    ns: string | undefined = this.namespace,
   ): Promise<
     Map<string, { entries: Record<string, IndexEntry>; version: string | null }>
   > {
@@ -2366,7 +2507,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       throwIfAborted(signal);
       const batch = toRead.slice(i, i + batchSize);
       const results = await Promise.all(
-        batch.map((key) => this.readShardVersioned(key, signal)),
+        batch.map((key) => this.readShardVersioned(key, signal, ns)),
       );
       for (let j = 0; j < results.length; j++) {
         const result = results[j];
@@ -2387,7 +2528,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       }
     }
     if (missing.length > 0) {
-      throw this.missingShardsError(missing, meta.commitSeq);
+      throw this.missingShardsError(missing, meta.commitSeq, ns);
     }
     return shards;
   }
@@ -2754,6 +2895,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     rel: string,
     stat: Deno.FileInfo,
     sha256: string | undefined,
+    readVersion?: string,
   ): Promise<void> {
     if (!stat.mtime) return;
     const records = await this.loadOwnMtimes();
@@ -2765,6 +2907,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       size: stat.size,
       sha256,
       ...(held.length > 0 ? { held } : {}),
+      ...(readVersion ? { readVersion } : {}),
     });
     this.ownMtimesDirty = true;
   }
@@ -3539,7 +3682,11 @@ export class GcsCacheSyncService implements DatastoreSyncService {
    * listing lacks as deleted (swamp-club#4102). A wider prefix only costs a
    * longer listing, since the result is only probed with these paths.
    */
-  private entryListPrefixes(rels: Iterable<string>): string[] {
+  private entryListPrefixes(
+    rels: Iterable<string>,
+    // "" for the root prefixes alone
+    ns: string | undefined = this.namespace,
+  ): string[] {
     const shared = new Map<string, string>();
     for (const rel of rels) {
       const first = rel.indexOf("/");
@@ -3562,7 +3709,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       // segment itself still covers both without widening to the bucket.
       shared.set(top, prior.slice(0, end) || top);
     }
-    const nsPrefix = this.namespace ? `${this.namespace}/` : "";
+    const nsPrefix = ns ? `${ns}/` : "";
     return [...shared.values()].flatMap((prefix) =>
       nsPrefix ? [prefix, `${nsPrefix}${prefix}`] : [prefix]
     );
@@ -3675,27 +3822,41 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             this.localRelPath(relativePath),
           );
           await ensureDir(dirname(localPath));
-          const streamToDisk = async (key: string) => {
-            const { body } = await this.gcs.getObjectStream(key, signal);
-            return await atomicWriteStream(
+          // Set by the attempt that wrote the file, so a retry's values win.
+          let written: { stat?: Deno.FileInfo } = {};
+          let readVersion: string | undefined;
+          const streamToDisk = async (key: string, primary: boolean) => {
+            const { body, generation, contentLength } = await this.gcs
+              .getObjectStream(key, signal);
+            const attempt: { stat?: Deno.FileInfo } = {};
+            const replaced = await atomicWriteStream(
               localPath,
               body,
               expected === undefined
                 ? undefined
                 : async () =>
                   sameLocalFile(expected, await statOrNull(localPath)),
+              attempt,
             );
+            written = attempt;
+            // A generation read at a root key never vouches for the entry's own
+            // key, and a body shorter than announced vouches for nothing.
+            readVersion = primary && contentLength !== undefined &&
+                attempt.stat?.size === contentLength
+              ? generation
+              : undefined;
+            return replaced;
           };
           let replaced: boolean;
           try {
             replaced = await retryWithBackoff(
-              () => streamToDisk(this.dataKey(relativePath)),
+              () => streamToDisk(this.dataKey(relativePath), true),
               { signal },
             );
           } catch (err) {
             if (this.namespace && err instanceof NotFoundError) {
               replaced = await retryWithBackoff(
-                () => streamToDisk(relativePath),
+                () => streamToDisk(relativePath, false),
                 { signal },
               );
             } else {
@@ -3706,8 +3867,9 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           try {
             await this.recordOwnMtime(
               relativePath,
-              await Deno.stat(localPath),
+              written.stat ?? await Deno.stat(localPath),
               this.index?.entries[relativePath]?.sha256,
+              written.stat ? readVersion : undefined,
             );
             // The file is the bucket's copy now, which may be older than what
             // this cache held. Earlier hashes no longer say what is behind it.
@@ -6430,6 +6592,370 @@ export class GcsCacheSyncService implements DatastoreSyncService {
         }
       },
     );
+  }
+
+  /** A read for `ns` on a service bound to another namespace refuses. */
+  private assertReadNamespace(ns: string | undefined): void {
+    if (this.namespaceBound && this.namespace !== ns) {
+      throw new Error(
+        `[gcs-sync] This service is bound to namespace ${
+          JSON.stringify(this.namespace ?? "")
+        } and cannot read namespace ${JSON.stringify(ns ?? "")}.`,
+      );
+    }
+  }
+
+  async readRemoteIndex(
+    options?: RemoteIndexOptions,
+  ): Promise<RemoteIndexSnapshot> {
+    const ns = options?.namespace;
+    const signal = options?.signal;
+    this.assertReadNamespace(ns);
+    // The gate fails open on a read error; a migration must not.
+    assertSyncableDatastoreFormat(
+      await this.readFormatMarker(signal ?? new AbortController().signal),
+    );
+    for (let attempt = 1;; attempt++) {
+      const last = attempt >= REMOTE_INDEX_ATTEMPTS;
+      let read: RemoteIndexRead;
+      try {
+        read = await this.readIndexOnce(ns, signal);
+      } catch (err) {
+        if (!(err instanceof IndexShardMissingError) || last) throw err;
+        const { generation: etag } = await this.readPartitionMetaVersioned(
+          signal,
+          ns,
+        );
+        // Missing while the meta still lists it is real; a moved meta retries.
+        if ((etag ?? undefined) === err.metaVersion) throw err;
+        continue;
+      }
+      const unversioned = [...read.versions].find(([, v]) => v === "");
+      if (unversioned) throw new VersionsUnavailableError(unversioned[0]);
+      const nsPrefix = ns ? `${ns}/` : "";
+      const listing = await retryWithBackoff(
+        () => this.gcs.listAllObjects(nsPrefix || undefined, signal),
+        { signal },
+      );
+      const listed = new Map(listing.map((o) => [o.key, o]));
+      const moved = [...read.versions].some(([key, version]) =>
+        listed.get(key)?.generation !== version
+      );
+      if (moved) {
+        if (last) throw new IndexMovedDuringReadError(attempt);
+        continue;
+      }
+      const indexPrefix = `${nsPrefix}_index/`;
+      if (read.kind === "monolith" && !read.dualWrite) {
+        // Shards with no meta: the monolith beside them is older than they are.
+        if (listing.some((o) => o.key.startsWith(indexPrefix))) {
+          throw new IndexAbsentError(
+            `${indexPrefix} holds index shards but there is no ${indexPrefix}_meta.json to list them.`,
+          );
+        }
+      }
+      if (read.kind === "none") {
+        if (listing.some((o) => o.key.startsWith(indexPrefix))) {
+          throw new IndexAbsentError(
+            `${indexPrefix} holds index shards but there is no ${indexPrefix}_meta.json to list them.`,
+          );
+        }
+        const data = listing.find((o) =>
+          !isInternalCacheFile(o.key.slice(nsPrefix.length))
+        );
+        if (data) {
+          throw new IndexAbsentError(
+            `The remote holds ${data.key} but no index.`,
+          );
+        }
+      }
+      return await this.joinRemoteIndex(read, listed, ns, signal);
+    }
+  }
+
+  /** One read of the index for `ns`, each object it read with its version. */
+  private async readIndexOnce(
+    ns: string | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<RemoteIndexRead> {
+    const meta = await this.readPartitionMetaVersioned(signal, ns);
+    if (meta.invalid) {
+      throw new Error(
+        `[gcs-sync] ${
+          this.metaKey(ns)
+        } is present but is not a recognized partition meta. Repair it, then retry.`,
+      );
+    }
+    if (meta.meta?.version === 2) {
+      const v2 = meta.meta;
+      const metaVersion = meta.generation ?? "";
+      let shards;
+      try {
+        shards = await this.readListedShards(v2, undefined, signal, ns);
+      } catch (err) {
+        if (err instanceof IndexShardMissingError) {
+          err.metaVersion = metaVersion;
+        }
+        throw err;
+      }
+      const entries: Record<string, IndexEntry> = {};
+      const versions = new Map<string, string>([[
+        this.metaKey(ns),
+        metaVersion,
+      ]]);
+      for (const [partition, shard] of shards) {
+        Object.assign(entries, shard.entries);
+        versions.set(
+          this.shardKey(partition, ns),
+          shard.version ?? "",
+        );
+      }
+      return {
+        kind: "sharded",
+        entries,
+        versions,
+        fingerprint: `seq:${v2.commitSeq}`,
+      };
+    }
+    // No meta, or the dual-write v1 meta: the monolith is the index.
+    let data: Uint8Array;
+    let etag: string | undefined;
+    try {
+      ({ data, generation: etag } = await retryWithBackoff(
+        () => this.gcs.getObject(this.indexKey(ns), signal),
+        { signal },
+      ));
+    } catch (err) {
+      if (err instanceof NotFoundError) {
+        if (meta.meta) {
+          throw new IndexAbsentError(
+            `${this.metaKey(ns)} is a v1 meta but ${
+              this.indexKey(ns)
+            } is missing.`,
+          );
+        }
+        return {
+          kind: "none",
+          entries: {},
+          versions: new Map(),
+          fingerprint: "empty",
+        };
+      }
+      throw err;
+    }
+    const parsed = JSON.parse(new TextDecoder().decode(data)) as DatastoreIndex;
+    if (parsed?.version !== 1 || !parsed.entries) {
+      throw new Error(
+        `[gcs-sync] ${
+          this.indexKey(ns)
+        } is present but is not a recognized index. Repair it, then retry.`,
+      );
+    }
+    const version = etag ?? "";
+    return {
+      kind: "monolith",
+      dualWrite: meta.meta !== null,
+      entries: parsed.entries,
+      // A v1 meta is read too, so an upgrade to v2 during the read retries.
+      versions: new Map([
+        [this.indexKey(ns), version],
+        ...(meta.meta
+          ? [[this.metaKey(ns), meta.generation ?? ""] as [string, string]]
+          : []),
+      ]),
+      fingerprint: `etag:${version}`,
+    };
+  }
+
+  /**
+   * Joins each entry to its object: the namespaced key, then the root key
+   * exactly as pullFile falls back to it, refusing a root object inside
+   * another namespace's directory.
+   */
+  private async joinRemoteIndex(
+    read: RemoteIndexRead,
+    listed: ReadonlyMap<string, GcsListedObject>,
+    ns: string | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<RemoteIndexSnapshot> {
+    const nsPrefix = ns ? `${ns}/` : "";
+    const objectState = (
+      o: GcsListedObject,
+    ): RemoteObjectState => {
+      const md5 = gcsMd5Candidate(o.md5Hash);
+      return {
+        size: o.size ?? 0,
+        version: o.generation ?? "",
+        ...(md5 ? { md5 } : {}),
+      };
+    };
+    const joined: RemoteIndexEntry[] = [];
+    const unmatched: string[] = [];
+    for (const [rel, entry] of Object.entries(read.entries)) {
+      const key = `${nsPrefix}${rel}`;
+      const object = listed.get(key);
+      const base = {
+        relPath: rel,
+        size: entry.size,
+        ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
+      };
+      if (object) {
+        joined.push({ ...base, objectKey: key, object: objectState(object) });
+      } else if (ns) unmatched.push(rel);
+      else joined.push({ ...base, objectKey: key });
+    }
+    if (unmatched.length > 0) {
+      const root = new Map<string, GcsListedObject>();
+      if (unmatched.length <= ROOT_HEAD_LIMIT) {
+        for (let i = 0; i < unmatched.length; i += 10) {
+          throwIfAborted(signal);
+          const batch = unmatched.slice(i, i + 10);
+          const heads = await Promise.all(
+            batch.map((rel) =>
+              retryWithBackoff(() => this.gcs.getMetadata(rel, signal), {
+                signal,
+              })
+            ),
+          );
+          heads.forEach((head, j) => {
+            if (head.exists) root.set(batch[j], head);
+          });
+        }
+      } else {
+        for (const prefix of this.entryListPrefixes(unmatched, "")) {
+          const objects = await retryWithBackoff(
+            () => this.gcs.listAllObjects(prefix, signal),
+            { signal },
+          );
+          for (const o of objects) root.set(o.key, o);
+        }
+      }
+      const foreign = await this.foreignNamespaceDirs(unmatched, ns, signal);
+      const rejected: RejectedRootCandidate[] = [];
+      for (const rel of unmatched) {
+        const entry = read.entries[rel];
+        const base = {
+          relPath: rel,
+          size: entry.size,
+          ...(entry.sha256 ? { sha256: entry.sha256 } : {}),
+        };
+        const object = root.get(rel);
+        if (!object) {
+          joined.push({ ...base, objectKey: `${nsPrefix}${rel}` });
+          continue;
+        }
+        const dir = rel.slice(0, Math.max(rel.indexOf("/"), 0));
+        if (foreign.has(dir)) {
+          rejected.push({ relPath: rel, rootKey: rel, namespaceDir: dir });
+          continue;
+        }
+        joined.push({ ...base, objectKey: rel, object: objectState(object) });
+      }
+      if (rejected.length > 0) throw new RootCandidateRejectedError(rejected);
+    }
+    return {
+      fingerprint: read.fingerprint,
+      entries: (async function* () {
+        yield* joined;
+      })(),
+    };
+  }
+
+  /**
+   * The first segments of `rels` that are another namespace's directory at
+   * the root. Built as the contamination repair builds its foreign set: this
+   * namespace and the layout subdirectories are never foreign.
+   */
+  private async foreignNamespaceDirs(
+    rels: readonly string[],
+    ns: string | undefined,
+    signal: AbortSignal | undefined,
+  ): Promise<Set<string>> {
+    const segments = new Set<string>();
+    for (const rel of rels) {
+      const slash = rel.indexOf("/");
+      if (slash <= 0) continue;
+      const seg = rel.slice(0, slash);
+      if (seg !== ns && !LAYOUT_SUBDIRS.has(seg)) segments.add(seg);
+    }
+    const foreign = new Set<string>();
+    for (const seg of segments) {
+      const head = await retryWithBackoff(
+        () => this.gcs.getMetadata(`${seg}/.namespace.json`, signal),
+        { signal },
+      );
+      if (head.exists) foreign.add(seg);
+    }
+    return foreign;
+  }
+
+  async localSyncState(options?: RemoteIndexOptions): Promise<LocalSyncState> {
+    const ns = options?.namespace;
+    this.assertReadNamespace(ns);
+    const nsPrefix = ns ? `${ns}/` : "";
+    let sidecar: Partial<DatastoreSyncStateV2> | null = null;
+    try {
+      const parsed = JSON.parse(await Deno.readTextFile(this.syncStatePath));
+      if (parsed?.version === 2) sidecar = parsed;
+    } catch { /* a missing or unreadable sidecar counts as dirty */ }
+    let own = new Map<string, OwnMtimeRecord>();
+    try {
+      own = parseOwnMtimes(
+        JSON.parse(await Deno.readTextFile(this.ownMtimesPath)),
+      );
+    } catch { /* no records: every file is fetched */ }
+    const peerDeleted = [...await this.readPeerDeleted()].sort();
+    // An unbound cache shows it holds this namespace by its directory.
+    const owned = this.namespaceBound || !ns ||
+      (await statOrNull(join(this.cachePath, ns)))?.isDirectory === true;
+    const marks = Array.isArray(sidecar?.dirtyPaths)
+      ? sidecar.dirtyPaths.filter((p): p is string => typeof p === "string")
+      : [];
+    const dirtyPaths: string[] = [];
+    let overflowed = sidecar?.dirtyPathsOverflowed === true;
+    for (const mark of marks) {
+      if (!ns) dirtyPaths.push(mark);
+      else if (mark.startsWith(nsPrefix)) {
+        dirtyPaths.push(mark.slice(nsPrefix.length));
+      } else if (mark === "" || nsPrefix.startsWith(`${mark}/`)) {
+        overflowed = true;
+      }
+    }
+    const fingerprint = !sidecar || !owned
+      ? undefined
+      : typeof sidecar.commitSeq === "number"
+      ? `seq:${sidecar.commitSeq}`
+      : sidecar.remoteIndexGeneration
+      ? `etag:${sidecar.remoteIndexGeneration}`
+      : undefined;
+    return {
+      dirty: !sidecar || !owned || sidecar.localDirty === true ||
+        sidecar.bulkInvalidated === true || overflowed ||
+        dirtyPaths.length > 0,
+      dirtyPaths,
+      dirtyPathsOverflowed: overflowed,
+      lazy: sidecar?.lazyPullActive === true,
+      peerDeleted,
+      ...(typeof sidecar?.dataKeyMigrated === "boolean"
+        ? { dataKeyMigrated: sidecar.dataKeyMigrated }
+        : {}),
+      ...(fingerprint ? { fingerprint } : {}),
+      fileRecord: (relPath) => {
+        const rec = own.get(relPath);
+        if (!rec) return undefined;
+        return {
+          mtime: rec.mtime,
+          size: rec.size,
+          ...(rec.readVersion ? { readVersion: rec.readVersion } : {}),
+          // The record holds the index's sha256; the bytes were never hashed.
+          sha256Verified: false,
+        };
+      },
+    };
+  }
+
+  isInternalPath(relPath: string): boolean {
+    return isInternalCacheFile(relPath);
   }
 
   /**
