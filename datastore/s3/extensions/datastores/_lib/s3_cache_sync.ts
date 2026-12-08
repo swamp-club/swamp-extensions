@@ -29,6 +29,10 @@ import { SpanStatusCode, trace } from "npm:@opentelemetry/api@1.9.0";
 import type {
   CatalogExportEntry,
   CatalogExportRow,
+  ControlPlaneCandidate,
+  ControlPlaneEntry,
+  ControlPlaneSnapshot,
+  ControlPlaneSnapshotOptions,
   ControlPlaneStore,
   DatastoreSyncOptions,
   DatastoreSyncService,
@@ -1230,14 +1234,15 @@ export class S3CacheSyncService implements DatastoreSyncService {
     );
   }
 
-  private controlKey(key: string): string {
-    return this.namespace
-      ? `${this.namespace}/_control/${key}`
-      : `_control/${key}`;
+  private controlKey(
+    key: string,
+    ns: string | undefined = this.namespace,
+  ): string {
+    return ns ? `${ns}/_control/${key}` : `_control/${key}`;
   }
 
-  private controlPrefixPath(): string {
-    return this.namespace ? `${this.namespace}/_control/` : "_control/";
+  private controlPrefixPath(ns: string | undefined = this.namespace): string {
+    return ns ? `${ns}/_control/` : "_control/";
   }
 
   /**
@@ -7034,6 +7039,7 @@ export class S3CacheSyncService implements DatastoreSyncService {
     }
     return {
       fingerprint: read.fingerprint,
+      indexVersions: Object.fromEntries(read.versions),
       entries: (async function* () {
         yield* joined;
       })(),
@@ -7118,6 +7124,11 @@ export class S3CacheSyncService implements DatastoreSyncService {
       ...(typeof sidecar?.dataKeyMigrated === "boolean"
         ? { dataKeyMigrated: sidecar.dataKeyMigrated }
         : {}),
+      // One flag per cache, for the namespace it holds; unknown otherwise.
+      ...(ns !== undefined && owned &&
+          typeof sidecar?.controlPlaneKeysMigrated === "boolean"
+        ? { controlPlaneKeysMigrated: sidecar.controlPlaneKeysMigrated }
+        : {}),
       ...(fingerprint ? { fingerprint } : {}),
       fileRecord: (relPath) => {
         const rec = own.get(relPath);
@@ -7135,6 +7146,107 @@ export class S3CacheSyncService implements DatastoreSyncService {
 
   isInternalPath(relPath: string): boolean {
     return isInternalCacheFile(relPath);
+  }
+
+  async readControlPlane(
+    options?: ControlPlaneSnapshotOptions,
+  ): Promise<ControlPlaneSnapshot> {
+    const ns = options?.namespace || undefined;
+    const signal = options?.signal;
+    const skip = options?.skipPrefixes ?? [];
+    assertSyncableDatastoreFormat(
+      await this.readFormatMarker(signal ?? new AbortController().signal),
+    );
+    const kept = (key: string) =>
+      !skip.some((prefix) => key.startsWith(prefix));
+    // Built here, not through controlPrefixPath: its default would turn a solo
+    // read on a bound service into a read of the bound namespace.
+    const ownPrefix = ns === undefined ? "_control/" : `${ns}/_control/`;
+    const ownListing = await retryWithBackoff(
+      () => this.s3.listAllObjects(ownPrefix, signal),
+      { signal },
+    );
+    const own = await this.readControlObjects(
+      ownListing.map((o) => o.key)
+        .filter((key) => kept(key.slice(ownPrefix.length))),
+      ownPrefix,
+      signal,
+    );
+    let rootCandidates: ControlPlaneCandidate[] = [];
+    // The root-to-namespace move's own guard: a namespaced monolith.
+    if (ns !== undefined) {
+      const monolith = await retryWithBackoff(
+        () => this.s3.headObject(this.indexKey(ns), signal),
+        { signal },
+      );
+      if (monolith.exists) {
+        const rootPrefix = "_control/";
+        const listing = await retryWithBackoff(
+          () => this.s3.listAllObjects(rootPrefix, signal),
+          { signal },
+        );
+        rootCandidates = await this.readControlObjects(
+          listing.map((o) => o.key).filter((key) =>
+            !isDatastoreWideControlKey(key) &&
+            kept(key.slice(rootPrefix.length))
+          ),
+          rootPrefix,
+          signal,
+        );
+      }
+    }
+    return {
+      own: (async function* () {
+        yield* own;
+      })(),
+      rootCandidates,
+    };
+  }
+
+  /**
+   * Each key's bytes with the version from the GET that returned them; a key
+   * gone by then is left out, since the plane changed under the read.
+   */
+  private async readControlObjects(
+    keys: readonly string[],
+    prefix: string,
+    signal: AbortSignal | undefined,
+  ): Promise<ControlPlaneEntry[]> {
+    const read: ControlPlaneEntry[] = [];
+    const sorted = [...keys].sort();
+    for (let i = 0; i < sorted.length; i += 10) {
+      throwIfAborted(signal);
+      const batch = sorted.slice(i, i + 10);
+      const results = await Promise.all(batch.map(async (objectKey) => {
+        try {
+          const { data, etag } = await retryWithBackoff(
+            () => this.s3.getObject(objectKey, signal),
+            { signal },
+          );
+          return { objectKey, data, etag };
+        } catch (err) {
+          if (
+            err instanceof Error &&
+            (err.name === "NotFound" || err.name === "NoSuchKey")
+          ) {
+            return undefined;
+          }
+          throw err;
+        }
+      }));
+      for (const result of results) {
+        if (result === undefined) continue;
+        const version = normalizeETag(result.etag);
+        if (!version) throw new VersionsUnavailableError(result.objectKey);
+        read.push({
+          key: result.objectKey.slice(prefix.length),
+          objectKey: result.objectKey,
+          version,
+          bytes: result.data,
+        });
+      }
+    }
+    return read;
   }
 
   /**

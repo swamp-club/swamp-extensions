@@ -10605,6 +10605,12 @@ Deno.test("fetchContent: passes core's round-trip conformance suite (swamp-club#
       },
       md5: "content-digest",
       reconnectSecond: () => new GcsCacheSyncService(mock, secondCache),
+      putControlPlaneObject: async (ns, key, bytes) => {
+        await mock.putObject(
+          ns ? `${ns}/_control/${key}` : `_control/${key}`,
+          bytes,
+        );
+      },
       cleanup: async () => {
         await Deno.remove(firstCache, { recursive: true });
         await Deno.remove(secondCache, { recursive: true });
@@ -10636,6 +10642,13 @@ Deno.test("fetchContent: passes core's round-trip conformance suite (swamp-club#
       ...MIGRATION_READ_CASES,
       ...MIGRATION_READ_CASES.map((name) => `${name}-namespaced`),
       "remote-index-object-keys-namespaced",
+      "control-plane-read-scopes",
+      "control-plane-read-never-binds",
+      "control-plane-read-makes-no-writes",
+      "control-plane-read-skips",
+      "control-plane-versions-move",
+      "control-plane-candidates-not-merged",
+      "index-versions-move",
     ]
   ) {
     assert(result.passed.includes(name), `${name} did not run`);

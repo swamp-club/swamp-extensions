@@ -614,6 +614,20 @@ Neither read writes to the bucket or the cache.
   and the read refuses rather than call the file lost: migrating needs read and
   list access at the bucket root.
 
+- `readControlPlane({ namespace })` reads a namespace's control plane (solo:
+  the root plane) without binding the service or writing: each key's bytes
+  with the ETag the read returned. For a namespace whose own monolith index
+  exists, the condition this datastore's root-to-namespace move checks, it
+  also lists the root `_control/` keys that move would carry there
+  (datastore-wide keys excluded), read but kept apart: whether they already
+  moved is recorded only in a checkout's sync state, which
+  `localSyncState().controlPlaneKeysMigrated` reports for the namespace that
+  cache holds. `readRemoteIndex` also reports `indexVersions`: each index
+  object it read, with its ETag.
+- While a migration's freeze marker is in place (`minReaderFormat` above any
+  reader), these reads refuse like every other sync; the migration's own
+  read-through arrives with the migrate-v3 wiring.
+
 ## Recovering files a push never sent
 
 `repairUnpushedFiles` (driven by core's doctor stage) finds cache files the

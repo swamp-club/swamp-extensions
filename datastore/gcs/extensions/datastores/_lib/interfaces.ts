@@ -367,6 +367,50 @@ export interface DatastoreSyncService {
   localSyncState?(options?: RemoteIndexOptions): Promise<LocalSyncState>;
   /** True when a namespace-relative path is the sync's own bookkeeping. */
   isInternalPath?(relPath: string): boolean;
+  /**
+   * A namespace's control plane (solo: the root plane), never binding and
+   * writing nothing; root candidates are read but kept apart, unjudged.
+   */
+  readControlPlane?(
+    options?: ControlPlaneSnapshotOptions,
+  ): Promise<ControlPlaneSnapshot>;
+}
+
+/** Options for `readControlPlane`. */
+export interface ControlPlaneSnapshotOptions extends RemoteIndexOptions {
+  /**
+   * Keys starting with one of these, matched exactly as given (pass a
+   * trailing `/` for a directory), are listed but never read or returned.
+   */
+  readonly skipPrefixes?: readonly string[];
+}
+
+/** A namespace's control plane and the root keys a move would carry to it. */
+export interface ControlPlaneSnapshot {
+  readonly own: AsyncIterable<ControlPlaneEntry>;
+  /** Empty for a solo read, or when the move's own guard does not hold. */
+  readonly rootCandidates: readonly ControlPlaneCandidate[];
+}
+
+/** One control-plane key and its bytes. */
+export interface ControlPlaneEntry {
+  /** Relative to the control plane, without `_control/`. */
+  readonly key: string;
+  readonly objectKey: string;
+  /** From the read that returned `bytes`. */
+  readonly version: string;
+  readonly bytes: Uint8Array;
+}
+
+/** A root control-plane key a move would carry to a namespace. */
+export interface ControlPlaneCandidate {
+  /** Relative to the control plane, without `_control/`. */
+  readonly key: string;
+  readonly objectKey: string;
+  /** From the read that returned `bytes`. */
+  readonly version: string;
+  /** The root object's own bytes, never the namespace's copy. */
+  readonly bytes: Uint8Array;
 }
 
 /** Options for the read-only migration members. */
@@ -379,6 +423,8 @@ export interface RemoteIndexOptions {
 export interface RemoteIndexSnapshot {
   readonly fingerprint: string;
   readonly entries: AsyncIterable<RemoteIndexEntry>;
+  /** Each index object the read used, by key; compare the whole map. */
+  readonly indexVersions?: Readonly<Record<string, string>>;
 }
 
 /** One index entry and the object the listing holds for it. */
@@ -405,6 +451,11 @@ export interface LocalSyncState {
   readonly lazy: boolean;
   readonly peerDeleted: readonly string[];
   readonly dataKeyMigrated?: boolean;
+  /**
+   * The root-to-namespace control-plane move will not run again from this
+   * cache for the asked namespace; it does not say anything was moved.
+   */
+  readonly controlPlaneKeysMigrated?: boolean;
   readonly fingerprint?: string;
   fileRecord(relPath: string): LocalFileRecord | undefined;
 }

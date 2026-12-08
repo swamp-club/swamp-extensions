@@ -1548,6 +1548,8 @@ async function createRoundTripFixture(
   monolith: boolean,
 ): Promise<SyncServiceRoundTripFixture> {
   const { handler, state } = createGcsEmulatorHandler();
+  // Above the emulator's own generations, so a planted write never repeats one.
+  let controlGeneration = 1_000_000;
   if (monolith) {
     for (
       const key of [
@@ -1610,6 +1612,13 @@ async function createRoundTripFixture(
     },
     md5: "content-digest",
     reconnectSecond: () => new GcsCacheSyncService(gcs, second.cacheDir),
+    putControlPlaneObject: (ns, key, bytes) => {
+      state.objects.set(ns ? `${ns}/_control/${key}` : `_control/${key}`, {
+        body: bytes,
+        generation: ++controlGeneration,
+        updated: new Date(),
+      });
+    },
     cleanup: async () => {
       await server.shutdown();
       await Deno.remove(first.cacheDir, { recursive: true });
@@ -1646,6 +1655,18 @@ const MIGRATION_READ_CASES = [
 const MONOLITH_CASES = [
   "remote-index-matches-push",
   "remote-index-reports-missing-object",
+  "control-plane-candidates-not-merged",
+];
+
+/** The control-plane read and index-version cases. */
+const CONTROL_PLANE_CASES = [
+  "control-plane-read-scopes",
+  "control-plane-read-never-binds",
+  "control-plane-read-makes-no-writes",
+  "control-plane-read-skips",
+  "control-plane-versions-move",
+  "control-plane-candidates-not-merged",
+  "index-versions-move",
 ];
 
 Deno.test({
@@ -1667,6 +1688,7 @@ Deno.test({
         ...MIGRATION_READ_CASES,
         ...MIGRATION_READ_CASES.map((name) => `${name}-namespaced`),
         "remote-index-object-keys-namespaced",
+        ...CONTROL_PLANE_CASES,
         ...MONOLITH_CASES.map((name) => `${name}-monolith`),
       ]
     ) {

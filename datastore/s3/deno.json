@@ -16,7 +16,7 @@
     "@aws-sdk/client-s3": "npm:@aws-sdk/client-s3@3.1177.0",
     "@std/path": "jsr:@std/path@1",
     "@std/fs": "jsr:@std/fs@1",
-    "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261207.78",
+    "@swamp-club/swamp-testing": "jsr:@swamp-club/swamp-testing@0.20261207.81",
     "@opentelemetry/api": "npm:@opentelemetry/api@1.9.0"
   },
   "minimumDependencyAge": {

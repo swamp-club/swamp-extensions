@@ -679,3 +679,178 @@ Deno.test("atomicWriteStream: hands back the downloaded file's stat, not a later
     await Deno.remove(dir, { recursive: true });
   }
 });
+
+async function controlPlaneOf(
+  service: S3CacheSyncService,
+  namespace?: string,
+) {
+  const snapshot = await service.readControlPlane(
+    namespace === undefined ? undefined : { namespace },
+  );
+  const own = new Map<string, { version: string; bytes: string }>();
+  for await (const entry of snapshot.own) {
+    own.set(entry.key, {
+      version: entry.version,
+      bytes: new TextDecoder().decode(entry.bytes),
+    });
+  }
+  return {
+    own,
+    candidates: new Map(
+      snapshot.rootCandidates.map((c) => [c.key, {
+        version: c.version,
+        bytes: new TextDecoder().decode(c.bytes),
+      }]),
+    ),
+  };
+}
+
+Deno.test({
+  ...opts,
+  name:
+    "readControlPlane: root candidates are listed only while the namespace's monolith index exists, datastore-wide keys never",
+  fn: async () => {
+    await using w = await world();
+    await w.push("data/m/1/raw", "one");
+    w.put("_control/schedules/a", encode("root"));
+    w.put("_control/writer/lease", encode("lease"));
+    w.put("_control/lineage/0001/x.json", encode("lineage"));
+    w.put(`${NS}/_control/schedules/b`, encode("own"));
+    const sharded = await controlPlaneOf(w.service(await w.cache()), NS);
+    assertEquals([...sharded.own.keys()], ["schedules/b"]);
+    assertEquals(sharded.candidates.size, 0, "a sharded namespace lists none");
+    w.monolith(NS, {});
+    const monolith = await controlPlaneOf(w.service(await w.cache()), NS);
+    assertEquals([...monolith.candidates.keys()], ["schedules/a"]);
+    assertEquals(monolith.candidates.get("schedules/a")?.bytes, "root");
+  },
+});
+
+Deno.test({
+  ...opts,
+  name:
+    "readControlPlane: each key's version comes from the read that returned its bytes",
+  fn: async () => {
+    await using w = await world();
+    w.put("_control/schedules/a", encode("before"));
+    // As a writer replaces the key between the listing and the read.
+    w.state.options.onRequest = (method, key) => {
+      if (method === "GET" && key === "_control/schedules/a") {
+        w.state.objects.set(key, {
+          body: encode("after"),
+          etag: "0".repeat(31) + "1",
+          lastModified: new Date(),
+        });
+      }
+    };
+    const { own } = await controlPlaneOf(w.service(await w.cache()));
+    assertEquals(own.get("schedules/a"), {
+      version: "0".repeat(31) + "1",
+      bytes: "after",
+    });
+  },
+});
+
+Deno.test({
+  ...opts,
+  name:
+    "readControlPlane: never binds, so the same service then syncs another namespace",
+  fn: async () => {
+    await using w = await world();
+    await w.push("data/m/1/raw", "one");
+    const scoped = w.service(await w.cache());
+    await scoped.readControlPlane({ namespace: NS });
+    await scoped.pullChanged();
+    const solo = w.service(await w.cache());
+    await solo.readControlPlane();
+    await solo.pullChanged({ namespace: NS });
+  },
+});
+
+Deno.test({
+  ...opts,
+  name:
+    "readControlPlane: a guard check that fails throws rather than reading as no candidates",
+  fn: async () => {
+    await using w = await world();
+    w.monolith(NS, {});
+    w.put("_control/schedules/a", encode("root"));
+    w.state.options.respondTo = (method, key) =>
+      method === "HEAD" && key === `${NS}/.datastore-index.json`
+        ? new Response(null, { status: 403 })
+        : undefined;
+    const cacheDir = await w.cache();
+    await assertRejects(() =>
+      w.service(cacheDir).readControlPlane({ namespace: NS })
+    );
+  },
+});
+
+Deno.test({
+  ...opts,
+  name:
+    "localSyncState: reports controlPlaneKeysMigrated only for the namespace the cache holds",
+  fn: async () => {
+    await using w = await world();
+    const cacheDir = await w.push("data/m/1/raw", "one");
+    const sidecar = JSON.parse(
+      await Deno.readTextFile(join(cacheDir, ".datastore-sync-state.json")),
+    );
+    assertEquals(sidecar.controlPlaneKeysMigrated, true);
+    assertEquals(
+      (await w.service(cacheDir).localSyncState({ namespace: NS }))
+        .controlPlaneKeysMigrated,
+      true,
+    );
+    assertEquals(
+      (await w.service(cacheDir).localSyncState({ namespace: "elsewhere" }))
+        .controlPlaneKeysMigrated,
+      undefined,
+    );
+  },
+});
+
+Deno.test({
+  ...opts,
+  name:
+    "readRemoteIndex: indexVersions names the meta and listed shards, or the monolith",
+  fn: async () => {
+    await using w = await world();
+    await w.push("data/m/1/raw", "one");
+    const sharded = await w.service(await w.cache()).readRemoteIndex({
+      namespace: NS,
+    });
+    const keys = Object.keys(sharded.indexVersions ?? {}).sort();
+    assert(keys.includes(`${NS}/_index/_meta.json`));
+    assert(
+      keys.some((k) =>
+        k.startsWith(`${NS}/_index/`) && !k.endsWith("_meta.json")
+      ),
+    );
+    w.monolith("solo-ns", { "data/m/2/raw": "two" });
+    w.put("solo-ns/data/m/2/raw", encode("two"));
+    const monolith = await w.service(await w.cache()).readRemoteIndex({
+      namespace: "solo-ns",
+    });
+    assertEquals(Object.keys(monolith.indexVersions ?? {}), [
+      "solo-ns/.datastore-index.json",
+    ]);
+  },
+});
+
+Deno.test({
+  ...opts,
+  name:
+    "readControlPlane: a service bound to a namespace reads the plane asked for, never its own",
+  fn: async () => {
+    await using w = await world();
+    await w.push("data/m/1/raw", "one");
+    w.put("_control/schedules/root", encode("root"));
+    w.put(`${NS}/_control/schedules/own`, encode("own"));
+    const service = w.service(await w.cache());
+    await service.pullChanged({ namespace: NS });
+    const solo = await controlPlaneOf(service);
+    assertEquals([...solo.own.keys()].includes("schedules/root"), true);
+    assertEquals([...solo.own.keys()].includes("schedules/own"), false);
+  },
+});

@@ -130,6 +130,9 @@ async function createFixture(
     },
     md5: "not-digest",
     reconnectSecond: () => new S3CacheSyncService(client(), second.cacheDir),
+    putControlPlaneObject: (ns, key, bytes) => {
+      store(ns ? `${ns}/_control/${key}` : `_control/${key}`, bytes);
+    },
     cleanup: async () => {
       await server.shutdown();
       await Deno.remove(first.cacheDir, { recursive: true });
@@ -166,6 +169,18 @@ const MIGRATION_READ_CASES = [
 const MONOLITH_CASES = [
   "remote-index-matches-push",
   "remote-index-reports-missing-object",
+  "control-plane-candidates-not-merged",
+];
+
+/** The control-plane read and index-version cases. */
+const CONTROL_PLANE_CASES = [
+  "control-plane-read-scopes",
+  "control-plane-read-never-binds",
+  "control-plane-read-makes-no-writes",
+  "control-plane-read-skips",
+  "control-plane-versions-move",
+  "control-plane-candidates-not-merged",
+  "index-versions-move",
 ];
 
 // Core's round-trip suite: two sync services on one bucket, as two machines
@@ -212,6 +227,7 @@ Deno.test({
           ...MIGRATION_READ_CASES,
           ...MIGRATION_READ_CASES.map((name) => `${name}-namespaced`),
           "remote-index-object-keys-namespaced",
+          ...CONTROL_PLANE_CASES,
           ...MONOLITH_CASES.map((name) => `${name}-monolith`),
         ]
       ) {
