@@ -143,6 +143,10 @@ export class GcsLock implements DistributedLock {
   private readonly maxWaitMs: number;
   private readonly holderContext: Record<string, string> | undefined;
   private heartbeatId: ReturnType<typeof setInterval> | undefined;
+  /** The heartbeat tick in flight, which a retain waits out before reading. */
+  private tick: Promise<void> | undefined;
+  /** A hold handed to its nonce: no late tick may delete its lock. */
+  private retainedNonce: string | undefined;
   /** Ends the hold at its deadline even if no heartbeat tick comes back. */
   private deadlineId: ReturnType<typeof setTimeout> | undefined;
   private held = false;
@@ -404,7 +408,10 @@ export class GcsLock implements DistributedLock {
     this.held = false;
     this.nonce = undefined;
     this.generation = undefined;
+    this.retainedNonce = nonce;
     this.stopHeartbeat();
+    // a tick already sent may still land; its generation is then the one read below
+    await this.tick;
     for (let attempt = 0; attempt < RETAIN_ATTEMPTS; attempt++) {
       const current = await this.readLockWithGeneration();
       if (!current || current.info.nonce !== nonce) {
@@ -523,6 +530,8 @@ export class GcsLock implements DistributedLock {
         // on the generation this write just created: that version is ours by
         // construction, so the delete can never remove a successor's lock.
         if (this.holdIsOver(nonce)) {
+          // a retained lock outlives this process, so its tick leaves it
+          if (this.retainedNonce === nonce) return;
           try {
             await this.gcs.deleteObject(this.lockKey, {
               ifGenerationMatch: result.generation,
@@ -681,7 +690,7 @@ export class GcsLock implements DistributedLock {
     this.stopHeartbeat();
     const intervalMs = Math.floor(this.ttlMs / 3);
     this.heartbeatId = setInterval(() => {
-      this.extend().catch(() => {
+      this.tick = this.extend().catch(() => {
         // Heartbeat failure is non-fatal — lock will expire via TTL
       });
     }, intervalMs);
