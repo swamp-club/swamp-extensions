@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/gcp/secretmanager"
-version: "2026.11.13.1"
+version: "2026.12.08.1"
 license: "AGPL-3.0-or-later"
 description: "Google Cloud secretmanager infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,10 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: locations, secrets, secrets_versions
+  - Added: backups
+  - Updated: secrets
 models:
+  - backups.ts
   - locations.ts
   - secrets.ts
   - secrets_versions.ts

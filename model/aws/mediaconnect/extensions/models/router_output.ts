@@ -260,6 +260,12 @@ const SourceEndpointRouterOutputConfigurationSchema = z.object({
   ),
 });
 
+const KeyFrameFabricSwitchingConfigurationSchema = z.object({
+  KeyFrameWaitMilliseconds: z.number().int().min(0).max(10000).describe(
+    "The maximum time, in milliseconds, that the router output waits for a key frame on the new input before it switches. Set this value to at least the GOP (Group of Pictures) duration of your content, which your upstream encoder determines. If the wait time is shorter than the GOP duration, MediaConnect makes a best effort to switch without a key frame. The default is 3000.",
+  ).optional(),
+});
+
 const PreferredDayTimeMaintenanceConfigurationSchema = z.object({
   Day: z.enum([
     "MONDAY",
@@ -385,6 +391,10 @@ const SourceEndpointRouterOutputConfigurationStateSchema = z.object({
   }).partial(),
 }).partial();
 
+const KeyFrameFabricSwitchingConfigurationStateSchema = z.object({
+  KeyFrameWaitMilliseconds: z.number(),
+}).partial();
+
 const PreferredDayTimeMaintenanceConfigurationStateSchema = z.object({
   Day: z.string(),
   Time: z.string(),
@@ -430,6 +440,17 @@ const GlobalArgsSchema = z.object({
   }).describe("The configuration settings for a router output.").optional(),
   FabricConfiguration: z.object({
     RecoveryLatencyMode: z.enum(["BALANCED", "LOW_LATENCY"]),
+    SwitchingMode: z.enum(["IMMEDIATE", "KEY_FRAME"]).optional(),
+    SwitchingConfiguration: z.object({
+      Immediate: z.record(z.string(), z.unknown()).describe(
+        "The switching configuration where the router output switches to the new router input immediately. This type does not require any additional settings.",
+      ).optional(),
+      KeyFrame: KeyFrameFabricSwitchingConfigurationSchema.describe(
+        "The switching configuration where the router output waits for a key frame on the new router input before it switches.",
+      ).optional(),
+    }).describe(
+      "The configuration settings for switching between router inputs.",
+    ).optional(),
   }).describe("The fabric configuration settings for the router output.")
     .optional(),
   MaintenanceConfiguration: z.object({
@@ -476,6 +497,11 @@ const StateSchema = z.object({
   CreatedAt: z.string().optional(),
   FabricConfiguration: z.object({
     RecoveryLatencyMode: z.string(),
+    SwitchingMode: z.string(),
+    SwitchingConfiguration: z.object({
+      Immediate: z.record(z.string(), z.unknown()),
+      KeyFrame: KeyFrameFabricSwitchingConfigurationStateSchema,
+    }).partial(),
   }).partial().optional(),
   Id: z.string().optional(),
   IpAddress: z.string().optional(),
@@ -523,6 +549,17 @@ const InputsSchema = z.object({
   }).describe("The configuration settings for a router output.").optional(),
   FabricConfiguration: z.object({
     RecoveryLatencyMode: z.enum(["BALANCED", "LOW_LATENCY"]).optional(),
+    SwitchingMode: z.enum(["IMMEDIATE", "KEY_FRAME"]).optional(),
+    SwitchingConfiguration: z.object({
+      Immediate: z.record(z.string(), z.unknown()).describe(
+        "The switching configuration where the router output switches to the new router input immediately. This type does not require any additional settings.",
+      ).optional(),
+      KeyFrame: KeyFrameFabricSwitchingConfigurationSchema.describe(
+        "The switching configuration where the router output waits for a key frame on the new router input before it switches.",
+      ).optional(),
+    }).describe(
+      "The configuration settings for switching between router inputs.",
+    ).optional(),
   }).describe("The fabric configuration settings for the router output.")
     .optional(),
   MaintenanceConfiguration: z.object({
@@ -575,7 +612,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaConnect RouterOutput. Registered at `@swamp/aws/mediaconnect/router-output`. */
 export const model = {
   type: "@swamp/aws/mediaconnect/router-output",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -674,6 +711,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

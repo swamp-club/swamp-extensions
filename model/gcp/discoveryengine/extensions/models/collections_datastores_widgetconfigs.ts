@@ -632,6 +632,9 @@ const GlobalArgsSchema = z.object({
           regions: z.unknown().describe(
             "Output only. Regions where this model is launched.",
           ).optional(),
+          sensitivePromptLogging: z.unknown().describe(
+            "Output only. Whether this model's prompts and responses may be logged for abuse monitoring.",
+          ).optional(),
         }).describe(
           "Output only. Admin-surface metadata; populated only for the Console admin Feature Control page (see `AdminView`). Unset for end-user surfaces.",
         ).optional(),
@@ -664,6 +667,50 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       })).describe(
         "Output only. The list of models that are available to the end-user in the model selector, in the order in which they should be displayed.",
+      ).optional(),
+      virtualModels: z.array(z.object({
+        model: z.object({
+          adminView: z.unknown().describe(
+            "Output only. Admin-surface metadata; populated only for the Console admin Feature Control page (see `AdminView`). Unset for end-user surfaces.",
+          ).optional(),
+          description: z.unknown().describe(
+            "Output only. Localized description text (e.g. `State-of-the-art reasoning`). Localized using the same locale as `display_name`.",
+          ).optional(),
+          displayName: z.unknown().describe(
+            "Output only. Localized display name of the model (e.g. `Gemini 3.1 Pro`). Localized server-side based on the LookupWidgetConfigRequest.language_code and LookupWidgetConfigRequest.region_code of the request.",
+          ).optional(),
+          family: z.unknown().describe(
+            "Output only. Groups models that render together in the selector. Models sharing a value form one group; empty means the model belongs to no group. Compared for equality only -- never parsed, and never shown to a user, so it is not localized.",
+          ).optional(),
+          icon: z.unknown().describe(
+            "Output only. GM3-compatible icon token associated with the model (e.g. `rocket_launch`, `bolt`, `graph_5`).",
+          ).optional(),
+          iconUrl: z.unknown().describe(
+            "Output only. Absolute URL of a brand mark to render instead of `icon`, for models whose vendor logo is not a GM3 glyph. `icon` stays populated as the fallback, so a client that does not render images, or that fails to fetch this one, shows the glyph instead of nothing.",
+          ).optional(),
+          isPreview: z.unknown().describe(
+            'Output only. Whether the model is currently in preview. Clients should surface this via a "Preview" badge in the selector UI.',
+          ).optional(),
+          label: z.unknown().describe(
+            "Output only. Short label shown in the compact selector bar chip (e.g. `3.x Flash`) as opposed to the full `display_name` (`Gemini 3.x Flash`). Falls back to `display_name` when the backend registry does not specify a distinct short label.",
+          ).optional(),
+          modelId: z.unknown().describe(
+            'Output only. Unique identifier of the model (e.g. `gemini-2.5-flash`, `gemini-3.1-pro-preview`). This is the same identifier that clients pass back to the assistant service to select this model. Virtual / "pseudo" models (e.g. `gemini-fast`) are also valid values here; they are resolved to the underlying concrete model on the backend.',
+          ).optional(),
+          promoted: z.unknown().describe(
+            "Output only. Whether this model should be promoted in the GE chat homepage banner.",
+          ).optional(),
+        }).describe(
+          "Output only. Display metadata and virtual identifier of the model (e.g. `gemini-flash-next`, `gemini-pro-next`).",
+        ).optional(),
+        sobiModelSelectionMode: z.string().describe(
+          "Output only. The `ModelSelectionMode` enum value name to pass on Sobi Task API requests when this virtual entry is selected (e.g. `GEMINI_FLASH_NEXT`, `GEMINI_PRO_NEXT`). Valid values are the enum value names of `TaskSpec.ModelConfig.ModelSelectionMode` in the Sobi TaskService API. Clients should ignore virtual models whose `sobi_model_selection_mode` is unrecognized.",
+        ).optional(),
+        targetModelId: z.string().describe(
+          "Output only. The concrete `model_id` from `resolved_models` that the client sends as the task's model when this virtual entry is selected.",
+        ).optional(),
+      })).describe(
+        "Output only. Virtual models available in the selector, in display order. Kept separate from `resolved_models` for backward compatibility with clients that only send concrete model ids. Populated only on Sobi surfaces when a virtual model entry is offered and resolves to a concrete `model_id` present in `resolved_models`.",
       ).optional(),
     }).describe(
       "Output only. The resolved, server-side view of model selector configuration. Holds both the ordered list of models that should appear in the model selector dropdown and the model that should be selected by default. Clients should render this directly without applying their own filtering, ordering, or localization. The legacy `model_configs` map above is retained for backward compatibility with clients that have not yet migrated to consuming this field.",
@@ -938,6 +985,7 @@ const StateSchema = z.object({
             adminOverridable: z.unknown(),
             enabledByDefault: z.unknown(),
             regions: z.unknown(),
+            sensitivePromptLogging: z.unknown(),
           }).partial(),
           description: z.string(),
           displayName: z.string(),
@@ -948,6 +996,24 @@ const StateSchema = z.object({
           label: z.string(),
           modelId: z.string(),
           promoted: z.boolean(),
+        }).partial(),
+      ),
+      virtualModels: z.array(
+        z.object({
+          model: z.object({
+            adminView: z.unknown(),
+            description: z.unknown(),
+            displayName: z.unknown(),
+            family: z.unknown(),
+            icon: z.unknown(),
+            iconUrl: z.unknown(),
+            isPreview: z.unknown(),
+            label: z.unknown(),
+            modelId: z.unknown(),
+            promoted: z.unknown(),
+          }).partial(),
+          sobiModelSelectionMode: z.string(),
+          targetModelId: z.string(),
         }).partial(),
       ),
     }).partial(),
@@ -1499,6 +1565,9 @@ const InputsSchema = z.object({
           regions: z.unknown().describe(
             "Output only. Regions where this model is launched.",
           ).optional(),
+          sensitivePromptLogging: z.unknown().describe(
+            "Output only. Whether this model's prompts and responses may be logged for abuse monitoring.",
+          ).optional(),
         }).describe(
           "Output only. Admin-surface metadata; populated only for the Console admin Feature Control page (see `AdminView`). Unset for end-user surfaces.",
         ).optional(),
@@ -1531,6 +1600,50 @@ const InputsSchema = z.object({
         ).optional(),
       })).describe(
         "Output only. The list of models that are available to the end-user in the model selector, in the order in which they should be displayed.",
+      ).optional(),
+      virtualModels: z.array(z.object({
+        model: z.object({
+          adminView: z.unknown().describe(
+            "Output only. Admin-surface metadata; populated only for the Console admin Feature Control page (see `AdminView`). Unset for end-user surfaces.",
+          ).optional(),
+          description: z.unknown().describe(
+            "Output only. Localized description text (e.g. `State-of-the-art reasoning`). Localized using the same locale as `display_name`.",
+          ).optional(),
+          displayName: z.unknown().describe(
+            "Output only. Localized display name of the model (e.g. `Gemini 3.1 Pro`). Localized server-side based on the LookupWidgetConfigRequest.language_code and LookupWidgetConfigRequest.region_code of the request.",
+          ).optional(),
+          family: z.unknown().describe(
+            "Output only. Groups models that render together in the selector. Models sharing a value form one group; empty means the model belongs to no group. Compared for equality only -- never parsed, and never shown to a user, so it is not localized.",
+          ).optional(),
+          icon: z.unknown().describe(
+            "Output only. GM3-compatible icon token associated with the model (e.g. `rocket_launch`, `bolt`, `graph_5`).",
+          ).optional(),
+          iconUrl: z.unknown().describe(
+            "Output only. Absolute URL of a brand mark to render instead of `icon`, for models whose vendor logo is not a GM3 glyph. `icon` stays populated as the fallback, so a client that does not render images, or that fails to fetch this one, shows the glyph instead of nothing.",
+          ).optional(),
+          isPreview: z.unknown().describe(
+            'Output only. Whether the model is currently in preview. Clients should surface this via a "Preview" badge in the selector UI.',
+          ).optional(),
+          label: z.unknown().describe(
+            "Output only. Short label shown in the compact selector bar chip (e.g. `3.x Flash`) as opposed to the full `display_name` (`Gemini 3.x Flash`). Falls back to `display_name` when the backend registry does not specify a distinct short label.",
+          ).optional(),
+          modelId: z.unknown().describe(
+            'Output only. Unique identifier of the model (e.g. `gemini-2.5-flash`, `gemini-3.1-pro-preview`). This is the same identifier that clients pass back to the assistant service to select this model. Virtual / "pseudo" models (e.g. `gemini-fast`) are also valid values here; they are resolved to the underlying concrete model on the backend.',
+          ).optional(),
+          promoted: z.unknown().describe(
+            "Output only. Whether this model should be promoted in the GE chat homepage banner.",
+          ).optional(),
+        }).describe(
+          "Output only. Display metadata and virtual identifier of the model (e.g. `gemini-flash-next`, `gemini-pro-next`).",
+        ).optional(),
+        sobiModelSelectionMode: z.string().describe(
+          "Output only. The `ModelSelectionMode` enum value name to pass on Sobi Task API requests when this virtual entry is selected (e.g. `GEMINI_FLASH_NEXT`, `GEMINI_PRO_NEXT`). Valid values are the enum value names of `TaskSpec.ModelConfig.ModelSelectionMode` in the Sobi TaskService API. Clients should ignore virtual models whose `sobi_model_selection_mode` is unrecognized.",
+        ).optional(),
+        targetModelId: z.string().describe(
+          "Output only. The concrete `model_id` from `resolved_models` that the client sends as the task's model when this virtual entry is selected.",
+        ).optional(),
+      })).describe(
+        "Output only. Virtual models available in the selector, in display order. Kept separate from `resolved_models` for backward compatibility with clients that only send concrete model ids. Populated only on Sobi surfaces when a virtual model entry is offered and resolves to a concrete `model_id` present in `resolved_models`.",
       ).optional(),
     }).describe(
       "Output only. The resolved, server-side view of model selector configuration. Holds both the ordered list of models that should appear in the model selector dropdown and the model that should be selected by default. Clients should render this directly without applying their own filtering, ordering, or localization. The legacy `model_configs` map above is retained for backward compatibility with clients that have not yet migrated to consuming this field.",
@@ -1601,7 +1714,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Discovery Engine Collections.DataStores.WidgetConfigs. Registered at `@swamp/gcp/discoveryengine/collections-datastores-widgetconfigs`. */
 export const model = {
   type: "@swamp/gcp/discoveryengine/collections-datastores-widgetconfigs",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1905,6 +2018,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

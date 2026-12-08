@@ -105,8 +105,14 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   Service: z.string().min(1).max(128).regex(new RegExp("[a-zA-Z0-9\\.\\-]+"))
     .describe("The service which a pricing rule is applied on").optional(),
-  BillingEntity: z.enum(["AWS", "AWS Marketplace", "AISPL"]).describe(
-    "The seller of services provided by AWS, their affiliates, or third-party providers selling services via AWS Marketplaces. Supported billing entities are AWS, AWS Marketplace, and AISPL.",
+  BillingEntity: z.enum([
+    "AWS",
+    "AWS Marketplace",
+    "AISPL",
+    "China (Beijing)",
+    "China (Ningxia)",
+  ]).describe(
+    "The seller of services provided by AWS, their affiliates, or third-party providers selling services via AWS Marketplaces. Supported billing entities are AWS, AWS Marketplace, and AISPL in the AWS Regions, and China (Beijing) and China (Ningxia) in the China Regions.",
   ).optional(),
   Tiering: z.object({
     FreeTier: FreeTierSchema.describe(
@@ -170,8 +176,14 @@ const InputsSchema = z.object({
   ).optional(),
   Service: z.string().min(1).max(128).regex(new RegExp("[a-zA-Z0-9\\.\\-]+"))
     .describe("The service which a pricing rule is applied on").optional(),
-  BillingEntity: z.enum(["AWS", "AWS Marketplace", "AISPL"]).describe(
-    "The seller of services provided by AWS, their affiliates, or third-party providers selling services via AWS Marketplaces. Supported billing entities are AWS, AWS Marketplace, and AISPL.",
+  BillingEntity: z.enum([
+    "AWS",
+    "AWS Marketplace",
+    "AISPL",
+    "China (Beijing)",
+    "China (Ningxia)",
+  ]).describe(
+    "The seller of services provided by AWS, their affiliates, or third-party providers selling services via AWS Marketplaces. Supported billing entities are AWS, AWS Marketplace, and AISPL in the AWS Regions, and China (Beijing) and China (Ningxia) in the China Regions.",
   ).optional(),
   Tiering: z.object({
     FreeTier: FreeTierSchema.describe(
@@ -210,7 +222,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BillingConductor PricingRule. Registered at `@swamp/aws/billingconductor/pricing-rule`. */
 export const model = {
   type: "@swamp/aws/billingconductor/pricing-rule",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -284,6 +296,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

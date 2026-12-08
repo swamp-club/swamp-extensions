@@ -79,6 +79,9 @@ const GlobalArgsSchema = z.object({
   ).describe(
     "The host arn configured to represent the infrastructure where your third-party provider is installed. You must specify either a ProviderType or a HostArn.",
   ).optional(),
+  ProviderEndpoint: z.string().min(1).max(512).describe(
+    "The URL of the GitHub Enterprise Cloud with data residency tenant, for example https://subdomain.ghe.com. Required when ProviderType is GitHubEnterpriseCloudDataResidency.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "Specifies the tags applied to a connection.",
   ).optional(),
@@ -91,6 +94,7 @@ const StateSchema = z.object({
   OwnerAccountId: z.string().optional(),
   ProviderType: z.string().optional(),
   HostArn: z.string().optional(),
+  ProviderEndpoint: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -112,6 +116,9 @@ const InputsSchema = z.object({
     new RegExp("arn:aws(-[\\w]+)*:.+:.+:[0-9]{12}:.+"),
   ).describe(
     "The host arn configured to represent the infrastructure where your third-party provider is installed. You must specify either a ProviderType or a HostArn.",
+  ).optional(),
+  ProviderEndpoint: z.string().min(1).max(512).describe(
+    "The URL of the GitHub Enterprise Cloud with data residency tenant, for example https://subdomain.ghe.com. Required when ProviderType is GitHubEnterpriseCloudDataResidency.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "Specifies the tags applied to a connection.",
@@ -137,7 +144,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CodeConnections Connection. Registered at `@swamp/aws/codeconnections/connection`. */
 export const model = {
   type: "@swamp/aws/codeconnections/connection",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -207,6 +214,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
+      description: "Added: ProviderEndpoint",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -322,7 +334,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["ConnectionName", "ProviderType", "HostArn"],
+          ["ConnectionName", "ProviderType", "HostArn", "ProviderEndpoint"],
           credentials,
         );
         const handle = await context.writeResource(

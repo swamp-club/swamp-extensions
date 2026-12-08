@@ -219,7 +219,7 @@ const GlobalArgsSchema = z.object({
     "Identifier. The resource name of the backend. Format: `projects/{project}/locations/{locationId}/backends/{backendId}`.",
   ).optional(),
   requestLogsDisabled: z.boolean().describe(
-    "Optional. A field that, if true, indicates that incoming request logs are disabled for this backend. Incoming request logs are enabled by default.",
+    "Optional. A field that, if true, indicates that incoming request logs are disabled for this backend. Incoming request logs are enabled by default. See [Firebase documentation](https://firebase.google.com/docs/app-hosting/logging) for more details.",
   ).optional(),
   serviceAccount: z.string().describe(
     "Required. The name of the service account used for Cloud Build and Cloud Run. Should have the role roles/firebaseapphosting.computeRunner or equivalent permissions.",
@@ -314,7 +314,7 @@ const InputsSchema = z.object({
     "Identifier. The resource name of the backend. Format: `projects/{project}/locations/{locationId}/backends/{backendId}`.",
   ).optional(),
   requestLogsDisabled: z.boolean().describe(
-    "Optional. A field that, if true, indicates that incoming request logs are disabled for this backend. Incoming request logs are enabled by default.",
+    "Optional. A field that, if true, indicates that incoming request logs are disabled for this backend. Incoming request logs are enabled by default. See [Firebase documentation](https://firebase.google.com/docs/app-hosting/logging) for more details.",
   ).optional(),
   serviceAccount: z.string().describe(
     "Required. The name of the service account used for Cloud Build and Cloud Run. Should have the role roles/firebaseapphosting.computeRunner or equivalent permissions.",
@@ -366,7 +366,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase App Hosting Backends. Registered at `@swamp/gcp/firebaseapphosting/backends`. */
 export const model = {
   type: "@swamp/gcp/firebaseapphosting/backends",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -520,6 +520,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

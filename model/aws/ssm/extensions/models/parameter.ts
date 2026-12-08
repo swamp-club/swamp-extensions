@@ -71,7 +71,23 @@ const GlobalArgsSchema = z.object({
   Tags: z.record(z.string(), z.string()).describe(
     "Optional metadata that you assign to a resource in the form of an arbitrary set of tags (key-value pairs). Tags enable you to categorize a resource in different ways, such as by purpose, owner, or environment. For example, you might want to tag a SYS parameter to identify the type of resource to which it applies, the environment, or the type of configuration data referenced by the parameter.",
   ).optional(),
-  DataType: z.enum(["text", "aws:ec2:image"]).describe(
+  DataType: z.enum([
+    "text",
+    "aws:ec2:image",
+    "aws:region",
+    "aws:account:id",
+    "boolean",
+    "integer",
+    "float",
+    "binary",
+    "hostname",
+    "email",
+    "ipv4-address",
+    "ipv6-address",
+    "url",
+    "json",
+    "jsonc",
+  ]).describe(
     "The data type of the parameter, such as text or aws:ec2:image. The default is text.",
   ).optional(),
   Name: z.string().describe(
@@ -119,7 +135,23 @@ const InputsSchema = z.object({
   Tags: z.record(z.string(), z.string()).describe(
     "Optional metadata that you assign to a resource in the form of an arbitrary set of tags (key-value pairs). Tags enable you to categorize a resource in different ways, such as by purpose, owner, or environment. For example, you might want to tag a SYS parameter to identify the type of resource to which it applies, the environment, or the type of configuration data referenced by the parameter.",
   ).optional(),
-  DataType: z.enum(["text", "aws:ec2:image"]).describe(
+  DataType: z.enum([
+    "text",
+    "aws:ec2:image",
+    "aws:region",
+    "aws:account:id",
+    "boolean",
+    "integer",
+    "float",
+    "binary",
+    "hostname",
+    "email",
+    "ipv4-address",
+    "ipv6-address",
+    "url",
+    "json",
+    "jsonc",
+  ]).describe(
     "The data type of the parameter, such as text or aws:ec2:image. The default is text.",
   ).optional(),
   Name: z.string().describe(
@@ -146,7 +178,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SSM Parameter. Registered at `@swamp/aws/ssm/parameter`. */
 export const model = {
   type: "@swamp/aws/ssm/parameter",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -220,6 +252,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

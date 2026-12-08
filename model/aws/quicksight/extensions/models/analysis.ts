@@ -4152,7 +4152,7 @@ const ResourcePermissionSchema = z.object({
     "The IAM action to grant or revoke permissions on.",
   ),
   Principal: z.string().min(1).max(256).describe(
-    "The Amazon Resource Name (ARN) of the principal. This can be one of the following:   The ARN of an Amazon Quick user or group associated with a data source or dataset. (This is common.)   The ARN of an Amazon Quick user, group, or namespace associated with an analysis, dashboard, template, or theme. (This is common.)   The ARN of an Amazon Web Services account root: This is an IAM ARN rather than a QuickSight ARN. Use this option only to share resources (templates) across Amazon Web Services accounts. (This is less common.)",
+    "The Amazon Resource Name (ARN) of the principal. This can be one of the following:   The ARN of an Quick user or group associated with a data source or dataset. (This is common.)   The ARN of an Quick user, group, or namespace associated with an analysis, dashboard, template, or theme. (This is common.)   The ARN of an Amazon Web Services account root: This is an IAM ARN rather than a QuickSight ARN. Use this option only to share resources (templates) across Amazon Web Services accounts. (This is less common.)",
   ),
 });
 
@@ -8046,7 +8046,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for QuickSight Analysis. Registered at `@swamp/aws/quicksight/analysis`. */
 export const model = {
   type: "@swamp/aws/quicksight/analysis",
-  version: "2026.11.10.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -8140,6 +8140,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

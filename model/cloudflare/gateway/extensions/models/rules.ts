@@ -68,7 +68,7 @@ const GlobalArgsSchema = z.object({
     "Specify the action to perform when the associated traffic, identity, and device posture expressions either absent or evaluate to `true`.",
   ).optional(),
   device_posture: z.string().describe(
-    "Specify the wirefilter expression used for device posture check. The API automatically formats and sanitizes expressions before storing them. To prevent Terraform state drift, use the formatted expression returned in the API response.",
+    'Specify the wirefilter expression used for device posture check. The API automatically formats and sanitizes expressions before storing them. To prevent Terraform state drift, use the formatted expression returned in the API response. Reference a device-posture-section policy profile with expand("<profile_id>"). The profile must belong to the same account and support the rule\'s filters.',
   ).optional(),
   expiration: z.object({
     duration: z.number().int().min(5).optional(),
@@ -82,7 +82,7 @@ const GlobalArgsSchema = z.object({
       "Specify the protocol or layer to evaluate the traffic, identity, and device posture expressions. Can only contain a single value.",
     ).optional(),
   identity: z.string().describe(
-    "Specify the wirefilter expression used for identity matching. The API automatically formats and sanitizes expressions before storing them. To prevent Terraform state drift, use the formatted expression returned in the API response.",
+    'Specify the wirefilter expression used for identity matching. The API automatically formats and sanitizes expressions before storing them. To prevent Terraform state drift, use the formatted expression returned in the API response. Reference an identity-section policy profile with expand("<profile_id>"). The profile must belong to the same account and support the rule\'s filters.',
   ).optional(),
   rule_settings: z.object({
     add_headers: z.record(z.string(), z.unknown()).optional(),
@@ -208,7 +208,7 @@ const GlobalArgsSchema = z.object({
     "Defines the schedule for activating DNS policies. Settable only for `dns` and `dns_resolver` rules.",
   ).optional(),
   traffic: z.string().describe(
-    "Specify the wirefilter expression used for traffic matching. The API automatically formats and sanitizes expressions before storing them. To prevent Terraform state drift, use the formatted expression returned in the API response.",
+    'Specify the wirefilter expression used for traffic matching. The API automatically formats and sanitizes expressions before storing them. To prevent Terraform state drift, use the formatted expression returned in the API response. Reference a traffic-section policy profile with expand("<profile_id>"). The profile must belong to the same account and support the rule\'s filters.',
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -513,7 +513,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Rules. Registered at `@swamp/cloudflare/gateway/rules`. */
 export const model = {
   type: "@swamp/cloudflare/gateway/rules",
-  version: "2026.11.21.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -582,6 +582,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

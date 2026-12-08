@@ -385,6 +385,11 @@ const GlobalArgsSchema = z.object({
     userName: z.string().optional(),
     version: z.string().optional(),
   }).optional(),
+  dataproc: z.object({
+    clusters: z.array(z.object({
+      name: z.string().optional(),
+    })).optional(),
+  }).optional(),
   description: z.string().optional(),
   discoveredWorkload: z.object({
     confidence: z.enum(["CONFIDENCE_UNSPECIFIED", "CONFIDENCE_HIGH"])
@@ -417,19 +422,36 @@ const GlobalArgsSchema = z.object({
   externalExposure: z.object({
     backendBucket: z.string().optional(),
     backendService: z.string().optional(),
+    detector: z.string().optional(),
     exposedApplication: z.string().optional(),
     exposedEndpoint: z.string().optional(),
     exposedService: z.string().optional(),
+    firewallDirection: z.enum([
+      "FIREWALL_DIRECTION_UNSPECIFIED",
+      "FIREWALL_DIRECTION_INGRESS",
+      "FIREWALL_DIRECTION_EGRESS",
+    ]).optional(),
+    firewallPolicyPriority: z.number().int().optional(),
+    firewallPriority: z.number().int().optional(),
+    firewallRuleType: z.string().optional(),
+    firewallSecureTargetTags: z.array(z.string()).optional(),
+    firewallServiceAccount: z.string().optional(),
+    firewallSourceRanges: z.array(z.string()).optional(),
+    firewallTargetTags: z.array(z.string()).optional(),
+    firewallTargetType: z.string().optional(),
     forwardingRule: z.string().optional(),
     hostnameUri: z.string().optional(),
     httpResponse: z.array(z.object({
       path: z.string().optional(),
       statusCode: z.string().optional(),
     })).optional(),
+    iapEnabled: z.boolean().optional(),
     instanceGroup: z.string().optional(),
     internalBackendService: z.string().optional(),
     loadBalancerFirewallPolicy: z.string().optional(),
+    loadBalancerType: z.string().optional(),
     networkEndpointGroup: z.string().optional(),
+    networkEndpointGroupType: z.string().optional(),
     networkIngressFirewallPolicy: z.string().optional(),
     networkPathInsightsGenerationTime: z.string().optional(),
     privateIpAddress: z.string().optional(),
@@ -608,6 +630,9 @@ const GlobalArgsSchema = z.object({
         name: z.unknown().optional(),
         ns: z.unknown().optional(),
       })).optional(),
+    })).optional(),
+    clusters: z.array(z.object({
+      name: z.string().optional(),
     })).optional(),
     nodePools: z.array(z.object({
       name: z.string().optional(),
@@ -821,6 +846,7 @@ const GlobalArgsSchema = z.object({
         "DEPLOY_CONTAINER",
         "ESCAPE_TO_HOST",
         "CONTAINER_AND_RESOURCE_DISCOVERY",
+        "CLOUD_STORAGE_OBJECT_DISCOVERY",
         "REFLECTIVE_CODE_LOADING",
         "STEAL_OR_FORGE_AUTHENTICATION_CERTIFICATES",
         "FINANCIAL_THEFT",
@@ -981,6 +1007,7 @@ const GlobalArgsSchema = z.object({
         "DEPLOY_CONTAINER",
         "ESCAPE_TO_HOST",
         "CONTAINER_AND_RESOURCE_DISCOVERY",
+        "CLOUD_STORAGE_OBJECT_DISCOVERY",
         "REFLECTIVE_CODE_LOADING",
         "STEAL_OR_FORGE_AUTHENTICATION_CERTIFICATES",
         "FINANCIAL_THEFT",
@@ -1255,6 +1282,23 @@ const GlobalArgsSchema = z.object({
     }).optional(),
     providerRiskScore: z.string().optional(),
     reachable: z.boolean().optional(),
+    runtimeInfo: z.object({
+      evidence: z.enum([
+        "RUNTIME_EVIDENCE_UNSPECIFIED",
+        "VULNERABLE_PACKAGE_NOT_LOADED",
+        "VULNERABLE_PACKAGE_LOADED",
+        "VULNERABLE_CLASS_OR_SCRIPT_LOADED",
+        "VULNERABLE_FUNCTION_EXECUTED",
+      ]).optional(),
+      firstObservedTime: z.string().optional(),
+      impact: z.enum([
+        "RUNTIME_IMPACT_UNSPECIFIED",
+        "NO_IMPACT",
+        "POTENTIAL_IMPACT",
+        "ACTIVE_IMPACT",
+      ]).optional(),
+      lastObservedTime: z.string().optional(),
+    }).optional(),
     securityBulletin: z.object({
       bulletinId: z.string().optional(),
       submissionTime: z.string().optional(),
@@ -1711,6 +1755,13 @@ const StateSchema = z.object({
       userName: z.string(),
       version: z.string(),
     }).partial(),
+    dataproc: z.object({
+      clusters: z.array(
+        z.object({
+          name: z.string(),
+        }).partial(),
+      ),
+    }).partial(),
     description: z.string(),
     discoveredWorkload: z.object({
       confidence: z.string(),
@@ -1741,9 +1792,19 @@ const StateSchema = z.object({
     externalExposure: z.object({
       backendBucket: z.string(),
       backendService: z.string(),
+      detector: z.string(),
       exposedApplication: z.string(),
       exposedEndpoint: z.string(),
       exposedService: z.string(),
+      firewallDirection: z.string(),
+      firewallPolicyPriority: z.number(),
+      firewallPriority: z.number(),
+      firewallRuleType: z.string(),
+      firewallSecureTargetTags: z.array(z.string()),
+      firewallServiceAccount: z.string(),
+      firewallSourceRanges: z.array(z.string()),
+      firewallTargetTags: z.array(z.string()),
+      firewallTargetType: z.string(),
       forwardingRule: z.string(),
       hostnameUri: z.string(),
       httpResponse: z.array(
@@ -1752,10 +1813,13 @@ const StateSchema = z.object({
           statusCode: z.string(),
         }).partial(),
       ),
+      iapEnabled: z.boolean(),
       instanceGroup: z.string(),
       internalBackendService: z.string(),
       loadBalancerFirewallPolicy: z.string(),
+      loadBalancerType: z.string(),
       networkEndpointGroup: z.string(),
+      networkEndpointGroupType: z.string(),
       networkIngressFirewallPolicy: z.string(),
       networkPathInsightsGenerationTime: z.string(),
       privateIpAddress: z.string(),
@@ -1888,6 +1952,11 @@ const StateSchema = z.object({
             ns: z.unknown(),
           }).partial(),
           subjects: z.array(z.unknown()),
+        }).partial(),
+      ),
+      clusters: z.array(
+        z.object({
+          name: z.string(),
         }).partial(),
       ),
       nodePools: z.array(
@@ -2153,6 +2222,12 @@ const StateSchema = z.object({
       }).partial(),
       providerRiskScore: z.string(),
       reachable: z.boolean(),
+      runtimeInfo: z.object({
+        evidence: z.string(),
+        firstObservedTime: z.string(),
+        impact: z.string(),
+        lastObservedTime: z.string(),
+      }).partial(),
       securityBulletin: z.object({
         bulletinId: z.string(),
         submissionTime: z.string(),
@@ -2186,12 +2261,15 @@ const StateSchema = z.object({
         ),
       }).partial(),
       name: z.string(),
+      targetResource: z.string(),
     }).partial(),
     adcApplicationTemplate: z.object({
       name: z.string(),
+      targetResource: z.string(),
     }).partial(),
     adcSharedTemplate: z.object({
       name: z.string(),
+      targetResource: z.string(),
     }).partial(),
     application: z.object({
       attributes: z.object({
@@ -2563,6 +2641,11 @@ const InputsSchema = z.object({
     userName: z.string().optional(),
     version: z.string().optional(),
   }).optional(),
+  dataproc: z.object({
+    clusters: z.array(z.object({
+      name: z.string().optional(),
+    })).optional(),
+  }).optional(),
   description: z.string().optional(),
   discoveredWorkload: z.object({
     confidence: z.enum(["CONFIDENCE_UNSPECIFIED", "CONFIDENCE_HIGH"])
@@ -2595,19 +2678,36 @@ const InputsSchema = z.object({
   externalExposure: z.object({
     backendBucket: z.string().optional(),
     backendService: z.string().optional(),
+    detector: z.string().optional(),
     exposedApplication: z.string().optional(),
     exposedEndpoint: z.string().optional(),
     exposedService: z.string().optional(),
+    firewallDirection: z.enum([
+      "FIREWALL_DIRECTION_UNSPECIFIED",
+      "FIREWALL_DIRECTION_INGRESS",
+      "FIREWALL_DIRECTION_EGRESS",
+    ]).optional(),
+    firewallPolicyPriority: z.number().int().optional(),
+    firewallPriority: z.number().int().optional(),
+    firewallRuleType: z.string().optional(),
+    firewallSecureTargetTags: z.array(z.string()).optional(),
+    firewallServiceAccount: z.string().optional(),
+    firewallSourceRanges: z.array(z.string()).optional(),
+    firewallTargetTags: z.array(z.string()).optional(),
+    firewallTargetType: z.string().optional(),
     forwardingRule: z.string().optional(),
     hostnameUri: z.string().optional(),
     httpResponse: z.array(z.object({
       path: z.string().optional(),
       statusCode: z.string().optional(),
     })).optional(),
+    iapEnabled: z.boolean().optional(),
     instanceGroup: z.string().optional(),
     internalBackendService: z.string().optional(),
     loadBalancerFirewallPolicy: z.string().optional(),
+    loadBalancerType: z.string().optional(),
     networkEndpointGroup: z.string().optional(),
+    networkEndpointGroupType: z.string().optional(),
     networkIngressFirewallPolicy: z.string().optional(),
     networkPathInsightsGenerationTime: z.string().optional(),
     privateIpAddress: z.string().optional(),
@@ -2786,6 +2886,9 @@ const InputsSchema = z.object({
         name: z.unknown().optional(),
         ns: z.unknown().optional(),
       })).optional(),
+    })).optional(),
+    clusters: z.array(z.object({
+      name: z.string().optional(),
     })).optional(),
     nodePools: z.array(z.object({
       name: z.string().optional(),
@@ -2999,6 +3102,7 @@ const InputsSchema = z.object({
         "DEPLOY_CONTAINER",
         "ESCAPE_TO_HOST",
         "CONTAINER_AND_RESOURCE_DISCOVERY",
+        "CLOUD_STORAGE_OBJECT_DISCOVERY",
         "REFLECTIVE_CODE_LOADING",
         "STEAL_OR_FORGE_AUTHENTICATION_CERTIFICATES",
         "FINANCIAL_THEFT",
@@ -3159,6 +3263,7 @@ const InputsSchema = z.object({
         "DEPLOY_CONTAINER",
         "ESCAPE_TO_HOST",
         "CONTAINER_AND_RESOURCE_DISCOVERY",
+        "CLOUD_STORAGE_OBJECT_DISCOVERY",
         "REFLECTIVE_CODE_LOADING",
         "STEAL_OR_FORGE_AUTHENTICATION_CERTIFICATES",
         "FINANCIAL_THEFT",
@@ -3433,6 +3538,23 @@ const InputsSchema = z.object({
     }).optional(),
     providerRiskScore: z.string().optional(),
     reachable: z.boolean().optional(),
+    runtimeInfo: z.object({
+      evidence: z.enum([
+        "RUNTIME_EVIDENCE_UNSPECIFIED",
+        "VULNERABLE_PACKAGE_NOT_LOADED",
+        "VULNERABLE_PACKAGE_LOADED",
+        "VULNERABLE_CLASS_OR_SCRIPT_LOADED",
+        "VULNERABLE_FUNCTION_EXECUTED",
+      ]).optional(),
+      firstObservedTime: z.string().optional(),
+      impact: z.enum([
+        "RUNTIME_IMPACT_UNSPECIFIED",
+        "NO_IMPACT",
+        "POTENTIAL_IMPACT",
+        "ACTIVE_IMPACT",
+      ]).optional(),
+      lastObservedTime: z.string().optional(),
+    }).optional(),
     securityBulletin: z.object({
       bulletinId: z.string().optional(),
       submissionTime: z.string().optional(),
@@ -3467,7 +3589,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Security Command Center Sources.Findings. Registered at `@swamp/gcp/securitycenter/sources-findings`. */
 export const model = {
   type: "@swamp/gcp/securitycenter/sources-findings",
-  version: "2026.12.07.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -3719,6 +3841,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.08.1",
+      description: "Added: dataproc",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -3867,6 +3994,7 @@ export const model = {
             g["dataRetentionDeletionEvents"];
         }
         if (g["database"] !== undefined) body["database"] = g["database"];
+        if (g["dataproc"] !== undefined) body["dataproc"] = g["dataproc"];
         if (g["description"] !== undefined) {
           body["description"] = g["description"];
         }

@@ -213,7 +213,7 @@ const GlobalArgsSchema = z.object({
       z.object({
         deploymentSource: z.object({
           deployment: z.string().describe(
-            "Required. The resource name of the source Deployment to import the output from. Format: projects/{project}/locations/{location}/deployments/{deployment} The source deployment must be in the same project and location.",
+            "Required. The resource name of the source Deployment to import the output from. Format: projects/{project}/locations/{location}/deployments/{deployment} The source deployment must be in the same project and location. A request that sets or applies this reference requires the `config.deployments.get` and `config.revisions.get` IAM permissions on the source deployment.",
           ).optional(),
           outputName: z.string().describe(
             "Required. The name of the output variable in the source deployment's latest successfully applied revision.",
@@ -362,7 +362,7 @@ const InputsSchema = z.object({
       z.object({
         deploymentSource: z.object({
           deployment: z.string().describe(
-            "Required. The resource name of the source Deployment to import the output from. Format: projects/{project}/locations/{location}/deployments/{deployment} The source deployment must be in the same project and location.",
+            "Required. The resource name of the source Deployment to import the output from. Format: projects/{project}/locations/{location}/deployments/{deployment} The source deployment must be in the same project and location. A request that sets or applies this reference requires the `config.deployments.get` and `config.revisions.get` IAM permissions on the source deployment.",
           ).optional(),
           outputName: z.string().describe(
             "Required. The name of the output variable in the source deployment's latest successfully applied revision.",
@@ -437,7 +437,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Infrastructure Manager Deployments. Registered at `@swamp/gcp/config/deployments`. */
 export const model = {
   type: "@swamp/gcp/config/deployments",
-  version: "2026.11.21.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -647,6 +647,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

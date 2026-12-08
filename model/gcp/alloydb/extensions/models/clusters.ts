@@ -201,7 +201,7 @@ const GlobalArgsSchema = z.object({
       "The length of the time window during which a backup can be taken. If a backup does not succeed within this time window, it will be canceled and considered failed. The backup window must be at least 5 minutes long. There is no upper bound on the window. If not set, it defaults to 1 hour.",
     ).optional(),
     enabled: z.boolean().describe(
-      "Whether automated automated backups are enabled. If not set, defaults to true.",
+      "Whether automated backups are enabled. Automated backups are disabled by default; if not set, defaults to false. Must be explicitly set to true to enable automated backups.",
     ).optional(),
     encryptionConfig: z.object({
       kmsKeyName: z.string().describe(
@@ -238,7 +238,7 @@ const GlobalArgsSchema = z.object({
           "SUNDAY",
         ]),
       ).describe(
-        "The days of the week to perform a backup. If this field is left empty, the default of every day of the week is used.",
+        "The days of the week to perform a backup. At least one day of the week is required when automated backups are enabled and `weekly_schedule` is set. Every day of the week is used by default only when `weekly_schedule` is omitted.",
       ).optional(),
       startTimes: z.array(z.object({
         hours: z.number().int().describe(
@@ -254,11 +254,11 @@ const GlobalArgsSchema = z.object({
           "Seconds of a minute. Must be greater than or equal to 0 and typically must be less than or equal to 59. An API may allow the value 60 if it allows leap-seconds.",
         ).optional(),
       })).describe(
-        "The times during the day to start a backup. The start times are assumed to be in UTC and to be an exact hour (e.g., 04:00:00). If no start times are provided, a single fixed start time is chosen arbitrarily.",
+        "The times during the day to start a backup. The start times are assumed to be in UTC and to be an exact hour (e.g., 04:00:00). At least one start time is required when automated backups are enabled and `weekly_schedule` is set. An arbitrary start time is chosen only when `weekly_schedule` is omitted.",
       ).optional(),
     }).describe("Weekly schedule for the Backup.").optional(),
   }).describe(
-    "The automated backup policy for this cluster. If no policy is provided then the default policy will be used. If backups are supported for the cluster, the default policy takes one backup a day, has a backup window of 1 hour, and retains backups for 14 days. For more information on the defaults, consult the documentation for the message type.",
+    "The automated backup policy for this cluster. Automated backups are disabled by default and must be explicitly enabled by setting `enabled` to true. If no policy is provided then the default policy (with `enabled` set to false) will be used. When enabled with default settings on a supported cluster, the policy takes one backup a day, has a backup window of 1 hour, and retains backups for 14 days. For more information on the defaults, consult the documentation for the message type.",
   ).optional(),
   continuousBackupConfig: z.object({
     enabled: z.boolean().describe("Whether ContinuousBackup is enabled.")
@@ -656,7 +656,7 @@ const InputsSchema = z.object({
       "The length of the time window during which a backup can be taken. If a backup does not succeed within this time window, it will be canceled and considered failed. The backup window must be at least 5 minutes long. There is no upper bound on the window. If not set, it defaults to 1 hour.",
     ).optional(),
     enabled: z.boolean().describe(
-      "Whether automated automated backups are enabled. If not set, defaults to true.",
+      "Whether automated backups are enabled. Automated backups are disabled by default; if not set, defaults to false. Must be explicitly set to true to enable automated backups.",
     ).optional(),
     encryptionConfig: z.object({
       kmsKeyName: z.string().describe(
@@ -693,7 +693,7 @@ const InputsSchema = z.object({
           "SUNDAY",
         ]),
       ).describe(
-        "The days of the week to perform a backup. If this field is left empty, the default of every day of the week is used.",
+        "The days of the week to perform a backup. At least one day of the week is required when automated backups are enabled and `weekly_schedule` is set. Every day of the week is used by default only when `weekly_schedule` is omitted.",
       ).optional(),
       startTimes: z.array(z.object({
         hours: z.number().int().describe(
@@ -709,11 +709,11 @@ const InputsSchema = z.object({
           "Seconds of a minute. Must be greater than or equal to 0 and typically must be less than or equal to 59. An API may allow the value 60 if it allows leap-seconds.",
         ).optional(),
       })).describe(
-        "The times during the day to start a backup. The start times are assumed to be in UTC and to be an exact hour (e.g., 04:00:00). If no start times are provided, a single fixed start time is chosen arbitrarily.",
+        "The times during the day to start a backup. The start times are assumed to be in UTC and to be an exact hour (e.g., 04:00:00). At least one start time is required when automated backups are enabled and `weekly_schedule` is set. An arbitrary start time is chosen only when `weekly_schedule` is omitted.",
       ).optional(),
     }).describe("Weekly schedule for the Backup.").optional(),
   }).describe(
-    "The automated backup policy for this cluster. If no policy is provided then the default policy will be used. If backups are supported for the cluster, the default policy takes one backup a day, has a backup window of 1 hour, and retains backups for 14 days. For more information on the defaults, consult the documentation for the message type.",
+    "The automated backup policy for this cluster. Automated backups are disabled by default and must be explicitly enabled by setting `enabled` to true. If no policy is provided then the default policy (with `enabled` set to false) will be used. When enabled with default settings on a supported cluster, the policy takes one backup a day, has a backup window of 1 hour, and retains backups for 14 days. For more information on the defaults, consult the documentation for the message type.",
   ).optional(),
   continuousBackupConfig: z.object({
     enabled: z.boolean().describe("Whether ContinuousBackup is enabled.")
@@ -939,7 +939,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud AlloyDB Clusters. Registered at `@swamp/gcp/alloydb/clusters`. */
 export const model = {
   type: "@swamp/gcp/alloydb/clusters",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1109,6 +1109,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

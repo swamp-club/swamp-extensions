@@ -127,13 +127,13 @@ const AlarmPromQLCriteriaSchema = z.object({
 
 const AlarmTagsPropagationSchema = z.object({
   IncludedTagKeys: z.array(z.string().min(1).max(128)).describe(
-    "The only tag keys to include. Cannot be specified together with ExcludedTagKeys.",
+    "The tag keys to include. Only the alarm's tags with these keys are included. You can specify 1 to 50 tag keys. Each tag key must be 1 to 128 characters long. You can't specify both IncludedTagKeys and ExcludedTagKeys.",
   ).optional(),
   ExcludedTagKeys: z.array(z.string().min(1).max(128)).describe(
-    "The tag keys to leave out. Cannot be specified together with IncludedTagKeys.",
+    "The tag keys to exclude. All of the alarm's tags except those with these keys are included. You can specify 1 to 50 tag keys. Each tag key must be 1 to 128 characters long. You can't specify both IncludedTagKeys and ExcludedTagKeys.",
   ).optional(),
   Enabled: z.boolean().describe(
-    "Whether the alarm's tags are included in its action notifications and state-change events.",
+    "Set to true to include the alarm's tags. Set to false to stop including them. When this is true, you must have the cloudwatch:ListTagsForResource permission on the alarm to create or update it.",
   ),
 });
 
@@ -294,9 +294,11 @@ const GlobalArgsSchema = z.object({
     .optional(),
   ActionConfiguration: z.object({
     AlarmTagsPropagation: AlarmTagsPropagationSchema.describe(
-      "Whether the alarm's tags are included in its action notifications and state-change events.",
+      "Settings for including the alarm's tags in its action notifications and state-change events.",
     ).optional(),
-  }).optional(),
+  }).describe(
+    "Settings that change the content of the notifications and events that the alarm sends when its state changes. These settings apply to the alarm's actions, whichever state triggers them.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -442,9 +444,11 @@ const InputsSchema = z.object({
     .optional(),
   ActionConfiguration: z.object({
     AlarmTagsPropagation: AlarmTagsPropagationSchema.describe(
-      "Whether the alarm's tags are included in its action notifications and state-change events.",
+      "Settings for including the alarm's tags in its action notifications and state-change events.",
     ).optional(),
-  }).optional(),
+  }).describe(
+    "Settings that change the content of the notifications and events that the alarm sends when its state changes. These settings apply to the alarm's actions, whichever state triggers them.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -466,7 +470,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudWatch Alarm. Registered at `@swamp/aws/cloudwatch/alarm`. */
 export const model = {
   type: "@swamp/aws/cloudwatch/alarm",
-  version: "2026.11.18.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -565,6 +569,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

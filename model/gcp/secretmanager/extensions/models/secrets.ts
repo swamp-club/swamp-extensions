@@ -321,6 +321,7 @@ const StateSchema = z.object({
     rotationPeriod: z.string(),
   }).partial().optional(),
   secretType: z.string().optional(),
+  state: z.string().optional(),
   tags: z.record(z.string(), z.unknown()).optional(),
   topics: z.array(
     z.object({
@@ -482,7 +483,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Secret Manager Secrets. Registered at `@swamp/gcp/secretmanager/secrets`. */
 export const model = {
   type: "@swamp/gcp/secretmanager/secrets",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -685,6 +686,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -63,6 +63,7 @@ const ResourceSchema = z.object({
   scans: z.array(z.object({
     completed_at: z.string().optional(),
     id: z.string().optional(),
+    initiated_by: z.string().optional(),
     message: z.string().optional(),
     phase: z.string().optional(),
     repositories: z.array(z.object({
@@ -75,6 +76,7 @@ const ResourceSchema = z.object({
     started_at: z.string().optional(),
     status: z.string().optional(),
     submitted_at: z.string().optional(),
+    superseded_by: z.string().optional(),
     telemetry_window: z.object({
       end: z.string().optional(),
       start: z.string().optional(),
@@ -100,7 +102,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Repos. Registered at `@swamp/cloudflare/managed-defense/repos`. */
 export const model = {
   type: "@swamp/cloudflare/managed-defense/repos",
-  version: "2026.10.23.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -119,6 +121,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

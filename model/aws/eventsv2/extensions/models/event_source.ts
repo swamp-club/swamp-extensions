@@ -177,10 +177,10 @@ const WebhookDeduplicationConfigurationSchema = z.object({
 
 const LogConfigurationSchema = z.object({
   Level: z.enum(["OFF", "ERROR", "INFO"]).describe(
-    "The minimum log level: OFF (no logging), ERROR, or INFO. Records below this level are not emitted. The default is OFF.",
+    "The minimum level of the log records EventBridge emits. Valid values: - OFF - No log records are emitted. - ERROR - Only error records are emitted. - INFO - Error and informational records are emitted. If you do not specify a level, EventBridge uses OFF.",
   ).optional(),
   IncludePayload: z.enum(["FULL", "ON_ERROR_ONLY"]).describe(
-    "Whether the event payload is included in emitted log records: FULL includes it in every emitted record, and ON_ERROR_ONLY includes it only in error records. The default is ON_ERROR_ONLY.",
+    "Specifies whether the webhook request payload is included in emitted log records. Valid values: - FULL - The payload is included in every emitted record. - ON_ERROR_ONLY - The payload is included only in error records. If you do not specify a value, EventBridge uses ON_ERROR_ONLY.",
   ).optional(),
 });
 
@@ -431,7 +431,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EventsV2 EventSource. Registered at `@swamp/aws/eventsv2/event-source`. */
 export const model = {
   type: "@swamp/aws/eventsv2/event-source",
-  version: "2026.11.23.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -460,6 +460,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

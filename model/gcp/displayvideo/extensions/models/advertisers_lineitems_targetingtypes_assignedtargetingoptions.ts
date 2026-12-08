@@ -385,6 +385,17 @@ const GlobalArgsSchema = z.object({
     }).describe(
       "Optional. The Google audience ids of the included Google audience group. Contains Google audience ids only.",
     ).optional(),
+    includedLookalikeAudienceGroup: z.object({
+      settings: z.array(z.object({
+        lookalikeAudienceId: z.string().describe(
+          "Required. Lookalike audience id of the lookalike audience targeting setting. This id is lookalike_audience_id.",
+        ).optional(),
+      })).describe(
+        "Required. All lookalike audience targeting settings in lookalike audience group. Repeated settings with the same id will be ignored.",
+      ).optional(),
+    }).describe(
+      "Optional. The lookalike audience group ids of the included lookalike audience group. Contains lookalike audience group ids only.",
+    ).optional(),
   }).describe(
     "Audience targeting details. This field will be populated when the targeting_type is `TARGETING_TYPE_AUDIENCE_GROUP`. You can only target one audience group option per resource.",
   ).optional(),
@@ -1694,6 +1705,13 @@ const StateSchema = z.object({
         }).partial(),
       ),
     }).partial(),
+    includedLookalikeAudienceGroup: z.object({
+      settings: z.array(
+        z.object({
+          lookalikeAudienceId: z.string(),
+        }).partial(),
+      ),
+    }).partial(),
   }).partial().optional(),
   audioContentTypeDetails: z.object({
     audioContentType: z.string(),
@@ -2161,6 +2179,17 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe(
       "Optional. The Google audience ids of the included Google audience group. Contains Google audience ids only.",
+    ).optional(),
+    includedLookalikeAudienceGroup: z.object({
+      settings: z.array(z.object({
+        lookalikeAudienceId: z.string().describe(
+          "Required. Lookalike audience id of the lookalike audience targeting setting. This id is lookalike_audience_id.",
+        ).optional(),
+      })).describe(
+        "Required. All lookalike audience targeting settings in lookalike audience group. Repeated settings with the same id will be ignored.",
+      ).optional(),
+    }).describe(
+      "Optional. The lookalike audience group ids of the included lookalike audience group. Contains lookalike audience group ids only.",
     ).optional(),
   }).describe(
     "Audience targeting details. This field will be populated when the targeting_type is `TARGETING_TYPE_AUDIENCE_GROUP`. You can only target one audience group option per resource.",
@@ -3430,7 +3459,7 @@ function _buildGcpCredentials(
 export const model = {
   type:
     "@swamp/gcp/displayvideo/advertisers-lineitems-targetingtypes-assignedtargetingoptions",
-  version: "2026.11.18.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3635,6 +3664,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

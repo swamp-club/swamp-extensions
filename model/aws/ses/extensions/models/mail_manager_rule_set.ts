@@ -155,7 +155,7 @@ const S3ActionSchema = z.object({
   RoleArn: z.string().min(20).max(2048).regex(
     new RegExp("^[a-zA-Z0-9:_/+=,@.#-]+$"),
   ),
-  S3Bucket: z.string().min(1).max(62).regex(new RegExp("^[a-zA-Z0-9.-]+$")),
+  S3Bucket: z.string().min(1).max(63).regex(new RegExp("^[a-zA-Z0-9.-]+$")),
   S3Prefix: z.string().min(1).max(62).regex(
     new RegExp("^[a-zA-Z0-9!_.*'()/-]+$"),
   ).optional(),
@@ -527,7 +527,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SES MailManagerRuleSet. Registered at `@swamp/aws/ses/mail-manager-rule-set`. */
 export const model = {
   type: "@swamp/aws/ses/mail-manager-rule-set",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -621,6 +621,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

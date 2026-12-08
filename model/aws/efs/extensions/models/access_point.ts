@@ -47,10 +47,10 @@ const AccessPointTagSchema = z.object({
 });
 
 const CreationInfoSchema = z.object({
-  OwnerUid: z.string().describe(
+  OwnerUid: z.string().regex(new RegExp("^[0-9]+$")).describe(
     "Specifies the POSIX user ID to apply to the RootDirectory. Accepts values from 0 to 2^32 (4294967295).",
   ),
-  OwnerGid: z.string().describe(
+  OwnerGid: z.string().regex(new RegExp("^[0-9]+$")).describe(
     "Specifies the POSIX group ID to apply to the RootDirectory. Accepts values from 0 to 2^32 (4294967295).",
   ),
   Permissions: z.string().regex(new RegExp("^[0-7]{3,4}$")).describe(
@@ -95,13 +95,13 @@ const GlobalArgsSchema = z.object({
     "The ID of the EFS file system that the access point applies to. Accepts only the ID format for input when specifying a file system, for example fs-0123456789abcedf2.",
   ).optional(),
   PosixUser: z.object({
-    Uid: z.string().describe(
+    Uid: z.string().regex(new RegExp("^[0-9]+$")).describe(
       "The POSIX user ID used for all file system operations using this access point.",
     ),
-    Gid: z.string().describe(
+    Gid: z.string().regex(new RegExp("^[0-9]+$")).describe(
       "The POSIX group ID used for all file system operations using this access point.",
     ),
-    SecondaryGids: z.array(z.string()).describe(
+    SecondaryGids: z.array(z.string().regex(new RegExp("^[0-9]+$"))).describe(
       "Secondary POSIX group IDs used for all file system operations using this access point.",
     ).optional(),
   }).describe(
@@ -154,13 +154,13 @@ const InputsSchema = z.object({
     "The ID of the EFS file system that the access point applies to. Accepts only the ID format for input when specifying a file system, for example fs-0123456789abcedf2.",
   ).optional(),
   PosixUser: z.object({
-    Uid: z.string().describe(
+    Uid: z.string().regex(new RegExp("^[0-9]+$")).describe(
       "The POSIX user ID used for all file system operations using this access point.",
     ).optional(),
-    Gid: z.string().describe(
+    Gid: z.string().regex(new RegExp("^[0-9]+$")).describe(
       "The POSIX group ID used for all file system operations using this access point.",
     ).optional(),
-    SecondaryGids: z.array(z.string()).describe(
+    SecondaryGids: z.array(z.string().regex(new RegExp("^[0-9]+$"))).describe(
       "Secondary POSIX group IDs used for all file system operations using this access point.",
     ).optional(),
   }).describe(
@@ -197,7 +197,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EFS AccessPoint. Registered at `@swamp/aws/efs/access-point`. */
 export const model = {
   type: "@swamp/aws/efs/access-point",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -271,6 +271,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

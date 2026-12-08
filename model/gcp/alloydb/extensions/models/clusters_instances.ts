@@ -320,7 +320,7 @@ const GlobalArgsSchema = z.object({
       'Preserve comments in query string for an instance. This flag is turned "off" by default.',
     ).optional(),
     queryPlansPerMinute: z.number().int().describe(
-      "Number of query execution plans captured by Insights per minute for all queries combined. The default value is 200. Any integer between 0 to 200 is considered valid.",
+      "Number of query execution plans captured by Insights per minute for all queries combined. The default value is 20. Any integer between 0 to 200 is considered valid.",
     ).optional(),
     recordApplicationTags: z.boolean().describe(
       'Record application tags for an instance. This flag is turned "off" by default.',
@@ -794,7 +794,7 @@ const InputsSchema = z.object({
       'Preserve comments in query string for an instance. This flag is turned "off" by default.',
     ).optional(),
     queryPlansPerMinute: z.number().int().describe(
-      "Number of query execution plans captured by Insights per minute for all queries combined. The default value is 200. Any integer between 0 to 200 is considered valid.",
+      "Number of query execution plans captured by Insights per minute for all queries combined. The default value is 20. Any integer between 0 to 200 is considered valid.",
     ).optional(),
     recordApplicationTags: z.boolean().describe(
       'Record application tags for an instance. This flag is turned "off" by default.',
@@ -988,7 +988,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud AlloyDB Clusters.Instances. Registered at `@swamp/gcp/alloydb/clusters-instances`. */
 export const model = {
   type: "@swamp/gcp/alloydb/clusters-instances",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1205,6 +1205,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

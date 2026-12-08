@@ -187,7 +187,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Wisdom AIPrompt. Registered at `@swamp/aws/wisdom/aiprompt`. */
 export const model = {
   type: "@swamp/aws/wisdom/aiprompt",
-  version: "2026.11.18.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -267,6 +267,11 @@ export const model = {
     {
       toVersion: "2026.11.18.1",
       description: "Added: InferenceConfiguration",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -394,7 +399,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["ApiFormat", "AssistantId", "Name", "Tags", "TemplateType", "Type"],
+          ["ApiFormat", "AssistantId", "Name", "TemplateType", "Type"],
           credentials,
         );
         const handle = await context.writeResource(

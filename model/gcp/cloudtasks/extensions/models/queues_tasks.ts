@@ -229,7 +229,7 @@ const GlobalArgsSchema = z.object({
         "HTTP request body. A request body is allowed only if the HTTP method is POST, PUT, or PATCH. It is an error to set body on a task with an incompatible HttpMethod.",
       ).optional(),
       headers: z.record(z.string(), z.string()).describe(
-        'HTTP request headers. This map contains the header field names and values. Headers can be set when the task is created. These headers represent a subset of the headers that will accompany the task\'s HTTP request. Some HTTP request headers will be ignored or replaced. A partial list of headers that will be ignored or replaced is: * Host: This will be computed by Cloud Tasks and derived from HttpRequest.url. * Content-Length: This will be computed by Cloud Tasks. * User-Agent: This will be set to `"Google-Cloud-Tasks"`. * `X-Google-*`: Google use only. * `X-AppEngine-*`: Google use only. `Content-Type` won\'t be set by Cloud Tasks. You can explicitly set `Content-Type` to a media type when the task is created. For example, `Content-Type` can be set to `"application/octet-stream"` or `"application/json"`. Headers which can have multiple values (according to RFC2616) can be specified using comma-separated values. The size of the headers must be less than 80KB.',
+        'HTTP request headers. This map contains the header field names and values. Headers can be set when the task is created. These headers represent a subset of the headers that will accompany the task\'s HTTP request. Some HTTP request headers will be ignored or replaced. A partial list of headers that will be ignored or replaced is: * Host: This will be computed by Cloud Tasks and derived from HttpRequest.url. * Content-Length: This will be computed by Cloud Tasks. * User-Agent: This will be set to `"Google-Cloud-Tasks"`. * `X-Google-*`: Google use only. * `X-AppEngine-*`: Google use only. Cloud Tasks sets task metadata headers prefixed with `X-CloudTasks-` (such as `X-CloudTasks-QueueName` and `X-CloudTasks-TaskName`) on dispatched requests. These headers are informational only: they aren\'t authenticated or stripped from incoming external requests, and any caller can set them. Don\'t use these headers for authentication or access control. To authenticate requests, configure oidc_token or oauth_token and require authentication on your target endpoint (or verify the token in your handler). For more information, see [Use HTTP target tasks with authentication tokens](https://docs.cloud.google.com/tasks/docs/creating-http-target-tasks#token). `Content-Type` won\'t be set by Cloud Tasks. You can explicitly set `Content-Type` to a media type when the task is created. For example, `Content-Type` can be set to `"application/octet-stream"` or `"application/json"`. Headers which can have multiple values (according to RFC2616) can be specified using comma-separated values. The size of the headers must be less than 80KB.',
       ).optional(),
       httpMethod: z.enum([
         "HTTP_METHOD_UNSPECIFIED",
@@ -491,7 +491,7 @@ const InputsSchema = z.object({
         "HTTP request body. A request body is allowed only if the HTTP method is POST, PUT, or PATCH. It is an error to set body on a task with an incompatible HttpMethod.",
       ).optional(),
       headers: z.record(z.string(), z.string()).describe(
-        'HTTP request headers. This map contains the header field names and values. Headers can be set when the task is created. These headers represent a subset of the headers that will accompany the task\'s HTTP request. Some HTTP request headers will be ignored or replaced. A partial list of headers that will be ignored or replaced is: * Host: This will be computed by Cloud Tasks and derived from HttpRequest.url. * Content-Length: This will be computed by Cloud Tasks. * User-Agent: This will be set to `"Google-Cloud-Tasks"`. * `X-Google-*`: Google use only. * `X-AppEngine-*`: Google use only. `Content-Type` won\'t be set by Cloud Tasks. You can explicitly set `Content-Type` to a media type when the task is created. For example, `Content-Type` can be set to `"application/octet-stream"` or `"application/json"`. Headers which can have multiple values (according to RFC2616) can be specified using comma-separated values. The size of the headers must be less than 80KB.',
+        'HTTP request headers. This map contains the header field names and values. Headers can be set when the task is created. These headers represent a subset of the headers that will accompany the task\'s HTTP request. Some HTTP request headers will be ignored or replaced. A partial list of headers that will be ignored or replaced is: * Host: This will be computed by Cloud Tasks and derived from HttpRequest.url. * Content-Length: This will be computed by Cloud Tasks. * User-Agent: This will be set to `"Google-Cloud-Tasks"`. * `X-Google-*`: Google use only. * `X-AppEngine-*`: Google use only. Cloud Tasks sets task metadata headers prefixed with `X-CloudTasks-` (such as `X-CloudTasks-QueueName` and `X-CloudTasks-TaskName`) on dispatched requests. These headers are informational only: they aren\'t authenticated or stripped from incoming external requests, and any caller can set them. Don\'t use these headers for authentication or access control. To authenticate requests, configure oidc_token or oauth_token and require authentication on your target endpoint (or verify the token in your handler). For more information, see [Use HTTP target tasks with authentication tokens](https://docs.cloud.google.com/tasks/docs/creating-http-target-tasks#token). `Content-Type` won\'t be set by Cloud Tasks. You can explicitly set `Content-Type` to a media type when the task is created. For example, `Content-Type` can be set to `"application/octet-stream"` or `"application/json"`. Headers which can have multiple values (according to RFC2616) can be specified using comma-separated values. The size of the headers must be less than 80KB.',
       ).optional(),
       httpMethod: z.enum([
         "HTTP_METHOD_UNSPECIFIED",
@@ -618,7 +618,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Tasks Queues.Tasks. Registered at `@swamp/gcp/cloudtasks/queues-tasks`. */
 export const model = {
   type: "@swamp/gcp/cloudtasks/queues-tasks",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -775,6 +775,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -53,7 +53,9 @@ const GlobalArgsSchema = z.object({
   PolicyDocument: z.record(z.string(), z.unknown()).describe(
     "The policy document you want to add to your LAM resource. This is formatted as a JSON string. For more information, see [Working with resource-based policies in](https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html) in the *Developer Guide*.",
   ).optional(),
-  ResourceArn: z.string().min(12).max(1024),
+  ResourceArn: z.string().min(12).max(1024).describe(
+    "The Amazon Resource Name (ARN) of the LAM resource you want to add the policy to. You can specify one of the following resource types: *event function* – A qualified or unqualified event function ARN. Pattern: ^(arn:(aws[a-zA-Z-]*)?:lambda:)?([a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?$ *web function* – A web function ARN. Web function ARNs don't have a qualified form. Pattern: ^(?:arn:(?:aws[a-zA-Z-]*)?:lambda:)?(?:[a-z]{2}(?:(?:-gov)|(?:-iso(?:[a-z]?)))?-[a-z]+-\\d{1}:)?(?:\\d{12}:)?web-function/[a-zA-Z0-9-_]+$ The value must be a complete ARN, and the operation does not accept wildcard characters.",
+  ),
 });
 
 const StateSchema = z.object({
@@ -71,7 +73,9 @@ const InputsSchema = z.object({
   PolicyDocument: z.record(z.string(), z.unknown()).describe(
     "The policy document you want to add to your LAM resource. This is formatted as a JSON string. For more information, see [Working with resource-based policies in](https://docs.aws.amazon.com/lambda/latest/dg/access-control-resource-based.html) in the *Developer Guide*.",
   ).optional(),
-  ResourceArn: z.string().min(12).max(1024).optional(),
+  ResourceArn: z.string().min(12).max(1024).describe(
+    "The Amazon Resource Name (ARN) of the LAM resource you want to add the policy to. You can specify one of the following resource types: *event function* – A qualified or unqualified event function ARN. Pattern: ^(arn:(aws[a-zA-Z-]*)?:lambda:)?([a-z]{2}((-gov)|(-iso([a-z]?)))?-[a-z]+-\\d{1}:)?(\\d{12}:)?(function:)?([a-zA-Z0-9-_]+)(:(\\$LATEST(\\.PUBLISHED)?|[a-zA-Z0-9-_]+))?$ *web function* – A web function ARN. Web function ARNs don't have a qualified form. Pattern: ^(?:arn:(?:aws[a-zA-Z-]*)?:lambda:)?(?:[a-z]{2}(?:(?:-gov)|(?:-iso(?:[a-z]?)))?-[a-z]+-\\d{1}:)?(?:\\d{12}:)?web-function/[a-zA-Z0-9-_]+$ The value must be a complete ARN, and the operation does not accept wildcard characters.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -93,7 +97,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda ResourcePolicy. Registered at `@swamp/aws/lambda/resource-policy`. */
 export const model = {
   type: "@swamp/aws/lambda/resource-policy",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.08.28.1",
@@ -127,6 +131,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

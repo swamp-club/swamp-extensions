@@ -291,7 +291,7 @@ const GlobalArgsSchema = z.object({
       "AUDIT",
       "ENFORCE",
     ]).describe(
-      "The reCAPTCHA config for email/password provider, containing the enforcement status. The email/password provider contains all email related user flows protected by reCAPTCHA.",
+      "The reCAPTCHA config for email/password provider, containing the enforcement status. The email/password provider contains all email related user flows protected by reCAPTCHA. Supports `OFF`, `AUDIT`, and `ENFORCE`.",
     ).optional(),
     managedRules: z.array(z.object({
       action: z.enum(["RECAPTCHA_ACTION_UNSPECIFIED", "BLOCK"]).describe(
@@ -309,7 +309,7 @@ const GlobalArgsSchema = z.object({
       "AUDIT",
       "ENFORCE",
     ]).describe(
-      "The reCAPTCHA config for phone provider, containing the enforcement status. The phone provider contains all SMS related user flows protected by reCAPTCHA.",
+      "The reCAPTCHA config for phone provider, containing the enforcement status. The phone provider contains all SMS related user flows protected by reCAPTCHA. Supports `OFF` and `ENFORCE`.",
     ).optional(),
     recaptchaKeys: z.array(z.object({
       key: z.string().describe(
@@ -326,16 +326,16 @@ const GlobalArgsSchema = z.object({
         "The start score (inclusive) for an action. Must be a value between 0.0 and 1.0, at 11 discrete values; e.g. 0, 0.1, 0.2, 0.3,... 0.9, 1.0. A score of 0.0 indicates the safest request (likely legitimate), whereas 1.0 indicates the riskiest request (likely toll fraud). See https://cloud.google.com/recaptcha-enterprise/docs/sms-fraud-detection#create-assessment-sms.",
       ).optional(),
     })).describe(
-      "The managed rules for the authentication action based on reCAPTCHA toll fraud risk scores. Toll fraud managed rules will only take effect when the phone_enforcement_state is AUDIT or ENFORCE and use_sms_toll_fraud_protection is true.",
+      "The managed rules for the authentication action based on reCAPTCHA toll fraud risk scores. Toll fraud managed rules will only take effect when the phone_enforcement_state is ENFORCE and use_sms_toll_fraud_protection is true.",
     ).optional(),
     useAccountDefender: z.boolean().describe(
       "Whether to use the account defender for reCAPTCHA assessment. Defaults to `false`.",
     ).optional(),
     useSmsBotScore: z.boolean().describe(
-      "Whether to use the rCE bot score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is AUDIT or ENFORCE.",
+      "Whether to use the rCE bot score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is ENFORCE.",
     ).optional(),
     useSmsTollFraudProtection: z.boolean().describe(
-      "Whether to use the rCE sms toll fraud protection risk score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is AUDIT or ENFORCE.",
+      "Whether to use the rCE sms toll fraud protection risk score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is ENFORCE.",
     ).optional(),
   }).describe("The tenant-level reCAPTCHA config.").optional(),
   smsRegionConfig: z.object({
@@ -612,7 +612,7 @@ const InputsSchema = z.object({
       "AUDIT",
       "ENFORCE",
     ]).describe(
-      "The reCAPTCHA config for email/password provider, containing the enforcement status. The email/password provider contains all email related user flows protected by reCAPTCHA.",
+      "The reCAPTCHA config for email/password provider, containing the enforcement status. The email/password provider contains all email related user flows protected by reCAPTCHA. Supports `OFF`, `AUDIT`, and `ENFORCE`.",
     ).optional(),
     managedRules: z.array(z.object({
       action: z.enum(["RECAPTCHA_ACTION_UNSPECIFIED", "BLOCK"]).describe(
@@ -630,7 +630,7 @@ const InputsSchema = z.object({
       "AUDIT",
       "ENFORCE",
     ]).describe(
-      "The reCAPTCHA config for phone provider, containing the enforcement status. The phone provider contains all SMS related user flows protected by reCAPTCHA.",
+      "The reCAPTCHA config for phone provider, containing the enforcement status. The phone provider contains all SMS related user flows protected by reCAPTCHA. Supports `OFF` and `ENFORCE`.",
     ).optional(),
     recaptchaKeys: z.array(z.object({
       key: z.string().describe(
@@ -647,16 +647,16 @@ const InputsSchema = z.object({
         "The start score (inclusive) for an action. Must be a value between 0.0 and 1.0, at 11 discrete values; e.g. 0, 0.1, 0.2, 0.3,... 0.9, 1.0. A score of 0.0 indicates the safest request (likely legitimate), whereas 1.0 indicates the riskiest request (likely toll fraud). See https://cloud.google.com/recaptcha-enterprise/docs/sms-fraud-detection#create-assessment-sms.",
       ).optional(),
     })).describe(
-      "The managed rules for the authentication action based on reCAPTCHA toll fraud risk scores. Toll fraud managed rules will only take effect when the phone_enforcement_state is AUDIT or ENFORCE and use_sms_toll_fraud_protection is true.",
+      "The managed rules for the authentication action based on reCAPTCHA toll fraud risk scores. Toll fraud managed rules will only take effect when the phone_enforcement_state is ENFORCE and use_sms_toll_fraud_protection is true.",
     ).optional(),
     useAccountDefender: z.boolean().describe(
       "Whether to use the account defender for reCAPTCHA assessment. Defaults to `false`.",
     ).optional(),
     useSmsBotScore: z.boolean().describe(
-      "Whether to use the rCE bot score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is AUDIT or ENFORCE.",
+      "Whether to use the rCE bot score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is ENFORCE.",
     ).optional(),
     useSmsTollFraudProtection: z.boolean().describe(
-      "Whether to use the rCE sms toll fraud protection risk score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is AUDIT or ENFORCE.",
+      "Whether to use the rCE sms toll fraud protection risk score for reCAPTCHA phone provider. Can only be true when the phone_enforcement_state is ENFORCE.",
     ).optional(),
   }).describe("The tenant-level reCAPTCHA config.").optional(),
   smsRegionConfig: z.object({
@@ -711,7 +711,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity Toolkit Tenants. Registered at `@swamp/gcp/identitytoolkit/tenants`. */
 export const model = {
   type: "@swamp/gcp/identitytoolkit/tenants",
-  version: "2026.11.13.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.06.07.1",
@@ -793,6 +793,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

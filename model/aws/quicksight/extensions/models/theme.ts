@@ -211,7 +211,7 @@ const TypographySchema = z.object({
 
 const ResourcePermissionSchema = z.object({
   Principal: z.string().min(1).max(256).describe(
-    "The Amazon Resource Name (ARN) of the principal. This can be one of the following:   The ARN of an Amazon Quick user or group associated with a data source or dataset. (This is common.)   The ARN of an Amazon Quick user, group, or namespace associated with an analysis, dashboard, template, or theme. (This is common.)   The ARN of an Amazon Web Services account root: This is an IAM ARN rather than a QuickSight ARN. Use this option only to share resources (templates) across Amazon Web Services accounts. (This is less common.)",
+    "The Amazon Resource Name (ARN) of the principal. This can be one of the following:   The ARN of an Quick user or group associated with a data source or dataset. (This is common.)   The ARN of an Quick user, group, or namespace associated with an analysis, dashboard, template, or theme. (This is common.)   The ARN of an Amazon Web Services account root: This is an IAM ARN rather than a QuickSight ARN. Use this option only to share resources (templates) across Amazon Web Services accounts. (This is less common.)",
   ),
   Actions: z.array(z.string()).describe(
     "The IAM action to grant or revoke permissions on.",
@@ -228,7 +228,7 @@ const ThemeConfigurationSchema = z.object({
     "The theme colors that are used for data colors in charts. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5.",
   ).optional(),
   UIColorPalette: UIColorPaletteSchema.describe(
-    "The theme colors that apply to UI and to charts, excluding data colors. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5. For more information, see Using Themes in Amazon Quick in the Amazon Quick User Guide.",
+    "The theme colors that apply to UI and to charts, excluding data colors. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5. For more information, see Using Themes in Quick in the Quick User Guide.",
   ).optional(),
   Sheet: SheetStyleSchema.describe("The theme display options for sheets.")
     .optional(),
@@ -394,7 +394,7 @@ const GlobalArgsSchema = z.object({
       "The theme colors that are used for data colors in charts. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5.",
     ).optional(),
     UIColorPalette: UIColorPaletteSchema.describe(
-      "The theme colors that apply to UI and to charts, excluding data colors. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5. For more information, see Using Themes in Amazon Quick in the Amazon Quick User Guide.",
+      "The theme colors that apply to UI and to charts, excluding data colors. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5. For more information, see Using Themes in Quick in the Quick User Guide.",
     ).optional(),
     Sheet: SheetStyleSchema.describe("The theme display options for sheets.")
       .optional(),
@@ -418,7 +418,7 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     BaseThemeId: z.string().min(1).max(512).regex(new RegExp("^[\\w\\-]+$"))
       .describe(
-        "The Amazon Quick-defined ID of the theme that a custom theme inherits from. All themes initially inherit from a default Quick theme.",
+        "The Quick-defined ID of the theme that a custom theme inherits from. All themes initially inherit from a default Quick theme.",
       ).optional(),
     CreatedTime: z.string().describe(
       "The date and time that this theme version was created.",
@@ -490,7 +490,7 @@ const InputsSchema = z.object({
       "The theme colors that are used for data colors in charts. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5.",
     ).optional(),
     UIColorPalette: UIColorPaletteSchema.describe(
-      "The theme colors that apply to UI and to charts, excluding data colors. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5. For more information, see Using Themes in Amazon Quick in the Amazon Quick User Guide.",
+      "The theme colors that apply to UI and to charts, excluding data colors. The colors description is a hexadecimal color code that consists of six alphanumerical characters, prefixed with #, for example #37BFF5. For more information, see Using Themes in Quick in the Quick User Guide.",
     ).optional(),
     Sheet: SheetStyleSchema.describe("The theme display options for sheets.")
       .optional(),
@@ -514,7 +514,7 @@ const InputsSchema = z.object({
     ).optional(),
     BaseThemeId: z.string().min(1).max(512).regex(new RegExp("^[\\w\\-]+$"))
       .describe(
-        "The Amazon Quick-defined ID of the theme that a custom theme inherits from. All themes initially inherit from a default Quick theme.",
+        "The Quick-defined ID of the theme that a custom theme inherits from. All themes initially inherit from a default Quick theme.",
       ).optional(),
     CreatedTime: z.string().describe(
       "The date and time that this theme version was created.",
@@ -558,7 +558,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for QuickSight Theme. Registered at `@swamp/aws/quicksight/theme`. */
 export const model = {
   type: "@swamp/aws/quicksight/theme",
-  version: "2026.11.08.2",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -637,6 +637,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/cloudflare/gateway"
-version: "2026.11.21.1"
+version: "2026.12.08.1"
 license: "AGPL-3.0-or-later"
 description: "Cloudflare gateway infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,13 +11,14 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: certificates
+  - Added: profiles
   - Updated: rules
 models:
   - certificates.ts
   - lists.ts
   - locations.ts
   - pacfiles.ts
+  - profiles.ts
   - proxy_endpoints.ts
   - rules.ts
 additionalFiles:

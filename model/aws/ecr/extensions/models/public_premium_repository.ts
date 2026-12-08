@@ -70,28 +70,28 @@ const GlobalArgsSchema = z.object({
       "^(?=.{2,205}$)[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*$",
     ),
   ).describe(
-    "The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.",
+    "The name to use for the premium repository. You can specify the name on its own (for example nginx-web-app) or prepend a namespace to group the repository into a category (for example project-a/nginx-web-app). You can give a premium repository the same name as a free repository in the same registry.",
   ),
   MarketplaceProducts: z.array(
     z.string().min(1).max(255).regex(new RegExp("^[A-Za-z0-9_-]+$")),
   ).describe(
-    "The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.",
+    "The list of AWS Marketplace product IDs for the premium repository. You can specify from one to five product IDs. Your account must own each product, and each product must have an Amazon ECR Public Premium delivery option. You can't specify the same product ID more than once. You can remove a product only while the repository is in the DRAFT state. After the repository leaves the DRAFT state, you can only add products.",
   ).optional(),
   State: z.enum(["DRAFT", "AVAILABLE", "HIDDEN"]).describe(
-    "The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.",
+    "The state of the premium repository. A premium repository in the DRAFT state is only accessible to you. In the AVAILABLE state, entitled buyers can pull from the repository, and it's listed in the Amazon ECR Public Gallery when at least one of its AWS Marketplace products is public. In the HIDDEN state, the repository isn't listed in the Amazon ECR Public Gallery, but buyers with an active entitlement can still pull from it. A repository can move from DRAFT to AVAILABLE, and between AVAILABLE and HIDDEN. It can't return to DRAFT. If you don't specify a state, the repository is created in DRAFT. You can't create a repository in the HIDDEN state. If you remove State from your template, the state doesn't change.",
   ).optional(),
   RepositoryPolicyText: z.record(z.string(), z.unknown()).describe(
-    "The JSON repository policy text to apply to the premium repository. The policy controls access for the publisher's principals. It doesn't control which buyers can pull images; their AWS Marketplace entitlements do. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-policy-examples.html in the Amazon ECR Public User Guide.",
+    "The JSON repository policy text to apply to the premium repository. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-policies.html in the Amazon ECR Public User Guide.",
   ).optional(),
   RepositoryCatalogData: z.object({
     RepositoryDescription: z.string().max(1024).describe(
-      "The description of the premium repository.",
+      "A short description of the contents of the repository. This text appears in both the image details and also when searching for repositories on the Amazon ECR Public Gallery.",
     ).optional(),
     Architectures: z.array(z.string().min(1).max(50)).describe(
-      "Select the system architectures that the images in your repository are compatible with.",
+      "The system architectures that the images in the repository are compatible with. On the Amazon ECR Public Gallery, the following supported architectures appear as badges on the repository and are used as search filters: ARM, ARM 64, x86, and x86-64. If you add an unsupported architecture, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.",
     ).optional(),
     OperatingSystems: z.array(z.string().min(1).max(50)).describe(
-      "Select the operating systems that the images in your repository are compatible with.",
+      "The operating systems that the images in the repository are compatible with. On the Amazon ECR Public Gallery, the following supported operating systems appear as badges on the repository and are used as search filters: Linux and Windows. If you add an unsupported operating system, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.",
     ).optional(),
     Categories: z.array(
       z.enum([
@@ -108,19 +108,19 @@ const GlobalArgsSchema = z.object({
         "STREAMING",
       ]),
     ).describe(
-      "Select up to three categories that describe the images in your repository. Categories help buyers find the repository in the Amazon ECR Public Gallery.",
+      "The categories that the repository belongs to in the Amazon ECR Public Gallery. You can specify up to three categories, and each category can only be specified once.",
     ).optional(),
     AboutText: z.string().max(25600).describe(
-      "Provide a detailed description of the repository. Identify what is included in the repository, any licensing details, or other relevant information.",
+      "A detailed description of the contents of the repository. It's publicly visible in the Amazon ECR Public Gallery. The text must be in markdown format.",
     ).optional(),
     UsageText: z.string().max(25600).describe(
-      "Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.",
+      "Detailed information about how to use the contents of the repository. It's publicly visible in the Amazon ECR Public Gallery. The usage text provides context, support information, and additional usage details for users of the repository. The text must be in markdown format.",
     ).optional(),
   }).describe(
-    "The details about the premium repository that are displayed in the Amazon ECR Public Gallery.",
+    "The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery. A premium repository is listed in the Amazon ECR Public Gallery when it's AVAILABLE and at least one of its AWS Marketplace products is public. This resource doesn't manage the repository logo.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
-    "An array of key-value pairs to apply to this resource.",
+    "The metadata that you apply to the premium repository to help categorize and organize your repositories. Each tag consists of a key and a value. You define both of them.",
   ).optional(),
 });
 
@@ -155,28 +155,28 @@ const InputsSchema = z.object({
       "^(?=.{2,205}$)[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*(/[a-z0-9]+((\\.|_|__|-+)[a-z0-9]+)*)*$",
     ),
   ).describe(
-    "The name to use for the premium repository. The repository name may be specified on its own (such as nginx-web-app) or it can be prepended with a namespace to group the repository into a category (such as project-a/nginx-web-app). You can't change the name after the repository is created.",
+    "The name to use for the premium repository. You can specify the name on its own (for example nginx-web-app) or prepend a namespace to group the repository into a category (for example project-a/nginx-web-app). You can give a premium repository the same name as a free repository in the same registry.",
   ).optional(),
   MarketplaceProducts: z.array(
     z.string().min(1).max(255).regex(new RegExp("^[A-Za-z0-9_-]+$")),
   ).describe(
-    "The IDs of the AWS Marketplace products that grant access to the premium repository. Buyers entitled to any of these products can pull from the repository. You must own each product as an AWS Marketplace seller.",
+    "The list of AWS Marketplace product IDs for the premium repository. You can specify from one to five product IDs. Your account must own each product, and each product must have an Amazon ECR Public Premium delivery option. You can't specify the same product ID more than once. You can remove a product only while the repository is in the DRAFT state. After the repository leaves the DRAFT state, you can only add products.",
   ).optional(),
   State: z.enum(["DRAFT", "AVAILABLE", "HIDDEN"]).describe(
-    "The state of the premium repository. In DRAFT, only the publisher can access the repository. In AVAILABLE, entitled buyers can pull from the repository and it can appear in the Amazon ECR Public Gallery. In HIDDEN, entitled buyers can still pull but the repository doesn't appear in the Gallery. You can create a repository in DRAFT or AVAILABLE, but not HIDDEN. If you don't specify a state, the repository is created in DRAFT. You can change DRAFT to AVAILABLE, and AVAILABLE to or from HIDDEN. You can't change the state back to DRAFT.",
+    "The state of the premium repository. A premium repository in the DRAFT state is only accessible to you. In the AVAILABLE state, entitled buyers can pull from the repository, and it's listed in the Amazon ECR Public Gallery when at least one of its AWS Marketplace products is public. In the HIDDEN state, the repository isn't listed in the Amazon ECR Public Gallery, but buyers with an active entitlement can still pull from it. A repository can move from DRAFT to AVAILABLE, and between AVAILABLE and HIDDEN. It can't return to DRAFT. If you don't specify a state, the repository is created in DRAFT. You can't create a repository in the HIDDEN state. If you remove State from your template, the state doesn't change.",
   ).optional(),
   RepositoryPolicyText: z.record(z.string(), z.unknown()).describe(
-    "The JSON repository policy text to apply to the premium repository. The policy controls access for the publisher's principals. It doesn't control which buyers can pull images; their AWS Marketplace entitlements do. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-policy-examples.html in the Amazon ECR Public User Guide.",
+    "The JSON repository policy text to apply to the premium repository. For more information, see https://docs.aws.amazon.com/AmazonECR/latest/public/public-repository-policies.html in the Amazon ECR Public User Guide.",
   ).optional(),
   RepositoryCatalogData: z.object({
     RepositoryDescription: z.string().max(1024).describe(
-      "The description of the premium repository.",
+      "A short description of the contents of the repository. This text appears in both the image details and also when searching for repositories on the Amazon ECR Public Gallery.",
     ).optional(),
     Architectures: z.array(z.string().min(1).max(50)).describe(
-      "Select the system architectures that the images in your repository are compatible with.",
+      "The system architectures that the images in the repository are compatible with. On the Amazon ECR Public Gallery, the following supported architectures appear as badges on the repository and are used as search filters: ARM, ARM 64, x86, and x86-64. If you add an unsupported architecture, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.",
     ).optional(),
     OperatingSystems: z.array(z.string().min(1).max(50)).describe(
-      "Select the operating systems that the images in your repository are compatible with.",
+      "The operating systems that the images in the repository are compatible with. On the Amazon ECR Public Gallery, the following supported operating systems appear as badges on the repository and are used as search filters: Linux and Windows. If you add an unsupported operating system, it's associated with the repository and can be retrieved using the API but isn't discoverable in the Amazon ECR Public Gallery.",
     ).optional(),
     Categories: z.array(
       z.enum([
@@ -193,19 +193,19 @@ const InputsSchema = z.object({
         "STREAMING",
       ]),
     ).describe(
-      "Select up to three categories that describe the images in your repository. Categories help buyers find the repository in the Amazon ECR Public Gallery.",
+      "The categories that the repository belongs to in the Amazon ECR Public Gallery. You can specify up to three categories, and each category can only be specified once.",
     ).optional(),
     AboutText: z.string().max(25600).describe(
-      "Provide a detailed description of the repository. Identify what is included in the repository, any licensing details, or other relevant information.",
+      "A detailed description of the contents of the repository. It's publicly visible in the Amazon ECR Public Gallery. The text must be in markdown format.",
     ).optional(),
     UsageText: z.string().max(25600).describe(
-      "Provide detailed information about how to use the images in the repository. This provides context, support information, and additional usage details for users of the repository.",
+      "Detailed information about how to use the contents of the repository. It's publicly visible in the Amazon ECR Public Gallery. The usage text provides context, support information, and additional usage details for users of the repository. The text must be in markdown format.",
     ).optional(),
   }).describe(
-    "The details about the premium repository that are displayed in the Amazon ECR Public Gallery.",
+    "The details about the premium repository that are publicly visible in the Amazon ECR Public Gallery. A premium repository is listed in the Amazon ECR Public Gallery when it's AVAILABLE and at least one of its AWS Marketplace products is public. This resource doesn't manage the repository logo.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
-    "An array of key-value pairs to apply to this resource.",
+    "The metadata that you apply to the premium repository to help categorize and organize your repositories. Each tag consists of a key and a value. You define both of them.",
   ).optional(),
 });
 
@@ -228,7 +228,14 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECR PublicPremiumRepository. Registered at `@swamp/aws/ecr/public-premium-repository`. */
 export const model = {
   type: "@swamp/aws/ecr/public-premium-repository",
-  version: "2026.11.30.1",
+  version: "2026.12.08.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

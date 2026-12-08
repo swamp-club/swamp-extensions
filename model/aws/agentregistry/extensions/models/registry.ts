@@ -211,8 +211,8 @@ const GlobalArgsSchema = z.object({
   Name: z.string().min(1).max(64).regex(
     new RegExp("^[a-zA-Z0-9][a-zA-Z0-9_\\-\\.\\/]*$"),
   ).describe("The name of the registry.").optional(),
-  AutoDetectionScope: z.enum(["ORGANIZATION"]).describe(
-    "The source from which resources are detected. ORGANIZATION sources resources from all member accounts of an AWS Organization.",
+  AutoDetectionScope: z.enum(["ORGANIZATION", "ACCOUNT"]).describe(
+    "The source from which resources are detected. ORGANIZATION sources resources from the management account and all member accounts of an AWS Organization. ACCOUNT sources resources from only the AWS account that owns the registry, and doesn't require an organization. An account can have one ACCOUNT-scoped registry per Region, including one with auto-detection disabled, so replacing it requires deleting the existing registry first. The scope can't be changed after it is set.",
   ).optional(),
   Tags: z.array(TagSchema).describe("Tags to assign to the registry.")
     .optional(),
@@ -300,8 +300,8 @@ const InputsSchema = z.object({
   Name: z.string().min(1).max(64).regex(
     new RegExp("^[a-zA-Z0-9][a-zA-Z0-9_\\-\\.\\/]*$"),
   ).describe("The name of the registry.").optional(),
-  AutoDetectionScope: z.enum(["ORGANIZATION"]).describe(
-    "The source from which resources are detected. ORGANIZATION sources resources from all member accounts of an AWS Organization.",
+  AutoDetectionScope: z.enum(["ORGANIZATION", "ACCOUNT"]).describe(
+    "The source from which resources are detected. ORGANIZATION sources resources from the management account and all member accounts of an AWS Organization. ACCOUNT sources resources from only the AWS account that owns the registry, and doesn't require an organization. An account can have one ACCOUNT-scoped registry per Region, including one with auto-detection disabled, so replacing it requires deleting the existing registry first. The scope can't be changed after it is set.",
   ).optional(),
   Tags: z.array(TagSchema).describe("Tags to assign to the registry.")
     .optional(),
@@ -326,7 +326,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AgentRegistry Registry. Registered at `@swamp/aws/agentregistry/registry`. */
 export const model = {
   type: "@swamp/aws/agentregistry/registry",
-  version: "2026.11.10.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.10.03.1",
@@ -356,6 +356,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

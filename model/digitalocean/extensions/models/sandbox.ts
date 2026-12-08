@@ -47,7 +47,7 @@ const GlobalArgsSchema = z.object({
     "Environment variables for the sandbox. The values are secrets.",
   ).optional(),
   restore_from_snapshot_id: z.string().describe(
-    "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
+    "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `template` and `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
   ).optional(),
   network: z.object({
     allow_hosts: z.array(z.string()).optional(),
@@ -59,6 +59,9 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   workspace_id: z.string().describe(
     "The ID of a persistent workspace to attach to the sandbox. The workspace must be `WORKSPACE_STATE_AVAILABLE`. Create one with `POST /v2/sandboxes/workspaces`.",
+  ).optional(),
+  ingress_ports: z.array(z.number().int().min(1024).max(65535)).describe(
+    "Optional. Guest ports the sandbox may publish as preview URLs (see `GET /v2/sandboxes/{sandbox_id}/ingress`). Empty or omitted takes the default preview ports (8642, 8080, 9090, 8000, 9000); a non-empty list replaces them. At most 5, each 1024–65535, no duplicates. Ports the platform uses inside the sandbox (4317, 4318, 8443, 9100, 9101, 9119, 18000, 49983, 50051) are refused. Fixed for the life of the sandbox. The `openhands` template publishes none.",
   ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -89,13 +92,14 @@ const InputsSchema = z.object({
     subnet_uuid: z.string().optional(),
   }).optional(),
   workspace_id: z.string().optional(),
+  ingress_ports: z.array(z.number().int().min(1024).max(65535)).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.12.07.1",
+  version: "2026.12.08.1",
   upgrades: [
     {
       toVersion: "2026.12.03.1",
@@ -105,6 +109,11 @@ export const model = {
     {
       toVersion: "2026.12.07.1",
       description: "Added: workspace_id",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.08.1",
+      description: "Added: ingress_ports",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -148,6 +157,7 @@ export const model = {
         }
         if (g.network !== undefined) body.network = g.network;
         if (g.workspace_id !== undefined) body.workspace_id = g.workspace_id;
+        if (g.ingress_ports !== undefined) body.ingress_ports = g.ingress_ports;
         const result = await create(
           "/v2/sandboxes",
           body,
