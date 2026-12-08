@@ -37,6 +37,12 @@ const DEFAULT_RETRY_INTERVAL_MS = 1_000;
 const DEFAULT_MAX_WAIT_MS = 60_000;
 const DEFAULT_MAX_RETRY_INTERVAL_MS = 8_000;
 const DEFAULT_LOCK_KEY = ".datastore.lock";
+
+/** the longest a retained lock may keep others out; finish or revert ends it sooner */
+export const MAX_RETAIN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** a retain re-reads and re-writes this many times against our own heartbeat's writes */
+const RETAIN_ATTEMPTS = 3;
 /**
  * How far ahead of the TTL a holder concedes, at most. Absorbs a late timer
  * on a busy event loop; the deadline itself is already conservative because
@@ -371,6 +377,58 @@ export class GcsLock implements DistributedLock {
           span.end();
         }
       },
+    );
+  }
+
+  /**
+   * Hands the hold to its nonce: re-writes the lock with `ttlMs` in its body,
+   * fenced on the lock's own version, and stops the heartbeat. The lock then
+   * keeps every other holder out after this process exits, until
+   * `forceRelease(nonce)` or the TTL; `release()` no longer removes it. On a
+   * throw the hold is given up and the lock lapses at its current TTL.
+   */
+  async retain(ttlMs: number): Promise<void> {
+    if (!Number.isFinite(ttlMs) || ttlMs <= 0 || ttlMs > MAX_RETAIN_TTL_MS) {
+      throw new Error(
+        `Lock ${this.lockKey} cannot be retained for ${ttlMs}ms: the limit is ${MAX_RETAIN_TTL_MS}ms`,
+      );
+    }
+    const nonce = this.nonce;
+    if (!this.held || !nonce || this.releasing) {
+      throw new Error(
+        `Lock ${this.lockKey} is not held, so it cannot be retained`,
+      );
+    }
+    // From here no heartbeat tick writes: one already past its read is fenced
+    // on a generation this retain replaces, or replaces it and is read again below.
+    this.held = false;
+    this.nonce = undefined;
+    this.generation = undefined;
+    this.stopHeartbeat();
+    for (let attempt = 0; attempt < RETAIN_ATTEMPTS; attempt++) {
+      const current = await this.readLockWithGeneration();
+      if (!current || current.info.nonce !== nonce) {
+        throw new Error(
+          `Lock ${this.lockKey} is no longer this holder's, so it was not retained`,
+        );
+      }
+      if (current.generation === undefined) {
+        throw new Error(
+          `Lock ${this.lockKey} cannot be retained: the read returned no generation to fence the write on`,
+        );
+      }
+      const body = encodeLockInfo(
+        buildLockInfo(ttlMs, nonce, this.holderContext),
+      );
+      if (
+        await this.gcs.putObjectCas(this.lockKey, body, current.generation) !==
+          null
+      ) {
+        return;
+      }
+    }
+    throw new Error(
+      `Lock ${this.lockKey} kept changing while it was retained, so it was not`,
     );
   }
 

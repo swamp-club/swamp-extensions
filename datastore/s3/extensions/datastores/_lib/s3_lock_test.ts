@@ -15,7 +15,7 @@
 
 import { assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { assertLockConformance } from "@swamp-club/swamp-testing";
-import { LockTimeoutError, S3Lock } from "./s3_lock.ts";
+import { LockTimeoutError, MAX_RETAIN_TTL_MS, S3Lock } from "./s3_lock.ts";
 import { IfMatchUnsupportedError, S3OperationError } from "./s3_client.ts";
 import type { S3Client } from "./s3_client.ts";
 import { withS3Emulator } from "./s3_emulator_test_util.ts";
@@ -68,6 +68,10 @@ interface MockControls {
   afterGet?: () => void;
   /** Delay before a `putObjectIfMatch` write commits, as on a slow link. */
   putLatencyMs?: number;
+  /** The next `putObjectIfMatch` commits, then answers only once released. */
+  holdNextPutAnswer?: { promise: Promise<void>; release: () => void };
+  /** `putObjectIfMatch` writes that have committed. */
+  committedPuts: number;
 }
 
 /**
@@ -93,6 +97,7 @@ function createMockS3Client(): S3Client & MockControls {
     writes: 0,
     peakConcurrentGets: 0,
     putIfMatchConflict: false,
+    committedPuts: 0,
 
     putObject(key: string, body: Uint8Array): Promise<void> {
       mock.writes++;
@@ -120,7 +125,14 @@ function createMockS3Client(): S3Client & MockControls {
       if (etag === null ? storage.has(key) : current !== etag) return null;
       mock.writes++;
       write(key, body);
-      return { etag: etags.get(key) };
+      mock.committedPuts++;
+      const written = etags.get(key);
+      const held = mock.holdNextPutAnswer;
+      if (held) {
+        mock.holdNextPutAnswer = undefined;
+        await held.promise;
+      }
+      return { etag: written };
     },
 
     async getObject(
@@ -1352,4 +1364,99 @@ Deno.test("S3Lock: the hold ends before contenders may steal, despite slow write
     `the holder conceded ${lostAt - (lastCommit + 600)}ms after a contender ` +
       `was entitled to steal`,
   );
+});
+
+// --- swamp-club #5512: retain -------------------------------------------------
+
+Deno.test({
+  name:
+    "S3Lock.retain: the lock outlives its heartbeat and its old TTL, release leaves it, and only forceRelease by its nonce frees it (swamp-club #5512)",
+  sanitizeResources: false,
+  fn: () =>
+    withS3Emulator({}, async (s3) => {
+      const ttlMs = 400;
+      const lock = new S3Lock(s3, { ttlMs });
+      await lock.acquire();
+      const nonce = (await lock.inspect())!.nonce!;
+      await lock.retain(60_000);
+      const retained = (await lock.inspect())!;
+      assertEquals(retained.nonce, nonce);
+      assertEquals(retained.ttlMs, 60_000);
+      // three of the old TTLs, with no heartbeat running
+      await new Promise((resolve) => setTimeout(resolve, ttlMs * 3));
+      await lock.release();
+      const waiter = new S3Lock(s3, {
+        ttlMs,
+        maxWaitMs: 800,
+        retryIntervalMs: 50,
+      });
+      await assertRejects(() => waiter.acquire(), LockTimeoutError);
+      assertEquals((await lock.inspect())?.nonce, nonce);
+      assertEquals(await waiter.forceRelease("another"), false);
+      assertEquals(await waiter.forceRelease(nonce), true);
+      await waiter.acquire();
+      await waiter.release();
+    }),
+});
+
+Deno.test({
+  name:
+    "S3Lock.retain: refuses a TTL past the bound or a lock it does not hold, and never re-writes another holder's lock (swamp-club #5512)",
+  sanitizeResources: false,
+  fn: () =>
+    withS3Emulator({}, async (s3) => {
+      const lock = new S3Lock(s3, { ttlMs: 400 });
+      await assertRejects(() => lock.retain(1_000), Error, "not held");
+      await lock.acquire();
+      await assertRejects(
+        () => lock.retain(MAX_RETAIN_TTL_MS + 1),
+        Error,
+        "the limit",
+      );
+      // another holder took the lock between this holder's checks
+      const other: LockInfo = {
+        holder: "other@host",
+        hostname: "host",
+        pid: 1,
+        acquiredAt: new Date().toISOString(),
+        ttlMs: 400,
+        nonce: "theirs",
+      };
+      await s3.putObject(
+        ".datastore.lock",
+        new TextEncoder().encode(JSON.stringify(other)),
+      );
+      await assertRejects(() => lock.retain(60_000), Error, "no longer");
+      const left = (await lock.inspect())!;
+      assertEquals(left.nonce, "theirs");
+      assertEquals(left.ttlMs, 400);
+      await lock.release();
+    }),
+});
+
+Deno.test("S3Lock.retain: a heartbeat write already committed but not yet answered never deletes the retained lock, even after release (swamp-club #5512)", async () => {
+  const s3 = createMockS3Client();
+  const lock = new S3Lock(s3, { ttlMs: 300 });
+  await lock.acquire();
+  try {
+    let release = () => {};
+    const promise = new Promise<void>((resolve) => release = resolve);
+    s3.holdNextPutAnswer = { promise, release };
+    const before = s3.committedPuts;
+    // the next tick commits its extend and waits on the answer
+    while (s3.committedPuts === before) await sleep(10);
+    const retaining = lock.retain(60_000);
+    await sleep(20);
+    release();
+    await retaining;
+    await lock.release();
+    // any late tick work has had time to run
+    await sleep(350);
+    const left = JSON.parse(
+      new TextDecoder().decode(s3.storage.get(".datastore.lock")!),
+    ) as LockInfo;
+    assertEquals(left.ttlMs, 60_000);
+  } finally {
+    s3.holdNextPutAnswer?.release();
+  }
 });

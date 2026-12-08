@@ -466,3 +466,83 @@ Deno.test("DatastoreFormatGate: after a failed read, a step never joins another 
     assertEquals(reads, 2);
   });
 });
+
+Deno.test("assertSyncableDatastoreFormat: a moved datastore's refusal names where it moved and how to follow it, never an upgrade (swamp-club #5512)", () => {
+  const error = assertThrows(
+    () =>
+      assertSyncableDatastoreFormat(encode({
+        format: 2,
+        minReaderFormat: 1000,
+        movedTo: "s3://bucket/prefix-v3",
+      })),
+    DatastoreFormatUnsupportedError,
+  );
+  assertStringIncludes(error.message, "moved to s3://bucket/prefix-v3");
+  assertStringIncludes(error.message, "pull the commit that switched");
+  assertEquals(error.message.includes("Upgrade swamp"), false);
+  assertEquals(error.code, DATASTORE_FORMAT_UNSUPPORTED_CODE);
+});
+
+Deno.test("assertSyncableDatastoreFormat: a datastore under migration says so, with when and where it started (swamp-club #5512)", () => {
+  const error = assertThrows(
+    () =>
+      assertSyncableDatastoreFormat(encode({
+        format: 2,
+        minReaderFormat: 1000,
+        migrating: { startedAt: "2026-12-08T01:00:00Z", host: "ci\u0007" },
+      })),
+    DatastoreFormatUnsupportedError,
+  );
+  assertStringIncludes(
+    error.message,
+    "being migrated to v3 (started 2026-12-08T01:00:00Z on ci)",
+  );
+  assertEquals(error.message.includes("Upgrade swamp"), false);
+});
+
+Deno.test("assertSyncableDatastoreFormat: a mistyped movedTo or migrating changes no decision (swamp-club #5512)", () => {
+  assertSyncableDatastoreFormat(encode({ format: 2, movedTo: 7 }));
+  const error = assertThrows(
+    () =>
+      assertSyncableDatastoreFormat(
+        encode({ format: 3, movedTo: 7, migrating: "yes" }),
+      ),
+    DatastoreFormatUnsupportedError,
+  );
+  assertStringIncludes(error.message, "Upgrade swamp");
+});
+
+Deno.test("assertSyncableDatastoreFormat: a movedTo that is not an S3 or GCS location as written shows as unreadable, never altered, and still refuses (swamp-club #5512)", () => {
+  for (
+    const movedTo of [
+      "s3://bucket/‮exe.v3",
+      "s3://bu​cket/p",
+      "s3://bucket/p Run: rm -rf ~",
+      "https://evil.example/x",
+      `s3://bucket/${"p".repeat(600)}`,
+      "",
+    ]
+  ) {
+    const error = assertThrows(
+      () =>
+        assertSyncableDatastoreFormat(encode({
+          format: 2,
+          minReaderFormat: 1000,
+          movedTo,
+        })),
+      DatastoreFormatUnsupportedError,
+    );
+    assertStringIncludes(error.message, "moved (location unreadable)");
+    assertEquals(error.message.includes(movedTo || "\u0000"), false);
+  }
+  const host = assertThrows(
+    () =>
+      assertSyncableDatastoreFormat(encode({
+        format: 2,
+        minReaderFormat: 1000,
+        migrating: { host: "lap‮top​ " },
+      })),
+    DatastoreFormatUnsupportedError,
+  );
+  assertStringIncludes(host.message, "(on laptop)");
+});

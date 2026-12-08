@@ -15,7 +15,7 @@
 
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { assertLockConformance } from "@swamp-club/swamp-testing";
-import { GcsLock, LockTimeoutError } from "./gcs_lock.ts";
+import { GcsLock, LockTimeoutError, MAX_RETAIN_TTL_MS } from "./gcs_lock.ts";
 import {
   GcsClient,
   type GcsObjectMetadata,
@@ -25,6 +25,7 @@ import {
   PreconditionFailedError,
 } from "./gcs_client.ts";
 import type { LockInfo } from "./interfaces.ts";
+import { withGcsEmulator } from "./gcs_emulator_test_util.ts";
 
 /**
  * Shapes an error the way `GcsClient` surfaces a non-2xx response, so the
@@ -67,6 +68,8 @@ interface MockControls {
   casCalls: number;
   /** Delay before a `putObjectCas` write commits, as on a slow link. */
   casLatencyMs?: number;
+  /** The next `putObjectCas` commits, then answers only once released. */
+  holdNextCasAnswer?: { promise: Promise<void>; release: () => void };
 }
 
 /**
@@ -109,6 +112,7 @@ function createMockGcsClient(): GcsClient & MockControls {
     | "holdCas"
     | "casCalls"
     | "casLatencyMs"
+    | "holdNextCasAnswer"
   > = { writes: 0, casCalls: 0 };
 
   function nextGen(key: string): string {
@@ -156,6 +160,14 @@ function createMockGcsClient(): GcsClient & MockControls {
     },
     set casLatencyMs(v: number | undefined) {
       controls.casLatencyMs = v;
+    },
+    get holdNextCasAnswer() {
+      return controls.holdNextCasAnswer;
+    },
+    set holdNextCasAnswer(
+      v: { promise: Promise<void>; release: () => void } | undefined,
+    ) {
+      controls.holdNextCasAnswer = v;
     },
     get casCalls() {
       return controls.casCalls;
@@ -220,6 +232,11 @@ function createMockGcsClient(): GcsClient & MockControls {
       putTimes.set(key, new Date());
       const gen = nextGen(key);
       controls.writes++;
+      const held = controls.holdNextCasAnswer;
+      if (held) {
+        controls.holdNextCasAnswer = undefined;
+        await held.promise;
+      }
       // The write landed; only the answer is lost on the way back.
       if (controls.dropCasResponse) throw transportFailure();
       return { generation: gen };
@@ -1558,3 +1575,98 @@ httpTest(
     }
   },
 );
+
+// --- swamp-club #5512: retain -------------------------------------------------
+
+Deno.test({
+  name:
+    "GcsLock.retain: the lock outlives its heartbeat and its old TTL, release leaves it, and only forceRelease by its nonce frees it (swamp-club #5512)",
+  sanitizeResources: false,
+  fn: () =>
+    withGcsEmulator({}, async (gcs) => {
+      const ttlMs = 400;
+      const lock = new GcsLock(gcs, { ttlMs });
+      await lock.acquire();
+      const nonce = (await lock.inspect())!.nonce!;
+      await lock.retain(60_000);
+      const retained = (await lock.inspect())!;
+      assertEquals(retained.nonce, nonce);
+      assertEquals(retained.ttlMs, 60_000);
+      // three of the old TTLs, with no heartbeat running
+      await new Promise((resolve) => setTimeout(resolve, ttlMs * 3));
+      await lock.release();
+      const waiter = new GcsLock(gcs, {
+        ttlMs,
+        maxWaitMs: 800,
+        retryIntervalMs: 50,
+      });
+      await assertRejects(() => waiter.acquire(), LockTimeoutError);
+      assertEquals((await lock.inspect())?.nonce, nonce);
+      assertEquals(await waiter.forceRelease("another"), false);
+      assertEquals(await waiter.forceRelease(nonce), true);
+      await waiter.acquire();
+      await waiter.release();
+    }),
+});
+
+Deno.test({
+  name:
+    "GcsLock.retain: refuses a TTL past the bound or a lock it does not hold, and never re-writes another holder's lock (swamp-club #5512)",
+  sanitizeResources: false,
+  fn: () =>
+    withGcsEmulator({}, async (gcs) => {
+      const lock = new GcsLock(gcs, { ttlMs: 400 });
+      await assertRejects(() => lock.retain(1_000), Error, "not held");
+      await lock.acquire();
+      await assertRejects(
+        () => lock.retain(MAX_RETAIN_TTL_MS + 1),
+        Error,
+        "the limit",
+      );
+      // another holder took the lock between this holder's checks
+      const other: LockInfo = {
+        holder: "other@host",
+        hostname: "host",
+        pid: 1,
+        acquiredAt: new Date().toISOString(),
+        ttlMs: 400,
+        nonce: "theirs",
+      };
+      await gcs.putObject(
+        ".datastore.lock",
+        new TextEncoder().encode(JSON.stringify(other)),
+      );
+      await assertRejects(() => lock.retain(60_000), Error, "no longer");
+      const left = (await lock.inspect())!;
+      assertEquals(left.nonce, "theirs");
+      assertEquals(left.ttlMs, 400);
+      await lock.release();
+    }),
+});
+
+Deno.test("GcsLock.retain: a heartbeat write already committed but not yet answered never deletes the retained lock, even after release (swamp-club #5512)", async () => {
+  const gcs = createMockGcsClient();
+  const lock = new GcsLock(gcs, { ttlMs: 300 });
+  await lock.acquire();
+  try {
+    let release = () => {};
+    const promise = new Promise<void>((resolve) => release = resolve);
+    gcs.holdNextCasAnswer = { promise, release };
+    const before = gcs.writes;
+    // the next tick commits its extend and waits on the answer
+    while (gcs.writes === before) await sleep(10);
+    const retaining = lock.retain(60_000);
+    await sleep(20);
+    release();
+    await retaining;
+    await lock.release();
+    // any late tick work has had time to run
+    await sleep(350);
+    const left = JSON.parse(
+      new TextDecoder().decode(gcs.storage.get(".datastore.lock")!),
+    ) as LockInfo;
+    assertEquals(left.ttlMs, 60_000);
+  } finally {
+    gcs.holdNextCasAnswer?.release();
+  }
+});

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/s3-datastore"
-version: "2026.12.07.3"
+version: "2026.12.08.1"
 license: "AGPL-3.0-or-later"
 description: |
   Store data in an Amazon S3 bucket with local cache synchronization.
@@ -46,6 +46,13 @@ description: |
   refuses format 3 or newer, or a garbled marker, with
   `datastore_format_unsupported` before it syncs anything. An unreadable
   marker does not block that operation, and the next one reads it again.
+
+  A datastore migrated to v3 refuses with where it moved (`movedTo`) and how
+  to follow it; one under migration says when and where the migration
+  started, instead of asking for an upgrade. The lock's `retain(ttlMs)`, up
+  to 7 days, hands a hold to its nonce: rewritten fenced on its own version,
+  it keeps other holders out after its process exits, until
+  `forceRelease(nonce)` or the TTL.
 
   ## Authentication
 
