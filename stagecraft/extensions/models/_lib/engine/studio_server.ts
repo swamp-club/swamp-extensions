@@ -48,6 +48,8 @@ import {
   typeNameOf,
   WORK_ITEM_TYPE,
 } from "./work_item_ops.ts";
+import { answerAppRequest } from "./studio_requests.ts";
+import type { AppFs } from "./studio_app_files.ts";
 import { RUN_NAME } from "./run_store.ts";
 
 // ---------------------------------------------------------------------------
@@ -217,6 +219,12 @@ export interface StudioDeps {
   signal?: AbortSignal;
   /** Seconds between keepalive comments on an event stream. */
   keepaliveSeconds?: number;
+  /** The repo theme's path, which the page reads itself (pageAt). */
+  themePath?: string;
+  /** Seconds between the page's reads, when slower than its own (pageAt). */
+  pollSeconds?: number;
+  /** The files POST /request reads; the disk unless a test gives others. */
+  appFs?: AppFs;
 }
 
 const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -376,14 +384,42 @@ export function localPath(pathname: string, basePath?: string): string {
  * tells the script the prefix for its API calls and addresses. At the root
  * the page is served as built.
  */
-export function pageAt(html: string, basePath?: string): string {
-  if (basePath === undefined) return html;
-  return html
-    .replaceAll('="/assets/', `="${basePath}/assets/`)
-    .replace(
+export function pageAt(
+  html: string,
+  basePath?: string,
+  themePath?: string,
+  pollSeconds?: number,
+): string {
+  let out = html;
+  if (basePath !== undefined) {
+    out = out
+      .replaceAll('="/assets/', `="${basePath}/assets/`)
+      .replace(
+        "</head>",
+        `  <meta name="stagecraft-base" content="${basePath}">\n  </head>`,
+      );
+  }
+  if (themePath !== undefined) {
+    out = out.replace(
       "</head>",
-      `  <meta name="stagecraft-base" content="${basePath}">\n  </head>`,
+      `  <meta name="stagecraft-theme" content="${
+        attribute(themePath)
+      }">\n  </head>`,
     );
+  }
+  if (pollSeconds !== undefined) {
+    out = out.replace(
+      "</head>",
+      `  <meta name="stagecraft-poll" content="${pollSeconds}">\n  </head>`,
+    );
+  }
+  return out;
+}
+
+/** Text as an HTML attribute value between double quotes. */
+function attribute(text: string): string {
+  return text.replaceAll("&", "&amp;").replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
 /** Why a request is refused before routing, or null. */
@@ -421,12 +457,102 @@ function refusal(req: Request, deps: StudioDeps): Response | null {
   ) {
     return error(403, "requests from another site are refused");
   }
+  if (req.method === "POST" && isRequestRoute(req, deps.basePath)) return null;
   if (req.method !== "GET") {
-    const res = error(405, "the studio only reads; every route is GET");
+    const res = error(
+      405,
+      "the studio only reads; every route is GET, but POST /request",
+    );
     res.headers.set("allow", "GET");
     return res;
   }
   return null;
+}
+
+/** POST /request: the page's swamp app requests (studio_requests.ts). */
+function isRequestRoute(req: Request, basePath?: string): boolean {
+  const parts = segments(localPath(new URL(req.url).pathname, basePath));
+  return parts !== null && parts.length === 1 && parts[0] === "request";
+}
+
+/** The largest request body POST /request reads. */
+const MAX_REQUEST_BYTES = 64 * 1024;
+
+/**
+ * A request body as text, read no further than `max` bytes: null when it is
+ * larger (by its Content-Length, or by what arrives).
+ */
+async function cappedText(req: Request, max: number): Promise<string | null> {
+  const declared = Number(req.headers.get("content-length") ?? "0");
+  if (declared > max) return null;
+  if (req.body === null) return "";
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  const reader = req.body.getReader();
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return new TextDecoder().decode(bytes);
+}
+
+/**
+ * Answers POST /request: one swamp app request the page sent, as
+ * { type, payload }, answered as { payload } or { error: { code, message } }.
+ */
+async function appRequest(req: Request, deps: StudioDeps): Promise<Response> {
+  const type = req.headers.get("content-type") ?? "";
+  if (!type.startsWith("application/json")) {
+    return error(415, "send the request as application/json");
+  }
+  const text = await cappedText(req, MAX_REQUEST_BYTES);
+  if (text === null) return error(413, "the request is too large");
+  let body: unknown;
+  try {
+    body = JSON.parse(text);
+  } catch {
+    return error(400, "the request is not JSON");
+  }
+  const { type: kind, payload } = (body ?? {}) as {
+    type?: unknown;
+    payload?: unknown;
+  };
+  if (
+    typeof kind !== "string" ||
+    (payload !== undefined &&
+      (payload === null || typeof payload !== "object" ||
+        Array.isArray(payload)))
+  ) {
+    return error(400, "send { type, payload }");
+  }
+  const reply = await answerAppRequest(
+    {
+      repoDir: deps.repoDir,
+      fs: deps.appFs,
+      factories: deps.factories,
+      remote: deps.remote,
+      query: deps.query,
+    },
+    kind,
+    (payload ?? {}) as Record<string, unknown>,
+  );
+  return json(
+    reply.ok
+      ? { payload: reply.payload }
+      : { error: { code: reply.code, message: reply.message } },
+  );
 }
 
 /** Where a model definition file is shown: repo-relative when it is inside. */
@@ -647,12 +773,12 @@ function page(deps: StudioDeps): Response {
   const found = Object.hasOwn(deps.assets, "index.html")
     ? deps.assets["index.html"]
     : null;
-  if (found?.text === undefined || deps.basePath === undefined) {
-    return asset(deps, "index.html");
-  }
-  return respond(pageAt(found.text, deps.basePath), 200, {
-    "content-type": found.type,
-  });
+  if (found?.text === undefined) return asset(deps, "index.html");
+  return respond(
+    pageAt(found.text, deps.basePath, deps.themePath, deps.pollSeconds),
+    200,
+    { "content-type": found.type },
+  );
 }
 
 function eventStream(deps: StudioDeps): Response {
@@ -999,7 +1125,20 @@ export async function handleStudioRequest(
 ): Promise<Response> {
   const refused = refusal(req, deps);
   if (refused !== null) return refused;
-  const url = new URL(req.url);
+  if (req.method === "POST") return await appRequest(req, deps);
+  return await routeStudioRequest(new URL(req.url), deps);
+}
+
+/**
+ * Answers a GET of `url` after the request checks: the page's files and
+ * every /api route. The studio app calls it in the page itself, with
+ * dependencies that read through the swamp app broker, so the app and the
+ * studio server answer each route the same way.
+ */
+export async function routeStudioRequest(
+  url: URL,
+  deps: StudioDeps,
+): Promise<Response> {
   const parts = segments(localPath(url.pathname, deps.basePath));
   if (parts === null) return error(400, "the path is not valid");
 

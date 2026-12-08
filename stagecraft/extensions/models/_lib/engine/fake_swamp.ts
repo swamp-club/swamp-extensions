@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+import type { AppFs } from "./studio_app_files.ts";
 import {
   applyIncludes,
   includeRefs,
@@ -47,6 +48,8 @@ export interface MemoryRepo {
   /** The repo's absolute path; it holds a .swamp directory. */
   dir: string;
   files: RepoFiles;
+  /** The same repo as studio serve's file requests read it. */
+  appFs: AppFs;
   /** Write a file at a repo-relative or absolute path, making directories. */
   write(path: string, text: string): void;
   /** Write a binary file, such as a font, making directories. */
@@ -155,10 +158,32 @@ export function memoryRepo(dir = "/repo"): MemoryRepo {
       }
     },
   };
+  const appFs: AppFs = {
+    realPath: files.realPath,
+    lstat: (path) => files.lstat(path),
+    readFile: files.readFile,
+    entries: (path) => {
+      try {
+        const at = real(path);
+        return Promise.resolve(
+          [...entries].filter(([p]) => p !== at && posix.dirname(p) === at)
+            .map(([p, e]) => ({
+              name: posix.basename(p),
+              isFile: e.kind === "file",
+              isDirectory: e.kind === "dir",
+              isSymlink: e.kind === "link",
+            })),
+        );
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    },
+  };
   mkdirs(posix.join(dir, ".swamp"));
   return {
     dir,
     files,
+    appFs,
     write(path, text) {
       mkdirs(posix.dirname(abs(path)));
       entries.set(abs(path), { kind: "file", text });

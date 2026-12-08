@@ -7,8 +7,12 @@
     "jsr:@std/yaml@1.0.10": "1.0.10",
     "npm:@cfworker/json-schema@4.1.1": "4.1.1",
     "npm:@marcbachmann/cel-js@7.6.1": "7.6.1",
-    "npm:@preact/signals@2.3.1": "2.3.1_preact@10.27.3",
-    "npm:preact@10.27.3": "10.27.3",
+    "npm:@preact/signals-core@1.14.5": "1.14.5",
+    "npm:@preact/signals-react@3.12.0": "3.12.0_react@19.3.1",
+    "npm:@types/react-dom@19.3.0": "19.3.0_@types+react@19.3.3",
+    "npm:@types/react@19.3.3": "19.3.3",
+    "npm:react-dom@19.3.1": "19.3.1_react@19.3.1",
+    "npm:react@19.3.1": "19.3.1",
     "npm:yaml@2.8.3": "2.8.3",
     "npm:zod@4.6.7": "4.6.7"
   },
@@ -40,18 +44,50 @@
       "integrity": "sha512-YyY8yiDU07ByKb2rJUoNgMAkYeeDvkdrONBREV2MP9siAW7yNft0KfbIoonWTIMY0fGtv8og0EhzKx3Xsi1Nmg==",
       "bin": true
     },
-    "@preact/signals-core@1.14.4": {
-      "integrity": "sha512-HNB6HYeYKhQbJ1aKl+YRjrS4+QWHLKX6qKoUsfS/m0vqzsVaEBiZiaKbG/e+NKk2ch5ALQr/ihWaMHxiCuuWHA=="
+    "@preact/signals-core@1.14.5": {
+      "integrity": "sha512-vcRv7Ityz5JVmeiVqIluLFzT/PDS/AlhHUpw3/aUWqcVUs6bDGIPXE/6RSC4evBNWYvnniozg5Syfj33al3gkg=="
     },
-    "@preact/signals@2.3.1_preact@10.27.3": {
-      "integrity": "sha512-nyuRIGmcwM/HjvFHhN2xUWfyla9D4llHt+prWoxjQfD6b5prO7CFPlG/xjJkP31Oic4KQXfH9SIhJFP9cy4lmg==",
+    "@preact/signals-react@3.12.0_react@19.3.1": {
+      "integrity": "sha512-o3zBSekC/RPcsHOYTLagjw6JX0ih5eMMFZE0AICEeuk7p3MrYOyEXxM7bmT1Uqi0jPy2pbuDQZTFXYe55IAFVg==",
       "dependencies": [
         "@preact/signals-core",
-        "preact"
+        "react",
+        "use-sync-external-store"
       ]
     },
-    "preact@10.27.3": {
-      "integrity": "sha512-ZieIP3zQHiQsNF3BA+SNVS8dcuRIg/nsxlkFbCMBLS2L1Ww4Bkxd9n6Md2A1crfTZsEbQPADV0neYmh/EElgeQ=="
+    "@types/react-dom@19.3.0_@types+react@19.3.3": {
+      "integrity": "sha512-ZI7bU42mZXXKHn/qNLEw2IrbiINU7X5+vfgdixBHkCNpYWXjKgfQ/P+uyGb5CjOLB9UcnTeg3rylQtV2hym44Q==",
+      "dependencies": [
+        "@types/react"
+      ]
+    },
+    "@types/react@19.3.3": {
+      "integrity": "sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==",
+      "dependencies": [
+        "csstype"
+      ]
+    },
+    "csstype@3.2.4": {
+      "integrity": "sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ=="
+    },
+    "react-dom@19.3.1_react@19.3.1": {
+      "integrity": "sha512-Y0bARz53lhEC1NMCASs0/j+faB/zqt3R8hpvg1e8+61ZVJ4UL0UdC4cBbXfZMcIuhrfgeILTLe+ZeBCavQPtKQ==",
+      "dependencies": [
+        "react",
+        "scheduler"
+      ]
+    },
+    "react@19.3.1": {
+      "integrity": "sha512-QNhWdt7nrgVWWQG58QuGsAR3jv3Hbe4mb4vz7w2csnHavciZJgda1CPNaldF6eVxv90ud3jUXpKlHL69gO38yw=="
+    },
+    "scheduler@0.28.0": {
+      "integrity": "sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw=="
+    },
+    "use-sync-external-store@1.7.0_react@19.3.1": {
+      "integrity": "sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A==",
+      "dependencies": [
+        "react"
+      ]
     },
     "yaml@2.8.3": {
       "integrity": "sha512-AvbaCLOO2Otw/lW5bmh9d/WEdcDFdQp2Z2ZUH3pX9U2ihyUY0nvLv7J6TrWowklRGPYbB/IuIMfYgxaCPg5Bpg==",
@@ -68,8 +104,12 @@
       "jsr:@std/yaml@1.0.10",
       "npm:@cfworker/json-schema@4.1.1",
       "npm:@marcbachmann/cel-js@7.6.1",
-      "npm:@preact/signals@2.3.1",
-      "npm:preact@10.27.3",
+      "npm:@preact/signals-core@1.14.5",
+      "npm:@preact/signals-react@3.12.0",
+      "npm:@types/react-dom@19.3.0",
+      "npm:@types/react@19.3.3",
+      "npm:react-dom@19.3.1",
+      "npm:react@19.3.1",
       "npm:yaml@2.8.3",
       "npm:zod@4.6.7"
     ]

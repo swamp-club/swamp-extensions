@@ -113,7 +113,7 @@ export function routeHref(route: Route): string {
   return served(routePath(route));
 }
 
-function routePath(route: Route): string {
+export function routePath(route: Route): string {
   if (route.view === "work-item") {
     return `/w/${encodeURIComponent(route.key)}`;
   }

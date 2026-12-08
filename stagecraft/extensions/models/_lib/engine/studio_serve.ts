@@ -219,6 +219,9 @@ export async function serveStudio(
       events,
       query,
       workItems,
+      // Always named, "" for none, so the page never picks another
+      // studio model's theme.
+      themePath: themePath ?? "",
       onFactories: (list, files) => void watcher.follow(list, files),
       // Deno.serve waits for open responses when it stops, so the event
       // streams close on the same signal.
@@ -230,7 +233,8 @@ export async function serveStudio(
         `studio: also answering at ${publicOrigin}${basePath ?? ""}/ through ` +
           "a proxy. " +
           "The studio has no authentication: anyone who can reach that " +
-          "address reads every factory definition and work item, so put " +
+          "address reads every factory definition and work item, and the " +
+          "prompt files, skills and theme they name, so put " +
           "access control in the proxy.",
       );
     });
@@ -441,6 +445,12 @@ async function serveRemote(
       events,
       query,
       workItems,
+      // Always named, "" for none, so the page never picks another
+      // studio model's theme.
+      themePath: themePath ?? "",
+      // Every read goes to the remote serve, paced at
+      // REMOTE_CALLS_PER_MINUTE: the page reads at the remote poll's pace.
+      pollSeconds: base / 1000,
       signal: ctx.signal,
     };
     await listen(ctx, port, deps, () =>

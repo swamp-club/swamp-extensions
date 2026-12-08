@@ -288,6 +288,10 @@ async function sources(): Promise<Map<string, string>> {
   async function walk(rel: string) {
     for await (const entry of Deno.readDir(new URL(rel, EXTENSION_ROOT))) {
       const path = `${rel}${entry.name}`;
+      // The studio app (extensions/apps/) is a Bun and Vite project, not
+      // Deno code swamp loads: it has node_modules and swamp's platform
+      // copy, and runs the page, not the engine.
+      if (path === "extensions/apps") continue;
       if (entry.isDirectory) await walk(`${path}/`);
       // This file's own fixtures would read as imports; it imports only
       // packages.

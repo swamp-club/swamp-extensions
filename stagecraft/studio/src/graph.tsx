@@ -20,8 +20,9 @@
 // each exit taken, what the current stage's exits need, a refused move, and a
 // token along each transition taken; and it follows the current stage.
 
-import { useEffect, useRef } from "preact/hooks";
-import type { JSX } from "preact";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useSignals } from "@preact/signals-react/runtime";
+import { useEffect, useRef } from "react";
 import type { GateView } from "../../extensions/models/_lib/engine/design_view.ts";
 import { EdgeCue, useAttach, useHidden } from "./cues.tsx";
 import {
@@ -159,6 +160,7 @@ export function fitZoom(box: HTMLElement | null, l: Layout | null) {
 const AXES = ["x", "y"] as const;
 
 export function Graph() {
+  useSignals();
   const l = graph.value;
   const g = drawn.value;
   const box = useRef<HTMLDivElement>(null);
@@ -226,7 +228,7 @@ export function Graph() {
     if (edge && fx.current) runToken(edge, fx.current, speed.value);
   }, [sim, index]);
 
-  if (l === null || g === null) return <div class="canvas empty-graph" />;
+  if (l === null || g === null) return <div className="canvas empty-graph" />;
   const down = l.orientation === "down";
 
   const findingsBy = new Map<string, { e: number; w: number }>();
@@ -251,7 +253,7 @@ export function Graph() {
     ? `${sel.stage ?? ANY_ID}:${sel.exit}`
     : null;
 
-  const onKey = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     const current = sel?.kind === "finding" ? null : sel;
     if (onCopyKey(e, current)) return;
     const model = nav.value;
@@ -262,16 +264,16 @@ export function Graph() {
     select(next);
   };
 
-  const pick = (target: Target) => (e: Event) => {
+  const pick = (target: Target) => (e: { stopPropagation(): void }) => {
     e.stopPropagation();
     select(target);
     box.current?.focus({ preventScroll: true });
   };
 
   return (
-    <div class="canvas-box">
+    <div className="canvas-box">
       <div
-        class={`canvas${stale.value ? " stale" : ""}${
+        className={`canvas${stale.value ? " stale" : ""}${
           mode.value === "work-item" ? " on-item" : ""
         }`}
         ref={box}
@@ -283,7 +285,7 @@ export function Graph() {
         onClick={() => select(null)}
       >
         <svg
-          class="graph"
+          className="graph"
           viewBox={`0 0 ${l.width} ${l.height}`}
           width={Math.round(l.width * zoom.value)}
           height={Math.round(l.height * zoom.value)}
@@ -295,7 +297,7 @@ export function Graph() {
               <marker
                 key={k}
                 id={`arrow-${k}`}
-                class={`arrow-${k}`}
+                className={`arrow-${k}`}
                 viewBox="0 0 10 10"
                 refX="9"
                 refY="5"
@@ -309,9 +311,9 @@ export function Graph() {
           </defs>
           <g role="presentation">
             {l.lanes.map((lane) => (
-              <g class="lane" key={lane.key}>
+              <g className="lane" key={lane.key}>
                 <rect
-                  class="lane-band"
+                  className="lane-band"
                   x={lane.x}
                   y={lane.y}
                   width={lane.w}
@@ -319,7 +321,7 @@ export function Graph() {
                 />
                 {/* The tick runs down a row's left, along a column's top. */}
                 <rect
-                  class="lane-tick"
+                  className="lane-tick"
                   x={lane.x}
                   y={lane.y}
                   width={down ? lane.w : 3}
@@ -349,10 +351,10 @@ export function Graph() {
               return (
                 <path
                   key={e.id}
-                  class={cls}
+                  className={cls}
                   d={e.d}
                   data-exit={key}
-                  marker-end={`url(#arrow-${hot ? "hot" : e.kind})`}
+                  markerEnd={`url(#arrow-${hot ? "hot" : e.kind})`}
                 />
               );
             })}
@@ -365,18 +367,22 @@ export function Graph() {
               if (down) {
                 // Down, a lane is a tile wide: its status goes under its name.
                 return (
-                  <g class="lane" key={lane.key}>
+                  <g className="lane" key={lane.key}>
                     <rect
-                      class="lane-label-bg"
+                      className="lane-label-bg"
                       x={lane.x + 4}
                       y={lane.y + 7}
                       width={lane.w - 8}
                       height="34"
                     />
-                    <text class="lane-label" x={lane.x + 12} y={lane.y + 21}>
+                    <text
+                      className="lane-label"
+                      x={lane.x + 12}
+                      y={lane.y + 21}
+                    >
                       {lane.label}
                     </text>
-                    <text class="lane-key" x={lane.x + 12} y={lane.y + 35}>
+                    <text className="lane-key" x={lane.x + 12} y={lane.y + 35}>
                       {key}
                     </text>
                   </g>
@@ -384,17 +390,17 @@ export function Graph() {
               }
               const w = lane.label.length * 10.2 + key.length * 6.1 + 34;
               return (
-                <g class="lane" key={lane.key}>
+                <g className="lane" key={lane.key}>
                   <rect
-                    class="lane-label-bg"
+                    className="lane-label-bg"
                     x="6"
                     y={lane.y + 6}
                     width={w}
                     height="20"
                   />
-                  <text class="lane-label" x="14" y={lane.y + 20}>
+                  <text className="lane-label" x="14" y={lane.y + 20}>
                     {lane.label}
-                    <tspan class="lane-key" dx="12">{key}</tspan>
+                    <tspan className="lane-key" dx="12">{key}</tspan>
                   </text>
                 </g>
               );
@@ -417,7 +423,7 @@ export function Graph() {
               />
             ))}
           </g>
-          <g class="fx" ref={fx} role="presentation" />
+          <g className="fx" ref={fx} role="presentation" />
         </svg>
       </div>
       {(["before", "after"] as const).flatMap((side) =>
@@ -445,8 +451,9 @@ function TileView(props: {
   traced?: number;
   isChanged: boolean;
   sim: Overlay | null;
-  pick: (target: Target) => (e: Event) => void;
+  pick: (target: Target) => (e: { stopPropagation(): void }) => void;
 }) {
+  useSignals();
   const { tile, ids, selKey, pick, sim } = props;
   const g = drawn.value!;
   const isAny = tile.kind === "any";
@@ -512,7 +519,7 @@ function TileView(props: {
 
   return (
     <g
-      class={cls}
+      className={cls}
       id={ids.get(targetKey(target))}
       data-stage={isAny ? undefined : tile.id}
       data-cue={isAny ? undefined : tile.id}
@@ -523,7 +530,7 @@ function TileView(props: {
       onClick={pick(target)}
     >
       <title>{isAny ? "Any stage" : tile.id}</title>
-      <rect class="frame" x={x} y={y} width={w} height={h} />
+      <rect className="frame" x={x} y={y} width={w} height={h} />
       {
         /* The stripe keeps inside the frame's corners, which the stylesheet
           rounds by --radius. */
@@ -531,7 +538,7 @@ function TileView(props: {
       <clipPath id={`${ids.get(targetKey(target))}-clip`}>
         {/* Out to the frame's stroke, so a square frame clips nothing. */}
         <rect
-          class="frame-clip"
+          className="frame-clip"
           x={x - 0.5}
           y={y - 0.5}
           width={w + 1}
@@ -539,17 +546,17 @@ function TileView(props: {
         />
       </clipPath>
       <rect
-        class="stripe"
+        className="stripe"
         x={x}
         y={y}
         width="3"
         height={h}
-        clip-path={`url(#${ids.get(targetKey(target))}-clip)`}
+        clipPath={`url(#${ids.get(targetKey(target))}-clip)`}
       />
-      <text class={isAny ? "t-name t-any" : "t-name"} x={x + 14} y={y + 21}>
+      <text className={isAny ? "t-name t-any" : "t-name"} x={x + 14} y={y + 21}>
         {short(title)}
       </text>
-      <text class="t-mode" x={x + 14} y={y + 38}>
+      <text className="t-mode" x={x + 14} y={y + 38}>
         {isAny
           ? "✱ Global exits"
           : `${meta.glyph} ${meta.label}${
@@ -557,26 +564,26 @@ function TileView(props: {
           }`}
       </text>
       {placed.map((c) => (
-        <g class={`chip ${c.cls}`} key={c.text}>
+        <g className={`chip ${c.cls}`} key={c.text}>
           <rect x={c.x} y={y + 8} width={c.w} height="15" rx="2" />
           <text x={c.x + c.w / 2} y={y + 19}>{c.text}</text>
         </g>
       ))}
       {entered > 0 && (
-        <g class="entry-badge">
+        <g className="entry-badge">
           <circle cx={x - 2} cy={y - 2} r="10" />
           <text x={x - 2} y={y + 2}>{`×${entered}`}</text>
         </g>
       )}
       {props.traced !== undefined && (
-        <g class="trace-badge">
+        <g className="trace-badge">
           <circle cx={x - 2} cy={y - 2} r="10" />
           <text x={x - 2} y={y + 2}>{props.traced}</text>
         </g>
       )}
       {sel && <Brackets x={x} y={y} w={w} h={h} />}
       <line
-        class="sep"
+        className="sep"
         x1={x + 10}
         x2={x + w - 10}
         y1={y + HEADER_H - 3}
@@ -654,7 +661,7 @@ function TileView(props: {
             return (
               <g
                 key={tr.path}
-                class={ecls}
+                className={ecls}
                 id={ids.get(targetKey(exitTarget))}
                 role="treeitem"
                 aria-level={2}
@@ -672,18 +679,18 @@ function TileView(props: {
                   }`}
                 </title>
                 <rect
-                  class="row"
+                  className="row"
                   x={x + 4}
                   y={ry + 1}
                   width={w - 8}
                   height={EXIT_H - 2}
                 />
-                <text class="e-lead" x={x + 14} y={ry + 16}>{lead}</text>
-                <text class="e-name" x={x + 28} y={ry + 16}>
+                <text className="e-lead" x={x + 14} y={ry + 16}>{lead}</text>
+                <text className="e-name" x={x + 28} y={ry + 16}>
                   {short(tr.name, nameRoom)}
                 </text>
                 {taken > 0 && (
-                  <text class="e-taken" x={x + w + 8} y={ry + 16}>
+                  <text className="e-taken" x={x + w + 8} y={ry + 16}>
                     {`×${taken}`}
                   </text>
                 )}
@@ -714,7 +721,7 @@ function TileView(props: {
                     })}
                   </g>
                 )}
-                <circle class="port" cx={slot.x} cy={slot.y} r="4.5" />
+                <circle className="port" cx={slot.x} cy={slot.y} r="4.5" />
               </g>
             );
           })}
@@ -730,14 +737,15 @@ function Pip(props: {
   y: number;
   id?: string;
   selected: boolean;
-  onClick: (e: Event) => void;
+  onClick: (e: { stopPropagation(): void }) => void;
 }) {
+  useSignals();
   const { gate, x, y } = props;
   const human = gate.type === "human-approval";
   const cond = human && gate.when !== undefined;
   return (
     <g
-      class={`gate${props.selected ? " sel" : ""}`}
+      className={`gate${props.selected ? " sel" : ""}`}
       id={props.id}
       role="treeitem"
       aria-level={3}
@@ -746,15 +754,21 @@ function Pip(props: {
       onClick={props.onClick}
     >
       <title>{gate.text}</title>
-      <rect class="pip-hit" x={x - 1} y={y + 2} width="8" height={EXIT_H - 4} />
+      <rect
+        className="pip-hit"
+        x={x - 1}
+        y={y + 2}
+        width="8"
+        height={EXIT_H - 4}
+      />
       {human
         ? (
           <path
-            class={`pip ${cond ? "pip-cond" : "pip-human"}`}
+            className={`pip ${cond ? "pip-cond" : "pip-human"}`}
             d={`M${x + 3},${y + 8} l3.5,3.5 l-3.5,3.5 l-3.5,-3.5z`}
           />
         )
-        : <rect class="pip" x={x} y={y + 9} width="6" height="6" />}
+        : <rect className="pip" x={x} y={y + 9} width="6" height="6" />}
     </g>
   );
 }
@@ -762,9 +776,10 @@ function Pip(props: {
 function Brackets(
   { x, y, w, h }: { x: number; y: number; w: number; h: number },
 ) {
+  useSignals();
   const b = 9, o = 5;
   return (
-    <g class="brackets">
+    <g className="brackets">
       <path d={`M${x - o},${y - o + b} V${y - o} H${x - o + b}`} />
       <path d={`M${x + w + o - b},${y - o} H${x + w + o} V${y - o + b}`} />
       <path d={`M${x - o},${y + h + o - b} V${y + h + o} H${x - o + b}`} />

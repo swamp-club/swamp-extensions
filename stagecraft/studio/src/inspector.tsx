@@ -18,8 +18,9 @@
 // selected. With nothing selected it shows the factory definition as a
 // whole.
 
+import { useSignals } from "@preact/signals-react/runtime";
 import type { TransitionView } from "../../extensions/models/_lib/engine/design_view.ts";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "react";
 import {
   FieldBoxView,
   FieldExplorer,
@@ -62,6 +63,7 @@ function focusStage(sel: Target | null): string | null {
 }
 
 export function Inspector() {
+  useSignals();
   const root = useRef<HTMLDivElement>(null);
   // The field names are one tab stop; keep it on a shown one as rows change.
   useLayoutEffect(() => {
@@ -77,19 +79,19 @@ export function Inspector() {
   const g = good.value;
   if (g === null) {
     return (
-      <p class="empty">No factory definition that passes the schema yet.</p>
+      <p className="empty">No factory definition that passes the schema yet.</p>
     );
   }
   const stage = focusStage(selection.value);
   return (
     <div
-      class="insp"
+      className="insp"
       ref={root}
       onKeyDown={(e) => {
         onFieldKey(e, root.current);
         onCopyKey(e);
       }}
-      onFocusIn={(e) => {
+      onFocus={(e) => {
         const t = e.target as HTMLElement;
         if (t.matches?.(".fname")) moveFieldStop(root.current, t);
       }}
@@ -105,6 +107,7 @@ export function Inspector() {
 }
 
 function Overview() {
+  useSignals();
   const g = good.value!;
   const v = g.view;
   const modes = new Map<string, number>();
@@ -121,13 +124,13 @@ function Overview() {
   const loops = all.filter((t) => t.loop).length;
   return (
     <>
-      <p class="eyebrow">Factory definition</p>
-      <h2 class="insp-title">{v.name}</h2>
-      <p class="path-line">{g.file}</p>
+      <p className="eyebrow">Factory definition</p>
+      <h2 className="insp-title">{v.name}</h2>
+      <p className="path-line">{g.file}</p>
       {v.description
-        ? <p class="desc">{v.description}</p>
-        : <p class="desc muted">No description.</p>}
-      <dl class="stats">
+        ? <p className="desc">{v.description}</p>
+        : <p className="desc muted">No description.</p>}
+      <dl className="stats">
         <div>
           <dt>Stages</dt>
           <dd>{v.stages.length}</dd>
@@ -138,52 +141,51 @@ function Overview() {
         </div>
         <div>
           <dt>Human stops</dt>
-          <dd class="gold">
+          <dd className="gold">
             {stops}
             {cond > 0 && <small>+{cond} conditional</small>}
           </dd>
         </div>
         <div>
           <dt>Loops back</dt>
-          <dd class="pink">{loops}</dd>
+          <dd className="pink">{loops}</dd>
         </div>
       </dl>
       <h3>Work modes</h3>
-      <ul class="modes-list">
+      <ul className="modes-list">
         {[...modes].map(([m, n]) => {
           const meta = MODES[m] ?? MODES.none;
           return (
-            <li class={meta.cls} key={m}>
-              <span class="mchip">{meta.glyph} {meta.label}</span>
-              <span class="n">{n}</span>
-              <span class="blurb">{meta.blurb}</span>
+            <li className={meta.cls} key={m}>
+              <span className="mchip">{meta.glyph} {meta.label}</span>
+              <span className="n">{n}</span>
+              <span className="blurb">{meta.blurb}</span>
             </li>
           );
         })}
       </ul>
       <h3>Reading the graph</h3>
-      <ul class="key">
+      <ul className="key">
         <li>
-          <span class="k-lane">Open</span> A{" "}
+          <span className="k-lane">Open</span> A{" "}
           {graph.value?.orientation === "down" ? "column" : "row"}{" "}
           is the tracker status a ticket shows while the work is in that stage.
         </li>
         <li>
-          <span class="k-fwd" aria-hidden="true" /> Forward.{" "}
-          <span class="k-loop" aria-hidden="true" />{" "}
+          <span className="k-fwd" aria-hidden="true" /> Forward.{" "}
+          <span className="k-loop" aria-hidden="true" />{" "}
           A loop back (rework, dashed).{" "}
-          <span class="k-glob" aria-hidden="true" />{" "}
+          <span className="k-glob" aria-hidden="true" />{" "}
           A global exit, from any stage (dotted).
         </li>
         <li>
-          <span class="k-human">◆</span> A person approves.{" "}
-          <span class="k-cond">◇</span> Only when a condition holds. <b>✋</b>
-          {" "}
-          A manual exit a person takes.{" "}
-          <span class="k-pip" aria-hidden="true" /> Any other gate.
+          <span className="k-human">◆</span> A person approves.{" "}
+          <span className="k-cond">◇</span> Only when a condition holds.{" "}
+          <b>✋</b> A manual exit a person takes.{" "}
+          <span className="k-pip" aria-hidden="true" /> Any other gate.
         </li>
         <li>
-          <span class="c-changed-key">Changed</span>{" "}
+          <span className="c-changed-key">Changed</span>{" "}
           The stage differs from what you last looked at. Selecting it marks it
           seen.
         </li>
@@ -198,16 +200,17 @@ function Overview() {
 }
 
 function AnyStage() {
+  useSignals();
   const g = good.value!;
   const target: Target = { kind: "any" };
   return (
     <>
-      <p class="eyebrow">Global exits</p>
-      <h2 class="insp-title">Any stage</h2>
-      <div class="insp-actions">
+      <p className="eyebrow">Global exits</p>
+      <h2 className="insp-title">Any stage</h2>
+      <div className="insp-actions">
         <CopyButton target={target} label="the global exits" />
       </div>
-      <p class="desc">
+      <p className="desc">
         Open from every stage but a terminal one. They never close a cycle.
       </p>
       <h3>Exits</h3>
@@ -219,6 +222,7 @@ function AnyStage() {
 }
 
 function StageDetails({ id }: { id: string }) {
+  useSignals();
   const g = good.value!;
   const s = g.view.stages.find((x) => x.id === id);
   if (s === undefined) return <Overview />;
@@ -229,20 +233,21 @@ function StageDetails({ id }: { id: string }) {
   const target: Target = { kind: "stage", stage: id };
   return (
     <>
-      <p class="eyebrow">
+      <p className="eyebrow">
         Stage{s.initial ? " · entry" : ""}
         {s.terminal ? " · terminal" : ""}
         {changed.value.has(id) ? " · changed" : ""}
       </p>
-      <h2 class="insp-title">{s.id}</h2>
-      <div class="chips">
-        <span class={`mchip ${meta.cls}`} title={meta.blurb}>
+      <h2 className="insp-title">{s.id}</h2>
+      <div className="chips">
+        <span className={`mchip ${meta.cls}`} title={meta.blurb}>
           {meta.glyph} {meta.label}
         </span>
-        {lane !== undefined && <span class="lchip lane-chip">{lane.label}
-        </span>}
+        {lane !== undefined && (
+          <span className="lchip lane-chip">{lane.label}</span>
+        )}
       </div>
-      <div class="insp-actions">
+      <div className="insp-actions">
         <CopyButton target={target} label={`stage ${id}`} />
       </div>
       <FieldExplorer
@@ -262,6 +267,7 @@ function StageDetails({ id }: { id: string }) {
 }
 
 function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
+  useSignals();
   const g = good.value!;
   const sel = selection.value;
   const target: Target = { kind: "exit", stage, exit: t.name };
@@ -281,33 +287,35 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
   const from = stage ?? "any stage";
   return (
     <article
-      class={`exit-card${selected ? " sel" : ""}${t.humanStop ? " human" : ""}`}
+      className={`exit-card${selected ? " sel" : ""}${
+        t.humanStop ? " human" : ""
+      }`}
     >
       <header>
         <button
           type="button"
-          class="exit-pick"
+          className="exit-pick"
           aria-pressed={selected}
           {...{ [TARGET_ATTR]: JSON.stringify(target) }}
           onClick={() => select(target)}
         >
           <b>{t.name}</b>
-          <span class="to">→ {t.to}</span>
+          <span className="to">→ {t.to}</span>
         </button>
-        {t.loop && <span class="lchip pink">↺ loop back</span>}
+        {t.loop && <span className="lchip pink">↺ loop back</span>}
         {t.humanStop
-          ? <span class="lchip gold">◆ person decides</span>
+          ? <span className="lchip gold">◆ person decides</span>
           : t.conditionalHumanStop
-          ? <span class="lchip gold">◇ person, if…</span>
+          ? <span className="lchip gold">◇ person, if…</span>
           : null}
-        {t.manual && <span class="lchip">✋ manual</span>}
+        {t.manual && <span className="lchip">✋ manual</span>}
       </header>
       {spec !== undefined && (
         <FieldRows rows={transitionRows(spec, stage, exitAt)} />
       )}
       {t.gates.length > 0
         ? (
-          <ul class="gates">
+          <ul className="gates">
             {t.gates.map((gv, k) => {
               const gateTarget: Target = {
                 kind: "gate",
@@ -321,18 +329,18 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
               return (
                 <li
                   key={k}
-                  class={`${gv.human ? (gv.when ? "g-cond" : "g-human") : ""}${
-                    gateSel ? " sel" : ""
-                  }`}
+                  className={`${
+                    gv.human ? (gv.when ? "g-cond" : "g-human") : ""
+                  }${gateSel ? " sel" : ""}`}
                 >
-                  <div class="gate-line">
+                  <div className="gate-line">
                     <FieldName
                       row={gateTypeRow(gv.type, gateKey)}
-                      class="gt"
+                      className="gt"
                     />
                     <button
                       type="button"
-                      class="gate-pick"
+                      className="gate-pick"
                       aria-pressed={gateSel}
                       {...{ [TARGET_ATTR]: JSON.stringify(gateTarget) }}
                       onClick={() => select(gateTarget)}
@@ -340,7 +348,7 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
                       <span>{gv.text}</span>
                     </button>
                   </div>
-                  {gv.description && <p class="gdesc">{gv.description}</p>}
+                  {gv.description && <p className="gdesc">{gv.description}</p>}
                   {gates[k] !== undefined && (
                     <FieldRows
                       rows={gateRows(gates[k], gateKey, [
@@ -362,11 +370,11 @@ function ExitCard({ t, stage }: { t: TransitionView; stage: string | null }) {
           </ul>
         )
         : (
-          <p class="muted small">
+          <p className="muted small">
             No gates: the exit is open as soon as it is tried.
           </p>
         )}
-      <div class="exit-actions">
+      <div className="exit-actions">
         <CopyButton target={target} label={`exit ${t.name} from ${from}`} />
       </div>
     </article>

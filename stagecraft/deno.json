@@ -1,26 +1,43 @@
 {
   "tasks": {
     "check": "deno check extensions/models/ extensions/reports/ integration/ scripts/ studio/ examples/",
-    "lint": "deno lint extensions/models/ extensions/reports/ integration/ scripts/ studio/ examples/",
-    "fmt": "deno fmt extensions/models/ extensions/reports/ integration/ scripts/ studio/ examples/ testdata/ .claude/skills/",
-    "fmt:check": "deno fmt --check extensions/models/ extensions/reports/ integration/ scripts/ studio/ examples/ testdata/ .claude/skills/",
-    "test": "deno test --allow-read --allow-net=127.0.0.1 --allow-env=LOG_TOKENS,LOG_STREAM extensions/models/ extensions/reports/ scripts/ studio/",
+    "lint": "deno lint extensions/models/ extensions/reports/ integration/ scripts/ studio/ extensions/apps/studio/src/ extensions/apps/studio/deno_resolve.ts extensions/apps/studio/deno_resolve.test.ts extensions/apps/studio/studio_files.ts extensions/apps/studio/vite.config.ts extensions/apps/studio/vite.serve.config.ts examples/",
+    "fmt": "deno fmt extensions/models/ extensions/reports/ integration/ scripts/ studio/ extensions/apps/studio/src/ extensions/apps/studio/deno_resolve.ts extensions/apps/studio/deno_resolve.test.ts extensions/apps/studio/studio_files.ts extensions/apps/studio/vite.config.ts extensions/apps/studio/vite.serve.config.ts examples/ testdata/ .claude/skills/",
+    "fmt:check": "deno fmt --check extensions/models/ extensions/reports/ integration/ scripts/ studio/ extensions/apps/studio/src/ extensions/apps/studio/deno_resolve.ts extensions/apps/studio/deno_resolve.test.ts extensions/apps/studio/studio_files.ts extensions/apps/studio/vite.config.ts extensions/apps/studio/vite.serve.config.ts examples/ testdata/ .claude/skills/",
+    "test": "deno test --allow-read --allow-net=127.0.0.1 --allow-env=LOG_TOKENS,LOG_STREAM,NODE_ENV extensions/models/ extensions/reports/ scripts/ studio/",
     "test:integration": "deno test --allow-run=swamp,git --allow-read --allow-write --allow-env --allow-net=127.0.0.1 integration/",
     "build:reference": "deno run --allow-read=. --allow-write=REFERENCE.md scripts/build_reference.ts",
     "build:workflows": "deno run --allow-read=. --allow-write=extensions/workflows scripts/build_workflows.ts",
-    "build:studio": "deno run --allow-read=. --allow-write=studio/dist,extensions/models/_lib/engine/studio_assets.ts,extensions/models/_lib/engine/studio_asset_app.ts,extensions/models/_lib/engine/studio_asset_app_2.ts,extensions/models/_lib/engine/studio_asset_fonts.ts --allow-run=deno studio/build.ts && deno fmt extensions/models/_lib/engine/studio_assets.ts extensions/models/_lib/engine/studio_asset_app.ts extensions/models/_lib/engine/studio_asset_app_2.ts extensions/models/_lib/engine/studio_asset_fonts.ts"
+    "build:studio": "deno run --allow-read=. --allow-write=studio/dist,extensions/models/_lib/engine/studio_assets.ts,extensions/models/_lib/engine/studio_asset_app.ts,extensions/models/_lib/engine/studio_asset_app_2.ts,extensions/models/_lib/engine/studio_asset_fonts.ts --allow-run=deno,mise studio/build.ts && deno fmt extensions/models/_lib/engine/studio_assets.ts extensions/models/_lib/engine/studio_asset_app.ts extensions/models/_lib/engine/studio_asset_app_2.ts extensions/models/_lib/engine/studio_asset_fonts.ts",
+    "app:install": "cd extensions/apps/studio && MISE_TRUSTED_CONFIG_PATHS=$(pwd) mise exec -- bun install --frozen-lockfile",
+    "app:build": "cd extensions/apps/studio && MISE_TRUSTED_CONFIG_PATHS=$(pwd) swamp app build",
+    "app:build:check": "deno task app:install && deno task app:build && git diff --exit-code -- extensions/apps/studio/dist/ && test -z \"$(git status --porcelain -- extensions/apps/studio/dist/)\"",
+    "app:tsc": "cd extensions/apps/studio && MISE_TRUSTED_CONFIG_PATHS=$(pwd) mise exec -- bunx tsc --noEmit",
+    "app:check": "deno task app:build:check && deno task app:tsc",
+    "app:test": "deno run --allow-read --allow-write --allow-env --allow-run=mise scripts/app_test_run.ts",
+    "app:lockfile": "cd extensions/apps/studio && MISE_TRUSTED_CONFIG_PATHS=$(pwd) mise exec -- bun install --frozen-lockfile --dry-run"
   },
-  "exclude": ["studio/dist/"],
+  "exclude": [
+    "studio/dist/",
+    "extensions/apps/studio/node_modules/",
+    "extensions/apps/studio/.swamp-platform/",
+    "extensions/apps/studio/dist/"
+  ],
   "fmt": {
-    "exclude": [".claude/skills/stagecraft/references/examples/prompts/"]
+    "exclude": [
+      ".claude/skills/stagecraft/references/examples/prompts/"
+    ]
   },
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "preact"
+    "jsxImportSource": "react",
+    "jsxImportSourceTypes": "@types/react"
   },
   "lint": {
     "rules": {
-      "exclude": ["no-import-prefix"]
+      "exclude": [
+        "no-import-prefix"
+      ]
     }
   },
   "imports": {
@@ -30,9 +47,15 @@
     "@std/assert": "jsr:@std/assert@1.0.19",
     "@std/path": "jsr:@std/path@1.1.4",
     "@std/yaml": "jsr:@std/yaml@1.0.10",
-    "preact": "npm:preact@10.27.3",
-    "preact/": "npm:/preact@10.27.3/",
-    "@preact/signals": "npm:@preact/signals@2.3.1",
-    "yaml": "npm:yaml@2.8.3"
+    "yaml": "npm:yaml@2.8.3",
+    "react": "npm:react@19.3.1",
+    "react/": "npm:/react@19.3.1/",
+    "react-dom": "npm:react-dom@19.3.1",
+    "react-dom/": "npm:/react-dom@19.3.1/",
+    "@types/react": "npm:@types/react@19.3.3",
+    "@types/react-dom": "npm:@types/react-dom@19.3.0",
+    "@preact/signals-core": "npm:@preact/signals-core@1.14.5",
+    "@preact/signals-react": "npm:@preact/signals-react@3.12.0",
+    "@preact/signals-react/": "npm:/@preact/signals-react@3.12.0/"
   }
 }

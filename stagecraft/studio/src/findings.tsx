@@ -17,7 +17,8 @@
 // across the graph, one stage at a time (all at once under reduced motion),
 // and marks its path in the source.
 
-import type { JSX } from "preact";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useSignals } from "@preact/signals-react/runtime";
 import { DEFINITION_SCHEMA_VERSION } from "../../extensions/models/_lib/engine/definition_schema.ts";
 import type { Located, Problem } from "./model.ts";
 import { findingTarget, targetKey } from "./selection.ts";
@@ -52,7 +53,7 @@ function pickFinding(f: Located) {
 }
 
 /** Up and Down move between the list's buttons of one class. */
-function moveInList(e: JSX.TargetedKeyboardEvent<HTMLElement>, cls: string) {
+function moveInList(e: ReactKeyboardEvent<HTMLElement>, cls: string) {
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const items = [
     ...e.currentTarget.querySelectorAll<HTMLButtonElement>(`button.${cls}`),
@@ -66,6 +67,7 @@ function moveInList(e: JSX.TargetedKeyboardEvent<HTMLElement>, cls: string) {
 }
 
 export function Findings() {
+  useSignals();
   const from = loaded.value?.upgradedFrom ?? null;
   return (
     <>
@@ -77,8 +79,9 @@ export function Findings() {
 
 /** Says the file is shown upgraded from an older schemaVersion. */
 function UpgradedNote({ from }: { from: number }) {
+  useSignals();
   return (
-    <p class="desc upgraded">
+    <p className="desc upgraded">
       This file is written at schemaVersion {from}. It is shown upgraded to{" "}
       {DEFINITION_SCHEMA_VERSION}, as validate and work items read it, so paths
       name the upgraded form and are not marked in the source. The factory's
@@ -88,15 +91,16 @@ function UpgradedNote({ from }: { from: number }) {
 }
 
 function FileFindings() {
+  useSignals();
   const l = loaded.value;
   if (l !== null && !l.ok) return <Problems problems={l.problems} />;
   const g = good.value;
   if (g === null) return null;
   if (g.findings.length === 0) {
     return (
-      <div class="insp">
-        <p class="all-clear">✓ No findings</p>
-        <p class="desc">
+      <div className="insp">
+        <p className="all-clear">✓ No findings</p>
+        <p className="desc">
           Every stage is reachable, every loop is bounded, no two exits can be
           taken without a person choosing, and every product a stage injects is
           produced on every path into it.
@@ -113,31 +117,32 @@ function FileFindings() {
         moveInList(e, "finding");
       }}
     >
-      <p class="summary">
+      <p className="summary">
         {errors} error{errors === 1 ? "" : "s"}, {g.findings.length - errors}
         {" "}
         warning{g.findings.length - errors === 1 ? "" : "s"}. Errors are
         problems a work item will hit; warnings are designs worth a second look.
       </p>
-      <ul class="findings">
+      <ul className="findings">
         {g.findings.map((f, i) => {
           const target = findingTarget(f);
           const sel = targetKey(target) === selKey;
           return (
-            <li key={`${i}:${f.code}:${f.path}`} class={sel ? "sel" : ""}>
+            <li key={`${i}:${f.code}:${f.path}`} className={sel ? "sel" : ""}>
               <button
                 type="button"
-                class={`finding ${f.severity}`}
+                className={`finding ${f.severity}`}
                 aria-pressed={sel}
                 {...{ [TARGET_ATTR]: JSON.stringify(target) }}
-                onClick={() => pickFinding(f)}
+                onClick={() =>
+                  pickFinding(f)}
               >
-                <span class="sev">
+                <span className="sev">
                   {f.severity === "error" ? "✖ ERROR" : "▲ WARNING"}
                 </span>
-                <code class="code-name">{f.code}</code>
-                <span class="msg">{f.message}</span>
-                <span class="where">
+                <code className="code-name">{f.code}</code>
+                <span className="msg">{f.message}</span>
+                <span className="where">
                   {f.path}
                   {f.range !== null ? ` · line ${f.range.line + 1}` : ""}
                   {f.trace ? ` · trace of ${f.trace.length}` : ""}
@@ -155,21 +160,22 @@ function FileFindings() {
 }
 
 function Problems({ problems }: { problems: Problem[] }) {
+  useSignals();
   return (
-    <div class="problems" role="alert">
-      <p class="summary">
+    <div className="problems" role="alert">
+      <p className="summary">
         The file does not pass the schema, so it was not analysed. The graph
         shows the last version that passed. The agent's next edit reloads it.
       </p>
-      <ul class="findings">
+      <ul className="findings">
         {problems.map((p, i) => (
           <li key={i}>
-            <div class="finding error">
-              <span class="sev">✖ SCHEMA</span>
-              <code class="code-name">{p.path}</code>
-              <span class="msg">{p.message}</span>
+            <div className="finding error">
+              <span className="sev">✖ SCHEMA</span>
+              <code className="code-name">{p.path}</code>
+              <span className="msg">{p.message}</span>
               {p.range !== null && (
-                <span class="where">line {p.range.line + 1}</span>
+                <span className="where">line {p.range.line + 1}</span>
               )}
             </div>
           </li>

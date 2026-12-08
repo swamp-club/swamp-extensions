@@ -19,8 +19,9 @@
 // past that edge; it scrolls the pane, never the page, to the nearest one.
 // The Board uses them across; the graph across and down.
 
-import type { RefObject } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useSignals } from "@preact/signals-react/runtime";
+import type { RefObject } from "react";
+import { useEffect, useRef, useState } from "react";
 import { offscreen } from "./board.ts";
 
 export type Axis = "x" | "y";
@@ -71,7 +72,7 @@ function items(box: HTMLElement, axis: Axis) {
  * read during render, before the ref is set.
  */
 export function useAttach(
-  box: RefObject<HTMLElement>,
+  box: RefObject<HTMLElement | null>,
   attach: (el: HTMLElement) => () => void,
 ) {
   const bound = useRef<{ el: HTMLElement; undo: () => void } | null>(null);
@@ -90,7 +91,7 @@ export function useAttach(
  * resize, once per frame.
  */
 export function useHidden(
-  box: RefObject<HTMLElement>,
+  box: RefObject<HTMLElement | null>,
   axes: readonly Axis[],
 ): Partial<Record<Axis, Hidden>> {
   const [hidden, setHidden] = useState<Partial<Record<Axis, Hidden>>>({});
@@ -165,13 +166,14 @@ const WHERE: Record<Axis, Record<Side, string>> = {
  * the nearest hidden stage into view.
  */
 export function EdgeCue(props: {
-  box: RefObject<HTMLElement>;
+  box: RefObject<HTMLElement | null>;
   hidden: Hidden | undefined;
   axis: Axis;
   side: Side;
   /** What an item is: "stage", "column". */
   noun: string;
 }) {
+  useSignals();
   const { box, hidden, axis, side, noun } = props;
   const past = hidden?.[side] ?? NONE[side];
   if (past.length === 0) return null;
@@ -184,7 +186,7 @@ export function EdgeCue(props: {
   return (
     <button
       type="button"
-      class={`edge-cue cue-${axis} cue-${side}`}
+      className={`edge-cue cue-${axis} cue-${side}`}
       aria-label={label}
       title={label}
       onClick={() => box.current && reveal(box.current, nearest.id, axis, side)}

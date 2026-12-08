@@ -1748,11 +1748,17 @@ const BRAND_THEME =
   `@font-face { font-family: "Brand"; src: url("fonts/brand.woff2"); }
 :root { --accent: #2457c5; --font-body: "Brand", sans-serif; --nope: 1px; }`;
 
-Deno.test("studio theme: the page links theme.css after studio.css, before its script", () => {
+Deno.test("studio theme: the page reads the theme itself; it links studio.css, then its script", () => {
   const css = PAGE_INDEX.indexOf('href="/assets/studio.css"');
-  const theme = PAGE_INDEX.indexOf('href="/assets/theme.css"');
   const app = PAGE_INDEX.indexOf('src="/assets/app.js"');
-  assert(css > 0 && theme > css && app > theme, PAGE_INDEX);
+  assert(css > 0 && app > css, PAGE_INDEX);
+  // The page reads the repo theme through its file requests, as the studio
+  // app does (studio/src/broker_source.ts); serve names the theme's path.
+  assert(!PAGE_INDEX.includes("theme.css"), PAGE_INDEX);
+  assertMatch(
+    pageAt(PAGE_INDEX, undefined, "studio/theme.css"),
+    /<meta name="stagecraft-theme" content="studio\/theme\.css">/,
+  );
 });
 
 Deno.test("studio theme: theme.css is the rewritten stylesheet, served as CSS with the security headers", async () => {
@@ -1816,9 +1822,9 @@ Deno.test("studio theme: with no theme, theme.css is empty and the report says s
   assertEquals((report.report as { path: unknown }).path, null);
 });
 
-Deno.test("studio theme: under basePath the page asks for theme.css there, and its fonts resolve beside it", async () => {
+Deno.test("studio theme: under basePath theme.css and its fonts are served there", async () => {
   const html = pageAt(PAGE_INDEX, BASE);
-  assertMatch(html, /href="\/_stagecraft\/assets\/theme\.css"/);
+  assertMatch(html, /href="\/_stagecraft\/assets\/studio\.css"/);
   const { deps, loaded } = await themed(BRAND_THEME);
   deps.basePath = BASE;
   // Relative to /_stagecraft/assets/theme.css: /_stagecraft/assets/theme-fonts/.

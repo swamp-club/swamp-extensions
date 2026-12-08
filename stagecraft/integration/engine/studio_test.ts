@@ -532,8 +532,14 @@ Deno.test("studio: a repo's theme and its font are served under basePath, an edi
       assertMatch(output(), /--nope is not a theme token/);
       const port = Number(portText);
       const host = `127.0.0.1:${port}`;
+      // The page reads the theme itself through POST /request, as the
+      // studio app does; serve names its path in the page.
       const page = await rawGet(port, "/_stagecraft/", host);
-      assertMatch(page, /href="\/_stagecraft\/assets\/theme\.css"/);
+      assertMatch(page, /href="\/_stagecraft\/assets\/studio\.css"/);
+      assertMatch(
+        page,
+        /<meta name="stagecraft-theme" content="studio\/theme\.css">/,
+      );
       const css = await rawGet(port, "/_stagecraft/assets/theme.css", host);
       assertMatch(css, /^HTTP\/1\.1 200/);
       assertMatch(css, /content-security-policy: default-src 'self'/i);

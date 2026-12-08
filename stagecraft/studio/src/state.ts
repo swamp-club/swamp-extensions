@@ -16,7 +16,7 @@
 // The page's state, as signals, and the actions that change it. Components
 // read signals and call actions; nothing else writes them.
 
-import { batch, computed, effect, signal } from "@preact/signals";
+import { batch, computed, effect, signal } from "@preact/signals-core";
 import {
   changedSince,
   fingerprints,
@@ -36,13 +36,15 @@ import {
   type Loaded,
   type Located,
 } from "./model.ts";
+import type { StudioSource } from "./broker_source.ts";
+import { applyTheme } from "./theme_apply.ts";
 import { navModel } from "./nav.ts";
 import {
   parseRoute,
   type Route,
   routeHref,
+  routePath,
   sameRoute,
-  served,
 } from "./route.ts";
 import { inFile, itemReferenceLine, referenceLine } from "./reference.ts";
 import { follow, type Target, targetKey } from "./selection.ts";
@@ -366,10 +368,21 @@ export const systemLight = signal(prefersLight?.matches ?? false);
 prefersLight?.addEventListener("change", (e) => {
   systemLight.value = e.matches;
 });
+/**
+ * The dashboard's light or dark, when the studio runs as a swamp app: it
+ * picks the studio's palette, and the studio's own switch is hidden.
+ */
+export const hostTheme = signal<"light" | "dark" | null>(null);
+
+/** The dashboard's light or dark changed. */
+export function setHostTheme(mode: "light" | "dark") {
+  hostTheme.value = mode;
+}
 export const theme = computed<"light" | "dark">(() =>
-  themeSetting.value === "system"
-    ? systemLight.value ? "light" : "dark"
-    : themeSetting.value
+  hostTheme.value ??
+    (themeSetting.value === "system"
+      ? systemLight.value ? "light" : "dark"
+      : themeSetting.value)
 );
 effect(() => {
   if (typeof document !== "undefined") {
@@ -479,10 +492,25 @@ export const rememberedFactory = () => read(PICK_KEY);
 
 // --- the server ------------------------------------------------------------------
 
+// --- the source -------------------------------------------------------------------
+// The page reads through one source: its /api routes and live updates,
+// answered in the page over swamp app requests (broker_source.ts). The app
+// entry sets it before the page starts.
+
+let source: StudioSource | null = null;
+
+/** Sets what the page reads through; called once, before startStudio. */
+export function setStudioSource(next: StudioSource) {
+  source = next;
+}
+
+function studioSource(): StudioSource {
+  if (source === null) throw new Error("the studio has no source to read");
+  return source;
+}
+
 export async function getJson<T>(path: string): Promise<T> {
-  const res = await fetch(served(path), {
-    headers: { accept: "application/json" },
-  });
+  const res = await studioSource().get(path);
   const body = await res.json().catch(() => null);
   if (!res.ok) {
     throw new Error(body?.error ?? `${res.status} ${res.statusText}`);
@@ -560,13 +588,27 @@ export function showInSource(path: string) {
   });
 }
 
-export async function copyLine(line: string) {
+/**
+ * Text to copy that the clipboard refused, shown selected in a box for the
+ * person to copy with the keyboard: a swamp app's frame may not write the
+ * clipboard (copy_box.tsx).
+ */
+export const copyFallback = signal<{ text: string; what: string } | null>(
+  null,
+);
+
+/** Puts text on the clipboard and says so, or opens the copy box. */
+async function copyText(text: string, what: string, done: string) {
   try {
-    await navigator.clipboard.writeText(line);
-    flash(`Copied: ${line}`);
+    await navigator.clipboard.writeText(text);
+    flash(done);
   } catch {
-    flash(`Could not copy. The reference is: ${line}`);
+    copyFallback.value = { text, what };
   }
+}
+
+export async function copyLine(line: string) {
+  await copyText(line, "Reference", `Copied: ${line}`);
 }
 
 export async function copyReference(target: Target) {
@@ -657,12 +699,11 @@ export async function prepareItemCopy() {
 export async function copyItemScenario() {
   const c = itemCopy.value;
   if (c === null) return;
-  try {
-    await navigator.clipboard.writeText(c.text);
-    flash("Copied the run as a scenario entry");
-  } catch {
-    flash("Could not copy; select the text and copy it instead");
-  }
+  await copyText(
+    c.text,
+    "The run as a scenario entry",
+    "Copied the run as a scenario entry",
+  );
 }
 
 /** Pick a timeline entry: its stage is selected on the graph. */
@@ -789,16 +830,28 @@ export function currentRoute(): Route {
     : { view, factory: factory.value };
 }
 
+/**
+ * Told the view's path (without the base path) whenever the page writes its
+ * address: the swamp app passes it to the dashboard, whose address follows.
+ */
+let onAddress: ((path: string) => void) | null = null;
+
+export function setAddressListener(listener: (path: string) => void) {
+  onAddress = listener;
+}
+
 /** Put the current route in the address bar: a new entry, or in place. */
 function writeAddress(how: "push" | "replace") {
   // Outside a browser (the unit tests) there is no address to write.
   if (typeof location === "undefined" || typeof history === "undefined") {
     return;
   }
-  const href = routeHref(currentRoute());
+  const route = currentRoute();
+  const href = routeHref(route);
   if (href === location.pathname) return;
   if (how === "push") history.pushState(null, "", href);
   else history.replaceState(null, "", href);
+  onAddress?.(routePath(route));
 }
 
 /** Show a view: another factory view, or a work item. */
@@ -1458,12 +1511,11 @@ export function discardWalk() {
 export async function copyWalk() {
   const c = copyEntry.value;
   if (c === null) return;
-  try {
-    await navigator.clipboard.writeText(c.text);
-    flash("Copied the walk as a scenario: paste it to the agent to save");
-  } catch {
-    flash("Could not copy; select the text and copy it instead");
-  }
+  await copyText(
+    c.text,
+    "The walk as a scenario",
+    "Copied the walk as a scenario: paste it to the agent to save",
+  );
 }
 
 /** What the studio made of the repo's theme, as /api/theme gives it. */
@@ -1490,7 +1542,7 @@ let themeAsked = 0;
 export async function loadThemeReport(): Promise<void> {
   const asked = ++themeAsked;
   try {
-    const res = await fetch(served("/api/theme"));
+    const res = await studioSource().get("/api/theme");
     if (!res.ok || asked !== themeAsked) return;
     const body = await res.json() as {
       digest: string;
@@ -1498,27 +1550,29 @@ export async function loadThemeReport(): Promise<void> {
     };
     if (asked !== themeAsked) return;
     themeReport.value = body.report;
-    if (body.digest !== themeDigest) {
-      const link = document.querySelector<HTMLLinkElement>(
-        'link[rel="stylesheet"][href*="theme.css"]',
-      );
-      if (link !== null) {
-        link.href = `${served("/assets/theme.css")}?v=${
-          encodeURIComponent(body.digest)
-        }`;
-      }
+    const loaded = studioSource().theme();
+    if (body.digest !== themeDigest && loaded !== null) {
+      applyTheme(loaded);
       themeDigest = body.digest;
     }
   } catch {
-    // The report is a convenience; the stylesheet already applies.
+    // The report is a convenience; the built-in look still applies.
   }
 }
 
+/** Told when the connection to swamp drops or comes back (setConnected). */
+let onConnection: ((connected: boolean) => void) | null = null;
+
+/** The connection to swamp dropped or came back. */
+export function setConnected(connected: boolean) {
+  if (onConnection === null) live.value = connected;
+  else onConnection(connected);
+}
+
 export function listen() {
-  const events = new EventSource(served("/api/events"));
-  // A change while the stream was down sent nothing, so a reconnect reads
-  // the list and the definition again; so does a remote serve answering
-  // again after its rate limit refused reads, since those were never read.
+  // A change while the connection was down was not heard, so coming back
+  // reads the list and the definition again; so does a remote serve
+  // answering again after its rate limit refused reads.
   const readAgain = () => {
     reloadFactories().then(() => loadDefinitionFile()).catch((e) => {
       sourceError.value = message(e);
@@ -1528,24 +1582,19 @@ export function listen() {
     if (mode.value === "ticket") void loadTicketPage();
     void loadThemeReport();
   };
+  // The first connection reads nothing again: the page has just read it all.
   let dropped = false;
-  events.addEventListener("open", () => {
-    live.value = true;
+  onConnection = (connected) => {
+    live.value = connected;
+    if (!connected) {
+      dropped = true;
+      return;
+    }
     if (!dropped) return;
     dropped = false;
     readAgain();
-  });
-  events.addEventListener("error", () => {
-    live.value = false;
-    dropped = true;
-  });
-  events.addEventListener("message", (m) => {
-    let event: StudioEvent;
-    try {
-      event = JSON.parse(m.data) as StudioEvent;
-    } catch {
-      return; // Not an event the page knows; the next one reloads.
-    }
+  };
+  studioSource().subscribe((event: StudioEvent) => {
     if (event.kind === "readable") {
       readAgain();
       return;

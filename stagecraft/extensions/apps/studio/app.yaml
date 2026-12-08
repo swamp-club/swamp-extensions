@@ -1,0 +1,15 @@
+name: "@swamp/stagecraft-studio"
+title: "Stagecraft studio"
+entry: dist/index.html
+bridge: 1
+platform: "1.8"
+capabilities: [data:read, catalog:read, files:read]
+files:
+  - "models/@swamp/stagecraft/factory/**/*.yaml"
+  - "skills/*/SKILL.md"
+  - ".*/skills/*/SKILL.md"
+  - "**/*.md"
+  - "**/*.css"
+  - "**/*.woff2"
+run: []
+methods: []

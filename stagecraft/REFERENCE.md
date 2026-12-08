@@ -1103,6 +1103,57 @@ datastore holds them. `serve` holds the studio's lock while it runs, so a second
 `server`, it shows a remote serve's factories instead; see "Reading a factory
 on a remote serve" below. See [DESIGN.md](DESIGN.md), "The studio server".
 
+### The studio in the swamp dashboard
+
+The studio is also a swamp app, `@swamp/stagecraft-studio`
+(`extensions/apps/studio` in this extension), and `serve` hosts the same
+page: the same views, look and theme. Turn the app on once per repo, with
+`swamp app approve @swamp/stagecraft-studio` or Enable on the dashboard's
+Manage apps page, then open it from the dashboard's Apps. On a deployed
+`swamp serve`, an operator approves it once, and each viewer needs `read` on
+`access:swamp/apps/@swamp/stagecraft-studio`.
+
+It asks for (`app.yaml`, platform 1.8):
+
+| Capability     | For                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------- |
+| `data:read`    | work items, tickets and claims (`data.query`), and swamp's change feed                       |
+| `catalog:read` | the factories and the models they name, such as their trackers (`model.search`, `model.get`) |
+| `files:read`   | the files below: the definition file, the files it names, the theme                          |
+
+Its `files:` patterns are `models/@swamp/stagecraft/factory/**/*.yaml`,
+`skills/*/SKILL.md`, `.*/skills/*/SKILL.md`, `**/*.md`, `**/*.css` and
+`**/*.woff2`: by file type, since a prompt file, a skill and a theme can be
+anywhere in the repo. That is wider than `serve`'s own routes, which read
+only files a definition names. swamp never serves an app `.git`, any `.swamp`
+name, the root's `vaults/` or secret-looking files (`.env`, keys,
+certificates), and refuses a path that leaves the repo. Under serve, reading
+repo files also needs `read` on `access:swamp/repo-files`.
+
+- **A factory with no readable file** (a definition kept in a datastore under
+  managed config, or a viewer without the repo-files grant) shows its
+  definition as swamp holds it, rebuilt from `model.get`, under a path that
+  starts `(no file: swamp's model definition)`, and the built-in look.
+- **Live updates.** On a deployed serve the page hears of data changes as they
+  happen; the local dashboard has no change feed, so it reads every 3
+  seconds. Definition files and the theme are read again every 5 seconds
+  while the page is visible, each only when it changed.
+- **Copy.** The dashboard does not yet let apps write the clipboard, so
+  **Copy reference** and **Copy as scenario** open the text selected, for
+  Ctrl+C (⌘C on a Mac). `serve` copies directly.
+- **Theme.** The repo theme is the `theme` of the first studio model, by
+  name, that sets one ("Studio theme"); `serve` uses its own instance's.
+- **Light or dark** follows the dashboard; the studio's own switch is hidden
+  there. Choices such as the factory picked last are not remembered between
+  visits in the dashboard.
+
+`serve` hosts the same page: it answers the page's app requests
+(`POST /request`) from the method context, with the same file rules. Since
+`serve` has no sign-in, it answers less than the dashboard grant allows: only
+stagecraft's own models and records (and the trackers factories name), and of
+the repo's files only the factory definitions, skills, `.css` and `.woff2`
+files, and the prompt files a factory names, not every `.md` file.
+
 ### Serving the studio through a reverse proxy
 
 To open the studio from another machine, put a reverse proxy or tunnel in front
@@ -1127,7 +1178,8 @@ refused, so a hostile name for 127.0.0.1 (DNS rebinding) and other sites' pages
 are kept out as before.
 
 The studio has no authentication. It changes nothing, but anyone who can reach
-the public origin can read every factory definition and work item, so `serve`
+the public origin can read every factory definition and work item, and the
+prompt files, skills and theme they name, so `serve`
 logs a warning when `publicOrigin` is set. Put access control in the proxy
 (Cloudflare Access, or Traefik basic or forward auth).
 
@@ -1187,10 +1239,13 @@ listens and says why.
 
 It only reads: it runs no method on the serve, writes nothing there and takes
 no factory's lock. It reads only while a studio page is open, each read a
-swamp command: every 15 seconds, slowing to every 60 seconds while nothing
-changes, so a change on the serve shows within that, not at once. With no page
+swamp command: the page asks every 15 seconds (serve names that pace in the
+page), so a change on the serve shows within that, not at once. With no page
 open it reads nothing; opening one reads at once. A failed read keeps
-what was read last and is logged.
+what was read last. The Source tab shows each factory's definition as the
+serve holds it, rebuilt, not its file, and the files a definition names are
+not read; the theme is this repo's. On a deployed serve, the studio app
+(below) reads directly, with no pacing.
 
 Each swamp command opens a connection to the serve, and serve allows 50 a
 minute from one address, shared by everyone behind the same NAT. So the studio
@@ -1414,7 +1469,7 @@ The tokens, with their built-in light and dark values:
 | --- | --- | --- | --- | --- |
 | `--radius` | length (0 to 32px) | `0px` | same | Corners of panels, cards, columns and floating boxes |
 | `--control-radius` | length (0 to 999px) | `0px` | same | Corners of buttons, inputs, switches and tabs (999px: pill) |
-| `--chip-radius` | length (0 to 999px) | `0px` | same | Corners of chips, tags and badges (999px: pill) |
+| `--chip-radius` | length (0 to 999px) | `0px` | same | Corners of chips, tags and badges (999px: pill; Board badges, which wrap, round at most 6px) |
 | `--control-border-width` | length (0 to 3px) | `1px` | same | The border of buttons, inputs and switches |
 | `--panel-shadow` | shadow | `none` | same | Cards and columns: none is flat |
 

@@ -21,8 +21,12 @@
 // it also opens in a new tab the usual way. Every status a card shows is
 // written as text, never colour alone.
 
-import type { JSX } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import type {
+  KeyboardEvent as ReactKeyboardEvent,
+  MouseEvent as ReactMouseEvent,
+} from "react";
+import { useSignals } from "@preact/signals-react/runtime";
+import { useEffect, useRef } from "react";
 import type {
   BoardCard,
   ClaimedCard,
@@ -90,13 +94,14 @@ function Card(props: {
   tabStop: boolean;
   stale: boolean;
 }) {
+  useSignals();
   const { card, stage, row, stale, tabStop } = props;
   const now = clock.value;
   const inStage = since(card.enteredAt, now);
   const waited = card.waiting === null ? null : since(card.waiting.since, now);
   const head = cardHead(card);
   const href = routeHref({ view: "work-item", key: card.key });
-  const open = (e: JSX.TargetedMouseEvent<HTMLAnchorElement>) => {
+  const open = (e: ReactMouseEvent<HTMLAnchorElement>) => {
     // A new tab or window opens the usual way.
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
@@ -113,7 +118,7 @@ function Card(props: {
   return (
     <li>
       <a
-        class={classes}
+        className={classes}
         href={href}
         data-stage={stage}
         data-row={row}
@@ -121,7 +126,7 @@ function Card(props: {
         onClick={open}
         onFocus={() => active.set(stage, row)}
       >
-        <span class={`card-title${card.title === null ? " untitled" : ""}`}>
+        <span className={`card-title${card.title === null ? " untitled" : ""}`}>
           {card.title ?? keyAsShown(card.key, card.trackerRef)}
         </span>
         {
@@ -129,23 +134,23 @@ function Card(props: {
             so it is read out, and shows on hover and focus. */
         }
         {(head.key !== "" || head.ref !== null) && (
-          <span class="card-head">
-            <span class="card-key" title={head.key || undefined}>
+          <span className="card-head">
+            <span className="card-key" title={head.key || undefined}>
               {head.key}
             </span>
             {head.ref !== null && (
-              <span class="card-ref" title={head.ref}>{head.ref}</span>
+              <span className="card-ref" title={head.ref}>{head.ref}</span>
             )}
           </span>
         )}
-        <span class="card-meta">
+        <span className="card-meta">
           {inStage === null
             ? "in stage: time unknown"
             : `in stage ${durationText(inStage)}`}
           {card.cycle > 1 && ` · cycle ${card.cycle}`}
         </span>
         {card.waiting !== null && (
-          <span class="badge b-wait">
+          <span className="badge b-wait">
             WAITING ON A PERSON{waited !== null && ` ${durationText(waited)}`}
             {card.waiting.exits.length > 0 &&
               `: ${
@@ -158,20 +163,20 @@ function Card(props: {
           </span>
         )}
         {card.parked.map((p, i) => (
-          <span class="badge b-park" key={i}>{parkText(p)}</span>
+          <span className="badge b-park" key={i}>{parkText(p)}</span>
         ))}
         {card.parksPending === true && (
-          <span class="card-pending">
+          <span className="card-pending">
             whether a cycle limit parks it is still being worked out
           </span>
         )}
         {stale && (
-          <span class="badge b-stale">
+          <span className="badge b-stale">
             STALE PIN: an older definition than the factory's
           </span>
         )}
         {card.problem !== undefined && (
-          <span class="card-problem">{card.problem}</span>
+          <span className="card-problem">{card.problem}</span>
         )}
       </a>
     </li>
@@ -186,10 +191,11 @@ function TicketCardView(props: {
   row: number;
   tabStop: boolean;
 }) {
+  useSignals();
   const { card, column, factory, row, tabStop } = props;
   const filed = since(card.createdAt, clock.value);
   const route = { view: "ticket", factory, id: card.id } as const;
-  const open = (e: JSX.TargetedMouseEvent<HTMLAnchorElement>) => {
+  const open = (e: ReactMouseEvent<HTMLAnchorElement>) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
       return;
     }
@@ -203,7 +209,7 @@ function TicketCardView(props: {
   return (
     <li>
       <a
-        class="card ticket-card"
+        className="card ticket-card"
         href={routeHref(route)}
         data-stage={column}
         data-row={row}
@@ -211,25 +217,25 @@ function TicketCardView(props: {
         onClick={open}
         onFocus={() => active.set(column, row)}
       >
-        <span class="card-title">{card.title}</span>
-        <span class="card-head">
-          <span class="card-key" title={card.display}>{card.display}</span>
+        <span className="card-title">{card.title}</span>
+        <span className="card-head">
+          <span className="card-key" title={card.display}>{card.display}</span>
         </span>
-        {meta !== "" && <span class="card-meta">{meta}</span>}
+        {meta !== "" && <span className="card-meta">{meta}</span>}
         {card.relations.length > 0 && (
-          <span class="card-rel">
+          <span className="card-rel">
             {card.relations.map((r) => `${relationText(r)} ${r.display}`)
               .join(" · ")}
           </span>
         )}
         {isClaimed(card) && (
-          <span class="badge b-claim">
+          <span className="badge b-claim">
             CLAIMED as {card.key}
             {card.factory !== factory && ` for ${card.factory}`}: start not run
           </span>
         )}
         {card.previous !== null && (
-          <span class="card-meta">
+          <span className="card-meta">
             earlier: {card.previous.key} ({card.previous.stage})
           </span>
         )}
@@ -270,26 +276,27 @@ function Rail(props: {
   note?: string;
   terminal?: boolean;
 }) {
+  useSignals();
   const { id, headingId, name, total, noun, note, terminal } = props;
   const label = `${name}: ${total} ${noun}${note ? `, ${note}` : ""}. Open`;
   return (
     <section
-      class={`col rail${terminal ? " terminal" : ""}`}
+      className={`col rail${terminal ? " terminal" : ""}`}
       aria-labelledby={headingId}
       data-cue={id}
       data-cue-name={name}
     >
-      <h2 id={headingId} class="rail-head">
+      <h2 id={headingId} className="rail-head">
         <button
           type="button"
-          class="rail-open"
+          className="rail-open"
           aria-expanded="false"
           aria-label={label}
           title={label}
           onClick={() => setOpened(id, true)}
         >
-          <span class="col-count">{total}</span>
-          <span class="rail-name">{name}</span>
+          <span className="col-count">{total}</span>
+          <span className="rail-name">{name}</span>
         </button>
       </h2>
     </section>
@@ -298,10 +305,11 @@ function Rail(props: {
 
 /** In the head of a column opened from its rail: back to the rail. */
 function CloseRail({ id, name }: { id: string; name: string }) {
+  useSignals();
   return (
     <button
       type="button"
-      class="rail-close"
+      className="rail-close"
       aria-expanded="true"
       aria-label={`Close ${name} to a strip`}
       title={`Close ${name} to a strip`}
@@ -316,6 +324,7 @@ function CloseRail({ id, name }: { id: string; name: string }) {
 function TicketColumnView(
   { col, factory }: { col: TicketColumn; factory: string },
 ) {
+  useSignals();
   // "tickets-": a stage column's heading is col-<stage>, so never this.
   const id = `tickets-${col.id.slice(1)}`;
   const key = ticketKey(col.id);
@@ -332,27 +341,27 @@ function TicketColumnView(
   }
   return (
     <section
-      class="col tickets"
+      className="col tickets"
       aria-labelledby={id}
       data-cue={key}
       data-cue-name={col.name}
     >
-      <h2 id={id} class="col-head">
-        <span class="col-name">{col.name}</span>
-        <span class="col-count">
+      <h2 id={id} className="col-head">
+        <span className="col-name">{col.name}</span>
+        <span className="col-count">
           {col.total}
-          <span class="sr-only">&nbsp;ticket(s)</span>
+          <span className="sr-only">&nbsp;ticket(s)</span>
         </span>
         {col.cards.length === 0 && <CloseRail id={key} name={col.name} />}
       </h2>
       {col.total === 0 && (
-        <p class="col-note">
+        <p className="col-note">
           {col.id === CLAIMED
             ? "no ticket is claimed and waiting to start"
             : "no tickets waiting"}
         </p>
       )}
-      <ul class="col-cards">
+      <ul className="col-cards">
         {col.cards.map((card, row, all) => (
           <TicketCardView
             key={card.id}
@@ -368,7 +377,7 @@ function TicketColumnView(
       {col.cards.length < col.total && (
         <button
           type="button"
-          class="more"
+          className="more"
           onClick={() =>
             shown.value = {
               ...shown.value,
@@ -383,7 +392,7 @@ function TicketColumnView(
 }
 
 /** Arrow keys over the cards: within a column, and across columns. */
-function onBoardKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>) {
+function onBoardKey(e: ReactKeyboardEvent<HTMLDivElement>) {
   const from = (e.target as HTMLElement).closest<HTMLAnchorElement>(
     "a.card",
   );
@@ -432,6 +441,7 @@ function onBoardKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>) {
 }
 
 function Filters() {
+  useSignals();
   const f = boardFilter.value;
   const set = (patch: Partial<typeof f>) => {
     boardFilter.value = { ...f, ...patch };
@@ -441,7 +451,7 @@ function Filters() {
     key: "waiting" | "parked" | "stalePin",
     label: string,
   ) => (
-    <label class="filter">
+    <label className="filter">
       <input
         type="checkbox"
         checked={f[key]}
@@ -451,22 +461,23 @@ function Filters() {
     </label>
   );
   return (
-    <div class="board-tools" role="group" aria-label="Filter work items">
+    <div className="board-tools" role="group" aria-label="Filter work items">
       {check("waiting", "Waiting on a person")}
       {check("parked", "Parked")}
       {check("stalePin", "Stale pin")}
-      <label class="filter search">
+      <label className="filter search">
         <span>Search</span>
         <input
           type="search"
           value={f.text}
           placeholder="key or title"
-          onInput={(e) => set({ text: e.currentTarget.value })}
+          onChange={(e) =>
+            set({ text: e.currentTarget.value })}
         />
       </label>
-      <span class="sep" />
+      <span className="sep" />
       {tickets.value?.data.supported && (
-        <label class="filter">
+        <label className="filter">
           <input
             type="checkbox"
             checked={showClaimed.value}
@@ -475,7 +486,7 @@ function Filters() {
           Show claimed
         </label>
       )}
-      <label class="filter">
+      <label className="filter">
         <input
           type="checkbox"
           checked={showFinished.value}
@@ -488,6 +499,7 @@ function Filters() {
 }
 
 export function BoardMode() {
+  useSignals();
   const box = useRef<HTMLDivElement>(null);
   const hidden = useHidden(box, AXES);
   const read = board.value;
@@ -524,18 +536,18 @@ export function BoardMode() {
     if (next !== openedCols.value) openedCols.value = next;
   });
   return (
-    <section class="board-mode" id="mode-panel" aria-label="Board">
+    <section className="board-mode" id="mode-panel" aria-label="Board">
       <Filters />
       {sourceError.value !== null && (
-        <div class="problem">{sourceError.value}</div>
+        <div className="problem">{sourceError.value}</div>
       )}
       {boardError.value !== null && (
-        <div class="problem">
+        <div className="problem">
           The work items could not be read: {boardError.value}
         </div>
       )}
       {read !== null && read.problems.length > 0 && (
-        <div class="problem">
+        <div className="problem">
           {read.problems.length} work item(s) could not be read in full:
           <ul>
             {read.problems.map((p) => (
@@ -547,12 +559,12 @@ export function BoardMode() {
         </div>
       )}
       {ticketsError.value !== null && (
-        <div class="problem">
+        <div className="problem">
           The tickets with no work item could not be read: {ticketsError.value}
         </div>
       )}
       {waiting !== null && waiting.supported && waiting.problems.length > 0 && (
-        <div class="problem">
+        <div className="problem">
           {waiting.problems.length} ticket record(s) on {waiting.tracker}{" "}
           could not be read:
           <ul>
@@ -568,7 +580,7 @@ export function BoardMode() {
         /* The count, with the edge cues either side of it: above the
           columns, so a cue never covers a column's head (swamp-club #3380). */
       }
-      <div class="board-head">
+      <div className="board-head">
         <EdgeCue
           box={box}
           hidden={hidden.x}
@@ -576,7 +588,7 @@ export function BoardMode() {
           side="before"
           noun="column"
         />
-        <p class="board-count" role="status" aria-live="polite">
+        <p className="board-count" role="status" aria-live="polite">
           {read === null
             // A failed read says why above, not that it is still reading.
             ? factory.value === null || boardError.value !== null
@@ -596,7 +608,7 @@ export function BoardMode() {
           noun="column"
         />
       </div>
-      <div class="board" ref={box} onKeyDown={onBoardKey}>
+      <div className="board" ref={box} onKeyDown={onBoardKey}>
         {factory.value !== null &&
           ticketCols.map((col) => (
             <TicketColumnView
@@ -630,7 +642,7 @@ export function BoardMode() {
           }
           return (
             <section
-              class={`col${col.terminal ? " terminal" : ""}${
+              className={`col${col.terminal ? " terminal" : ""}${
                 col.known ? "" : " unknown"
               }`}
               key={col.stage}
@@ -638,23 +650,25 @@ export function BoardMode() {
               data-cue={key}
               data-cue-name={col.stage}
             >
-              <h2 id={id} class="col-head">
-                <span class="col-name">{col.stage}</span>
-                <span class="col-count">
+              <h2 id={id} className="col-head">
+                <span className="col-name">{col.stage}</span>
+                <span className="col-count">
                   {col.total}
-                  <span class="sr-only">&nbsp;work item(s)</span>
+                  <span className="sr-only">&nbsp;work item(s)</span>
                 </span>
                 {col.cards.length === 0 && (
                   <CloseRail id={key} name={col.stage} />
                 )}
               </h2>
               {!col.known && (
-                <p class="col-note">
+                <p className="col-note">
                   not in the factory's current definition
                 </p>
               )}
-              {hiddenNote !== undefined && <p class="col-note">{hiddenNote}</p>}
-              <ul class="col-cards">
+              {hiddenNote !== undefined && (
+                <p className="col-note">{hiddenNote}</p>
+              )}
+              <ul className="col-cards">
                 {col.cards.map((card, row, all) => (
                   <Card
                     key={card.key}
@@ -670,7 +684,7 @@ export function BoardMode() {
               {col.cards.length < col.total && !finished && (
                 <button
                   type="button"
-                  class="more"
+                  className="more"
                   onClick={() =>
                     shown.value = {
                       ...shown.value,

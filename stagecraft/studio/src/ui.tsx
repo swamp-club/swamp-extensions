@@ -17,8 +17,10 @@
 // reference buttons, the 'c' shortcut, and scrolling regions a keyboard can
 // reach.
 
-import type { JSX, RefObject } from "preact";
-import { useEffect } from "preact/hooks";
+import type { KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useSignals } from "@preact/signals-react/runtime";
+import type { RefObject } from "react";
+import { useEffect } from "react";
 import { copyReference } from "./state.ts";
 import type { Target } from "./selection.ts";
 
@@ -73,7 +75,7 @@ export function Tabs<T extends string>(props: {
   controls: string;
   class?: string;
 }) {
-  const onKey = (e: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+  const onKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
     const i = props.tabs.findIndex(([k]) => k === props.value);
     const n = props.tabs.length;
@@ -88,7 +90,7 @@ export function Tabs<T extends string>(props: {
   };
   return (
     <div
-      class={props.class ?? "tabs"}
+      className={props.class ?? "tabs"}
       role="tablist"
       aria-label={props.label}
       onKeyDown={onKey}
@@ -120,10 +122,11 @@ export function Tabs<T extends string>(props: {
 export function CopyButton(
   { target, label }: { target: Target; label: string },
 ) {
+  useSignals();
   return (
     <button
       type="button"
-      class="copy"
+      className="copy"
       title="Copy a reference to paste to the agent (c)"
       aria-label={`Copy reference to ${label}`}
       onClick={(e) => {
@@ -142,7 +145,7 @@ export function CopyButton(
  * (WCAG 2.2 SC 2.1.4: a one-key shortcut acts only where focus is).
  */
 export function onCopyKey(
-  e: JSX.TargetedKeyboardEvent<HTMLElement>,
+  e: ReactKeyboardEvent<HTMLElement>,
   fallback?: Target | null,
 ) {
   if (e.key !== "c" || e.ctrlKey || e.metaKey || e.altKey) return false;
@@ -195,7 +198,7 @@ export function reveal(
  * changes without the region resizing (a tab, an opened section), so the
  * content is watched too; the check runs once a frame at most.
  */
-export function useScrollStop(ref: RefObject<HTMLElement>): void {
+export function useScrollStop(ref: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     const el = ref.current;
     if (el === null) return;

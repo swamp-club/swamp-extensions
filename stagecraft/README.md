@@ -98,7 +98,34 @@ It follows your system's light or dark setting; the **auto**, **light** and
 Each view has its own address, such as `/f/team/board`, so you can bookmark
 it or share it with someone on the same machine.
 
-Your agent starts it for you, or run it yourself:
+### In your swamp dashboard
+
+The studio is also a swamp app, `@swamp/stagecraft-studio`, shipped with this
+extension. Turn it on once per repo, then open it from the dashboard:
+
+```sh
+swamp app approve @swamp/stagecraft-studio
+# then open Apps, then Stagecraft studio
+swamp dashboard
+```
+
+On a deployed `swamp serve`, an operator approves it once and everyone who may
+open it sees the same studio, read through the dashboard's own sign-in; there
+is nothing else to run. It is the same page as `serve` below, with the same
+look, and it follows the dashboard's light or dark setting.
+
+It asks to read swamp data and definitions, and the repo files it shows: the
+factory definitions, skills, and markdown, CSS and woff2 files (prompt files,
+skills and your theme can live anywhere in the repo). Swamp never serves
+`.git`, `.swamp`, `vaults/` or secret-looking files to an app. Where a file
+cannot be read, such as a viewer on a deployed serve without the grant to
+read repo files, the studio shows the factory as swamp holds it instead, and
+says so. Until the dashboard lets apps write the clipboard, **copy
+reference** opens the text selected, for you to copy with Ctrl+C.
+
+### Running it yourself
+
+Without a dashboard, your agent starts it for you, or run it yourself:
 
 ```sh
 swamp behavior create @swamp/stagecraft/studio studio --json

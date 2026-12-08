@@ -110,7 +110,10 @@ them at the studio: a read-only local page that reloads the factory's model
 definition as you save it, plays its saved scenarios on the engine (Simulate),
 and shows every work item of the factory by stage (Board), moving the cards as
 you drive them, with the ones waiting on a person highlighted. Each view has its
-own address, such as `/f/<factory>/board` after the logged URL. They start it
+own address, such as `/f/<factory>/board` after the logged URL. With the swamp
+dashboard, they open it there (Apps, then Stagecraft studio) once the app
+`@swamp/stagecraft-studio` is approved; see
+[authoring.md](authoring.md#state-4-shown). Without it, they start it
 themselves, since it runs until Ctrl-C:
 `swamp behavior create @swamp/stagecraft/studio studio` once, then
 `swamp behavior run studio serve`, which logs the URL.
@@ -143,8 +146,10 @@ page re-checks the file when you save it.
 ### The studio on a deployed serve
 
 When the factories and work items live on a deployed `swamp serve`, not in this
-repo, the studio can show those instead. Any local swamp repo will do; `serve`
-takes the serve's URL as `server`:
+repo, the best view is the studio app on that serve's own dashboard: an operator
+approves `@swamp/stagecraft-studio` there once, and it reads directly, with each
+viewer's grants. Without that, the local studio can show them. Any local swamp
+repo will do; `serve` takes the serve's URL as `server`:
 
 ```sh
 # background: runs until Ctrl-C, and logs its URL
@@ -155,11 +160,11 @@ swamp behavior run studio serve --input server=wss://swamp.example.com
 reads with the person's own swamp login and grants on that serve, as any
 `--server` command does, and only reads: it runs no method there, writes nothing
 and takes no lock. It reads only while a studio page is open, every 15 seconds,
-slowing to 60 while nothing changes, so a change usually shows within that; a
-slow serve can delay it. With no page open it reads nothing. If the first read
-fails (a wrong URL, no login, no grant), `serve` stops before it listens and
-says why. The page shows the definition as YAML written from the serve's data,
-so the file's comments and layout are not there.
+so a change usually shows within that; a slow serve can delay it. With no page
+open it reads nothing. If the first read fails (a wrong URL, no login, no
+grant), `serve` stops before it listens and says why. The page shows the
+definition as YAML written from the serve's data, so the file's comments and
+layout are not there.
 
 `server` cannot be combined with `publicOrigin`: the studio reads with the
 person's identity, so it answers on 127.0.0.1 only.

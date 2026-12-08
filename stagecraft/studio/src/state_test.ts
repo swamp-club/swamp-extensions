@@ -58,10 +58,13 @@ import {
   scenario,
   selectFactory,
   selection,
+  setConnected,
   setPlaying,
+  setStudioSource,
   setTheme,
   simOverlay,
   stale,
+  type StudioEvent,
   systemLight,
   takeStep,
   theme,
@@ -89,6 +92,21 @@ import {
 import { copyIsCurrent, loadItem } from "./work_item.ts";
 
 const NAME = "build-swamp-extension";
+
+// The page reads through its source (broker_source.ts in the app): here one
+// that answers each read with whatever the test's fetch stub gives, and
+// lets the test send the page an event.
+const sourceListeners = new Set<(event: StudioEvent) => void>();
+setStudioSource({
+  get: (path) => globalThis.fetch(path),
+  subscribe(listener) {
+    sourceListeners.add(listener);
+    return () => sourceListeners.delete(listener);
+  },
+  theme: () => null,
+});
+const sendEvent = (event: StudioEvent) =>
+  sourceListeners.forEach((listener) => listener(event));
 
 async function served(run: (save: (text: string) => void) => Promise<void>) {
   let text = "";
@@ -409,12 +427,10 @@ async function until(what: string, done: () => boolean, seen: () => unknown) {
   }
 }
 
-Deno.test("state: after its event stream reconnects, the page reads the list and the definition again", async () => {
+Deno.test("state: after its connection comes back, the page reads the list and the definition again", async () => {
   const text = await exampleText(NAME);
   const asked: string[] = [];
   const realFetch = globalThis.fetch;
-  const realEventSource = globalThis.EventSource;
-  let stream: EventTarget | undefined;
   globalThis.fetch = (input) => {
     const url = String(input);
     asked.push(url);
@@ -427,12 +443,6 @@ Deno.test("state: after its event stream reconnects, the page reads the list and
       }),
     );
   };
-  globalThis.EventSource = class extends EventTarget {
-    constructor() {
-      super();
-      stream = this;
-    }
-  } as unknown as typeof EventSource;
   // A reload asks for the list as the open is dispatched, so a reload that
   // should not happen shows by the next task; one more yield covers a
   // reload that would start a little later.
@@ -442,12 +452,12 @@ Deno.test("state: after its event stream reconnects, the page reads the list and
     listen();
     asked.length = 0;
     // The first connection reads nothing again.
-    stream!.dispatchEvent(new Event("open"));
+    setConnected(true);
     await nextTask();
     assertEquals(asked, []);
 
-    stream!.dispatchEvent(new Event("error"));
-    stream!.dispatchEvent(new Event("open"));
+    setConnected(false);
+    setConnected(true);
     await until(
       "the list and the definition",
       () => asked.includes(api(NAME)),
@@ -459,22 +469,19 @@ Deno.test("state: after its event stream reconnects, the page reads the list and
       ["/api/factories", api(NAME), "/api/theme"].sort(),
     );
 
-    // An open with no error before it does not.
+    // Connected again with no drop before it does not.
     asked.length = 0;
-    stream!.dispatchEvent(new Event("open"));
+    setConnected(true);
     await nextTask();
     assertEquals(asked, []);
   } finally {
     globalThis.fetch = realFetch;
-    globalThis.EventSource = realEventSource;
   }
 });
 
 Deno.test("state: a board whose read failed is read again when the remote serve is readable again", async () => {
   const text = await exampleText(NAME);
   const realFetch = globalThis.fetch;
-  const realEventSource = globalThis.EventSource;
-  let stream: EventTarget | undefined;
   let limited = true;
   const asked: string[] = [];
   globalThis.fetch = (input) => {
@@ -494,12 +501,6 @@ Deno.test("state: a board whose read failed is read again when the remote serve 
       }),
     );
   };
-  globalThis.EventSource = class extends EventTarget {
-    constructor() {
-      super();
-      stream = this;
-    }
-  } as unknown as typeof EventSource;
   try {
     await selectFactory(NAME);
     mode.value = "board";
@@ -508,11 +509,7 @@ Deno.test("state: a board whose read failed is read again when the remote serve 
     assertMatch(boardError.value ?? "", /rate-limiting/);
     limited = false;
     asked.length = 0;
-    stream!.dispatchEvent(
-      new MessageEvent("message", {
-        data: JSON.stringify({ kind: "readable" }),
-      }),
-    );
+    sendEvent({ kind: "readable" });
     await until("the board", () => boardError.value === null, () => asked);
     // The list and the definition are read again too; wait for both, so no
     // read outlives this test's fetch.
@@ -526,7 +523,6 @@ Deno.test("state: a board whose read failed is read again when the remote serve 
   } finally {
     mode.value = "design";
     globalThis.fetch = realFetch;
-    globalThis.EventSource = realEventSource;
   }
 });
 

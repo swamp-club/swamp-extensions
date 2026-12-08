@@ -18,6 +18,7 @@
 // command that claims it for the factory and starts its work item. Opened
 // from a Not started or Claimed card on the Board.
 
+import { useSignals } from "@preact/signals-react/runtime";
 import { startFromTicketCommand } from "./board.ts";
 import {
   copyLine,
@@ -46,6 +47,7 @@ function claimNote(factory: string, id: string): string {
 }
 
 export function TicketMode() {
+  useSignals();
   const at = ticketAt.value;
   const held = ticketPage.value;
   const error = ticketPageError.value;
@@ -61,42 +63,42 @@ export function TicketMode() {
     at.factory,
   );
   return (
-    <section class="ticket-mode" id="mode-panel" aria-label="Ticket">
-      <div class="item-head">
+    <section className="ticket-mode" id="mode-panel" aria-label="Ticket">
+      <div className="item-head">
         <Crumbs board={at.factory} itemKey={ticket?.display ?? at.id} />
         <h1>
           {ticket === null
             ? (
               <>
-                Ticket <span class="key">{at.id}</span>
+                Ticket <span className="key">{at.id}</span>
               </>
             )
             : (
               <>
-                <span class="key">{ticket.display}</span> {ticket.title}
+                <span className="key">{ticket.display}</span> {ticket.title}
               </>
             )}
         </h1>
       </div>
-      <div class="insp ticket">
+      <div className="insp ticket">
         {error !== null && (
-          <p class="problem" role="alert">
+          <p className="problem" role="alert">
             Could not read the ticket: {error}
           </p>
         )}
         {read === null
           ? error === null &&
-            <p class="empty" role="status">Reading the ticket…</p>
+            <p className="empty" role="status">Reading the ticket…</p>
           : read.state === "ok"
           ? (
             <>
               <h4>Start work on it</h4>
-              <p class="hint">{claimNote(at.factory, at.id)}</p>
-              <div class="claim">
-                <code class="claim-command">{command}</code>
+              <p className="hint">{claimNote(at.factory, at.id)}</p>
+              <div className="claim">
+                <code className="claim-command">{command}</code>
                 <button
                   type="button"
-                  class="wide"
+                  className="wide"
                   onClick={() => void copyLine(command)}
                 >
                   Copy
@@ -106,13 +108,13 @@ export function TicketMode() {
             </>
           )
           : (
-            <p class="empty">
+            <p className="empty">
               The factory's tracker has no record of ticket {at.id}.
             </p>
           )}
         <button
           type="button"
-          class="wide"
+          className="wide"
           onClick={() => void loadTicketPage()}
         >
           Refresh

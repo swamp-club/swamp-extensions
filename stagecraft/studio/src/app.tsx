@@ -21,9 +21,12 @@
 // files and the page reloads them. Text
 // from a file is only ever rendered as text, never as markup.
 
+import { useSignals } from "@preact/signals-react/runtime";
 import "./jitless.ts";
-import { render } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { createRoot } from "react-dom/client";
+import { useEffect, useRef, useState } from "react";
+import type { StudioSource } from "./broker_source.ts";
+import { CopyBox } from "./copy_box.tsx";
 import { Findings } from "./findings.tsx";
 import { fitZoom, Graph } from "./graph.tsx";
 import { BoardMode } from "./board_view.tsx";
@@ -35,7 +38,6 @@ import {
   FACTORY_VIEWS,
   navCurrent,
   navHref,
-  readBasePath,
   setBasePath,
   titleFor,
   VIEW_NAMES,
@@ -52,6 +54,7 @@ import {
   followAddress,
   go,
   graph,
+  hostTheme,
   keepBoardCurrent,
   listen,
   live,
@@ -68,7 +71,9 @@ import {
   panelTab,
   selectFactory,
   selection,
+  setConnected,
   setOrientation,
+  setStudioSource,
   setTheme,
   sourceError,
   stale,
@@ -80,17 +85,18 @@ import {
 } from "./state.ts";
 
 function Bar() {
+  useSignals();
   const list = factories.value;
   const entry = list.find((f) => f.name === factory.value);
   return (
-    <header class="bar">
-      <div class="brand" aria-label="Stagecraft Studio">
-        <span class="a">STAGECRAFT</span>
-        <span class="b">STUDIO</span>
+    <header className="bar">
+      <div className="brand" aria-label="Stagecraft Studio">
+        <span className="a">STAGECRAFT</span>
+        <span className="b">STUDIO</span>
         <small>Read-only</small>
       </div>
-      <div class="file">
-        <label for="factory-pick" class="sr-only">Factory</label>
+      <div className="file">
+        <label htmlFor="factory-pick" className="sr-only">Factory</label>
         <select
           id="factory-pick"
           disabled={list.length === 0}
@@ -100,37 +106,41 @@ function Bar() {
           {list.map((f) => <option key={f.name} value={f.name}>{f.name}
           </option>)}
         </select>
-        <span class="path">{entry?.path ?? ""}</span>
+        <span className="path">{entry?.path ?? ""}</span>
       </div>
       <div
-        class={`health ${live.value ? "good" : "bad"}`}
+        className={`health ${live.value ? "good" : "bad"}`}
         role="status"
         aria-live="polite"
       >
-        <span class="dot" />
+        <span className="dot" />
         <b>{live.value ? "Live" : "Disconnected"}</b>
         <span>
           {live.value
             ? "reloads when a file changes"
+            : hostTheme.value !== null
+            ? "the connection to swamp dropped"
             : "is swamp behavior run studio serve still running?"}
         </span>
       </div>
-      <div class="spacer" />
+      <div className="spacer" />
       <GoToItem />
       <ViewNav />
       <ThemePick />
       <ThemeNote />
-      <span class="flash" role="status" aria-live="polite">
+      <span className="flash" role="status" aria-live="polite">
         {flashText.value ?? ""}
       </span>
     </header>
   );
 }
 
-/** Light, dark, or whatever the system uses. */
+/** Light, dark, or whatever the system uses; the dashboard's, inside it. */
 function ThemePick() {
+  useSignals();
+  if (hostTheme.value !== null) return null;
   return (
-    <div class="theme-pick" role="group" aria-label="Theme">
+    <div className="theme-pick" role="group" aria-label="Theme">
       {(
         [
           ["system", "auto", `Follow the system (now ${theme.value})`],
@@ -158,6 +168,7 @@ function ThemePick() {
  * it; Escape or another click closes it.
  */
 function ThemeNote() {
+  useSignals();
   const [isOpen, setOpen] = useState(false);
   const report = themeReport.value;
   const count = report === null
@@ -166,7 +177,7 @@ function ThemeNote() {
   if (report === null || count === 0) return null;
   const close = () => setOpen(false);
   return (
-    <div class="theme-note">
+    <div className="theme-note">
       <button
         type="button"
         aria-expanded={isOpen}
@@ -179,7 +190,7 @@ function ThemeNote() {
       {isOpen && (
         <div
           id="theme-note-box"
-          class="theme-note-box"
+          className="theme-note-box"
           role="region"
           aria-label="Theme report"
           onKeyDown={(e) => e.key === "Escape" && close()}
@@ -228,13 +239,14 @@ function ThemeNote() {
  * factory to be picked.
  */
 function ViewNav() {
+  useSignals();
   const route = currentRoute();
   const title = titleFor(route, factory.value);
   useEffect(() => {
     document.title = title;
   }, [title]);
   return (
-    <nav class="modes" aria-label="Views">
+    <nav className="modes" aria-label="Views">
       {FACTORY_VIEWS.map((view) => {
         const href = navHref(view, factory.value);
         if (href === null) {
@@ -268,6 +280,7 @@ function ViewNav() {
 }
 
 function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
+  useSignals();
   const n = changed.value.size;
   const step = (k: number) => {
     zoom.value = Math.max(
@@ -276,26 +289,26 @@ function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
     );
   };
   return (
-    <div class="tools">
-      <div class="grp" role="group" aria-label="Zoom">
+    <div className="tools">
+      <div className="grp" role="group" aria-label="Zoom">
         <button type="button" aria-label="Zoom out" onClick={() => step(-0.1)}>
           −
         </button>
-        <span class="zoom-level">{Math.round(zoom.value * 100)}%</span>
+        <span className="zoom-level">{Math.round(zoom.value * 100)}%</span>
         <button type="button" aria-label="Zoom in" onClick={() => step(0.1)}>
           +
         </button>
         <button
           type="button"
-          class="wide"
+          className="wide"
           onClick={() =>
             fitZoom(box.current?.querySelector(".canvas") ?? null, graph.value)}
         >
           fit
         </button>
       </div>
-      <span class="sep" />
-      <div class="grp" role="group" aria-label="Draw the flow">
+      <span className="sep" />
+      <div className="grp" role="group" aria-label="Draw the flow">
         {(
           [
             ["auto", "auto", "Across or down, whichever reads at this width"],
@@ -305,7 +318,7 @@ function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
         ).map(([value, text, title]) => (
           <button
             type="button"
-            class="wide"
+            className="wide"
             key={value}
             title={value === "auto"
               ? `${title} (now ${orientation.value})`
@@ -322,8 +335,8 @@ function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
         // what changed in the file, and whether it is stale, are Design's.
         mode.value !== "work-item" && (
           <>
-            <span class="sep" />
-            <span class={`changed-count${n > 0 ? " some" : ""}`}>
+            <span className="sep" />
+            <span className={`changed-count${n > 0 ? " some" : ""}`}>
               {n === 0
                 ? "no changes since you last looked"
                 : `${n} changed since you last looked`}
@@ -331,7 +344,7 @@ function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
             {n > 0 && (
               <button
                 type="button"
-                class="wide"
+                className="wide"
                 onClick={() => markStagesSeen("all")}
               >
                 Mark all seen
@@ -341,7 +354,7 @@ function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
         )
       }
       {mode.value !== "work-item" && stale.value && (
-        <span class="stale-note" role="status">
+        <span className="stale-note" role="status">
           STALE: showing the last version that passed; the file as it is has a
           problem
         </span>
@@ -351,36 +364,38 @@ function Toolbar({ box }: { box: { current: HTMLElement | null } }) {
 }
 
 function Legend() {
+  useSignals();
   return (
-    <div class="legend">
-      <span class="m-int">
-        <i class="sw" />◈ interactive
+    <div className="legend">
+      <span className="m-int">
+        <i className="sw" />◈ interactive
       </span>
-      <span class="m-dis">
-        <i class="sw" />⇉ dispatch
+      <span className="m-dis">
+        <i className="sw" />⇉ dispatch
       </span>
-      <span class="m-wf">
-        <i class="sw" />⚙ workflow
+      <span className="m-wf">
+        <i className="sw" />⚙ workflow
       </span>
-      <span class="m-me">
-        <i class="sw" />ƒ behavior
-      </span>
-      <span>
-        <i class="ln fwd" />forward
+      <span className="m-me">
+        <i className="sw" />ƒ behavior
       </span>
       <span>
-        <i class="ln loop" />loop back
+        <i className="ln fwd" />forward
       </span>
       <span>
-        <i class="ln glob" />global exit
+        <i className="ln loop" />loop back
       </span>
-      <span class="gold">◆ person approves</span>
+      <span>
+        <i className="ln glob" />global exit
+      </span>
+      <span className="gold">◆ person approves</span>
       <span>✋ manual</span>
     </div>
   );
 }
 
 function PanelBody() {
+  useSignals();
   switch (panelTab.value) {
     case "inspect":
       return <Inspector />;
@@ -392,6 +407,7 @@ function PanelBody() {
 }
 
 function DesignMode() {
+  useSignals();
   const wrap = useRef<HTMLElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const l = loaded.value;
@@ -408,15 +424,15 @@ function DesignMode() {
   }, [sel, panelTab.value]);
   useScrollStop(body);
   return (
-    <div class="main" id="mode-panel" aria-label="Design">
-      <section class="canvas-wrap" aria-label="Graph" ref={wrap}>
+    <div className="main" id="mode-panel" aria-label="Design">
+      <section className="canvas-wrap" aria-label="Graph" ref={wrap}>
         <Toolbar box={wrap} />
         {sourceError.value !== null && (
-          <div class="problem">{sourceError.value}</div>
+          <div className="problem">{sourceError.value}</div>
         )}
         <Graph />
         <Legend />
-        <p class="keys">
+        <p className="keys">
           <b>Graph keys:</b>{" "}
           arrows move between stages · Enter steps into a stage's exits · on an
           exit, Enter follows it to the next stage and → steps into its gates ·
@@ -424,7 +440,7 @@ function DesignMode() {
           copies a reference to paste to the agent
         </p>
       </section>
-      <aside class="panel" aria-label="Details">
+      <aside className="panel" aria-label="Details">
         <Tabs<PanelTab>
           label="Details"
           tabs={[
@@ -437,7 +453,7 @@ function DesignMode() {
           controls="panel-body"
         />
         <div
-          class="panel-body"
+          className="panel-body"
           id="panel-body"
           role="tabpanel"
           aria-labelledby={`tab-${panelTab.value}`}
@@ -451,13 +467,14 @@ function DesignMode() {
 }
 
 function SimulateMode() {
+  useSignals();
   const wrap = useRef<HTMLElement>(null);
   return (
-    <div class="main" id="mode-panel" aria-label="Simulate">
-      <section class="canvas-wrap" aria-label="Graph" ref={wrap}>
+    <div className="main" id="mode-panel" aria-label="Simulate">
+      <section className="canvas-wrap" aria-label="Graph" ref={wrap}>
         <Toolbar box={wrap} />
         {sourceError.value !== null && (
-          <div class="problem">{sourceError.value}</div>
+          <div className="problem">{sourceError.value}</div>
         )}
         <Graph />
         <Dock />
@@ -468,15 +485,16 @@ function SimulateMode() {
 }
 
 function WorkItemMode() {
+  useSignals();
   const wrap = useRef<HTMLElement>(null);
   return (
-    <div class="main" id="mode-panel" aria-label="Work item">
-      <section class="canvas-wrap" aria-label="Graph" ref={wrap}>
+    <div className="main" id="mode-panel" aria-label="Work item">
+      <section className="canvas-wrap" aria-label="Graph" ref={wrap}>
         <ItemHead />
         <Toolbar box={wrap} />
         <Graph />
         <Legend />
-        <p class="keys">
+        <p className="keys">
           <b>Graph keys:</b>{" "}
           as in Design mode · the glowing stage is where the work item is; ×n on
           an exit is how often it was taken, and stages it never entered are
@@ -490,6 +508,7 @@ function WorkItemMode() {
 }
 
 function View() {
+  useSignals();
   switch (mode.value) {
     case "design":
       return <DesignMode />;
@@ -505,20 +524,35 @@ function View() {
 }
 
 function App() {
+  useSignals();
   return (
-    <div class="app">
+    <div className="app">
       <Bar />
       <View />
+      <CopyBox />
     </div>
   );
 }
 
-async function main() {
-  // Behind a proxy the server names the prefix the page is served under.
-  setBasePath(readBasePath(document));
+/** How the studio is started: by the swamp app, or by studio serve's copy. */
+export interface StudioStart {
+  /** What the page reads through. */
+  source: StudioSource;
+  /** The path the page's views sit under in the frame, "" at the root. */
+  basePath: string;
+  /** The dashboard's light or dark, when the studio runs inside it. */
+  hostTheme?: "light" | "dark";
+}
+
+/** Starts the studio page in #root. */
+export async function startStudio(how: StudioStart) {
+  setStudioSource(how.source);
+  setBasePath(how.basePath);
+  if (how.hostTheme !== undefined) hostTheme.value = how.hostTheme;
   // The address names the view, and the factory if it is a factory view.
   const start = startRoute();
-  render(<App />, document.getElementById("root")!);
+  createRoot(document.getElementById("root")!).render(<App />);
+  setConnected(true);
   // Listen first, so a file saved while the first load is in flight is
   // reloaded rather than missed.
   listen();
@@ -539,5 +573,3 @@ async function main() {
     sourceError.value = e instanceof Error ? e.message : String(e);
   }
 }
-
-void main();

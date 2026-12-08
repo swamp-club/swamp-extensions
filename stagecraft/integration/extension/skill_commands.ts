@@ -560,6 +560,21 @@ export function checkCommand(
   if (is("extension", "source", "add")) {
     return args.length === 4 ? null : "extension source add takes one path";
   }
+  // The studio as a swamp app (swamp-club #5272): approving stagecraft's
+  // app, listing apps, and opening the dashboard.
+  if (is("app", "approve")) {
+    return args.length === 3 && args[2] === "@swamp/stagecraft-studio"
+      ? null
+      : "app approve must be: app approve @swamp/stagecraft-studio";
+  }
+  if (is("app", "list")) {
+    return args.length === 2 || (args.length === 3 && args[2] === "--json")
+      ? null
+      : "app list takes only --json";
+  }
+  if (is("dashboard")) {
+    return args.length === 1 ? null : "dashboard takes nothing";
+  }
   if (is("data", "query")) {
     // One predicate naming the record, and its payload alone as one object.
     return args.length === 7 && args[3] === "--select" &&

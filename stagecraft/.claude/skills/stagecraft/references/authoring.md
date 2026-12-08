@@ -183,8 +183,18 @@ for goes back to them as a question, with the choices. Never weaken a scenario's
 
 **Gate:** State 3 passed.
 
-**Action:** show the person the design in the studio, a local page that draws
-every factory in the repo and redraws it as you save. Create the studio unless
+**Action:** show the person the design in the studio, a page that draws every
+factory in the repo and redraws it as you save.
+
+If the person uses the swamp dashboard, the studio is a swamp app there. Check
+`swamp app list --json` for `@swamp/stagecraft-studio`: when its `state` is
+`enabled`, tell them to open the dashboard (`swamp dashboard`), then Apps, then
+Stagecraft studio; a factory's design is at
+`/apps/@swamp/stagecraft-studio/f/<factory>/design` there. When it is `pending`,
+turning it on is their call: offer `swamp app approve @swamp/stagecraft-studio`,
+which shows what it asks to read, and run it only if they say so.
+
+Otherwise, or if they would rather, run it yourself. Create the studio unless
 [Before starting](#before-starting) found one, then start it in the background,
 since `serve` runs until Ctrl-C:
 
@@ -209,7 +219,8 @@ Then tell them how to change the factory while the page is open:
 - The page is read-only. Every change goes through you: they ask for it in plain
   words, or select a stage, exit, gate or finding, use **Copy reference**, and
   paste you the line (read it as [driving.md](driving.md#set-up-a-factory)
-  says).
+  says). In the dashboard, Copy reference opens the line selected, for them to
+  copy with Ctrl+C.
 - You edit the factory's model definition and run `validate`. The studio redraws
   and checks the definition again on each save, and marks the stages that
   changed until they select them, so they see each change land.

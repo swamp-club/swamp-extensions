@@ -41,6 +41,17 @@ const SRC = new URL("src/", STUDIO);
 const FONTS = new URL("fonts/", STUDIO);
 const DIST = new URL("dist/", STUDIO);
 const ENGINE = new URL("../extensions/models/_lib/engine/", STUDIO);
+/** The studio app, whose Vite build makes the page's script. */
+const APP = new URL("../extensions/apps/studio/", STUDIO);
+/** The app's files the page's script is built from, besides studio/src. */
+const APP_INPUTS = [
+  "src/serve_main.ts",
+  "vite.serve.config.ts",
+  "deno_resolve.ts",
+  "studio_files.ts",
+  "package.json",
+  "bun.lock",
+];
 export const ASSETS_MODULE = new URL("studio_assets.ts", ENGINE);
 const APP_MODULE = new URL("studio_asset_app.ts", ENGINE);
 const APP_TAIL_MODULE = new URL("studio_asset_app_2.ts", ENGINE);
@@ -80,16 +91,20 @@ export const ENGINE_INPUTS = [
   "design_view.ts",
   "dispatch.ts",
   "dispatch_usage.ts",
+  "entry_summary.ts",
+  "factory_includes.ts",
   "field_docs.ts",
   "file_refs.ts",
-  "entry_summary.ts",
   "gate_clauses.ts",
   "gates.ts",
   "graph.ts",
+  "include_files.ts",
   "includes.ts",
   "journal.ts",
   "metrics.ts",
+  "not_found.ts",
   "payload_schema.ts",
+  "publish_after_write.ts",
   "repo_paths.ts",
   "run_ops.ts",
   "run_record.ts",
@@ -97,11 +112,29 @@ export const ENGINE_INPUTS = [
   "scenario.ts",
   "schema_outline.ts",
   "sha256.ts",
+  "snapshot.ts",
+  "stage_view.ts",
+  "start_claim.ts",
+  "status_view.ts",
+  "studio_app_files.ts",
   "studio_cards.ts",
+  "studio_files.ts",
   "studio_item_types.ts",
+  "studio_refs.ts",
+  "studio_requests.ts",
+  "studio_server.ts",
+  "studio_theme.ts",
+  "studio_theme_tokens.ts",
+  "studio_ticket.ts",
+  "studio_tickets.ts",
+  "studio_work_item.ts",
+  "studio_work_items.ts",
+  "summary.ts",
   "swamp_names.ts",
   "template.ts",
   "tracker_binding.ts",
+  "work_item_ops.ts",
+  "work_item_reads.ts",
 ];
 
 /** The page's tests and their helpers, which are never bundled. */
@@ -124,6 +157,7 @@ export async function studioInputs(): Promise<string[]> {
     ...await filesUnder(FONTS),
     new URL("build.ts", STUDIO),
     ...ENGINE_INPUTS.map((name) => new URL(name, ENGINE)),
+    ...APP_INPUTS.map((name) => new URL(name, APP)),
     new URL("../deno.json", STUDIO),
     new URL("../deno.lock", STUDIO),
   ];
@@ -288,20 +322,47 @@ ${header}${body}`;
   return text.length;
 }
 
+/**
+ * Builds the page's script with the studio app's Vite build for studio
+ * serve (extensions/apps/studio/vite.serve.config.ts): the same page as the
+ * swamp app, with React bundled. Needs the app's node_modules (bun install,
+ * through mise, in extensions/apps/studio).
+ */
+async function viteBuild(outDir: URL) {
+  const app = fromFileUrl(APP);
+  const out = await new Deno.Command("mise", {
+    args: [
+      "exec",
+      "--",
+      "bun",
+      "x",
+      "vite",
+      "build",
+      "-c",
+      "vite.serve.config.ts",
+    ],
+    cwd: app,
+    env: {
+      MISE_TRUSTED_CONFIG_PATHS: app,
+      STUDIO_SERVE_OUT: fromFileUrl(outDir),
+    },
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  if (!out.success) {
+    throw new Error(
+      `the studio app's serve build failed:\n${
+        new TextDecoder().decode(out.stdout)
+      }${new TextDecoder().decode(out.stderr)}`,
+    );
+  }
+}
+
 async function build() {
-  const entry = new URL("app.tsx", SRC);
-  await checkModuleGraph(entry);
+  await checkModuleGraph(new URL("app_entry.ts", SRC));
   await Deno.remove(DIST, { recursive: true }).catch(() => {});
+  await viteBuild(DIST);
   await Deno.mkdir(new URL("fonts/", DIST), { recursive: true });
-  await deno([
-    "bundle",
-    "--platform",
-    "browser",
-    "--minify",
-    "-o",
-    fromFileUrl(new URL("app.js", DIST)),
-    fromFileUrl(entry),
-  ]);
   await Deno.copyFile(new URL("index.html", SRC), new URL("index.html", DIST));
   await Deno.copyFile(new URL("studio.css", SRC), new URL("studio.css", DIST));
   await Deno.copyFile(new URL("theme.js", SRC), new URL("theme.js", DIST));

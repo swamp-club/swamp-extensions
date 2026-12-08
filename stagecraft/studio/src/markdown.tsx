@@ -23,7 +23,9 @@
 // under the Ticket tab's own. The field box draws a prompt or a skill with it
 // too (field_explorer.tsx).
 
-import type { ComponentChildren, JSX } from "preact";
+import type { CSSProperties } from "react";
+import { useSignals } from "@preact/signals-react/runtime";
+import type { JSX, ReactNode as ComponentChildren } from "react";
 import { parse as parseYaml } from "@std/yaml";
 import { webLink } from "./work_item.ts";
 
@@ -164,9 +166,11 @@ export function renderMarkdown(text: string): JSX.Element[] {
         rows.push(cells(lines[i++]));
       }
       const style = (n: number) =>
-        align[n] !== undefined ? { textAlign: align[n] } : undefined;
+        align[n] !== undefined
+          ? { textAlign: align[n] } as CSSProperties
+          : undefined;
       out.push(
-        <div key={key} class="md-table">
+        <div key={key} className="md-table">
           <table>
             <thead>
               <tr>
@@ -279,7 +283,8 @@ export function renderMarkdown(text: string): JSX.Element[] {
 
 /** A tracker's markdown, drawn safely. */
 export function Markdown({ text }: { text: string }) {
-  return <div class="md">{renderMarkdown(text)}</div>;
+  useSignals();
+  return <div className="md">{renderMarkdown(text)}</div>;
 }
 
 /**

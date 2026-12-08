@@ -1720,6 +1720,32 @@ not apply.
 
 ## The studio server
 
+**One page, two hosts (swamp-club #5272).** The studio page is a swamp app,
+`@swamp/stagecraft-studio` (`extensions/apps/studio`), and `serve` hosts the
+same page for repos with no dashboard. The page reads only through swamp app
+requests: `data.query` for work items and tickets, `model.search` and
+`model.get` for factories and the models they name, `file.read` and
+`file.list` for the definition file, the files it names and the repo theme.
+It answers its own `/api` routes in the browser with this server's router
+(`routeStudioRequest`) over dependencies that send those requests
+(`studio/src/broker_source.ts`), so the dashboard and `serve` answer each
+route the same way. In the dashboard the requests go to the app broker; under
+`serve` they go to `POST /request`, which answers them from the method context
+with the same reply shapes (`studio_requests.ts`). `serve` has no sign-in, so
+it answers only what its old routes did: stagecraft's own models and records
+(each predicate must parse alone and is joined to a model-type check), the
+trackers factories name, and files under narrower patterns (no `**/*.md`; a
+prompt file only by the exact path a factory names). For files it keeps the
+app's own rules (`studio_app_files.ts`, mirroring swamp's `repo_files.ts`: the
+app.yaml patterns, `.git`, `.swamp*`, the root's `vaults/` and secret-looking
+names never served, real paths inside the repo, regular files, 2 MiB). The
+page polls: the work items' watch ticks on swamp's data-change feed in the
+dashboard (live under serve, polling on the local dashboard) and every 3 s
+under `serve`; the factory list, definition files and theme are read again
+every 5 s while the page is visible, each file only when its size, time or
+digest moved. The `/api` GET routes and the event stream below still answer,
+but the page no longer uses them; they go when `serve` is retired.
+
 **Decision.** The studio is a model type of its own, `@swamp/stagecraft/studio`
 (`extensions/models/engine/studio.ts`), with one instance per repo and one
 method, `serve`. `serve` runs a web server on 127.0.0.1 (port 0, a free one,
@@ -1767,6 +1793,7 @@ read commands against it (below).
 | `GET /assets/theme.css`                                | the repo's studio theme, as the studio rewrote it from what it accepted; empty with no theme                             |
 | `GET /assets/theme-fonts/<n>.woff2`                    | the theme's font number `n`, by index, never by a path                                                                   |
 | `GET /api/theme`                                       | the theme report: what applies, what was ignored and why, the contrast warnings, and the digest the page reloads by      |
+| `POST /request`                                        | the page's swamp app requests (`data.query`, `model.search`, `model.get`, `file.read`, `file.list`), as the dashboard answers them |
 
 The page reads the definition at `globalArguments.definition` in that text and
 the saved scenarios at `globalArguments.scenarios`; there is no scenario route
@@ -3753,6 +3780,51 @@ Scenarios have no includes: variants of one late path each repeat the walk that
 reaches it. An include step would be its own change.
 
 ## Decision log
+
+### 2026-12-07: the studio is a swamp app, in React, and serve hosts the same page (swamp-club #5272)
+
+**Decided.** The studio runs as a swamp app in the dashboard, and `studio
+serve` keeps working by hosting the same page (Seth, 2026-12-07: port to the
+swamp app standard and use it in both places; a copy packaged for serve is
+fine while serve lasts, since it will be deprecated in favour of the app; the
+look stays the same, only the implementation changes).
+
+- **React, same look.** The views moved from Preact to React on the app
+  platform's React, file for file, with the same markup, class names and
+  `studio.css`; no kit components or Tailwind. Signals stay in `state.ts`
+  through `@preact/signals-core`, and each view reads them with
+  `@preact/signals-react`'s `useSignals()`.
+- **One data layer.** The page reads only through app requests and answers
+  its own `/api` routes with the server's router, so serve and the app share
+  every route ("The studio server"). The engine's read code is bundled
+  unchanged: the app's Vite build resolves `npm:` specifiers to its own
+  `node_modules` (pinned to the same versions, so push audits what ships) and
+  `jsr:` ones to Deno's cache for `deno.lock` (`deno_resolve.ts`), with
+  `@std/path` as its posix module in the browser.
+- **Files.** `files:read` with patterns by file type (factory definitions,
+  skills, `**/*.md`, `**/*.css`, `**/*.woff2`), since prompts and themes can
+  live anywhere; wider than serve's routes, which read only what a definition
+  names (Seth's call). A factory whose file cannot be read (a datastore
+  definition, or a viewer under serve without `read` on
+  `access:swamp/repo-files`) shows its definition rebuilt from `model.get`,
+  under a path that says so.
+- **Theme.** The repo theme's stylesheet goes in as a constructed stylesheet
+  (serve's CSP refuses inline styles) and its fonts as `FontFace` from bytes
+  (an app's `font-src` is its own path); checked in the dashboard's sandbox.
+  The dashboard's light or dark picks the studio's palette.
+- **Copy.** A Copy the frame may not write opens a box with the text selected
+  for Ctrl+C. Direct copy in the dashboard is a follow-up after swamp-club
+  #5495: declare `clipboard:write`, platform 1.9, call the SDK's `copyText`
+  when the host lists `clipboard-write`.
+- **The serve copy.** `deno task build:studio` builds the page with the app's
+  Vite config for serve (`vite.serve.config.ts`, React bundled in production
+  mode) into one `app.js`, embedded as before. Reading a remote serve, serve
+  names a slower pace in the page (`stagecraft-poll`) and answers only theme
+  files (`.css`, `.woff2`) from the repo.
+
+**Measured.** `model.search` takes 2 to 9 s on the local dashboard, where
+`data.query` takes about 10 ms; the page shares one factory listing between
+requests until the next relist, and a Board opens in 2 to 4 s.
 
 ### 2026-12-01: record a dispatch's product as soon as its result is in; usage follows with record_usage (swamp-club #5292)
 

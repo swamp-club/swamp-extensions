@@ -128,12 +128,16 @@ groups:
       - dir: stagecraft
         vars:
           check: extensions/models/ extensions/reports/ integration/ scripts/ studio/
-          paths: extensions/models/ extensions/reports/ integration/ scripts/ studio/
+          # The studio app's own TypeScript (extensions/apps/studio) is linted
+          # and formatted with the rest, but type-checked by the app's tsc
+          # (app-check): it imports the swamp app platform, which Deno cannot
+          # resolve.
+          paths: extensions/models/ extensions/reports/ integration/ scripts/ studio/ extensions/apps/studio/src/ extensions/apps/studio/deno_resolve.ts extensions/apps/studio/deno_resolve.test.ts extensions/apps/studio/studio_files.ts extensions/apps/studio/vite.config.ts extensions/apps/studio/vite.serve.config.ts
         commands:
           # The skill's markdown is format-checked too. It has its own
           # command because {paths} also feeds lint, which has nothing to
           # lint in a directory of markdown.
-          fmt: deno fmt --check extensions/models/ extensions/reports/ integration/ scripts/ studio/ .claude/skills/
+          fmt: deno fmt --check extensions/models/ extensions/reports/ integration/ scripts/ studio/ extensions/apps/studio/src/ extensions/apps/studio/deno_resolve.ts extensions/apps/studio/deno_resolve.test.ts extensions/apps/studio/studio_files.ts extensions/apps/studio/vite.config.ts extensions/apps/studio/vite.serve.config.ts .claude/skills/
           # The unit tests only read files and never reach integration/. scripts/
           # holds the stagecraft rename codemod (swamp-club #2932) and its test.
           # studio_assets_test (under extensions/models/) checks the embedded
@@ -144,8 +148,9 @@ groups:
           # service. studio/ holds the studio page's tests, which run the
           # engine on the skill's example factory definitions; the yaml
           # package the page uses for source positions reads LOG_TOKENS and
-          # LOG_STREAM from the environment, and only those two are allowed.
-          test: deno test --allow-read --allow-net=127.0.0.1 --allow-env=LOG_TOKENS,LOG_STREAM extensions/models/ extensions/reports/ scripts/ studio/
+          # LOG_STREAM from the environment, and React (the page's views)
+          # reads NODE_ENV; only those three are allowed.
+          test: deno test --allow-read --allow-net=127.0.0.1 --allow-env=LOG_TOKENS,LOG_STREAM,NODE_ENV extensions/models/ extensions/reports/ scripts/ studio/
           # The real-engine suite (integration/) drives the installed swamp
           # CLI in a temp repo, so it needs more than the unit tests. These
           # flags are not a sandbox: --allow-run=swamp,git lets the spawned
@@ -155,6 +160,17 @@ groups:
           # only. --allow-net=127.0.0.1 serves the local tracker fakes. See
           # stagecraft/DESIGN.md, "Tests on the real engine".
           integration: deno test --allow-run=swamp,git --allow-read --allow-write --allow-env --allow-net=127.0.0.1 integration/
+          # The studio app (extensions/apps/studio, swamp-club #5272), a Bun
+          # and Vite project built like serve-hub, through stagecraft's
+          # deno.json app:* tasks. app-check installs and builds in place,
+          # fails on any difference from the committed dist/ (push ships
+          # dist/ and never builds), then runs tsc; app-test runs the bun
+          # tests in a temporary copy, so it never races app-check's install;
+          # app-lockfile checks bun.lock without writing. Needs bun through
+          # mise and a host swamp with app platform 1.8 (files:read).
+          app-check: deno task app:check
+          app-test: deno task app:test
+          app-lockfile: deno task app:lockfile
       - dir: container-image
         vars:
           check: extensions/models/container_image.ts

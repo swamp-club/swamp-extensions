@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assert, assertEquals } from "@std/assert";
-import type { JSX } from "preact";
+import type { JSX } from "react";
 import { renderMarkdown, splitFrontMatter } from "./markdown.tsx";
 
 // The Ticket tab's markdown: a tracker's text drawn as elements, never as

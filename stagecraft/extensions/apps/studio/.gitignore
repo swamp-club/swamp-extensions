@@ -1,0 +1,7 @@
+node_modules
+# written by swamp on app init, dev and build
+.swamp-platform
+# the dev server's cache
+.vite
+# the serve build's default output; deno task build:studio writes studio/dist
+dist-serve

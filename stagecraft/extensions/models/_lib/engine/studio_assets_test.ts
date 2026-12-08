@@ -80,6 +80,30 @@ Deno.test("studio assets: every generated module stays well under the registry's
   }
 });
 
+// The studio app ships its built files as they are (push never builds), so
+// each must stay under the registry's file limit too.
+Deno.test("studio assets: every file the studio app ships stays under the registry's file limit", async () => {
+  const dist = new URL("../../../apps/studio/dist/", import.meta.url);
+  const walk = async (dir: URL): Promise<URL[]> => {
+    const found: URL[] = [];
+    for await (const e of Deno.readDir(dir)) {
+      const url = new URL(e.isDirectory ? `${e.name}/` : e.name, dir);
+      found.push(...(e.isDirectory ? await walk(url) : [url]));
+    }
+    return found;
+  };
+  const files = await walk(dist);
+  assert(files.some((f) => f.pathname.endsWith(".js")), "dist/ has the script");
+  for (const url of files) {
+    const { size } = await Deno.stat(url);
+    assert(
+      size < 900_000,
+      `${url.pathname} is ${size} bytes, near the registry's 976.6 KB file ` +
+        "limit: split the app's bundle (manualChunks in vite.config.ts)",
+    );
+  }
+});
+
 // The digest covers the engine modules the page bundles. A new engine import
 // the list lacks would leave part of the bundle outside the digest, so a
 // change there would not be caught as a stale page.

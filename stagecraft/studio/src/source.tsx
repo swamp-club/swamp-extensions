@@ -17,7 +17,8 @@
 // underline the start of the path they name; the selected one is lit and
 // scrolled into view. There is no editor: the agent edits the file.
 
-import { useEffect, useRef } from "preact/hooks";
+import { useSignals } from "@preact/signals-react/runtime";
+import { useEffect, useRef } from "react";
 import type { SourceRange } from "./model.ts";
 import { findFinding, pathOf, targetKey } from "./selection.ts";
 import { good, loaded, selection, sourceField, sourceScope } from "./state.ts";
@@ -31,6 +32,7 @@ interface Mark {
 }
 
 export function Source() {
+  useSignals();
   const l = loaded.value;
   const pre = useRef<HTMLPreElement>(null);
   const sel = selection.value;
@@ -106,8 +108,8 @@ export function Source() {
     : Math.max(selStart, starts.findLastIndex((s) => s <= selectedRange!.end));
 
   return (
-    <div class="src">
-      <div class="seg" role="group" aria-label="Source scope">
+    <div className="src">
+      <div className="seg" role="group" aria-label="Source scope">
         <button
           type="button"
           aria-pressed={scoped}
@@ -126,12 +128,12 @@ export function Source() {
           Whole file
         </button>
       </div>
-      <p class="path-line">
+      <p className="path-line">
         {l.file}
         {g !== null && !l.ok ? " · does not pass the schema" : ""}
       </p>
       <pre
-        class="code numbered"
+        className="code numbered"
         ref={pre}
         tabIndex={0}
         aria-label={`${l.file}, read-only`}
@@ -142,10 +144,10 @@ export function Source() {
           const inSel = n >= selStart && n <= selEnd;
           return (
             <div
-              class={`line${inSel ? " selected" : ""}${lineMarks.length ? " marked" : ""}`}
+              className={`line${inSel ? " selected" : ""}${lineMarks.length ? " marked" : ""}`}
               key={n}
             >
-              <span class="num" aria-hidden="true">{n + 1}</span>
+              <span className="num" aria-hidden="true">{n + 1}</span>
               <code>{renderLine(text, starts[n], lineMarks)}</code>
             </div>
           );
@@ -166,13 +168,13 @@ function renderLine(text: string, start: number, marks: Mark[]) {
     <>
       {text.slice(0, from)}
       <mark
-        class={`mark ${m.kind}${m.selected ? " selected" : ""}`}
+        className={`mark ${m.kind}${m.selected ? " selected" : ""}`}
         title={label}
       >
         {text.slice(from, to) || " "}
       </mark>
       {text.slice(to)}
-      <span class="sr-only">{` (${label})`}</span>
+      <span className="sr-only">{` (${label})`}</span>
     </>
   );
 }

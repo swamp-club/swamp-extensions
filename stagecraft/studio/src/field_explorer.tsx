@@ -20,9 +20,11 @@
 // JSON Schema as a list of its fields. Nothing changes on hover. Rows come
 // from field_rows.ts.
 
-import { type ComponentChildren, Fragment } from "preact";
-import { useLayoutEffect, useRef, useState } from "preact/hooks";
-import { signal } from "@preact/signals";
+import type { CSSProperties } from "react";
+import { useSignals } from "@preact/signals-react/runtime";
+import { Fragment, type ReactNode as ComponentChildren } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { signal } from "@preact/signals-core";
 import type { StageSpec } from "../../extensions/models/_lib/engine/definition_schema.ts";
 import {
   type ExplorerGroup,
@@ -67,12 +69,13 @@ const isMarkdownPath = (path: string) => /\.(md|markdown|mdx)$/i.test(path);
  * with a switch to its exact source; anything else as its source.
  */
 function DocView({ text, markdown }: { text: string; markdown: boolean }) {
-  if (!markdown) return <pre class="fbox-pre" tabIndex={0}>{text}</pre>;
+  useSignals();
+  if (!markdown) return <pre className="fbox-pre" tabIndex={0}>{text}</pre>;
   const source = showSource.value;
   const { fields, body } = splitFrontMatter(text);
   return (
     <>
-      <div class="fbox-switch" role="group" aria-label="Show as">
+      <div className="fbox-switch" role="group" aria-label="Show as">
         <button
           type="button"
           aria-pressed={!source}
@@ -89,11 +92,11 @@ function DocView({ text, markdown }: { text: string; markdown: boolean }) {
         </button>
       </div>
       {source
-        ? <pre class="fbox-pre" tabIndex={0}>{text}</pre>
+        ? <pre className="fbox-pre" tabIndex={0}>{text}</pre>
         : (
-          <div class="fbox-doc">
+          <div className="fbox-doc">
             {fields.length > 0 && (
-              <dl class="fbox-front">
+              <dl className="fbox-front">
                 {fields.map(([k, v]) => (
                   <Fragment key={k}>
                     <dt>{k}</dt>
@@ -199,7 +202,20 @@ export function keepFieldStop(root: HTMLElement | null) {
  * to its value when the value opens a box, Left back to the name; Escape
  * closes the box.
  */
-export function onFieldKey(e: KeyboardEvent, root: HTMLElement | null) {
+export function onFieldKey(
+  e: Pick<
+    KeyboardEvent,
+    | "key"
+    | "target"
+    | "preventDefault"
+    | "stopPropagation"
+    | "shiftKey"
+    | "altKey"
+    | "ctrlKey"
+    | "metaKey"
+  >,
+  root: HTMLElement | null,
+) {
   const target = e.target as HTMLElement;
   if (root === null) return;
   const onName = target.matches?.(FIELD_NAME);
@@ -261,6 +277,7 @@ export function FieldExplorer(
     includes?: Partial<Record<string, string>>;
   },
 ) {
+  useSignals();
   const ex = stageExplorer(spec, {
     ...(at !== undefined ? { at } : {}),
     ...(flows !== undefined ? { flows } : {}),
@@ -271,14 +288,14 @@ export function FieldExplorer(
     : notApplicableText(ex.notApplicable, ex.mode);
   return (
     <section
-      class={`explorer${describeAll.value ? " describe-all" : ""}`}
+      className={`explorer${describeAll.value ? " describe-all" : ""}`}
       aria-label="Stage fields"
     >
-      <div class="explorer-bar">
-        <span class="fhint">Click a field's name for what it does</span>
+      <div className="explorer-bar">
+        <span className="fhint">Click a field's name for what it does</span>
         <button
           type="button"
-          class="copy"
+          className="copy"
           aria-pressed={describeAll.value}
           onClick={() => (describeAll.value = !describeAll.value)}
         >
@@ -294,7 +311,7 @@ export function FieldExplorer(
           g={g}
           stage={spec.id}
           extra={g.group === "work" && skipped !== undefined
-            ? <p class="fskip">{skipped}</p>
+            ? <p className="fskip">{skipped}</p>
             : null}
         >
           {g.group === "exits" ? exits : null}
@@ -306,20 +323,21 @@ export function FieldExplorer(
 
 /** What the graph analysis says about this stage, each opening its trace. */
 function StageFindings({ findings }: { findings: FindingView[] }) {
+  useSignals();
   return (
     <>
       <h3>Findings</h3>
-      <ul class="sfindings">
+      <ul className="sfindings">
         {findings.map((f, i) => (
-          <li key={i} class={`sf-${f.severity}`}>
+          <li key={i} className={`sf-${f.severity}`}>
             <button
               type="button"
-              class="sf-pick"
+              className="sf-pick"
               onClick={() => select(findingTarget(f))}
             >
-              <span class="sf-sev">{f.severity}</span>
-              <span class="sf-code">{f.code}</span>
-              <span class="sf-msg">{f.message}</span>
+              <span className="sf-sev">{f.severity}</span>
+              <span className="sf-code">{f.code}</span>
+              <span className="sf-msg">{f.message}</span>
             </button>
           </li>
         ))}
@@ -338,13 +356,14 @@ function StageLink(
     short?: boolean;
   },
 ) {
+  useSignals();
   const label = exit !== undefined
     ? short ? `→ ${exit}` : `${stage ?? "any stage"} → ${exit}`
     : stage ?? "any stage";
   return (
     <button
       type="button"
-      class="flink"
+      className="flink"
       tabIndex={roving ? -1 : undefined}
       onClick={(e) => {
         e.stopPropagation();
@@ -365,15 +384,16 @@ function StageLink(
 /** Where a row's inputs come from: each product and the stages that record
  * it, or a note that none does. */
 function Inputs({ inputs }: { inputs: NonNullable<FieldRow["inputs"]> }) {
+  useSignals();
   return (
-    <ul class="finputs">
+    <ul className="finputs">
       {inputs.map((i) => (
         <li key={i.name}>
           <code>{i.name}</code>
-          <span class="ffrom">from</span>
+          <span className="ffrom">from</span>
           {i.from.length > 0
             ? i.from.map((st) => <StageLink key={st} stage={st} roving />)
-            : <span class="fnone">no stage records it</span>}
+            : <span className="fnone">no stage records it</span>}
         </li>
       ))}
     </ul>
@@ -382,27 +402,28 @@ function Inputs({ inputs }: { inputs: NonNullable<FieldRow["inputs"]> }) {
 
 /** A product's flow: the other stages that record it, and what reads it. */
 function Flow({ flow, here }: { flow: ProductFlow; here?: string }) {
+  useSignals();
   const others = flow.recordedBy.filter((st) => st !== here);
   return (
-    <div class="fflow">
+    <div className="fflow">
       {others.length > 0 && (
-        <p class="fflow-line">
-          <span class="ffrom">also recorded by</span>
+        <p className="fflow-line">
+          <span className="ffrom">also recorded by</span>
           {others.map((st) => <StageLink key={st} stage={st} />)}
         </p>
       )}
-      <p class="fflow-head">Used by</p>
+      <p className="fflow-head">Used by</p>
       {flow.uses.length === 0
-        ? <p class="fnone">Nothing reads it.</p>
+        ? <p className="fnone">Nothing reads it.</p>
         : (
-          <ul class="fflow-uses">
+          <ul className="fflow-uses">
             {usesByStage(flow.uses).map((g) => (
               <li key={g.stage ?? "(any)"}>
                 <StageLink stage={g.stage} />
-                <span class="fflow-what">
+                <span className="fflow-what">
                   {g.uses.map((u, i) => (
                     <Fragment key={i}>
-                      {i > 0 && <span class="fflow-sep">·</span>}
+                      {i > 0 && <span className="fflow-sep">·</span>}
                       {u.exits.length > 0
                         ? (
                           <>
@@ -436,6 +457,7 @@ function Group(
     children: ComponentChildren;
   },
 ) {
+  useSignals();
   const body = (
     <>
       <FieldRows rows={g.rows} stage={stage} />
@@ -447,7 +469,7 @@ function Group(
     return (
       <>
         <h3>{g.title}</h3>
-        <details class="fempty">
+        <details className="fempty">
           <summary>{g.emptyText}</summary>
           {body}
         </details>
@@ -467,15 +489,18 @@ function Group(
 export function FieldRows(
   { rows, stage }: { rows: FieldRow[]; stage?: string },
 ) {
+  useSignals();
   const { shown, unset } = splitUnset(rows);
   return (
-    <div class="fields">
+    <div className="fields">
       <ShownRows rows={shown} stage={stage} />
       {unset.length > 0 && (
-        <details class="funset">
+        <details className="funset">
           <summary>
             {unset.length} more not set:{" "}
-            <span class="names">{unset.map((r) => r.label).join(", ")}</span>
+            <span className="names">
+              {unset.map((r) => r.label).join(", ")}
+            </span>
           </summary>
           <ShownRows rows={unset} stage={stage} />
         </details>
@@ -485,19 +510,20 @@ export function FieldRows(
 }
 
 function ShownRows({ rows, stage }: { rows: FieldRow[]; stage?: string }) {
+  useSignals();
   return (
     <>
       {rows.map((row) => (
         <Fragment key={row.id}>
           <Row row={row} stage={stage} />
           {row.items !== undefined && row.items.length > 0 && (
-            <ul class="fitems">
+            <ul className="fitems">
               {row.items.map((item, i) => (
-                <li key={i} class="fitem">
-                  <p class="fitem-title">
+                <li key={i} className="fitem">
+                  <p className="fitem-title">
                     <code>{item.title}</code>
                     {item.declaredBy !== undefined && (
-                      <span class="fitem-via">
+                      <span className="fitem-via">
                         recorded through <code>{item.declaredBy}</code>
                       </span>
                     )}
@@ -521,14 +547,15 @@ function ShownRows({ rows, stage }: { rows: FieldRow[]; stage?: string }) {
 
 /** A field's name: a button that opens the box saying what it does. */
 export function FieldName(
-  { row, class: cls }: { row: FieldRow; class?: string },
+  { row, className: cls }: { row: FieldRow; className?: string },
 ) {
+  useSignals();
   const open = fieldBox.value;
   const expanded = open?.mode === "field" && open.row.id === row.id;
   return (
     <button
       type="button"
-      class={`fname${cls ? ` ${cls}` : ""}`}
+      className={`fname${cls ? ` ${cls}` : ""}`}
       id={nameId(row)}
       tabIndex={-1}
       aria-haspopup="dialog"
@@ -545,23 +572,26 @@ export function FieldName(
 }
 
 function Row({ row, stage }: { row: FieldRow; stage?: string }) {
+  useSignals();
   const open = fieldBox.value;
   const opens = valueOpens(row.value);
   const expanded = open?.mode === "value" && open.openerId === valueId(row);
   return (
     <div
-      class={`frow${row.value.kind === "unset" ? " unset" : ""}${
+      className={`frow${row.value.kind === "unset" ? " unset" : ""}${
         open?.row.id === row.id ? " open" : ""
       }`}
-      style={row.depth > 0 ? { "--depth": String(row.depth) } : undefined}
+      style={row.depth > 0
+        ? { "--depth": String(row.depth) } as CSSProperties
+        : undefined}
     >
       <FieldName row={row} />
-      <span class="fval">
+      <span className="fval">
         {opens
           ? (
             <button
               type="button"
-              class="fvalbtn"
+              className="fvalbtn"
               id={valueId(row)}
               tabIndex={-1}
               aria-haspopup="dialog"
@@ -581,15 +611,15 @@ function Row({ row, stage }: { row: FieldRow; stage?: string }) {
           ? <Inputs inputs={row.inputs} />
           : <Value v={row.value} />}
         {row.inputs !== undefined && row.value.kind === "map" && (
-          <span class="flet-reads">
-            <span class="ffrom">reads</span>
+          <span className="flet-reads">
+            <span className="ffrom">reads</span>
             <Inputs inputs={row.inputs} />
           </span>
         )}
         {rowTags(row).map((t) => (
           <span
             key={t}
-            class={`ftag${
+            className={`ftag${
               t === "default" ? " fdefault" : t === "optional" ? " fopt" : ""
             }`}
           >
@@ -597,13 +627,14 @@ function Row({ row, stage }: { row: FieldRow; stage?: string }) {
           </span>
         ))}
       </span>
-      <span class="fdesc">{row.field.description}</span>
+      <span className="fdesc">{row.field.description}</span>
     </div>
   );
 }
 
 /** A stage's skills, each a button that opens its file from the repo. */
 function Skills({ row, items }: { row: FieldRow; items: string[] }) {
+  useSignals();
   const open = fieldBox.value;
   const name = factory.value;
   return (
@@ -615,7 +646,7 @@ function Skills({ row, items }: { row: FieldRow; items: string[] }) {
           <button
             key={skill}
             type="button"
-            class="fvalbtn fskill"
+            className="fvalbtn fskill"
             id={id}
             tabIndex={-1}
             aria-haspopup="dialog"
@@ -645,6 +676,7 @@ function Skills({ row, items }: { row: FieldRow; items: string[] }) {
 
 /** A dotted path that wraps after its dots, never inside a name. */
 function Label({ text }: { text: string }) {
+  useSignals();
   const parts = text.split(".");
   return (
     <>
@@ -660,19 +692,20 @@ function Label({ text }: { text: string }) {
 
 /** A value too long for its row, as one line; clicking opens it whole. */
 function ValueSummary({ v }: { v: RowValue }) {
+  useSignals();
   if (v.kind === "prose" && v.ref !== undefined) {
     return (
       <>
-        <span class="first">{v.ref}</span>
-        <span class="meta">file</span>
+        <span className="first">{v.ref}</span>
+        <span className="meta">file</span>
       </>
     );
   }
   if (v.kind === "prose") {
     return (
       <>
-        <span class="first">{v.firstLine}</span>
-        <span class="meta">
+        <span className="first">{v.firstLine}</span>
+        <span className="meta">
           {v.lines} line{v.lines === 1 ? "" : "s"}
           {v.source !== undefined ? ` · ${v.source}` : ""}
         </span>
@@ -682,8 +715,8 @@ function ValueSummary({ v }: { v: RowValue }) {
   if (v.kind === "schema") {
     return (
       <>
-        <span class="first">{v.summary}</span>
-        <span class="meta">
+        <span className="first">{v.summary}</span>
+        <span className="meta">
           {v.builtIn !== undefined ? "built-in" : "JSON Schema"}
         </span>
       </>
@@ -693,9 +726,10 @@ function ValueSummary({ v }: { v: RowValue }) {
 }
 
 function Value({ v }: { v: RowValue }) {
+  useSignals();
   switch (v.kind) {
     case "unset":
-      return <span class="fnone">not set</span>;
+      return <span className="fnone">not set</span>;
     case "default":
       return v.literal ? <code>{v.text}</code> : <span>{v.text}</span>;
     case "code":
@@ -707,10 +741,10 @@ function Value({ v }: { v: RowValue }) {
     case "list":
       return <>{v.items.map((x, i) => <code key={i}>{x}</code>)}</>;
     case "cel":
-      return <code class="fcel">{v.text}</code>;
+      return <code className="fcel">{v.text}</code>;
     case "map":
       return (
-        <dl class="fmap">
+        <dl className="fmap">
           {v.entries.map((e) => (
             <div key={e.key}>
               <dt>{e.key}</dt>
@@ -724,7 +758,7 @@ function Value({ v }: { v: RowValue }) {
     case "schema":
       return <span>{v.summary}</span>;
     case "prose":
-      return <span class="fprose">{v.text}</span>;
+      return <span className="fprose">{v.text}</span>;
   }
 }
 
@@ -735,6 +769,7 @@ function Value({ v }: { v: RowValue }) {
  * back to what opened it.
  */
 export function FieldBoxView() {
+  useSignals();
   const box = fieldBox.value;
   const ref = useRef<HTMLDivElement>(null);
   const focusedFor = useRef<FieldBox | null>(null);
@@ -783,7 +818,7 @@ export function FieldBoxView() {
   if (box === null) return null;
   const { row, mode, file } = box;
   const showsFile = file !== undefined && mode === "value";
-  const style = place === null ? { visibility: "hidden" } : {
+  const style: CSSProperties = place === null ? { visibility: "hidden" } : {
     left: `${place.left}px`,
     top: `${place.top}px`,
     width: `${place.width}px`,
@@ -793,7 +828,7 @@ export function FieldBoxView() {
     <div
       id={BOX_ID}
       ref={ref}
-      class={`fbox ${place?.side ?? ""}${showsFile ? " fbox-file" : ""}`}
+      className={`fbox ${place?.side ?? ""}${showsFile ? " fbox-file" : ""}`}
       role="dialog"
       aria-labelledby={`${BOX_ID}-title`}
       tabIndex={-1}
@@ -808,7 +843,7 @@ export function FieldBoxView() {
       <header>
         <h4 id={`${BOX_ID}-title`}>
           <code>{showsFile ? file.title : row.label}</code>
-          <span class="fbox-kind">
+          <span className="fbox-kind">
             {showsFile
               ? file.kind
               : row.gateType
@@ -820,7 +855,7 @@ export function FieldBoxView() {
         </h4>
         <button
           type="button"
-          class="fbox-close"
+          className="fbox-close"
           aria-label="Close"
           onClick={closeFieldBox}
         >
@@ -840,6 +875,7 @@ export function FieldBoxView() {
 function FileView(
   { file, row }: { file: NonNullable<FieldBox["file"]>; row: FieldRow },
 ) {
+  useSignals();
   const [read, setRead] = useState<
     { text: RefText } | { error: string } | null
   >(null);
@@ -856,13 +892,13 @@ function FileView(
   }, [file.url]);
   return (
     <>
-      {read === null && <p class="muted small">Reading…</p>}
+      {read === null && <p className="muted small">Reading…</p>}
       {read !== null && "error" in read && (
-        <p class="fbox-source">{read.error}</p>
+        <p className="fbox-source">{read.error}</p>
       )}
       {read !== null && "text" in read && (
         <>
-          <p class="fbox-source">
+          <p className="fbox-source">
             {read.text.path !== file.title && <code>{read.text.path}</code>}
             {read.text.also !== undefined && (
               <>
@@ -876,10 +912,10 @@ function FileView(
           />
         </>
       )}
-      <p class="fbox-more">
+      <p className="fbox-more">
         <button
           type="button"
-          class="linkish"
+          className="linkish"
           onClick={() => (fieldBox.value = {
             ...fieldBox.value!,
             mode: "field",
@@ -894,20 +930,21 @@ function FileView(
 
 /** Copy reference and Show in source for a field with a document path. */
 function FieldActions({ row }: { row: FieldRow }) {
+  useSignals();
   const path = row.path;
   if (path === undefined) return null;
   return (
-    <p class="fbox-actions">
+    <p className="fbox-actions">
       <button
         type="button"
-        class="copy"
+        className="copy"
         onClick={() => void copyFieldReference(path, `field ${row.label}`)}
       >
         ⧉ Copy reference
       </button>
       <button
         type="button"
-        class="copy"
+        className="copy"
         onClick={() => {
           fieldBox.value = null;
           showInSource(path);
@@ -920,16 +957,17 @@ function FieldActions({ row }: { row: FieldRow }) {
 }
 
 function FieldFacts({ row }: { row: FieldRow }) {
+  useSignals();
   const f = row.field;
-  if (row.gateType) return <p class="fbox-desc">{f.description}</p>;
+  if (row.gateType) return <p className="fbox-desc">{f.description}</p>;
   const tags = rowTags(row).filter((t) => t !== "default");
   const fallback = f.default !== undefined
     ? <code>{String(f.default)}</code>
     : f.defaultText;
   return (
     <>
-      <p class="fbox-desc">{f.description}</p>
-      <dl class="fbox-facts">
+      <p className="fbox-desc">{f.description}</p>
+      <dl className="fbox-facts">
         <dt>Needed</dt>
         <dd>{tags.join(", ")}</dd>
         {fallback !== undefined && (
@@ -959,7 +997,7 @@ function FieldFacts({ row }: { row: FieldRow }) {
             ? (
               <button
                 type="button"
-                class="copy"
+                className="copy"
                 onClick={() => (fieldBox.value = {
                   ...fieldBox.value!,
                   mode: "value",
@@ -977,13 +1015,14 @@ function FieldFacts({ row }: { row: FieldRow }) {
 }
 
 function WholeValue({ row }: { row: FieldRow }) {
+  useSignals();
   const v = row.value;
   return (
     <>
       {v.kind === "prose" && (
         <>
           {v.source !== undefined && (
-            <p class="fbox-source">
+            <p className="fbox-source">
               From <code>{v.source}</code>
             </p>
           )}
@@ -991,23 +1030,23 @@ function WholeValue({ row }: { row: FieldRow }) {
         </>
       )}
       {v.kind === "schema" && v.builtIn !== undefined && (
-        <p class="fbox-source">
+        <p className="fbox-source">
           Nothing is written here, so stagecraft checks the payload against{" "}
           {v.builtIn}.
         </p>
       )}
       {v.kind === "schema" && v.alsoBuiltIn !== undefined && (
-        <p class="fbox-source">
+        <p className="fbox-source">
           The payload is also checked against {v.alsoBuiltIn}.
         </p>
       )}
       {v.kind === "schema" && <SchemaView schema={v.schema} />}
       {v.kind !== "prose" && v.kind !== "schema" && <Value v={v} />}
       <FieldActions row={row} />
-      <p class="fbox-more">
+      <p className="fbox-more">
         <button
           type="button"
-          class="linkish"
+          className="linkish"
           onClick={() => (fieldBox.value = {
             ...fieldBox.value!,
             mode: "field",
@@ -1021,30 +1060,35 @@ function WholeValue({ row }: { row: FieldRow }) {
 }
 
 function SchemaView({ schema }: { schema: unknown }) {
+  useSignals();
   const outline = schemaOutline(schema);
   return (
     <>
-      <p class="schema-sum">{outline.summary}</p>
-      {outline.description && <p class="fbox-desc">{outline.description}</p>}
+      <p className="schema-sum">{outline.summary}</p>
+      {outline.description && <p className="fbox-desc">{outline.description}
+      </p>}
       {outline.fields.length > 0
         ? <SchemaNodes nodes={outline.fields} />
-        : <p class="muted small">No fields declared.</p>}
+        : <p className="muted small">No fields declared.</p>}
     </>
   );
 }
 
 function SchemaNodes({ nodes }: { nodes: OutlineNode[] }) {
+  useSignals();
   return (
-    <ul class="schema-tree">
+    <ul className="schema-tree">
       {nodes.map((n) => (
         <li key={n.name}>
-          <div class="sn-head">
+          <div className="sn-head">
             <code>{n.name}</code>
-            <span class="sn-type">{n.type}</span>
-            {n.required && <span class="ftag">required</span>}
+            <span className="sn-type">{n.type}</span>
+            {n.required && <span className="ftag">required</span>}
           </div>
-          {n.description && <p class="sn-desc">{n.description}</p>}
-          {n.notes.length > 0 && <p class="sn-notes">{n.notes.join(" · ")}</p>}
+          {n.description && <p className="sn-desc">{n.description}</p>}
+          {n.notes.length > 0 && (
+            <p className="sn-notes">{n.notes.join(" · ")}</p>
+          )}
           {n.children.length > 0 && <SchemaNodes nodes={n.children} />}
         </li>
       ))}

@@ -152,7 +152,8 @@ export const THEME_TOKENS: readonly ThemeToken[] = [
     name: "--chip-radius",
     kind: "length",
     group: "Shape",
-    description: "Corners of chips, tags and badges (999px: pill)",
+    description:
+      "Corners of chips, tags and badges (999px: pill; Board badges, which wrap, round at most 6px)",
     max: 999,
   },
   {
