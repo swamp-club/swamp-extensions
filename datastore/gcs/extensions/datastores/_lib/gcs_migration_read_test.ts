@@ -682,3 +682,52 @@ Deno.test("readRemoteIndex: indexVersions names the monolith for a monolith name
     "solo-ns/.datastore-index.json",
   ]);
 });
+
+async function unindexedOf(
+  service: GcsCacheSyncService,
+  namespace?: string,
+): Promise<{ relPath: string; objectKey: string; size: number }[]> {
+  const snapshot = await service.readRemoteIndex(
+    namespace === undefined ? undefined : { namespace },
+  );
+  const found: { relPath: string; objectKey: string; size: number }[] = [];
+  for await (const o of snapshot.unindexed ?? []) found.push({ ...o });
+  return found;
+}
+
+Deno.test({
+  sanitizeResources: false,
+  name:
+    "readRemoteIndex: lists the namespace's objects the index does not name, without the sync's own files, and writes nothing (swamp-club #5566)",
+  fn: async () => {
+    await using w = await world();
+    await w.push("data/m/1/raw", "one");
+    w.put(`${NS}/data/m/2/raw`, encode("orphan"));
+    w.put(`${NS}/_control/schedules/x`, encode("{}"));
+    w.put(`${NS}/data/m/1/.lock`, encode("{}"));
+    w.put(`${NS}/_litestream/0/x`, encode("l"));
+    w.put("data/root-only/raw", encode("not this namespace's"));
+    const before = w.writes();
+    assertEquals(await unindexedOf(w.service(await w.cache()), NS), [
+      { relPath: "data/m/2/raw", objectKey: `${NS}/data/m/2/raw`, size: 6 },
+    ]);
+    assertEquals(w.writes(), before, "the read wrote nothing");
+  },
+});
+
+Deno.test({
+  sanitizeResources: false,
+  name:
+    "readRemoteIndex: at the root, another namespace's directory is never reported as unindexed (swamp-club #5566)",
+  fn: async () => {
+    await using w = await world();
+    w.put("data/m/1/raw", encode("one"));
+    w.monolith("", { "data/m/1/raw": "one" });
+    w.put("data/m/9/raw", encode("orphaned"));
+    w.put("other/.namespace.json", encode("{}"));
+    w.put("other/data/m/1/raw", encode("theirs"));
+    assertEquals(await unindexedOf(w.service(await w.cache())), [
+      { relPath: "data/m/9/raw", objectKey: "data/m/9/raw", size: 8 },
+    ]);
+  },
+});

@@ -437,6 +437,15 @@ export interface RemoteIndexSnapshot {
   readonly entries: AsyncIterable<RemoteIndexEntry>;
   /** Each index object the read used, by key; compare the whole map. */
   readonly indexVersions?: Readonly<Record<string, string>>;
+  /** Objects under the namespace the index does not name, without the sync's own files. */
+  readonly unindexed?: AsyncIterable<RemoteUnindexedObject>;
+}
+
+/** An object the listing holds that no index entry names. */
+export interface RemoteUnindexedObject {
+  readonly relPath: string;
+  readonly objectKey: string;
+  readonly size: number;
 }
 
 /** One index entry and the object the listing holds for it. */

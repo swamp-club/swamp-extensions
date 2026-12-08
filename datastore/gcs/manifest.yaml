@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/gcs-datastore"
-version: "2026.12.08.3"
+version: "2026.12.08.4"
 license: "AGPL-3.0-or-later"
 description: |
   Store data in a Google Cloud Storage bucket with local cache synchronization.
@@ -46,6 +46,10 @@ description: |
   refuses format 3 or newer, or a garbled marker, with
   `datastore_format_unsupported` before it syncs anything. An unreadable
   marker does not block that operation, and the next one reads it again.
+
+  A migration's read of the remote index also lists the objects under the
+  namespace that no index entry names (`unindexed`), without the sync's own
+  files or another namespace's directory, so swamp can report them.
 
   A datastore migrated to v3 refuses with where it moved (`movedTo`) and how
   to follow it; one under migration says when and where the migration

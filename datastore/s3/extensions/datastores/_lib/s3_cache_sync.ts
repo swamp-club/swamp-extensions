@@ -258,6 +258,35 @@ function sameLocalFile(
  *
  * Exported for unit tests; not part of the public extension API.
  */
+/**
+ * Objects the same listing holds that no index entry names: read-only, and
+ * never the sync's own files or, at the root, another namespace's directory.
+ */
+function unindexedObjects(
+  listing: readonly { key: string; size: number }[],
+  joined: readonly { objectKey: string }[],
+  nsPrefix: string,
+  ns: string | undefined,
+): { relPath: string; objectKey: string; size: number }[] {
+  const named = new Set(joined.map((entry) => entry.objectKey));
+  const namespaceDirs = new Set(
+    ns === undefined
+      ? listing.filter((o) => o.key.endsWith("/.namespace.json"))
+        .map((o) => o.key.slice(0, o.key.indexOf("/")))
+      : [],
+  );
+  const found: { relPath: string; objectKey: string; size: number }[] = [];
+  for (const o of listing) {
+    if (named.has(o.key) || !o.key.startsWith(nsPrefix)) continue;
+    const relPath = o.key.slice(nsPrefix.length);
+    if (isInternalCacheFile(relPath)) continue;
+    const dir = relPath.slice(0, Math.max(relPath.indexOf("/"), 0));
+    if (namespaceDirs.has(dir)) continue;
+    found.push({ relPath, objectKey: o.key, size: o.size });
+  }
+  return found.sort((a, b) => a.relPath < b.relPath ? -1 : 1);
+}
+
 export function isInternalCacheFile(rel: string): boolean {
   if (
     rel === ".datastore-index.json" || rel === ".push-queue.json" ||
@@ -7070,11 +7099,20 @@ export class S3CacheSyncService implements DatastoreSyncService {
       }
       if (rejected.length > 0) throw new RootCandidateRejectedError(rejected);
     }
+    const unindexed = unindexedObjects(
+      [...listed].map(([key, o]) => ({ key, size: o.size })),
+      joined,
+      nsPrefix,
+      ns,
+    );
     return {
       fingerprint: read.fingerprint,
       indexVersions: Object.fromEntries(read.versions),
       entries: (async function* () {
         yield* joined;
+      })(),
+      unindexed: (async function* () {
+        yield* unindexed;
       })(),
     };
   }
