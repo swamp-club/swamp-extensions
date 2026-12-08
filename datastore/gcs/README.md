@@ -716,8 +716,13 @@ Neither read writes to the bucket or the cache.
   cache holds. `readRemoteIndex` also reports `indexVersions`: each index
   object it read, with its generation.
 - While a migration's freeze marker is in place (`minReaderFormat` above any
-  reader), these reads refuse like every other sync; the migration's own
-  read-through arrives with the migrate-v3 wiring.
+  reader), these reads refuse like every other sync, except the migration's
+  own: `readRemoteIndex`, `readControlPlane` and `fetchContent` take a
+  `migrationNonce`, and pass the run's own marker below format 3 when its
+  `migrating.nonce`, or once moved its top-level `nonce`, equals it. Any other
+  marker or nonce still refuses. A `fetchContent` with a nonce reads the marker
+  itself rather than through the per-service format check, and keeps a pass
+  for that nonce only, for 10 seconds; a refusal is never kept.
 
 ## Recovering files a push never sent
 

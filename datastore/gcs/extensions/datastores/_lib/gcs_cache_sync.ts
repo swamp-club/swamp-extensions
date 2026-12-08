@@ -825,6 +825,9 @@ interface DatastoreSyncStateV2 {
 
 type DatastoreSyncState = DatastoreSyncStateV1 | DatastoreSyncStateV2;
 
+/** how long a migration read's pass for one nonce is kept */
+export const MIGRATION_READ_PASS_MS = 10_000;
+
 /** `repairUnpushedFiles` refused a remote or a cache it cannot repair safely. */
 export class RepairUnpushedRefusedError extends Error {
   override readonly name = "RepairUnpushedRefusedError";
@@ -1037,6 +1040,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   private namespaceBound = false;
   private preflightDone = false;
   // Refuses a datastore the v2 file sync must not touch (swamp-club#3549).
+  private readonly now: () => number;
+  private readonly migrationReadPassedAt = new Map<string, number>();
   private readonly formatGate = new DatastoreFormatGate(
     (signal) => this.readFormatMarker(signal),
     "[gcs-sync]",
@@ -1056,6 +1061,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     options?: {
       pullConcurrency?: number;
       pushConcurrency?: number;
+      /** the clock a migration read's kept pass is timed by */
+      now?: () => number;
     },
   ) {
     this.gcs = gcs;
@@ -1066,6 +1073,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     this.peerDeletedPath = join(cachePath, PEER_DELETED_FILE);
     this.pullConcurrency = options?.pullConcurrency ?? DEFAULT_PULL_CONCURRENCY;
     this.pushConcurrency = options?.pushConcurrency ?? DEFAULT_PUSH_CONCURRENCY;
+    this.now = options?.now ?? Date.now;
   }
 
   private bindNamespace(ns: string | undefined): void {
@@ -1097,6 +1105,30 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   private async ensureSyncable(signal?: AbortSignal): Promise<void> {
     const preflight = this.ensurePreflight(signal);
     await Promise.all([preflight, this.formatGate.ensure(signal, preflight)]);
+  }
+
+  /**
+   * The migration's fetches pass its own marker by nonce, strictly: no
+   * fail-open. A pass is kept for this nonce only, briefly, since only the
+   * run's own freeze or a revert moves the marker; a refusal is never kept.
+   */
+  private async ensureMigrationRead(
+    nonce: string,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const passedAt = this.migrationReadPassedAt.get(nonce);
+    if (
+      passedAt !== undefined && this.now() - passedAt < MIGRATION_READ_PASS_MS
+    ) {
+      return;
+    }
+    const startedAt = this.now();
+    this.migrationReadPassedAt.delete(nonce);
+    assertSyncableDatastoreFormat(
+      await this.readFormatMarker(signal ?? new AbortController().signal),
+      nonce,
+    );
+    this.migrationReadPassedAt.set(nonce, startedAt);
   }
 
   /**
@@ -6619,6 +6651,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     // The gate fails open on a read error; a migration must not.
     assertSyncableDatastoreFormat(
       await this.readFormatMarker(signal ?? new AbortController().signal),
+      options?.migrationNonce,
     );
     for (let attempt = 1;; attempt++) {
       const last = attempt >= REMOTE_INDEX_ATTEMPTS;
@@ -6977,6 +7010,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     const skip = options?.skipPrefixes ?? [];
     assertSyncableDatastoreFormat(
       await this.readFormatMarker(signal ?? new AbortController().signal),
+      options?.migrationNonce,
     );
     const kept = (key: string) =>
       !skip.some((prefix) => key.startsWith(prefix));
@@ -7111,7 +7145,11 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             }
           }
 
-          await this.formatGate.ensure(signal);
+          if (options?.migrationNonce !== undefined) {
+            await this.ensureMigrationRead(options.migrationNonce, signal);
+          } else {
+            await this.formatGate.ensure(signal);
+          }
           try {
             const { data } = await retryWithBackoff(
               () => this.gcs.getObject(relPath, signal),

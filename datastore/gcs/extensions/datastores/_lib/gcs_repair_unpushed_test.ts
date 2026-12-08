@@ -1619,6 +1619,13 @@ async function createRoundTripFixture(
         updated: new Date(),
       });
     },
+    putFormatMarker: (bytes) => {
+      state.objects.set("_control/datastore-format", {
+        body: bytes,
+        generation: ++controlGeneration,
+        updated: new Date(),
+      });
+    },
     cleanup: async () => {
       await server.shutdown();
       await Deno.remove(first.cacheDir, { recursive: true });
@@ -1667,6 +1674,9 @@ const CONTROL_PLANE_CASES = [
   "control-plane-versions-move",
   "control-plane-candidates-not-merged",
   "index-versions-move",
+  "migration-nonce-remote-index",
+  "migration-nonce-control-plane",
+  "migration-nonce-fetch",
 ];
 
 Deno.test({

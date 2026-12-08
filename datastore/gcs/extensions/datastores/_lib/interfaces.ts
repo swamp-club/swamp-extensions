@@ -254,6 +254,12 @@ export interface DatastoreSyncOptions {
    * in-flight work instead of leaking it past the deadline.
    */
   signal?: AbortSignal;
+  /**
+   * For `fetchContent`: a "migration in progress" format marker passes only
+   * when its `migrating.nonce` equals this. Every other marker, nonce and
+   * caller still refuses as before.
+   */
+  migrationNonce?: string;
   /** Cache-relative path of the directory that was dirtied. */
   relPath?: string;
   /** Scoped sync context provided by core when capabilities().scopedSync is true. */
@@ -417,6 +423,12 @@ export interface ControlPlaneCandidate {
 export interface RemoteIndexOptions {
   readonly namespace?: string;
   readonly signal?: AbortSignal;
+  /**
+   * A "migration in progress" format marker passes the strict format read
+   * only when its `migrating.nonce` equals this; every other marker, nonce
+   * and caller still refuses.
+   */
+  readonly migrationNonce?: string;
 }
 
 /** The remote index and, joined to it, the object listing. */

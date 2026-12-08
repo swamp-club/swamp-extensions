@@ -46,6 +46,64 @@ Deno.test("assertSyncableDatastoreFormat: no marker and format 1 or 2 pass", () 
   );
 });
 
+Deno.test("assertSyncableDatastoreFormat: the run's own migrating marker passes only with its nonce", () => {
+  const marker = encode({
+    format: 2,
+    minReaderFormat: 1000,
+    migrating: { startedAt: "2026-12-08T00:00:00Z", host: "h", nonce: "n1" },
+  });
+  assertSyncableDatastoreFormat(marker, "n1");
+  for (const nonce of [undefined, "", "n2"]) {
+    assertThrows(
+      () => assertSyncableDatastoreFormat(marker, nonce),
+      DatastoreFormatUnsupportedError,
+      "being migrated",
+    );
+  }
+});
+
+Deno.test("assertSyncableDatastoreFormat: the run's own moved marker passes only with its top-level nonce", () => {
+  const marker = encode({
+    format: 2,
+    minReaderFormat: 1000,
+    movedTo: "elsewhere",
+    nonce: "n1",
+  });
+  assertSyncableDatastoreFormat(marker, "n1");
+  for (const nonce of [undefined, "", "n2"]) {
+    assertThrows(
+      () => assertSyncableDatastoreFormat(marker, nonce),
+      DatastoreFormatUnsupportedError,
+      "migrated to v3 and moved",
+    );
+  }
+  // a nonce on a marker that is neither migrating nor moved opens nothing
+  assertThrows(
+    () =>
+      assertSyncableDatastoreFormat(
+        encode({ format: 2, minReaderFormat: 1000, nonce: "n1" }),
+        "n1",
+      ),
+    DatastoreFormatUnsupportedError,
+  );
+});
+
+Deno.test("assertSyncableDatastoreFormat: no nonce opens a marker at format 3", () => {
+  assertThrows(
+    () =>
+      assertSyncableDatastoreFormat(
+        encode({
+          format: 3,
+          migrating: { nonce: "n1" },
+          movedTo: "x",
+          nonce: "n1",
+        }),
+        "n1",
+      ),
+    DatastoreFormatUnsupportedError,
+  );
+});
+
 Deno.test("assertSyncableDatastoreFormat: format 3 refuses with core's code and an upgrade-to-latest message", () => {
   const error = assertThrows(
     () =>

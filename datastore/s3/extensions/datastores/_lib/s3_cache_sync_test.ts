@@ -35,6 +35,7 @@ import {
   isLazySkippable,
   isRetryableError,
   isStrayNamespacePath,
+  MIGRATION_READ_PASS_MS,
   retryWithBackoff,
   S3CacheSyncService,
 } from "./s3_cache_sync.ts";
@@ -16755,6 +16756,52 @@ Deno.test("swamp-club#2349: a scoped pull reads a lost outputs shard of its own 
     assertEquals(
       warnings.filter((w) => w.includes(objectKey2349(lost))).length,
       1,
+    );
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
+});
+
+Deno.test("fetchContent: a migration read keeps its pass for its own nonce only, briefly, and never keeps a refusal", async () => {
+  const cachePath = await Deno.makeTempDir({ prefix: "nonce-pass-" });
+  try {
+    const mock = createMockS3Client();
+    mock.storage.set(
+      "_control/datastore-format",
+      new TextEncoder().encode(JSON.stringify({
+        format: 2,
+        minReaderFormat: 1000,
+        migrating: { startedAt: "2026-12-08T00:00:00Z", nonce: "n1" },
+      })),
+    );
+    mock.storage.set("data/m/x/1/raw", new TextEncoder().encode("bytes"));
+    let clock = 1_000_000;
+    const service = new S3CacheSyncService(mock, cachePath, {
+      now: () => clock,
+    });
+    const markerReads = () =>
+      mock.gets.filter((k) => k === "_control/datastore-format").length;
+    for (let i = 0; i < 5; i++) {
+      await service.fetchContent("data/m/x/1/raw", { migrationNonce: "n1" });
+    }
+    assertEquals(markerReads(), 1, "one marker read for many fetches");
+    clock += MIGRATION_READ_PASS_MS - 1;
+    await service.fetchContent("data/m/x/1/raw", { migrationNonce: "n1" });
+    assertEquals(markerReads(), 1, "still within the window");
+    clock += 1;
+    await service.fetchContent("data/m/x/1/raw", { migrationNonce: "n1" });
+    assertEquals(markerReads(), 2, "re-read once the window passes");
+    for (let i = 0; i < 2; i++) {
+      await assertRejects(
+        () => service.fetchContent("data/m/x/1/raw", { migrationNonce: "n2" }),
+        Error,
+        "being migrated",
+      );
+    }
+    assertEquals(
+      markerReads(),
+      4,
+      "another nonce reads, and a refusal is not kept",
     );
   } finally {
     await Deno.remove(cachePath, { recursive: true });

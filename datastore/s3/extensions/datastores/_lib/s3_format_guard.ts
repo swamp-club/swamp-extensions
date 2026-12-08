@@ -81,8 +81,15 @@ export class DatastoreFormatUnsupportedError extends Error {
  * name a format the v2 file sync must not touch (`minReaderFormat`, or
  * `format` without it, of 3 or more) or are not a valid marker. No marker
  * (null) passes. Parsing follows core's `parseDatastoreFormatMarker`.
+ *
+ * `migrationNonce` is the migration's own read: the run's own marker below
+ * format 3 passes only with it, as its `migrating.nonce` or, once moved, its
+ * top-level `nonce`. Every other marker, nonce and caller still refuses.
  */
-export function assertSyncableDatastoreFormat(bytes: Uint8Array | null): void {
+export function assertSyncableDatastoreFormat(
+  bytes: Uint8Array | null,
+  migrationNonce?: string,
+): void {
   if (bytes === null) return;
   const marker = parseMarker(bytes);
   if (typeof marker === "string") {
@@ -93,6 +100,14 @@ export function assertSyncableDatastoreFormat(bytes: Uint8Array | null): void {
     );
   }
   if ((marker.minReaderFormat ?? marker.format) < FIRST_UNSYNCABLE_FORMAT) {
+    return;
+  }
+  if (
+    migrationNonce !== undefined && migrationNonce !== "" &&
+    marker.format < FIRST_UNSYNCABLE_FORMAT &&
+    (marker.migrating?.nonce === migrationNonce ||
+      (marker.movedTo !== undefined && marker.nonce === migrationNonce))
+  ) {
     return;
   }
   const moved = describeMovedOrMigrating(marker);
@@ -110,7 +125,13 @@ interface ParsedMarker {
   readonly minReaderFormat?: number;
   readonly writtenBy?: string;
   readonly movedTo?: string;
-  readonly migrating?: { readonly startedAt?: string; readonly host?: string };
+  /** a moved marker's: the nonce of the run that moved it */
+  readonly nonce?: string;
+  readonly migrating?: {
+    readonly startedAt?: string;
+    readonly host?: string;
+    readonly nonce?: string;
+  };
 }
 
 /**
@@ -180,6 +201,7 @@ function parseMarker(bytes: Uint8Array): ParsedMarker | string {
     ...(minReaderFormat !== undefined ? { minReaderFormat } : {}),
     ...(writtenBy !== undefined ? { writtenBy } : {}),
     ...(movedTo !== undefined ? { movedTo } : {}),
+    ...(typeof record.nonce === "string" ? { nonce: record.nonce } : {}),
     ...(migrating !== undefined
       ? {
         migrating: {
@@ -188,6 +210,9 @@ function parseMarker(bytes: Uint8Array): ParsedMarker | string {
             : {}),
           ...(typeof migrating.host === "string"
             ? { host: migrating.host }
+            : {}),
+          ...(typeof migrating.nonce === "string"
+            ? { nonce: migrating.nonce }
             : {}),
         },
       }
