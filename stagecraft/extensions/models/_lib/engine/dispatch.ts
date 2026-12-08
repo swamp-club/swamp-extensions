@@ -16,9 +16,11 @@
 import { type Json, jsonSafe } from "./canonical.ts";
 import { type CelContext, evaluateCel } from "./cel_context.ts";
 import {
+  type BehaviorCall,
   type FactoryDefinition,
   findStage,
   skillLabel,
+  type WorkflowCall,
 } from "./definition_schema.ts";
 import {
   artifactContract,
@@ -147,26 +149,21 @@ export interface DispatchPacket {
   ready: boolean;
 }
 
-/** Build the dispatch packet for the run's current stage. */
-export function buildDispatch(
-  definition: FactoryDefinition,
-  run: RunRecord,
+/** A stage's let values resolved from run data. Each one that fails is a
+ * problem, and is named in `failed` so a placeholder naming it is not
+ * reported again. */
+export function evaluateLet(
+  lets: Record<string, string> | undefined,
   context: CelContext,
-): DispatchPacket {
-  const stage = findStage(definition, run.stage);
-  if (stage === undefined) throw new Error(`no stage '${run.stage}'`);
-  const work = stage.work ?? { mode: "interactive" as const };
-  const problems: string[] = [];
-
+  problems: string[],
+): { values: Record<string, Json>; failed: Set<string> } {
   const values: Record<string, Json> = {};
-  // Let values that failed to resolve: already a problem, so a placeholder
-  // naming one is not reported again.
-  const failedLet = new Set<string>();
-  for (const [name, expression] of Object.entries(work.let ?? {})) {
+  const failed = new Set<string>();
+  for (const [name, expression] of Object.entries(lets ?? {})) {
     try {
       values[name] = evaluateCel(expression, context);
     } catch (error) {
-      failedLet.add(name);
+      failed.add(name);
       problems.push(
         `let '${name}' (${expression}) failed: ${
           error instanceof Error ? error.message.split("\n")[0] : String(error)
@@ -174,30 +171,37 @@ export function buildDispatch(
       );
     }
   }
+  return { values, failed };
+}
 
-  const render = (field: "systemPrompt" | "command"): string | undefined => {
-    const text = work[field];
-    if (text === undefined) return undefined;
-    const rendered = renderTemplate(text, values);
-    if (rendered.ok) return rendered.text;
-    for (const name of rendered.missing) {
-      problems.push(`${field} placeholder {{${name}}} has no value`);
-    }
-    return undefined;
-  };
+/** What a workflow or behavior call is given: a stage's work, or a terminal
+ * stage's onEnter. */
+export interface CallSpec {
+  workflow?: WorkflowCall;
+  behavior?: BehaviorCall;
+  inputsSchema?: PayloadSchema;
+}
 
-  const found = resumeCheckpoint(run);
-  const resume: ResumeCheckpoint | null = found === undefined ? null : {
-    fromDispatch: found.dispatchId,
-    version: found.checkpoint.version,
-    digest: found.checkpoint.digest,
-    read:
-      `swamp data query 'modelName == "${run.key}" && name == "${
-        payloadName("checkpoint", checkpointName(found.dispatchId))
-      }" && version == ${found.checkpoint.version}' --select content ` +
-      "--single --json",
-  };
+/** A call resolved from let values: its target and merged inputs. */
+export interface ResolvedCall {
+  inputs: Record<string, Json>;
+  workflow?: string;
+  behavior?: { behaviorIdOrName: string; methodName: string };
+}
 
+/**
+ * Resolve a workflow or behavior call: literal inputs, the let values its
+ * passAsInputs lists, the reserved _stagecraft input when the inputsSchema
+ * declares it, and its target with placeholders filled. Problems are pushed
+ * onto `problems`; a target that cannot be rendered is left out.
+ */
+export function resolveCall(
+  spec: CallSpec,
+  values: Record<string, Json>,
+  failedLet: ReadonlySet<string>,
+  problems: string[],
+  stagecraft: () => unknown,
+): ResolvedCall {
   // A call's target with its placeholders filled. Filled from run data, it
   // must be a name swamp would create (swamp_names.ts), so a stray space,
   // newline or brace never reaches a swamp command line. A literal target is
@@ -232,6 +236,95 @@ export function buildDispatch(
       return undefined;
     }
     return rendered.text;
+  };
+
+  const call = spec.workflow ?? spec.behavior;
+  const literal = jsonSafe(call?.inputs ?? {}) as Record<string, Json>;
+  // Only the let values the call passes: swamp refuses a method
+  // input the method does not declare. A value that failed to resolve is
+  // already a problem.
+  const inputs: Record<string, Json> = { ...literal };
+  for (const name of call?.passAsInputs ?? []) {
+    if (Object.hasOwn(values, name)) inputs[name] = values[name];
+  }
+  // Filled only when the call declares it and nothing else supplies it:
+  // swamp refuses an input a method does not declare, and gives a method
+  // no way to read another's arguments, so the inputsSchema is the one
+  // place that says the call takes it.
+  if (
+    declaresInput(spec.inputsSchema, STAGECRAFT_INPUT) &&
+    !(STAGECRAFT_INPUT in inputs)
+  ) {
+    inputs[STAGECRAFT_INPUT] = stagecraft() as Json;
+  }
+  const resolved: ResolvedCall = { inputs };
+  if (spec.workflow !== undefined) {
+    const name = target(
+      "workflow.name",
+      spec.workflow.name,
+      workflowNameViolation,
+    );
+    if (name !== undefined) resolved.workflow = name;
+  }
+  if (spec.behavior !== undefined) {
+    const behavior = target(
+      "behavior.behaviorIdOrName",
+      spec.behavior.behaviorIdOrName,
+      modelNameViolation,
+    );
+    if (behavior !== undefined) {
+      resolved.behavior = {
+        behaviorIdOrName: behavior,
+        methodName: spec.behavior.methodName,
+      };
+    }
+  }
+  if (spec.inputsSchema !== undefined) {
+    for (const error of validatePayload(spec.inputsSchema, inputs) ?? []) {
+      problems.push(`inputs: ${error}`);
+    }
+  }
+  return resolved;
+}
+
+/** Build the dispatch packet for the run's current stage. */
+export function buildDispatch(
+  definition: FactoryDefinition,
+  run: RunRecord,
+  context: CelContext,
+): DispatchPacket {
+  const stage = findStage(definition, run.stage);
+  if (stage === undefined) throw new Error(`no stage '${run.stage}'`);
+  const work = stage.work ?? { mode: "interactive" as const };
+  const problems: string[] = [];
+
+  const { values, failed: failedLet } = evaluateLet(
+    work.let,
+    context,
+    problems,
+  );
+
+  const render = (field: "systemPrompt" | "command"): string | undefined => {
+    const text = work[field];
+    if (text === undefined) return undefined;
+    const rendered = renderTemplate(text, values);
+    if (rendered.ok) return rendered.text;
+    for (const name of rendered.missing) {
+      problems.push(`${field} placeholder {{${name}}} has no value`);
+    }
+    return undefined;
+  };
+
+  const found = resumeCheckpoint(run);
+  const resume: ResumeCheckpoint | null = found === undefined ? null : {
+    fromDispatch: found.dispatchId,
+    version: found.checkpoint.version,
+    digest: found.checkpoint.digest,
+    read:
+      `swamp data query 'modelName == "${run.key}" && name == "${
+        payloadName("checkpoint", checkpointName(found.dispatchId))
+      }" && version == ${found.checkpoint.version}' --select content ` +
+      "--single --json",
   };
 
   const optional = work.context?.optional ?? [];
@@ -276,58 +369,21 @@ export function buildDispatch(
   if (work.constraints !== undefined) packet.constraints = work.constraints;
 
   if (work.mode === "workflow" || work.mode === "behavior") {
-    const call = work.workflow ?? work.behavior;
-    const literal = jsonSafe(call?.inputs ?? {}) as Record<string, Json>;
-    // Only the let values the call passes: swamp refuses a method
-    // input the method does not declare. A value that failed to resolve is
-    // already a problem.
-    const inputs: Record<string, Json> = { ...literal };
-    for (const name of call?.passAsInputs ?? []) {
-      if (Object.hasOwn(values, name)) inputs[name] = values[name];
-    }
-    // Filled only when the stage declares it and nothing else supplies it:
-    // swamp refuses an input a method does not declare, and gives a method
-    // no way to read another's arguments, so the stage's inputsSchema is
-    // the one place that says the call takes it.
-    if (
-      declaresInput(work.inputsSchema, STAGECRAFT_INPUT) &&
-      !(STAGECRAFT_INPUT in inputs)
-    ) {
-      const supplied: StagecraftInput = {
+    const call = resolveCall(
+      work,
+      values,
+      failedLet,
+      problems,
+      (): StagecraftInput => ({
         workItem: packet.workItem,
         dispatchId: packet.dispatchId,
         resume: packet.resume,
         ...(takesInject(work.inputsSchema) ? { inject: indexed } : {}),
-      };
-      inputs[STAGECRAFT_INPUT] = supplied as unknown as Json;
-    }
-    packet.inputs = inputs;
-    if (work.workflow !== undefined) {
-      const name = target(
-        "workflow.name",
-        work.workflow.name,
-        workflowNameViolation,
-      );
-      if (name !== undefined) packet.workflow = name;
-    }
-    if (work.behavior !== undefined) {
-      const behavior = target(
-        "behavior.behaviorIdOrName",
-        work.behavior.behaviorIdOrName,
-        modelNameViolation,
-      );
-      if (behavior !== undefined) {
-        packet.behavior = {
-          behaviorIdOrName: behavior,
-          methodName: work.behavior.methodName,
-        };
-      }
-    }
-    if (work.inputsSchema !== undefined) {
-      for (const error of validatePayload(work.inputsSchema, inputs) ?? []) {
-        problems.push(`inputs: ${error}`);
-      }
-    }
+      }),
+    );
+    packet.inputs = call.inputs;
+    if (call.workflow !== undefined) packet.workflow = call.workflow;
+    if (call.behavior !== undefined) packet.behavior = call.behavior;
   }
   packet.ready = problems.length === 0;
   return packet;

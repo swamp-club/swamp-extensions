@@ -330,7 +330,7 @@ export function fakeSwamp(): FakeSwamp {
         const versions = map.get(resource) ?? [];
         versions.push(structuredClone(data));
         map.set(resource, versions);
-        return Promise.resolve({ version: versions.length });
+        return Promise.resolve({ name: resource, version: versions.length });
       },
       readResource: (resource, version) => {
         const versions = of(name).get(resource) ?? [];

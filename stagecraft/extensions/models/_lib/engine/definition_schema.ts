@@ -603,6 +603,9 @@ export const BehaviorCallSchema = z.strictObject({
       : undefined,
 });
 
+export type WorkflowCall = z.infer<typeof WorkflowCallSchema>;
+export type BehaviorCall = z.infer<typeof BehaviorCallSchema>;
+
 export const WorkContextSchema = z.strictObject({
   /** Artifacts and evidence handed to whoever does the work. */
   inject: doc(z.array(NameSchema).optional(), {
@@ -654,6 +657,67 @@ export const WORK_MODES = [
 ] as const;
 
 export type WorkMode = typeof WORK_MODES[number];
+
+/** The let names, placeholders and passAsInputs of a block with calls (a
+ * stage's work, a terminal stage's onEnter). */
+function checkCallBlocks(
+  work: {
+    let?: Record<string, string>;
+    systemPrompt?: string;
+    command?: string;
+    workflow?: WorkflowCall;
+    behavior?: BehaviorCall;
+  },
+  issue: (path: string | (string | number)[], message: string) => void,
+): void {
+  // Checked here rather than as a record key schema, whose own message zod
+  // replaces with "Invalid key in record".
+  for (const name of Object.keys(work.let ?? {})) {
+    if (!IDENTIFIER_PATTERN.test(name)) {
+      issue(
+        ["let", name],
+        "a let name is an identifier (letters, digits, '_'; not starting " +
+          "with a digit), so it can be used as {{name}}",
+      );
+    }
+  }
+  const names = Object.keys(work.let ?? {}).filter((name) =>
+    IDENTIFIER_PATTERN.test(name)
+  );
+  const placeholders = (path: string[], text: string | undefined) => {
+    if (text === undefined) return;
+    for (const name of undeclaredPlaceholders(text, names)) {
+      issue(
+        path,
+        `{{${name}}} is not a declared let value; declare it under let, ` +
+          "or write \\{{ for a literal {{",
+      );
+    }
+  };
+  placeholders(["systemPrompt"], work.systemPrompt);
+  placeholders(["command"], work.command);
+  placeholders(["workflow", "name"], work.workflow?.name);
+  placeholders(
+    ["behavior", "behaviorIdOrName"],
+    work.behavior?.behaviorIdOrName,
+  );
+  for (const block of ["workflow", "behavior"] as const) {
+    const call = work[block];
+    if (call === undefined) continue;
+    const literals = call.inputs ?? {};
+    (call.passAsInputs ?? []).forEach((name, i) => {
+      const at = [block, "passAsInputs", i];
+      if (!names.includes(name)) {
+        issue(
+          at,
+          `'${name}' is not a declared let value; declare it under let`,
+        );
+      } else if (Object.hasOwn(literals, name)) {
+        issue(at, `'${name}' is both a literal input and passed; keep one`);
+      }
+    });
+  }
+}
 
 export const WorkSchema = z.strictObject({
   mode: doc(z.enum(WORK_MODES), {
@@ -800,56 +864,57 @@ export const WorkSchema = z.strictObject({
       "inputsSchema only applies to mode 'workflow' or 'behavior' (the modes with call inputs)",
     );
   }
-  // Checked here rather than as a record key schema, whose own message zod
-  // replaces with "Invalid key in record".
-  for (const name of Object.keys(work.let ?? {})) {
-    if (!IDENTIFIER_PATTERN.test(name)) {
-      issue(
-        ["let", name],
-        "a let name is an identifier (letters, digits, '_'; not starting " +
-          "with a digit), so it can be used as {{name}}",
-      );
-    }
-  }
-  const names = Object.keys(work.let ?? {}).filter((name) =>
-    IDENTIFIER_PATTERN.test(name)
-  );
-  const placeholders = (path: string[], text: string | undefined) => {
-    if (text === undefined) return;
-    for (const name of undeclaredPlaceholders(text, names)) {
-      issue(
-        path,
-        `{{${name}}} is not a declared let value; declare it under let, ` +
-          "or write \\{{ for a literal {{",
-      );
-    }
-  };
-  placeholders(["systemPrompt"], work.systemPrompt);
-  placeholders(["command"], work.command);
-  placeholders(["workflow", "name"], work.workflow?.name);
-  placeholders(
-    ["behavior", "behaviorIdOrName"],
-    work.behavior?.behaviorIdOrName,
-  );
-  for (const block of ["workflow", "behavior"] as const) {
-    const call = work[block];
-    if (call === undefined) continue;
-    const literals = call.inputs ?? {};
-    (call.passAsInputs ?? []).forEach((name, i) => {
-      const at = [block, "passAsInputs", i];
-      if (!names.includes(name)) {
-        issue(
-          at,
-          `'${name}' is not a declared let value; declare it under let`,
-        );
-      } else if (Object.hasOwn(literals, name)) {
-        issue(at, `'${name}' is both a literal input and passed; keep one`);
-      }
-    });
-  }
+  checkCallBlocks(work, issue);
 });
 
 export type WorkSpec = z.infer<typeof WorkSchema>;
+
+/**
+ * What a terminal stage runs when a work item enters it, on every path in,
+ * global transitions included (swamp-club #5095). Stagecraft runs it after
+ * the write that entered the stage commits, so it never holds up or undoes
+ * the finish; its outcome is journaled, and run_on_enter runs it again while
+ * it has not succeeded. Only terminal stages take it: a stage that is not
+ * terminal does its on-entry work as its own work.
+ */
+export const OnEnterSchema = z.strictObject({
+  description: doc(z.string().optional(), {
+    description: "What the call is for, for the definition's authors. " +
+      "Shown in the studio.",
+    kind: "prose",
+  }),
+  workflow: doc(WorkflowCallSchema.optional(), {
+    description: "The swamp workflow to run. Give this or behavior.",
+  }),
+  behavior: doc(BehaviorCallSchema.optional(), {
+    description: "The swamp behavior method to run. Give this or workflow.",
+  }),
+  let: doc(z.record(z.string(), CelExpressionSchema).optional(), {
+    description: "Named values resolved from run data when the call runs, " +
+      "each a CEL expression. They fill {{name}} placeholders in the call's " +
+      "target, and the call sends the ones passAsInputs lists.",
+    kind: "cel",
+  }),
+  inputsSchema: doc(ObjectPayloadSchemaSchema.optional(), {
+    description: "A JSON Schema the call's merged inputs must satisfy " +
+      "before it runs. Declaring _stagecraft in it sends the work item, " +
+      "ticket, stage, tracker status and idempotency key.",
+    kind: "schema",
+  }),
+}).superRefine((onEnter, ctx) => {
+  const issue = (path: string | (string | number)[], message: string) =>
+    ctx.addIssue({
+      code: "custom",
+      path: Array.isArray(path) ? path : [path],
+      message,
+    });
+  if ((onEnter.workflow === undefined) === (onEnter.behavior === undefined)) {
+    issue([], "onEnter takes one of workflow or behavior");
+  }
+  checkCallBlocks(onEnter, issue);
+});
+
+export type OnEnterSpec = z.infer<typeof OnEnterSchema>;
 
 // ---------------------------------------------------------------------------
 // Artifacts, evidence, transitions, stages
@@ -1161,6 +1226,14 @@ export const StageSchema = z.strictObject({
     description: "The stage's exits: where a work item can go next, and " +
       "the gates that must pass first.",
     group: "exits",
+  }),
+  onEnter: doc(OnEnterSchema.optional(), {
+    description: "A workflow or behavior method stagecraft runs once when " +
+      "a work item enters this terminal stage, by any path, global " +
+      "transitions included. It runs after the finish is saved, its outcome " +
+      "is journaled, and run_on_enter runs it again until it succeeds. " +
+      "Terminal stages only.",
+    group: "work",
   }),
   /** How a tracker ticket shows this stage (DESIGN.md, "The publisher"). */
   tracker: doc(
@@ -1542,6 +1615,13 @@ function checkDocument(doc: Doc, ctx: z.RefinementCtx): void {
   doc.stages.forEach((stage, i) => {
     const transitions = stage.transitions ?? [];
     checkTransitions(transitions, ["stages", i, "transitions"], false);
+    if (stage.terminal !== true && stage.onEnter !== undefined) {
+      fail(
+        ["stages", i, "onEnter"],
+        `onEnter is for terminal stages: '${stage.id}' is not terminal, so ` +
+          "do its on-entry work as the stage's own work",
+      );
+    }
     if (stage.terminal === true && transitions.length > 0) {
       fail(
         ["stages", i, "transitions"],
@@ -1913,6 +1993,7 @@ function checkEntries(
  * scanned. */
 const CEL_POSITIONS: (string | "#")[][] = [
   ["stages", "#", "work", "let"],
+  ["stages", "#", "onEnter", "let"],
   ["stages", "#", "transitions", "#", "gates", "#", "config", "expr"],
   ["globalTransitions", "#", "gates", "#", "config", "expr"],
   ["stages", "#", "transitions", "#", "gates", "#", "config", "when"],

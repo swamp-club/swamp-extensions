@@ -22,7 +22,15 @@ import {
   type TransitionReadiness,
 } from "./gates.ts";
 import { type FactoryDefinition, findStage } from "./definition_schema.ts";
-import { dispatchCap, type Env, openDispatches } from "./run_ops.ts";
+import {
+  dispatchCap,
+  type Env,
+  lastOnEnter,
+  onEnterDue,
+  onEnterKey,
+  openDispatches,
+} from "./run_ops.ts";
+import type { OnEnterOutcome } from "./journal.ts";
 import { heldDispatchOverride } from "./awaiting.ts";
 import { currentCycle, type RunRecord } from "./run_record.ts";
 import type { RunStore } from "./run_store.ts";
@@ -138,6 +146,9 @@ export async function runStatus(
         spec.recordedBy === "person" ? [spec.name] : []
       )
       : [],
+    /** A terminal stage's onEnter call, when the stage declares one: whether
+     * it is still due for this stage entry, and its last attempt. */
+    onEnter: onEnterView(run, definition),
     validations: run.validations,
     products: run.products,
   };
@@ -145,6 +156,52 @@ export async function runStatus(
 }
 
 export type RunStatus = Awaited<ReturnType<typeof runStatus>>["view"];
+
+/** What status says of a terminal stage's onEnter call (swamp-club #5095). */
+export interface OnEnterView {
+  key: string;
+  /** It has not succeeded for this stage entry. */
+  due: boolean;
+  last: {
+    outcome: OnEnterOutcome;
+    target: string;
+    at: string;
+    reason: string | null;
+  } | null;
+}
+
+export function onEnterView(
+  run: RunRecord,
+  definition: FactoryDefinition,
+): OnEnterView | null {
+  if (run.status !== "terminal") return null;
+  if (findStage(definition, run.stage)?.onEnter === undefined) return null;
+  const last = lastOnEnter(run);
+  return {
+    key: onEnterKey(run),
+    due: onEnterDue(run, definition) !== null,
+    last: last === undefined ? null : {
+      outcome: last.outcome,
+      target: last.target,
+      at: last.at,
+      reason: last.reason ?? null,
+    },
+  };
+}
+
+/** The status line for a terminal stage's onEnter call, or null. */
+export function onEnterStatusLine(view: OnEnterView | null): string | null {
+  if (view === null) return null;
+  const last = view.last;
+  if (!view.due) return `  onEnter: ${last?.target ?? ""} succeeded`;
+  if (last === null) {
+    return "  onEnter: not run yet; run run_on_enter";
+  }
+  const how = last.outcome.replace("_", " ");
+  return `  onEnter: ${last.target} ${how}` +
+    (last.reason !== null ? ` (${last.reason})` : "") +
+    "; run run_on_enter";
+}
 
 /**
  * How to close an open dispatch nobody will finish, worded as an option: a

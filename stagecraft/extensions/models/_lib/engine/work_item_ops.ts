@@ -80,12 +80,16 @@ import {
   type Expected,
   expectedOf,
   grantOverride,
+  lastOnEnter,
+  onEnterDue,
+  onEnterKey,
   openDispatches,
   type OpResult,
   parkAtDispatchCap,
   rebind,
   recordApproval,
   recordDispatch,
+  recordOnEnter,
   recordOutcome,
   recordUsage,
   reset,
@@ -103,6 +107,7 @@ import {
 } from "./dispatch_usage.ts";
 import {
   expectationProps,
+  onEnterStatusLine,
   openDispatchCloseLine,
   type Pinned,
   type RunStatus,
@@ -113,6 +118,7 @@ import {
   committingStore,
   contextStore,
   loadRun,
+  ON_ENTER_CALL_SPEC,
   type ProductUsage,
   recordProduct,
   type ResourceContext,
@@ -126,6 +132,13 @@ import {
 import { SWAMP_NAME_MAX_LENGTH } from "./swamp_names.ts";
 import { noWorkItemRefusal } from "./not_found.ts";
 import { claimIn, type KeyClaim, startRefs } from "./start_claim.ts";
+import {
+  buildOnEnter,
+  onEnterLine,
+  type OnEnterRun,
+  type OnEnterRunner,
+  type OnEnterStagecraftInput,
+} from "./on_enter_action.ts";
 import {
   publishLines,
   type PublishOutcome,
@@ -1409,6 +1422,24 @@ async function open(ctx: MethodContextLike, env: Env): Promise<Session> {
   };
 }
 
+/**
+ * The handles a method returns when it wrote a record more than once (an
+ * advance that also journals its onEnter call): the last of each name, since
+ * swamp refuses a method output naming one data instance twice.
+ */
+function lastOfEach(handles: unknown[]): unknown[] {
+  const named = (h: unknown) =>
+    h !== null && typeof h === "object" &&
+      typeof (h as { name?: unknown }).name === "string"
+      ? (h as { name: string }).name
+      : null;
+  return handles.filter((h, i) => {
+    const name = named(h);
+    return name === null ||
+      !handles.slice(i + 1).some((later) => named(later) === name);
+  });
+}
+
 function unwrap<T>(result: OpResult<T>): { run: RunRecord; value: T } {
   if (!result.ok) throw new Error(result.reason);
   return result;
@@ -1852,6 +1883,8 @@ function statusLines(
   if (view.personRecords.length > 0) {
     lines.push(`  a person records: ${view.personRecords.join(", ")}`);
   }
+  const onEnter = onEnterStatusLine(view.onEnter);
+  if (onEnter !== null) lines.push(onEnter);
   lines.push(...includeLines(view.includes));
   for (const lag of [view.tracker, ...(view.tracker.previous ?? [])]) {
     if (lag.behind === null) {
@@ -1977,7 +2010,10 @@ function needsText(needs: GateNeed[]): string {
  */
 function nextStep(view: StatusView, needs: GateNeed[]): string {
   if (view.status !== "active") {
-    return `the work item is ${view.status}; run summary`;
+    return view.onEnter?.due === true
+      ? `the work item is ${view.status}, and its onEnter call has not ` +
+        "succeeded; run run_on_enter"
+      : `the work item is ${view.status}; run summary`;
   }
   const ready = view.exits.filter((e) => e.ready);
   const human = ready.filter((e) => e.humanGates.length > 0);
@@ -2130,6 +2166,10 @@ export interface WriteEnv extends Env {
   /** Runs publish-work-item after a write; absent, a write publishes
    * nothing (tests, scenarios). */
   publish?: PublishRunner;
+  /** Runs a terminal stage's onEnter call after the write that entered it;
+   * absent, nothing runs it and status shows it waiting (tests,
+   * scenarios). */
+  onEnter?: OnEnterRunner;
 }
 
 /** The values of a factory's publish argument. */
@@ -2243,10 +2283,31 @@ export async function logWrite(
   after: { store: RunStore; run: RunRecord; pinned: Pinned },
   env: Env,
   detail: OutputDetail | undefined,
+  options: {
+    /** Publishes this write already ran, before `lines`. */
+    earlier?: PublishOutcome[];
+    /** Lines after the write's own and its earlier publishes. */
+    lines?: string[];
+  } = {},
 ): Promise<void> {
   // Publish first, so the status below reads the cursor it moved.
-  const published = await publishAfterWrite(ctx, after.run, env);
-  const head = [line, ...publishLines(published)];
+  const fresh = await publishAfterWrite(ctx, after.run, env);
+  // A write that published before its onEnter call (advance) says each
+  // publish once: a second one that went the same way adds nothing.
+  const earlier = options.earlier ?? [];
+  const again = fresh.filter((o) =>
+    !earlier.some((e) =>
+      e.instance === o.instance && e.outcome === o.outcome &&
+      o.outcome === "published"
+    )
+  );
+  const published = [...earlier, ...again];
+  const head = [
+    line,
+    ...publishLines(earlier),
+    ...(options.lines ?? []),
+    ...publishLines(again),
+  ];
   const publish = published.length === 0 ? {} : { publish: published };
   let view: StatusView;
   try {
@@ -2894,18 +2955,347 @@ export async function advanceMethod(
       );
     }),
   );
+  // A terminal stage's onEnter call runs once the finish is committed, after
+  // a publish, so the ticket is current when it runs (swamp-club #5095).
+  let after = moved.run;
+  const options: { earlier?: PublishOutcome[]; lines?: string[] } = {};
+  if (
+    onEnterDue(moved.run, pinned.definition) !== null &&
+    (env as WriteEnv).onEnter !== undefined
+  ) {
+    options.earlier = await publishAfterWrite(ctx, moved.run, env);
+    const ran = await runOnEnter(ctx, store, moved.run, pinned, env);
+    after = ran.run;
+    options.lines = [ran.line];
+  }
   await logWrite(
     ctx,
     `took '${args.transition}' to stage '${moved.run.stage}' cycle ${
       currentCycle(moved.run)
     }` + (moved.run.status === "terminal" ? " (finished)" : "") +
       (personsExit ? noPersonLine(ctx, args.onBehalfOf, "exit") : ""),
-    expectationProps(moved.run),
-    { store, run: moved.run, pinned },
+    expectationProps(after),
+    { store, run: after, pinned },
+    env,
+    args.detail,
+    options,
+  );
+  return { dataHandles: lastOfEach(handles) };
+}
+
+/** The call the run-on-enter workflow runs, as data its steps read. Every
+ * field is present, empty when unused, so a step's guard can test it. */
+export interface PreparedOnEnter {
+  due: boolean;
+  key: string;
+  target: string;
+  workflow: string;
+  behavior: string;
+  method: string;
+  inputs: Record<string, unknown>;
+  /** Why the call cannot run, when it is due but cannot be built. */
+  problem: string;
+}
+
+/**
+ * run_on_enter prepare=true: write the due call for the run-on-enter
+ * workflow, which runs it at top level, where a v3 datastore's one writer is
+ * the workflow itself. A call that cannot be built is journaled as failed,
+ * as a run journals it, and the record names the problem, so the workflow
+ * runs nothing.
+ */
+async function prepareOnEnter(
+  ctx: MethodContextLike,
+  store: RunStore,
+  handles: unknown[],
+  run: RunRecord,
+  pinned: Pinned,
+  due: ReturnType<typeof onEnterDue>,
+  env: Env,
+): Promise<MethodOutput> {
+  const prepared: PreparedOnEnter = {
+    due: false,
+    key: onEnterKey(run),
+    target: "",
+    workflow: "",
+    behavior: "",
+    method: "",
+    inputs: {},
+    problem: "",
+  };
+  if (due !== null) {
+    const built = buildOnEnter(
+      due.spec,
+      await buildCelContext(run, store),
+      onEnterInput(run, pinned.definition, due.key),
+    );
+    prepared.target = built.target;
+    if (built.ok) {
+      prepared.due = true;
+      prepared.workflow = built.call.workflow ?? "";
+      prepared.behavior = built.call.behavior?.behaviorIdOrName ?? "";
+      prepared.method = built.call.behavior?.methodName ?? "";
+      prepared.inputs = built.call.inputs;
+    } else {
+      prepared.problem = built.problems.join("; ");
+      // Journaled as a run would journal it, so status says why.
+      unwrap(
+        await update(store, (current) =>
+          recordOnEnter(
+            current,
+            pinned.definition,
+            {
+              key: due.key,
+              target: built.target,
+              outcome: "failed",
+              reason: prepared.problem,
+            },
+            actorOf(ctx),
+            env,
+          )),
+      );
+    }
+  }
+  const write = (ctx as {
+    writeResource?: (
+      spec: string,
+      name: string,
+      data: Record<string, unknown>,
+    ) => Promise<unknown>;
+  }).writeResource;
+  if (write === undefined) {
+    throw new Error("this method context cannot write the prepared call");
+  }
+  handles.push(
+    await write.call(
+      ctx,
+      ON_ENTER_CALL_SPEC,
+      ON_ENTER_CALL_SPEC,
+      prepared as unknown as Record<string, unknown>,
+    ),
+  );
+  ctx.logger.info("{summary}", {
+    summary: prepared.due
+      ? `prepared onEnter ${prepared.target} for '${prepared.key}'`
+      : prepared.problem !== ""
+      ? `onEnter ${prepared.target} cannot run: ${prepared.problem}`
+      : `no onEnter call is due for '${run.key}'; nothing to run`,
+    due: prepared.due,
+  });
+  return { dataHandles: lastOfEach(handles) };
+}
+
+/** What a terminal stage's onEnter call is given in _stagecraft. */
+function onEnterInput(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  key: string,
+): OnEnterStagecraftInput {
+  const cycle = currentCycle(run);
+  let transition: string | null = null;
+  for (let i = run.journal.length - 1; i >= 0; i--) {
+    const e = run.journal[i];
+    if (
+      e.type === "advanced" && e.era === run.era && e.to === run.stage &&
+      e.toCycle === cycle
+    ) {
+      transition = e.transition;
+      break;
+    }
+  }
+  const ref = run.externalRefs[run.tracker.kind];
+  return {
+    workItem: run.key,
+    factory: run.factory,
+    stage: run.stage,
+    cycle,
+    transition,
+    trackerStatus: findStage(definition, run.stage)?.tracker?.status ?? null,
+    ticket: ref === undefined ? null : {
+      tracker: run.tracker.instance,
+      kind: run.tracker.kind,
+      ref,
+    },
+    idempotencyKey: key,
+  };
+}
+
+/**
+ * Run the work item's due onEnter call and journal how it went (swamp-club
+ * #5095). The caller has checked one is due. Never throws for the call's
+ * sake: a call that cannot be built or fails is journaled as failed; only a
+ * journal write that fails throws, which the caller reports.
+ */
+async function runOnEnter(
+  ctx: MethodContextLike,
+  store: RunStore,
+  run: RunRecord,
+  pinned: Pinned,
+  env: Env,
+): Promise<{ run: RunRecord; line: string; outcome: OnEnterRun }> {
+  const due = onEnterDue(run, pinned.definition);
+  if (due === null) throw new Error("no onEnter call is due");
+  const runner = (env as WriteEnv).onEnter;
+  let target = due.spec.workflow !== undefined
+    ? `workflow ${due.spec.workflow.name}`
+    : `behavior ${due.spec.behavior!.behaviorIdOrName} ${
+      due.spec.behavior!.methodName
+    }`;
+  let outcome: OnEnterRun;
+  try {
+    const built = buildOnEnter(
+      due.spec,
+      await buildCelContext(run, store),
+      onEnterInput(run, pinned.definition, due.key),
+    );
+    target = built.target;
+    if (!built.ok) {
+      outcome = { outcome: "failed", reason: built.problems.join("; ") };
+    } else if (runner === undefined) {
+      outcome = {
+        outcome: "not_run",
+        reason: "nothing in this process runs onEnter calls",
+      };
+    } else {
+      const repoDir = (ctx as { repoDir?: unknown }).repoDir;
+      const runModel = (ctx as { runModel?: RunModel }).runModel;
+      outcome = await runner({
+        call: built.call,
+        workItem: run.key,
+        ...(runModel === undefined
+          ? {}
+          : { runModel: runModel.bind(ctx) as RunModel }),
+        repoDir: typeof repoDir === "string" && repoDir !== ""
+          ? repoDir
+          : undefined,
+      });
+    }
+  } catch (error) {
+    outcome = {
+      outcome: "failed",
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+  const line = onEnterLine(target, outcome, run.key);
+  let recorded: OpResult<string>;
+  try {
+    recorded = await update(store, (current) =>
+      recordOnEnter(
+        current,
+        pinned.definition,
+        {
+          key: due.key,
+          target,
+          outcome: outcome.outcome,
+          ...(outcome.reason !== undefined ? { reason: outcome.reason } : {}),
+        },
+        actorOf(ctx),
+        env,
+      ));
+  } catch (error) {
+    // The finish is committed and the call ran: a journal write that fails
+    // now (a datastore or lock error) is reported, never thrown, so the
+    // write still prints its line and status.
+    recorded = {
+      ok: false,
+      reason: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (!recorded.ok) {
+    // Another writer recorded this entry's call meanwhile, or moved the
+    // work item on: the call ran, so say so, and why it is not journaled.
+    return {
+      run: await loadRun(store).catch(() => null) ?? run,
+      line: `${line}\nonEnter not journaled: ${recorded.reason}`,
+      outcome,
+    };
+  }
+  return { run: recorded.run, line, outcome };
+}
+
+/**
+ * run_on_enter: run a finished work item's onEnter call again, when it has
+ * not succeeded for the stage entry the work item is in (swamp-club #5095).
+ * With nothing due it runs nothing and says why, so running it twice is
+ * safe. `record` journals an outcome the caller ran itself (the shipped
+ * run-on-enter workflow, which runs the call at top level) for `key`.
+ */
+export async function runOnEnterMethod(
+  ctx: MethodContextLike,
+  args: {
+    prepare?: boolean;
+    record?: "succeeded" | "failed";
+    key?: string;
+    reason?: string;
+    detail?: OutputDetail;
+  },
+  env: Env,
+): Promise<MethodOutput> {
+  const { store, handles, run, pinned } = await open(ctx, env);
+  const due = onEnterDue(run, pinned.definition);
+  if (args.prepare === true) {
+    return await prepareOnEnter(ctx, store, handles, run, pinned, due, env);
+  }
+  if (due === null) {
+    const stage = findStage(pinned.definition, run.stage);
+    const last = lastOnEnter(run);
+    ctx.logger.info("{summary}", {
+      summary: run.status !== "terminal"
+        ? `'${run.key}' has not finished: onEnter runs when it enters a ` +
+          "terminal stage that declares one; nothing ran"
+        : stage?.onEnter === undefined
+        ? `stage '${run.stage}' declares no onEnter; nothing ran`
+        : `onEnter ${last?.target ?? ""} already succeeded for ` +
+          `'${onEnterKey(run)}' at ${last?.at ?? "an earlier run"}; ` +
+          "nothing ran",
+      due: false,
+    });
+    return { dataHandles: lastOfEach(handles) };
+  }
+  if (args.record !== undefined) {
+    if (args.key === undefined) {
+      throw new Error("record needs the key the call was run with");
+    }
+    const built = buildOnEnter(
+      due.spec,
+      await buildCelContext(run, store),
+      onEnterInput(run, pinned.definition, due.key),
+    );
+    const recorded = unwrap(
+      await update(store, (current) =>
+        recordOnEnter(
+          current,
+          pinned.definition,
+          {
+            key: args.key!,
+            target: built.target,
+            outcome: args.record!,
+            ...(args.reason !== undefined ? { reason: args.reason } : {}),
+          },
+          actorOf(ctx),
+          env,
+        )),
+    );
+    await logWrite(
+      ctx,
+      `recorded onEnter ${built.target} ${args.record}`,
+      { due: args.record !== "succeeded" },
+      { store, run: recorded.run, pinned },
+      env,
+      args.detail,
+    );
+    return { dataHandles: lastOfEach(handles) };
+  }
+  const ran = await runOnEnter(ctx, store, run, pinned, env);
+  await logWrite(
+    ctx,
+    ran.line,
+    { due: ran.outcome.outcome !== "succeeded" },
+    { store, run: ran.run, pinned },
     env,
     args.detail,
   );
-  return { dataHandles: handles };
+  return { dataHandles: lastOfEach(handles) };
 }
 
 export async function resetMethod(

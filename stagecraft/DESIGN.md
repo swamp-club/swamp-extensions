@@ -3781,6 +3781,63 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-12-08: a terminal stage's onEnter call runs after the write that enters it (swamp-club #5095)
+
+**Decided.** A terminal stage may declare `onEnter`, a swamp workflow or
+behavior method stagecraft runs once when a work item enters the stage, on
+every path in, global transitions included. Terminal stages only for now (Seth,
+2026-12-08: name it `onEnter` so it can open to other stages later; a stage
+that is not terminal already does its on-entry work as its own work). It runs
+after the advance commits and publishes, in the same call, publisher-style; its
+outcome is an `on_enter` journal event; `run_on_enter` runs it again until it
+succeeds, and does nothing after. Delivery is at least once, keyed by
+`<workItem>:<era>:<stage>:<cycle>`.
+
+**Why the engine, not the definition.** A definition cannot say it today.
+Global transitions reach a terminal stage from any stage, so there is no one
+stage before it to put the cleanup in; and stagecraft never runs a stage's work
+itself (a dispatch hands the driver a packet), so a "closing" stage in front of
+each terminal stage runs only if a driver remembers to, and a work item left
+there never finishes. Every entry into a stage is an advance (start and reset
+land on the initial stage, which cannot be terminal), so hooking the advance
+covers every path.
+
+- **After the write, never inside it.** Run inside the transition, a failing
+  or slow call would block or undo the finish, and the call's own writes would
+  race the work item's. After it, the finish is committed whatever the call
+  does, and the call sees the ticket at its new status. No retry runs by
+  itself, as no publish retries by itself: status and the studio say the call
+  has not succeeded, and a person, a driver or a workflow runs `run_on_enter`.
+- **The publisher's routes.** A behavior runs through `runModel` in the
+  write's process (v2, v3, a serve), falling back to a child swamp when swamp
+  refuses a behavior from another collective (#4997); a workflow, which
+  `runModel` cannot run, runs in a child swamp on the repository (v2) or
+  through `SWAMP_SERVE_URL` (v3, workers). With neither (a local v3 repository
+  with no serve, a worker with no serve) the call does not run, and the shipped
+  `@swamp/stagecraft/run-on-enter` workflow runs it at top level: its first
+  step writes the due call (`run_on_enter prepare=true`), the second runs it,
+  and the last journals it (`record`). Measured on swamp 20261207: a workflow
+  step's `workflowIdOrName` and whole `inputs` may be expressions over a record
+  an earlier job wrote, but a model step's `methodName` is evaluated before
+  the run starts, so a behavior call goes back through `run_on_enter`, which
+  runs it in-process at top level.
+- **Bounds.** A publish's: 30 s in the write's process (raced; `runModel`
+  cannot be stopped), 90 s for a child.
+- **Inputs.** The work call's blocks (`inputs`, `passAsInputs`, `let`,
+  `inputsSchema`), and the reserved `_stagecraft` input when the
+  `inputsSchema` declares it, as a stage's call gets it: the work item,
+  factory, stage, cycle, transition, the stage's tracker status key, the
+  ticket and the idempotency key.
+- **Nothing on the ticket.** The `on_enter` event posts nothing; the call is
+  the factory's, and says on the ticket whatever it wants to.
+- **One write recorded twice.** An advance with an onEnter call writes the run
+  and metrics records twice; swamp refuses a method output naming one data
+  instance twice, so a method returns the last handle of each. The fake swamp
+  now names its handles, as swamp does, so a unit test sees this.
+
+Not done: a sweep that runs every due call (run-on-enter takes one work item);
+a per-call time limit; onEnter on stages that are not terminal.
+
 ### 2026-12-07: the studio is a swamp app, in React, and serve hosts the same page (swamp-club #5272)
 
 **Decided.** The studio runs as a swamp app in the dashboard, and `studio

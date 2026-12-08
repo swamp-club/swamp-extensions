@@ -445,6 +445,20 @@ fields" tables; the studio's Inspect panel shows the same descriptions.
    worker cannot read the repository: it reads the texts from the factory's
    snapshot, which `validate` takes, so run `validate` after editing a file
    ([driving.md](driving.md#included-files-on-workers)).
+10. **Cleanup when work ends goes in a terminal stage's `onEnter`.** When the
+    person wants something done whenever a work item ends (release the tickets
+    it blocks, tell someone, close a branch), give each terminal stage that
+    needs it an `onEnter` call: a workflow or behavior method stagecraft runs
+    once on entry, by any path, `abandon` included. Never add a non-terminal
+    "closing" stage in front of a terminal one for this: a global transition
+    skips it, and it runs only if a driver remembers to. Only terminal stages
+    take `onEnter`; on any other stage, the stage's own work does it. The call
+    takes the same `inputs`, `passAsInputs`, `let` and `inputsSchema` as a work
+    call; declare `_stagecraft` in `inputsSchema` to send the work item, its
+    ticket, the stage's tracker status and an `idempotencyKey`. It may run more
+    than once, so it must be safe to repeat, or use the key to tell.
+    `examples/respect-dependencies.yaml` and its
+    `examples/workflows/clear-dependents.yaml` show one.
 
 ## Findings in plain words
 

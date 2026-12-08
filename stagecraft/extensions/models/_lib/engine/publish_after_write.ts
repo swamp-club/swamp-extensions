@@ -198,8 +198,10 @@ export function failureReason(stdout: string, stderr: string): string {
       return;
     }
     const record = value as Record<string, unknown>;
-    if (record.status === "failed" && typeof record.error === "string") {
-      found.push(record.error);
+    // A workflow run's JSON names a failed step's error as errorMessage.
+    const error = record.error ?? record.errorMessage;
+    if (record.status === "failed" && typeof error === "string") {
+      found.push(error);
       return;
     }
     Object.values(record).forEach(walk);
@@ -213,14 +215,17 @@ export function failureReason(stdout: string, stderr: string): string {
   const text = stderr.trim() !== "" ? stderr : stdout;
   const lines = text.trim().split("\n").filter((l) => l.trim() !== "");
   // swamp's error envelope, perhaps after a banner line (--server prints
-  // "Remote <url>" first).
-  const brace = text.indexOf("{");
-  if (brace !== -1) {
+  // "Remote <url>" first) or a workflow's step events, one JSON line each:
+  // the last line-leading brace that starts a document holding an error.
+  const starts = [...text.matchAll(/(^|\n)\{/g)].map((m) =>
+    m.index + m[1].length
+  );
+  for (const start of starts.reverse()) {
     try {
-      const parsed = JSON.parse(text.slice(brace)) as { error?: unknown };
+      const parsed = JSON.parse(text.slice(start)) as { error?: unknown };
       if (typeof parsed.error === "string") return oneLine(parsed.error);
     } catch {
-      // Text, not the error envelope.
+      // Not a whole document from here.
     }
   }
   return oneLine(lines.at(-1) ?? "publish failed with no output");

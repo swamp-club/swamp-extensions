@@ -1,0 +1,76 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: 8e2a6c41-5b7d-4f3e-a1c9-5095e0a7c1d2
+name: "@swamp/stagecraft/run-on-enter"
+description: "Run a finished work item's onEnter call at top level and journal how it went: for a workflow call on a local v3 datastore, and as an unplaced step after writes placed on enrolled workers. With no call due it runs nothing."
+version: 1
+inputs:
+  properties:
+    workItem:
+      type: string
+      description: The work item's key
+  required:
+    - workItem
+jobs:
+  - name: prepare
+    description: Write the due call, if any
+    steps:
+      - name: prepare
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: run_on_enter
+          inputs:
+            prepare: "true"
+  - name: call
+    description: "Run the call: a workflow or a behavior method"
+    dependsOn:
+      - job: prepare
+        condition:
+          type: succeeded
+    steps:
+      - name: workflow
+        guard: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.due == false || data.latest(inputs.workItem, "on-enter-call").attributes.workflow == "" }}
+        task:
+          type: workflow
+          workflowIdOrName: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.workflow }}
+          inputs: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.inputs }}
+      - name: behavior
+        guard: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.due == false || data.latest(inputs.workItem, "on-enter-call").attributes.behavior == "" }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: run_on_enter
+  - name: succeeded
+    description: Journal that the call succeeded
+    dependsOn:
+      - job: call
+        condition:
+          type: succeeded
+    steps:
+      - name: record
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: run_on_enter
+          inputs:
+            record: succeeded
+            key: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.key }}
+        guard: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.due == false || data.latest(inputs.workItem, "on-enter-call").attributes.workflow == "" }}
+  - name: failed
+    description: Journal that the call failed
+    dependsOn:
+      - job: call
+        condition:
+          type: failed
+    steps:
+      - name: record
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: run_on_enter
+          inputs:
+            record: failed
+            key: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.key }}
+            reason: the call failed in run-on-enter run ${{ run.id }}
+        guard: ${{ data.latest(inputs.workItem, "on-enter-call").attributes.due == false || data.latest(inputs.workItem, "on-enter-call").attributes.workflow == "" }}

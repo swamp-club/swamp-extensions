@@ -20,6 +20,7 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - [Built-in tracker](#built-in-tracker)
 - [Linear](#linear)
 - [Publishing after each write](#publishing-after-each-write)
+- [When a work item finishes: onEnter](#when-a-work-item-finishes-onenter)
 - [Start from a ticket](#start-from-a-ticket)
 - [Tracker workflows](#tracker-workflows)
 - [Moving work to another tracker](#moving-work-to-another-tracker)
@@ -233,6 +234,19 @@ Every field a stage may hold, with its default when left out. The studio's Inspe
 | `work.let` | no |  | Named values resolved from run data at dispatch, each a CEL expression. They fill {{name}} placeholders; interactive and dispatch stages hand them all to the agent, and a call sends the ones passAsInputs lists. |
 | `work.inputsSchema` | no |  | A JSON Schema the call's merged inputs must satisfy before it runs. Absent: the inputs are not checked here. Only in `workflow` and `behavior` stages. |
 | `work.resultEvidence` | no |  | The evidence that records the stage's run outcome: its status and run id, unless an evidence entry of the same name gives another schema. Exits usually gate on it. |
+| `onEnter` | no |  | A workflow or behavior method stagecraft runs once when a work item enters this terminal stage, by any path, global transitions included. It runs after the finish is saved, its outcome is journaled, and run_on_enter runs it again until it succeeds. Terminal stages only. |
+| `onEnter.description` | no |  | What the call is for, for the definition's authors. Shown in the studio. |
+| `onEnter.workflow` | no |  | The swamp workflow to run. Give this or behavior. |
+| `onEnter.workflow.name` | yes |  | The swamp workflow to run. May use {{name}} placeholders for let values. |
+| `onEnter.workflow.inputs` | no |  | Literal inputs sent with the call, beside the let values passAsInputs lists. A name may not be both. |
+| `onEnter.workflow.passAsInputs` | no |  | The let values sent as inputs, under their own names and with their types kept. A let value not listed is never sent. |
+| `onEnter.behavior` | no |  | The swamp behavior method to run. Give this or workflow. |
+| `onEnter.behavior.behaviorIdOrName` | yes |  | The swamp behavior to call, by id or name. May use {{name}} placeholders for let values. |
+| `onEnter.behavior.methodName` | yes |  | The behavior's method to run. |
+| `onEnter.behavior.inputs` | no |  | Literal inputs sent with the call, beside the let values passAsInputs lists. A name may not be both. |
+| `onEnter.behavior.passAsInputs` | no |  | The let values sent as inputs, under their own names and with their types kept. A let value not listed is never sent. |
+| `onEnter.let` | no |  | Named values resolved from run data when the call runs, each a CEL expression. They fill {{name}} placeholders in the call's target, and the call sends the ones passAsInputs lists. |
+| `onEnter.inputsSchema` | no |  | A JSON Schema the call's merged inputs must satisfy before it runs. Declaring _stagecraft in it sends the work item, ticket, stage, tracker status and idempotency key. |
 
 ### Prompts
 
@@ -480,7 +494,8 @@ saved scenarios (`extensions/models/engine/examples_test.ts`):
 
 - `minimal.yaml`: one stage of work, then done.
 - `respect-dependencies.yaml`: work starts once what the ticket is blocked by is
-  finished, or a person says to go on.
+  finished, or a person says to go on; when it ends, done or abandoned, its
+  onEnter call releases the tickets it blocks.
 - `starter.yaml`: a general change, from plan through plan review, implement,
   verify and code review to release.
 - `content-review.yaml`: a piece of writing, from draft through an editorial
@@ -763,7 +778,9 @@ written, the command and constraints, the call's inputs, let values and the
 reads of injected products, every field nested with its description and
 constraints, each gate's config and reason, and the definition's description
 of each gate type and of `recordedBy: person`. A terminal work item prints
-where it ended and `next: the work item is terminal; run summary`. The view is
+where it ended and `next: the work item is terminal; run summary`, or, while
+its stage's onEnter call has not succeeded, its `onEnter:` line and `next`
+naming `run_on_enter`. The view is
 logged beside the text, under `stage`, for `--json`.
 
 ### Dispatches, outcomes and checkpoints
@@ -1741,7 +1758,9 @@ and 30 seconds a call, since the tracker's lock is held meanwhile.
 **stagecraft applies no rule of its own to a relation.** `claim` and `publish` do
 the same whatever a ticket is blocked by, and the record reports each status by
 name without saying whether it means finished. Whether a blocker stops work is the
-factory's to decide, in its stages: see
+factory's to decide, in its stages, and what happens to the tickets a ticket
+blocks when its work ends is the factory's too, in its terminal stages' onEnter
+calls: see
 [`respect-dependencies.yaml`](.claude/skills/stagecraft/references/examples/respect-dependencies.yaml).
 
 To mark a duplicate, which also closes it (Linear closes a duplicate itself):
@@ -1940,6 +1959,100 @@ on workers publishes with an unplaced step after them, which runs on the serve:
           workflowIdOrName: "@swamp/stagecraft/publish"
           inputs: { tracker: board, workItem: "${{ inputs.key }}" }
 ```
+
+## When a work item finishes: onEnter
+
+A terminal stage may declare `onEnter`: a swamp workflow or behavior method that
+stagecraft runs once when a work item enters the stage, by whichever path it
+takes, a global transition such as `abandon` included. It is how a factory does
+its own cleanup when work ends, such as releasing the tickets this one blocks;
+stagecraft applies no rule of its own about what that cleanup is.
+
+```yaml
+- id: abandoned
+  terminal: true
+  tracker: { status: closed }
+  onEnter:
+    workflow: { name: clear-dependents }
+    inputsSchema:
+      type: object
+      properties:
+        _stagecraft: { type: object }
+```
+
+`onEnter` takes one of `workflow` or `behavior`, with the same `inputs`,
+`passAsInputs`, `let` and `inputsSchema` as a stage's work call; its `let`
+values are CEL over the same run data, such as
+`item.externalRefs["builtin"]`. Only terminal stages take it: a stage that is
+not terminal does its on-entry work as its own work. When the `inputsSchema`
+declares `_stagecraft`, the call gets:
+
+| Field            | What it holds                                                          |
+| ---------------- | ---------------------------------------------------------------------- |
+| `workItem`       | The work item's key                                                    |
+| `factory`        | Its factory                                                            |
+| `stage`, `cycle` | The terminal stage and the entry into it                               |
+| `transition`     | The transition that entered it (`abandon`, `finish`)                   |
+| `trackerStatus`  | The stage's `tracker.status` key, or null                              |
+| `ticket`         | `{ tracker, kind, ref }`: the tracker instance and the ticket, or null |
+| `idempotencyKey` | `<workItem>:<era>:<stage>:<cycle>`, the same on every retry            |
+
+**When it runs.** After the advance that enters the stage is committed and
+published, in the same `advance` call, so the ticket already shows the new
+status. The finish never waits on the call: a call that fails, runs past its
+bound or cannot run leaves the work item finished. The advance prints a line
+for it, after its publish lines:
+
+- `onEnter: ran <workflow name | behavior name method>`;
+- `onEnter: <target> failed: <reason>; run run_on_enter to try again`;
+- `onEnter: <target> did not finish (...)`: past 30 s for a behavior in the
+  write's process, 90 s for a child swamp, as a publish is bounded;
+- `onEnter: <target> did not run: <reason>`, naming what runs it.
+
+Each attempt is journaled as an `on_enter` event (`succeeded`, `failed`,
+`timed_out` or `not_run`, with its reason). The ticket gets nothing for it.
+
+**Where it runs**, by the same routes as a publish. A behavior method runs in
+the write's own process through `runModel`, on v2 and v3 and through a serve; a
+behavior pulled from another collective's extension, which swamp will not run
+that way (swamp #4997), runs in a child swamp instead. A workflow runs in a
+child swamp process on the repository (v2), or through the serve
+`SWAMP_SERVE_URL` names (v3, enrolled workers). A local v3 repository with no
+serve has one writer, the write itself, so a workflow call does not run there,
+and neither call runs on a worker with no `SWAMP_SERVE_URL`: the advance says
+so and names `@swamp/stagecraft/run-on-enter`, which runs the call at top
+level, and which a workflow that places writes on workers runs as an unplaced
+step after them:
+
+```bash
+swamp workflow run @swamp/stagecraft/run-on-enter --input workItem=team-7
+```
+
+**Until it succeeds.** `status` and `stage` print an `onEnter:` line for a
+terminal stage that declares one: `succeeded`, or what the last attempt came to
+and `run run_on_enter`; their next step names `run_on_enter` instead of
+`summary`. The studio's timeline shows each attempt.
+
+```bash
+swamp behavior run @swamp/stagecraft/work-item run_on_enter team-7
+```
+
+`run_on_enter` runs the call again for the stage entry the work item is in,
+with the same `idempotencyKey`, and journals how it went. Once it has
+succeeded, `run_on_enter` runs nothing and says so, so running it twice is
+safe; a reset that brings the work item back to the stage is a new entry, with
+a new key, and runs it again. Delivery is at least once: a crash after the call
+succeeded but before its outcome was journaled, or two `run_on_enter` at once,
+can run it twice, so a call that must not repeat uses `idempotencyKey` to tell.
+`run_on_enter prepare=true` writes the due call to the work item's
+`on-enter-call` record and runs nothing, and `record=succeeded|failed` with
+`key` journals a call run elsewhere: the run-on-enter workflow's two halves.
+
+The serve and every enrolled worker must run a stagecraft that knows the
+`on_enter` event: an older one cannot read a work item that has one. See
+`respect-dependencies.yaml` among the examples, with its
+`workflows/clear-dependents.yaml`, for a factory that releases the tickets an
+ended one blocks.
 
 ## Start from a ticket
 

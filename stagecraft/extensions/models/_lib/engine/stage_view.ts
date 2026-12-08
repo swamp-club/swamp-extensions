@@ -32,7 +32,11 @@ import {
 import { currentCycle, type RunRecord } from "./run_record.ts";
 import { type OutlineNode, schemaOutline } from "./schema_outline.ts";
 import type { IncludeSource } from "./includes.ts";
-import { openDispatchCloseLine, type RunStatus } from "./status_view.ts";
+import {
+  onEnterStatusLine,
+  openDispatchCloseLine,
+  type RunStatus,
+} from "./status_view.ts";
 
 // ---------------------------------------------------------------------------
 // What the work item's current stage expects (swamp-club #4956): its work and
@@ -159,6 +163,8 @@ export interface StageRead {
   subagentsDispatchId: number | null;
   awaitingDispatchOverride: boolean;
   parkedOn: RunStatus["parkedOn"];
+  /** A terminal stage's onEnter call, when it declares one. */
+  onEnter: RunStatus["onEnter"];
   products: StageProduct[];
   exits: StageExit[];
   next: string;
@@ -372,6 +378,7 @@ export function stageRead(
     openDispatches: status.openDispatches,
     awaitingDispatchOverride: status.awaitingDispatchOverride,
     parkedOn: status.parkedOn,
+    onEnter: status.onEnter,
     next,
   };
   const stage = findStage(definition, run.stage);
@@ -571,6 +578,8 @@ function headLines(view: StageRead): string[] {
 
 function dispatchStateLines(view: StageRead): string[] {
   const lines: string[] = [];
+  const onEnter = onEnterStatusLine(view.onEnter);
+  if (onEnter !== null) lines.push(onEnter);
   for (const open of view.openDispatches) {
     lines.push(
       `  open dispatch ${open.id} since ${open.at}` +

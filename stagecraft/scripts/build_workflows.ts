@@ -699,6 +699,119 @@ export function snapshotWorkflowText(): string {
   return HEADER + stringify(snapshotWorkflow(), { lineWidth: 0 });
 }
 
+/** The run-on-enter workflow (DESIGN.md, decision log, 2026-12-08): run a finished work
+ * item's onEnter call at top level. A write runs the call itself where it
+ * can; this is what runs a workflow call on a local v3 datastore, whose one
+ * writer is the write, and on an enrolled worker with no serve to reach,
+ * as an unplaced step after the write. */
+export const RUN_ON_ENTER_FILE = "run_on_enter.yaml";
+
+const CALL = '${{ data.latest(inputs.workItem, "on-enter-call").attributes';
+// A step's guard skips it when true: these skip a step unless a call is due.
+const SKIP_UNLESS = `${CALL}.due == false ||`;
+
+export function runOnEnterWorkflow(): Record<string, unknown> {
+  const record = (outcome: "succeeded" | "failed") => ({
+    name: "record",
+    task: {
+      type: "model_method",
+      modelIdOrName: "${{ inputs.workItem }}",
+      methodName: "run_on_enter",
+      inputs: {
+        record: outcome,
+        key: `${CALL}.key }}`,
+        ...(outcome === "failed"
+          ? { reason: "the call failed in run-on-enter run ${{ run.id }}" }
+          : {}),
+      },
+    },
+  });
+  return {
+    id: "8e2a6c41-5b7d-4f3e-a1c9-5095e0a7c1d2",
+    name: "@swamp/stagecraft/run-on-enter",
+    description:
+      "Run a finished work item's onEnter call at top level and journal " +
+      "how it went: for a workflow call on a local v3 datastore, and as an " +
+      "unplaced step after writes placed on enrolled workers. With no call " +
+      "due it runs nothing.",
+    version: 1,
+    inputs: {
+      properties: {
+        workItem: { type: "string", description: "The work item's key" },
+      },
+      required: ["workItem"],
+    },
+    jobs: [
+      {
+        name: "prepare",
+        description: "Write the due call, if any",
+        steps: [{
+          name: "prepare",
+          task: {
+            type: "model_method",
+            modelIdOrName: "${{ inputs.workItem }}",
+            methodName: "run_on_enter",
+            inputs: { prepare: "true" },
+          },
+        }],
+      },
+      {
+        name: "call",
+        description: "Run the call: a workflow or a behavior method",
+        dependsOn: [{ job: "prepare", condition: { type: "succeeded" } }],
+        steps: [
+          {
+            name: "workflow",
+            guard: `${SKIP_UNLESS} ${CALL.slice(4)}.workflow == "" }}`,
+            task: {
+              type: "workflow",
+              workflowIdOrName: `${CALL}.workflow }}`,
+              inputs: `${CALL}.inputs }}`,
+            },
+          },
+          {
+            // A behavior call runs in this run's own process through
+            // runModel, which a v3 datastore allows, so run_on_enter runs
+            // and journals it itself.
+            name: "behavior",
+            guard: `${SKIP_UNLESS} ${CALL.slice(4)}.behavior == "" }}`,
+            task: {
+              type: "model_method",
+              modelIdOrName: "${{ inputs.workItem }}",
+              methodName: "run_on_enter",
+            },
+          },
+        ],
+      },
+      // The two record jobs journal a workflow call only: a behavior call
+      // went through run_on_enter, which journaled it itself.
+      {
+        name: "succeeded",
+        description: "Journal that the call succeeded",
+        dependsOn: [{ job: "call", condition: { type: "succeeded" } }],
+        steps: [{
+          ...record("succeeded"),
+          guard: `${SKIP_UNLESS} ${CALL.slice(4)}.workflow == "" }}`,
+        }],
+      },
+      {
+        name: "failed",
+        description: "Journal that the call failed",
+        dependsOn: [{ job: "call", condition: { type: "failed" } }],
+        steps: [{
+          ...record("failed"),
+          guard: `${SKIP_UNLESS} ${CALL.slice(4)}.workflow == "" }}`,
+        }],
+      },
+    ],
+  };
+}
+
+/** The run-on-enter workflow file's text. */
+export function runOnEnterWorkflowText(): string {
+  return HEADER + stringify(runOnEnterWorkflow(), { lineWidth: 0 });
+}
+
 const HEADER =
   "# Written by scripts/build_workflows.ts: change it there, then\n" +
   "# run deno task build:workflows.\n";
@@ -733,5 +846,9 @@ if (import.meta.main) {
   await Deno.writeTextFile(
     new URL(START_FROM_TICKET_FILE, WORKFLOWS_DIR),
     startFromTicketWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(RUN_ON_ENTER_FILE, WORKFLOWS_DIR),
+    runOnEnterWorkflowText(),
   );
 }

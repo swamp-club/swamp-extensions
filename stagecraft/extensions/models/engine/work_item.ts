@@ -17,15 +17,22 @@ import { z } from "npm:zod@4.6.7";
 import { RunRecordSchema } from "../_lib/engine/run_record.ts";
 import { systemEnv } from "../_lib/engine/run_ops.ts";
 import { swampPublishRunner } from "../_lib/engine/publish_after_write.ts";
+import { swampOnEnterRunner } from "../_lib/engine/on_enter_action.ts";
 import type { WriteEnv } from "../_lib/engine/work_item_ops.ts";
 
 // A write publishes its events to the tracker the work item is bound to
-// (DESIGN.md, "The publisher"); reads never do.
-const writeEnv: WriteEnv = { ...systemEnv, publish: swampPublishRunner() };
+// (DESIGN.md, "The publisher"); reads never do. An advance into a terminal
+// stage runs its onEnter call (DESIGN.md, decision log, 2026-12-08).
+const writeEnv: WriteEnv = {
+  ...systemEnv,
+  publish: swampPublishRunner(),
+  onEnter: swampOnEnterRunner(),
+};
 import {
   ARTIFACT_SPEC,
   CHECKPOINT_SPEC,
   EVIDENCE_SPEC,
+  ON_ENTER_CALL_SPEC,
   RUN_SPEC,
 } from "../_lib/engine/run_store.ts";
 import { DISPATCH_OUTCOMES } from "../_lib/engine/journal.ts";
@@ -52,6 +59,7 @@ import {
   recordUsageMethod,
   resetMethod,
   retargetMethod,
+  runOnEnterMethod,
   stage,
   startWorkItem,
   status,
@@ -126,7 +134,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.11.20.6",
+  version: "2026.12.08.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -207,6 +215,13 @@ export const model = {
         "change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.08.1",
+      description: "A terminal stage's onEnter call runs when a work item " +
+        "enters it, journaled as an on_enter event; add run_on_enter (no " +
+        "argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   // A string literal, for the same reason as the type; the report's test
   // checks it names the report.
@@ -252,6 +267,25 @@ export const model = {
       lifetime: "infinite" as const,
       display: false,
       garbageCollection: "1y",
+    },
+    [ON_ENTER_CALL_SPEC]: {
+      description:
+        "The onEnter call run_on_enter prepare=true writes for the " +
+        "run-on-enter workflow, which runs it at top level: its target, " +
+        "inputs and idempotency key, or due false when none is waiting.",
+      schema: z.object({
+        due: z.boolean(),
+        key: z.string(),
+        target: z.string(),
+        workflow: z.string(),
+        behavior: z.string(),
+        method: z.string(),
+        inputs: z.record(z.string(), z.unknown()),
+        problem: z.string(),
+      }),
+      lifetime: "infinite" as const,
+      display: false,
+      garbageCollection: 5,
     },
     [DEFINITION_SPEC]: {
       description:
@@ -564,6 +598,40 @@ export const model = {
         },
         context: MethodContextLike,
       ) => advanceMethod(context, args, writeEnv),
+    },
+    run_on_enter: {
+      description:
+        "Run the finished work item's onEnter call again, when it has not " +
+        "succeeded for the stage entry the work item is in; with nothing " +
+        "due it runs nothing. record=succeeded|failed with key journals a " +
+        "call the caller ran itself (the run-on-enter workflow)",
+      arguments: z.object({
+        prepare: z.stringbool().optional().describe(
+          "Write the due call to the on-enter-call record for the " +
+            "run-on-enter workflow, and run nothing",
+        ),
+        record: z.enum(["succeeded", "failed"]).optional().describe(
+          "Journal this outcome for a call run elsewhere, instead of " +
+            "running it",
+        ),
+        key: z.string().min(1).optional().describe(
+          "With record: the idempotency key the call was run with",
+        ),
+        reason: z.string().min(1).optional().describe(
+          "With record=failed: why it failed",
+        ),
+        ...OutputInputs,
+      }),
+      execute: (
+        args: {
+          prepare?: boolean;
+          record?: "succeeded" | "failed";
+          key?: string;
+          reason?: string;
+          detail?: OutputDetail;
+        },
+        context: MethodContextLike,
+      ) => runOnEnterMethod(context, args, writeEnv),
     },
     reset: {
       description:

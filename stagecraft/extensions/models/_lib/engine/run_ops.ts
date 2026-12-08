@@ -18,6 +18,7 @@ import type {
   DispatchOutcomeValue,
   DispatchOverrideHold,
   JournalEvent,
+  OnEnterOutcome,
   ProductKind,
 } from "./journal.ts";
 import {
@@ -27,6 +28,7 @@ import {
   maxCyclesFor,
   maxDispatchesFor,
   maxInterruptionsFor,
+  type OnEnterSpec,
   type StageSpec,
   transitionsFrom,
   type TransitionSpec,
@@ -1469,6 +1471,103 @@ export function grantOverride(
           overrideId: id,
           kind: input.kind,
           for: stage,
+        }),
+      ],
+    },
+  };
+}
+
+// --- onEnter (swamp-club #5095) -----------------------------------------------
+
+/** The idempotency key of the stage entry the run is in: the same on every
+ * retry, new after a reset brings the work item back to the stage. */
+export function onEnterKey(run: RunRecord): string {
+  return `${run.key}:${run.era}:${run.stage}:${currentCycle(run)}`;
+}
+
+export interface OnEnterDue {
+  key: string;
+  spec: OnEnterSpec;
+  /** The last attempt for this entry, when there was one. */
+  last?: Extract<JournalEvent, { type: "on_enter" }>;
+}
+
+/** The latest onEnter event for the run's current stage entry. */
+export function lastOnEnter(
+  run: RunRecord,
+): Extract<JournalEvent, { type: "on_enter" }> | undefined {
+  const key = onEnterKey(run);
+  for (let i = run.journal.length - 1; i >= 0; i--) {
+    const event = run.journal[i];
+    if (event.type === "on_enter" && event.key === key) return event;
+  }
+  return undefined;
+}
+
+/** The terminal stage's onEnter call when it has not yet succeeded for the
+ * stage entry the run is in; null when there is none or it has. */
+export function onEnterDue(
+  run: RunRecord,
+  definition: FactoryDefinition,
+): OnEnterDue | null {
+  if (run.status !== "terminal") return null;
+  const spec = findStage(definition, run.stage)?.onEnter;
+  if (spec === undefined) return null;
+  const key = onEnterKey(run);
+  if (
+    run.journal.some((e) =>
+      e.type === "on_enter" && e.key === key && e.outcome === "succeeded"
+    )
+  ) {
+    return null;
+  }
+  const last = lastOnEnter(run);
+  return { key, spec, ...(last !== undefined ? { last } : {}) };
+}
+
+export interface OnEnterRecord {
+  key: string;
+  target: string;
+  outcome: OnEnterOutcome;
+  reason?: string;
+}
+
+/** Journal how an onEnter call went. Allowed on a finished run, since that is
+ * where the call runs; refused unless the call is still due for that key. */
+export function recordOnEnter(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  input: OnEnterRecord,
+  actor: Actor,
+  env: Env,
+): OpResult<string> {
+  const due = onEnterDue(run, definition);
+  if (due === null) {
+    return refuse(
+      `stage '${run.stage}' has no onEnter call waiting to be recorded`,
+    );
+  }
+  if (due.key !== input.key) {
+    return refuse(
+      `onEnter ran for '${input.key}', but the work item is now at ` +
+        `'${due.key}'`,
+    );
+  }
+  return {
+    ok: true,
+    value: input.outcome,
+    run: {
+      ...run,
+      journal: [
+        ...run.journal,
+        journal(run, actor, env, {
+          type: "on_enter",
+          key: input.key,
+          target: input.target,
+          outcome: input.outcome,
+          ...(input.reason !== undefined && input.reason !== ""
+            ? { reason: input.reason }
+            : {}),
         }),
       ],
     },

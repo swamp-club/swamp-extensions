@@ -428,6 +428,34 @@ Deno.test("runner: a failed run reports the first failed step's error", async ()
     "Workflow not found",
   );
   assertEquals(failureReason("", "line one\nlast words\n"), "last words");
+  // A failed step in a workflow run's JSON names its error as errorMessage.
+  assertEquals(
+    failureReason(
+      JSON.stringify(
+        {
+          status: "failed",
+          jobs: [{
+            status: "failed",
+            steps: [{ status: "failed", errorMessage: "No such key: x" }],
+          }],
+        },
+        null,
+        2,
+      ),
+      "",
+    ),
+    "No such key: x",
+  );
+  // After a workflow's step events on stderr, one JSON line each.
+  assertEquals(
+    failureReason(
+      JSON.stringify({ status: "failed" }),
+      '{"step":"a","status":"skipped"}\n{"step":"b","status":"skipped"}\n' +
+        '{\n  "error": "Workflow execution failed: No such key",\n' +
+        '  "code": "workflow_execution_failed"\n}\n',
+    ),
+    "Workflow execution failed: No such key",
+  );
   // After --server's banner, the envelope pretty-printed.
   assertEquals(
     failureReason(

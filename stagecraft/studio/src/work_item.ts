@@ -502,9 +502,9 @@ export function runAsScenario(
         rebinds++;
         break;
       default:
-        // started, reset, usage, outcome, checkpoint and awaiting: the
-        // scenario's own start, and records of dispatches it leaves out or
-        // derived from other events.
+        // started, reset, usage, outcome, checkpoint, awaiting and on_enter:
+        // the scenario's own start, records of dispatches and onEnter calls
+        // it leaves out, or derived from other events.
         break;
     }
   }

@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/stagecraft"
-version: "2026.12.08.1"
+version: "2026.12.08.2"
 license: "AGPL-3.0-or-later"
 description: |
   stagecraft builds factories. A factory describes your process as a set of
@@ -65,6 +65,8 @@ description: |
   contract. `@swamp/stagecraft/rebind` moves a work item in flight to the
   tracker its factory is bound to now (its first step is
   `@swamp/stagecraft/adopt`), leaving the old ticket a note naming the new one.
+  `@swamp/stagecraft/run-on-enter` runs a finished work item's onEnter call at
+  top level, where the write that finished it could not.
 
   ## Your own tracker
 
@@ -104,6 +106,7 @@ workflows:
   - conformance.yaml
   - snapshot.yaml
   - start_from_ticket.yaml
+  - run_on_enter.yaml
 
 additionalFiles:
   - LICENSE.txt

@@ -113,10 +113,11 @@ This skill covers **authoring** a factory and **driving** its work items.
 swamp behavior run @swamp/stagecraft/work-item status <key>
 ```
 
-1. Read `status`. If the item is terminal, run `summary`, report and stop. After
-   a compaction or in a new session, also read `stage`: what the stage expects
-   (its prompt, its products and their fields, its gates). Never query the
-   factory definition for them.
+1. Read `status`. If the item is terminal, run `summary`, report and stop; if
+   its `onEnter:` line says the call has not succeeded, run `run_on_enter`
+   first, once, and report what it printed. After a compaction or in a new
+   session, also read `stage`: what the stage expects (its prompt, its products
+   and their fields, its gates). Never query the factory definition for them.
 2. `dispatch`, then do the stage's work as its `mode` says: yourself
    (interactive), by subagents sent the prompts it prints, unchanged (dispatch),
    or by running the workflow or behavior the packet names. Each `dispatch` is

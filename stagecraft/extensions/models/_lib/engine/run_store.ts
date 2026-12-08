@@ -56,6 +56,10 @@ export const RUN_SPEC = "run";
 export const ARTIFACT_SPEC = "artifact";
 export const EVIDENCE_SPEC = "evidence";
 export const CHECKPOINT_SPEC = "checkpoint";
+/** The onEnter call run_on_enter prepare=true writes for the run-on-enter
+ * workflow to run at top level (swamp-club #5095). Spec and record share the
+ * name. */
+export const ON_ENTER_CALL_SPEC = "on-enter-call";
 
 /** What a payload record holds: a product, or a dispatch's checkpoint
  * (named d<dispatchId>, see checkpointName). */

@@ -569,7 +569,7 @@ Deno.test("factory: waiting writes one waiting record, the Board's list, and log
   const context = { ...swamp.context("team"), queryData: store.query };
   const written = store.records.length;
   const out = await factory.methods.waiting.execute({}, context);
-  assertEquals(out.dataHandles, [{ version: 1 }]);
+  assertEquals(out.dataHandles, [{ name: "waiting", version: 1 }]);
   // Nothing of the work items' is written; only the factory's own record.
   assertEquals(store.records.length, written);
   assertEquals([...(swamp.resources.get("team")?.keys() ?? [])], [

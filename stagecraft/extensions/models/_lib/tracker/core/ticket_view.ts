@@ -156,6 +156,9 @@ export function commentFor(
     // what to say depends on the tracker.
     case "retargeted":
     case "rebound":
+    // A terminal stage's onEnter call: the work item's own record, shown by
+    // status and the studio (swamp-club #5095).
+    case "on_enter":
       return null;
   }
 }

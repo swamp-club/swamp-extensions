@@ -158,6 +158,15 @@ export const DISPATCH_OUTCOMES = [
 ] as const;
 export type DispatchOutcomeValue = typeof DISPATCH_OUTCOMES[number];
 
+/** How a terminal stage's onEnter call went (swamp-club #5095). */
+export const ON_ENTER_OUTCOMES = [
+  "succeeded",
+  "failed",
+  "timed_out",
+  "not_run",
+] as const;
+export type OnEnterOutcome = typeof ON_ENTER_OUTCOMES[number];
+
 const EVENT_BASE = {
   at: z.string().min(1),
   era: z.string().min(1),
@@ -284,6 +293,18 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
     from: ReboundSideSchema,
     to: ReboundSideSchema,
     reason: z.string().min(1),
+  }),
+  z.strictObject({
+    ...EVENT_BASE,
+    type: z.literal("on_enter"),
+    /** The idempotency key the call was given: the work item, era, stage and
+     * cycle of the entry, the same on every retry. */
+    key: z.string().min(1),
+    /** What ran: `workflow <name>` or `behavior <name> <method>`. */
+    target: z.string().min(1),
+    outcome: z.enum(ON_ENTER_OUTCOMES),
+    /** Why it did not succeed. */
+    reason: z.string().min(1).optional(),
   }),
 ]);
 

@@ -34,6 +34,7 @@ import { parseExample } from "../../extensions/models/_lib/engine/fake_swamp.ts"
 import {
   KINDS,
   rebindWorkflow,
+  runOnEnterWorkflow,
   startFromTicketWorkflow,
   workflowName,
 } from "../../scripts/build_workflows.ts";
@@ -52,19 +53,21 @@ const SHIPPED_WORKFLOWS: {
       required: i.default === undefined,
     })),
   })),
-  ...[rebindWorkflow(), startFromTicketWorkflow()].map((raw) => {
-    const doc = raw as {
-      name: string;
-      inputs: { properties: Record<string, unknown>; required: string[] };
-    };
-    return {
-      name: doc.name,
-      inputs: Object.keys(doc.inputs.properties).map((name) => ({
-        name,
-        required: doc.inputs.required.includes(name),
-      })),
-    };
-  }),
+  ...[rebindWorkflow(), startFromTicketWorkflow(), runOnEnterWorkflow()].map(
+    (raw) => {
+      const doc = raw as {
+        name: string;
+        inputs: { properties: Record<string, unknown>; required: string[] };
+      };
+      return {
+        name: doc.name,
+        inputs: Object.keys(doc.inputs.properties).map((name) => ({
+          name,
+          required: doc.inputs.required.includes(name),
+        })),
+      };
+    },
+  ),
 ];
 
 const BUILTIN_TRACKER_TYPE = builtinTrackerModel.type;

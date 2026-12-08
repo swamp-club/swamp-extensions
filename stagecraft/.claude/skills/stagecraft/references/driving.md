@@ -26,11 +26,12 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 13. [Keep the ticket in step](#keep-the-ticket-in-step)
 14. [Move work to another tracker](#move-work-to-another-tracker)
 15. [Respect a ticket's dependencies](#respect-a-tickets-dependencies)
-16. [Duplicates](#duplicates)
-17. [When something fails](#when-something-fails)
-18. [When the factory definition changes](#when-the-factory-definition-changes)
-19. [Included files on workers](#included-files-on-workers)
-20. [Resuming](#resuming)
+16. [When a work item finishes](#when-a-work-item-finishes)
+17. [Duplicates](#duplicates)
+18. [When something fails](#when-something-fails)
+19. [When the factory definition changes](#when-the-factory-definition-changes)
+20. [Included files on workers](#included-files-on-workers)
+21. [Resuming](#resuming)
 
 ## The two model types
 
@@ -405,7 +406,7 @@ team-1 (Add a list method): active at stage 'plan-review' cycle 1
 | `; or a person decides: ...`  | Every decision open to a person, after your step: ready exits that are theirs (human-gated, `(manual)`, `(global)`), an approval that is all that keeps its exit closed, the evidence they record, a cycle override, a dispatch override. Do your step; take none of these unasked.                                                                             |
 | `next: a person decides: ...` | No step is yours: stop and ask (see [Human stops](#human-stops)).                                                                                                                                                                                                                                                                                               |
 | `next: no exit is ready: ...` | Nothing is ready and no person is needed: `it waits on ...` names a product neither the stage's work nor a person records here, such as another stage's; otherwise act on the exits' reasons.                                                                                                                                                                   |
-| `next: the work item is`      | It is terminal: run `summary`.                                                                                                                                                                                                                                                                                                                                  |
+| `next: the work item is`      | It is terminal: run `summary`. While its stage's onEnter call has not succeeded, `next` names `run_on_enter` instead (see [When a work item finishes](#when-a-work-item-finishes)).                                                                                                                                                                             |
 
 `next:` follows the propulsion rule; it never makes a decision of the person's
 yours. It names your step, if you have one, then every decision open to the
@@ -505,7 +506,8 @@ answer to issue-lifecycle's `review --input version`).
 ## The loop
 
 1. `status`.
-2. If the item is terminal, stop and report.
+2. If the item is terminal, stop and report; first run `run_on_enter` once if
+   its `onEnter:` line says the call has not succeeded.
 3. `dispatch`, then do the stage's work. When you need what the stage expects
    and the packet has scrolled away, run `stage`, never a query of the factory
    definition, and never `dispatch` again: each `dispatch` is a new attempt and
@@ -1235,6 +1237,35 @@ Record what you found, with the record's `checkedAt`, and stop for a person when
 the rule says to. Never advance past a blocker on your own because it looks
 done. A person can clear a stale relation with `unrelate` (see `REFERENCE.md`,
 "Relations to another tracker").
+
+## When a work item finishes
+
+A terminal stage may declare an `onEnter` call: a workflow or behavior method
+stagecraft runs itself, once, right after the `advance` that enters the stage,
+by any exit, `abandon` included. You do not run it as stage work. The advance
+prints how it went (`onEnter: ran ...`, `... failed: ...`,
+`... did not run:
+...`), and the work item is finished either way.
+
+While the call has not succeeded, `status` prints
+`onEnter: <target> <how it
+went>; run run_on_enter` and `next` names it. Run it
+once:
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item run_on_enter <key>
+```
+
+It runs the call again for the same entry, with the same idempotency key, and
+does nothing once it has succeeded, so running it again is safe. When it fails
+again, tell the person what it printed and stop: the call is the factory's (a
+workflow in the repository, a tracker method), and fixing it is theirs. When the
+advance said the call did not run because the datastore is v3 or the write ran
+on a worker, run the workflow it names instead:
+
+```sh
+swamp workflow run @swamp/stagecraft/run-on-enter --input workItem=<key>
+```
 
 ## Duplicates
 
