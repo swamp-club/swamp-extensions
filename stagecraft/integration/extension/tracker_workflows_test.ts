@@ -267,6 +267,80 @@ Deno.test("tracker workflows: a tracker written as a separate extension is bound
   });
 });
 
+Deno.test("tracker workflows: an approval and a dispatch override recorded onBehalfOf are posted naming the person", async () => {
+  await withRepo(async (repo) => {
+    await notes(repo);
+    const doc = trackedDefinition() as { stages: Record<string, unknown>[] };
+    // write is agent work with one dispatch a cycle, so a second dispatch
+    // parks for a dispatch override.
+    doc.stages[0] = {
+      ...doc.stages[0],
+      work: { mode: "interactive", systemPrompt: "Do the work." },
+      maxDispatchesPerCycle: 1,
+    };
+    await repo.factory("team", { ...doc, tracker: { kind: "notes" } }, {
+      tracker: "notes-pub",
+    });
+    await workflow(repo, "create", {
+      tracker: "notes-pub",
+      title: "Notes search",
+      type: "feature",
+    });
+    const key = await repo.newKey("team");
+    await repo.workItem(key, "start", {
+      factory: "team",
+      externalRefs: JSON.stringify({ notes: "n-1", "notes.display": "N-1" }),
+    });
+    await repo.workItem(key, "dispatch", await repo.expected(key));
+    const refused = await repo.workItem(
+      key,
+      "dispatch",
+      await repo.expected(key),
+      { allowFailure: true },
+    );
+    assert(refused.code !== 0, refused.output);
+    await repo.workItem(key, "grant_override", {
+      kind: "dispatch",
+      onBehalfOf: "Sam",
+      ...await repo.expected(key),
+    });
+    await repo.workItem(key, "advance", {
+      transition: "submit",
+      ...await repo.expected(key),
+    });
+    await repo.workItem(key, "approve", {
+      gateId: "ship-approval",
+      onBehalfOf: "sam",
+      ...await repo.expected(key),
+    });
+    // swamp needs a login to run, so the CLI always records a principal;
+    // the person is named first, with it as via. publisher_test.ts covers
+    // a caller with no principal.
+    const actors = (await repo.run(key)).journal
+      .filter((e) => e.type === "approval" || e.type === "override")
+      .map((e) => e.actor);
+    assertEquals(actors.length, 2);
+    const principal = actors[0].principal;
+    assert(principal !== null, JSON.stringify(actors));
+    assert(actors.every((a) => a.asserted === "sam"), JSON.stringify(actors));
+    await workflow(repo, "publish", { tracker: "notes-pub", workItem: key });
+    const ticket = await repo.data("notes", "ticket-n-1");
+    const comments = (ticket.activity as { body: string }[]).map((a) =>
+      a.body.split("\n")[0]
+    );
+    assertEquals(
+      comments.filter((c) => c.includes("granted") || c.includes("approved")),
+      [
+        `**${key}**: \`sam\` (via ${principal}) granted a dispatch override ` +
+        "in **write**.",
+        `**${key}**: \`sam\` (via ${principal}) approved \`ship-approval\` ` +
+        "in **review**.",
+      ],
+      comments.join("\n"),
+    );
+  });
+});
+
 Deno.test("tracker workflows: the notes tracker passes the conformance workflow through its publisher", async () => {
   await withRepo(async (repo) => {
     await notes(repo);

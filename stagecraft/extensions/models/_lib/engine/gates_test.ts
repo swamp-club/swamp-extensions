@@ -509,6 +509,32 @@ Deno.test("human-approval: a changed product voids an approval; a later product 
   );
 });
 
+Deno.test("human-approval: a decline recorded onBehalfOf names the person, with the principal as via", async () => {
+  const { store, env } = await setup();
+  await approve(store, env, { ...NOBODY, asserted: "sam" }, "decline", "no");
+  const named = await gate(store, env, "approved");
+  assert(
+    !named.pass && named.reason?.includes("'ship' was declined by sam: no"),
+    named.reason,
+  );
+  await approve(
+    store,
+    env,
+    {
+      principal: "user:poller",
+      source: "platform",
+      asserted: "sam",
+    },
+    "decline",
+    "still no",
+  );
+  const via = await gate(store, env, "approved");
+  assert(
+    !via.pass && via.reason?.includes("declined by sam (via user:poller)"),
+    via.reason,
+  );
+});
+
 Deno.test("human-approval: minApprovals needs distinct platform principals; asserted names do not count", async () => {
   const { store, env } = await setup();
   await approve(store, env, { ...NOBODY, asserted: "linear:jane" });

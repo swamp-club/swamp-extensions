@@ -227,6 +227,13 @@ export function duplicateDefinition(): Record<string, unknown> {
   return doc;
 }
 
+/** Who a tracked item's decision is made as: the caller's principal ("" for
+ * none) and the person it acts for. */
+export interface DecidedAs {
+  initiatedBy: string;
+  onBehalfOf?: string;
+}
+
 /**
  * A work item started on trackedDefinition in the fake swamp, with the
  * given externalRefs, and a way to move it on as a person would. Its factory
@@ -249,7 +256,10 @@ export async function trackedItem(
       : definition,
     { tracker: options.tracker ?? "tracker" },
   );
-  const ctx = () => swamp.context(TRACKED_ITEM);
+  // A decision may be made as another caller: `initiatedBy` "" is a caller
+  // with no principal, such as a poller, and onBehalfOf the person it names.
+  const ctx = (initiatedBy?: string) =>
+    swamp.context(TRACKED_ITEM, initiatedBy);
   await startWorkItem(
     ctx(),
     { factory: "tracked-factory", externalRefs },
@@ -270,8 +280,12 @@ export async function trackedItem(
         { transition, confirm: true, ...(await expected()) },
         env,
       ),
-    approve: async (gateId: string) =>
-      await decide(ctx(), "approve", { gateId, ...(await expected()) }, env),
+    approve: async (gateId: string, as?: DecidedAs) =>
+      await decide(ctx(as?.initiatedBy), "approve", {
+        gateId,
+        ...(as?.onBehalfOf === undefined ? {} : { onBehalfOf: as.onBehalfOf }),
+        ...(await expected()),
+      }, env),
     dispatch: async () => await dispatch(ctx(), await expected(), env),
     decline: async (gateId: string) =>
       await decide(ctx(), "decline", { gateId, ...(await expected()) }, env),
@@ -296,10 +310,16 @@ export async function trackedItem(
           return false;
         },
       ),
-    grantDispatch: async () =>
+    grantDispatch: async (as?: DecidedAs) =>
       await grantOverrideMethod(
-        ctx(),
-        { kind: "dispatch", ...(await expected()) },
+        ctx(as?.initiatedBy),
+        {
+          kind: "dispatch",
+          ...(as?.onBehalfOf === undefined
+            ? {}
+            : { onBehalfOf: as.onBehalfOf }),
+          ...(await expected()),
+        },
         env,
       ),
     retarget: async (externalRefs: Record<string, string>, reason = "moved") =>

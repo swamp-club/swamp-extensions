@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import {
+  actorLabel,
   type AwaitingExit,
   type FactoryDefinition,
   type JournalEvent,
@@ -66,11 +67,19 @@ export function ticketView(
   return { comments, status: stage?.tracker?.status ?? null };
 }
 
+/** Who an approval or override notice names for its actor. */
+function noticeActor(actor: JournalEvent["actor"]): string {
+  return actorLabel(actor, "an unidentified caller", (name) => `\`${name}\``);
+}
+
 /**
  * The comment a person on the ticket needs for one event, or null. Stage,
  * transition, gate and factory definition names are all NameSchema (lowercase,
  * no quotes or dollar signs), so no body trips swamp-club's payload rules
- * (swamp-club#2284). An asserted actor is free text and is left out.
+ * (swamp-club#2284). An approval or override names the person the caller
+ * acted for (onBehalfOf) in a code span, so markdown and mentions in it are
+ * inert, with the principal as "via" when there is one; actorLabel withholds
+ * a name that could break the body.
  */
 export function commentFor(
   key: string,
@@ -91,7 +100,7 @@ export function commentFor(
           `\`${event.transition}\`.`;
     }
     case "approval": {
-      const who = event.actor.principal ?? "an unidentified caller";
+      const who = noticeActor(event.actor);
       const did = event.decision === "approve" ? "approved" : "declined";
       return `${item}: ${who} ${did} \`${event.gateId}\` in ` +
         `**${event.stage}**.`;
@@ -116,7 +125,7 @@ export function commentFor(
     }
     case "override": {
       if (event.kind !== "dispatch") return null;
-      const who = event.actor.principal ?? "an unidentified caller";
+      const who = noticeActor(event.actor);
       return `${item}: ${who} granted a dispatch override in ` +
         `**${event.for}**.`;
     }
@@ -128,7 +137,7 @@ export function commentFor(
           : ", on a newly pinned definition.");
     case "outcome": {
       // A dispatch that did not succeed is news on the ticket; the reason
-      // is free text, so it is left out like an asserted actor.
+      // is free text, so it is left out.
       if (event.outcome === "succeeded") return null;
       return `${item}: dispatch ${event.dispatchId} in **${event.stage}** ` +
         (event.outcome === "interrupted"
@@ -201,7 +210,7 @@ function displayIn(refs: Record<string, string>, tracker: string): string {
  * its last ticket's segment, and a rebind onto it starts one; events while
  * the work item reports to another instance have no ticket here. Ref values
  * are free input and go into the notes as given; the reason is free text and
- * is left out, as an asserted actor is (swamp-club#2284).
+ * is left out (swamp-club#2284).
  */
 export function ticketSegments(
   run: RunRecord,

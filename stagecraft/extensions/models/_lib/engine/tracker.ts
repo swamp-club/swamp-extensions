@@ -20,7 +20,12 @@
 // ---------------------------------------------------------------------------
 
 export { digestOf } from "./canonical.ts";
-export type { AwaitingExit, JournalEvent, ProductKind } from "./journal.ts";
+export {
+  actorLabel,
+  type AwaitingExit,
+  type JournalEvent,
+  type ProductKind,
+} from "./journal.ts";
 export {
   type FactoryDefinition,
   type TrackerEntry,

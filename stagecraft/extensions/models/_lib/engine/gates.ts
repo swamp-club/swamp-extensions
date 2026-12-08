@@ -27,6 +27,7 @@ import {
   transitionsFrom,
   type TransitionSpec,
 } from "./definition_schema.ts";
+import { actorLabel } from "./journal.ts";
 import { validateField } from "./payload_schema.ts";
 import {
   cycleLimitFor,
@@ -522,7 +523,7 @@ function humanApproval(
   if (declines.length > 0) {
     return fail(
       declines.map((d) =>
-        `'${gateId}' was declined by ${approverOf(d)}` +
+        `'${gateId}' was declined by ${deciderText(d)}` +
         (d.note !== undefined ? `: ${d.note}` : "")
       ).join("; ") + "; address it, then ask for approval again",
     );
@@ -555,6 +556,15 @@ function humanApproval(
 
 function approverOf(decision: Approval): string {
   return decision.actor.principal ?? "an unverified caller";
+}
+
+/**
+ * Who a decision names in a reason: the person the caller acted for, with
+ * the principal as "via". Display only: approverOf stays the key, so names
+ * asserted without a principal still count as one approver.
+ */
+function deciderText(decision: Approval): string {
+  return actorLabel(decision.actor, "an unverified caller");
 }
 
 /** Products an approval was bound to that have changed or gone since. */

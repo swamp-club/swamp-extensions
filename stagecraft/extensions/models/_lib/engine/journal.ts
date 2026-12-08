@@ -46,6 +46,61 @@ export function personName(name: string): string {
   return name.trim().toLowerCase();
 }
 
+/** The longest onBehalfOf name a reader repeats. */
+const SHOWN_NAME_MAX = 64;
+
+/**
+ * Characters that keep an onBehalfOf name from being repeated: a backtick
+ * would end the code span a tracker notice puts it in, a double quote can
+ * trip swamp-club's payload rules (swamp-club#2284), and control, format or
+ * line and paragraph separator characters (newlines, U+2028, bidi overrides,
+ * zero-width) can break or reorder the line around it. Spaces other than
+ * U+0020 and blank filler letters (U+3164 and its kin) are refused too, so
+ * two names cannot look the same with one padded. Unassigned code points
+ * are not refused: which ones those are depends on the runtime's Unicode
+ * version, so a newer emoji would be withheld for no reason.
+ */
+const UNSHOWN_NAME =
+  /[`"\p{Cc}\p{Cf}\p{Zl}\p{Zp}\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000\u115F\u1160\u3164\uFFA0]/u;
+
+/** What a reader says for an onBehalfOf name it does not repeat. */
+export const WITHHELD_PERSON = "a person named by the caller";
+
+/**
+ * The person an actor's caller acted for (onBehalfOf), or null when it named
+ * none. The name is the caller's word, not verified; it is shown as given
+ * only when it is at most 64 characters with none of the UNSHOWN_NAME
+ * characters (backtick, double quote, control, format, separator, other
+ * spaces, blank fillers), so a notice or status line cannot be broken by it.
+ * Otherwise `shown` is false and a reader says WITHHELD_PERSON.
+ */
+export function namedPerson(
+  actor: Actor,
+): { shown: true; name: string } | { shown: false } | null {
+  const name = actor.asserted === undefined ? "" : personName(actor.asserted);
+  if (name === "") return null;
+  return name.length <= SHOWN_NAME_MAX && !UNSHOWN_NAME.test(name)
+    ? { shown: true, name }
+    : { shown: false };
+}
+
+/**
+ * Who a reader names for an actor: the person the caller acted for, with the
+ * principal as "via" when there is one (`sam (via user:poller)`); the
+ * principal alone when no person was named; `nobody` when neither is known.
+ * `show` formats a shown name, such as a tracker notice's code span.
+ */
+export function actorLabel(
+  actor: Actor,
+  nobody: string,
+  show: (name: string) => string = (name) => name,
+): string {
+  const person = namedPerson(actor);
+  if (person === null) return actor.principal ?? nobody;
+  const who = person.shown ? show(person.name) : WITHHELD_PERSON;
+  return actor.principal === null ? who : `${who} (via ${actor.principal})`;
+}
+
 /** Build an actor from a method context's tagOverrides. */
 export function actorFrom(
   context: { tagOverrides?: Record<string, string> },

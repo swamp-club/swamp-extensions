@@ -107,6 +107,50 @@ Deno.test("work item page: the timeline is the journal, each entry at its stage"
   assert(t.every((e) => !e.earlier));
 });
 
+Deno.test("work item page: a decision recorded onBehalfOf names the person, with the principal as via", async () => {
+  const it = await item(LOOPED_REVIEW);
+  const run = it.data.run;
+  const approval = {
+    ...run.journal[0],
+    type: "approval" as const,
+    approvalId: 1,
+    gateId: "plan-approval",
+    decision: "approve" as const,
+  };
+  const entries = timelineOf({
+    ...run,
+    journal: [
+      {
+        ...approval,
+        actor: { principal: null, source: "none", asserted: "sam" },
+      },
+      {
+        ...approval,
+        actor: {
+          principal: "user:poller",
+          source: "platform",
+          asserted: "sam",
+        },
+      },
+      { ...approval, actor: { principal: null, source: "none" } },
+      // An entry written before blank names were dropped.
+      {
+        ...approval,
+        actor: { principal: null, source: "none", asserted: "  " },
+      },
+    ],
+  });
+  assertEquals(entries.map((e) => [e.text, e.actor]), [
+    ["plan-approval approved by sam", "sam"],
+    [
+      "plan-approval approved by sam (via user:poller)",
+      "sam (via user:poller)",
+    ],
+    ["plan-approval approved by an unidentified caller", null],
+    ["plan-approval approved by an unidentified caller", null],
+  ]);
+});
+
 Deno.test("work item page: the title is the run's own, else its key", async () => {
   const it = await item(LOOPED_REVIEW);
   assertEquals(titleOf(it.data.run), "team-item-abcd");

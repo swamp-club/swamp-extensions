@@ -459,6 +459,41 @@ Deno.test("publisher publish: delivers in its own process what the workflow deli
   assertEquals(tracker.writes.length, 7, "nothing new");
 });
 
+Deno.test("publisher publish: an approval and a dispatch override recorded onBehalfOf by a caller with no principal name the person", async () => {
+  const swamp = fakeSwamp();
+  setup(swamp);
+  const tracker = external();
+  await tracker.model.describe.execute({}, swamp.context(EXTERNAL));
+  // write is agent work with one dispatch a cycle, so a second dispatch
+  // parks for a dispatch override.
+  const doc = trackedDefinition() as { stages: Record<string, unknown>[] };
+  doc.stages[0] = {
+    ...doc.stages[0],
+    work: { mode: "interactive", systemPrompt: "Do the work." },
+    maxDispatchesPerCycle: 1,
+  };
+  const item = await trackedItem(swamp, { acme: "a-1" }, doc);
+  assert(await item.tryDispatch());
+  assert(!(await item.tryDispatch()), "parked at the dispatch cap");
+  // A poller turning ticket comments into gate commands: no principal.
+  const poller = { initiatedBy: "", onBehalfOf: "Sam" };
+  await item.grantDispatch(poller);
+  await item.advance("submit");
+  await item.approve("ship-approval", poller);
+  const { ctx } = withRunModel(swamp, tracker);
+  await call(publisher.methods.publish, ctx, {
+    workItem: TRACKED_ITEM,
+    quiet: true,
+  });
+  const notices = tracker.writes.filter((w) =>
+    w.includes("granted") || w.includes("approved")
+  );
+  assertEquals(notices, [
+    "comment a-1: **tracked-abcdefgh**: `sam` granted a dispatch override in **write**.",
+    "comment a-1: **tracked-abcdefgh**: `sam` approved `ship-approval` in **review**.",
+  ]);
+});
+
 Deno.test("publisher publish: a tracker swamp will not run from stagecraft fails with the not-run marker and writes nothing", async () => {
   const swamp = fakeSwamp();
   const { tracker } = await publishing(swamp);

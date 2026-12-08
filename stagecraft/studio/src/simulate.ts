@@ -30,7 +30,10 @@ import {
   findStage,
 } from "../../extensions/models/_lib/engine/definition_schema.ts";
 import type { TransitionReadiness } from "../../extensions/models/_lib/engine/gates.ts";
-import type { JournalEvent } from "../../extensions/models/_lib/engine/journal.ts";
+import {
+  actorLabel,
+  type JournalEvent,
+} from "../../extensions/models/_lib/engine/journal.ts";
 import {
   type Frame,
   type FrameKind,
@@ -378,7 +381,9 @@ export function journalText(e: JournalEvent): string {
     case "rejected":
       return `${e.kind} ${e.name} rejected: ${e.errors[0]}`;
     case "approval":
-      return `${e.gateId} ${e.decision}d by ${e.actor.principal}`;
+      return `${e.gateId} ${e.decision}d by ${
+        actorLabel(e.actor, "an unidentified caller")
+      }`;
     case "advanced":
       return `${e.transition} → ${e.to} (cycle ${e.toCycle})`;
     case "override":

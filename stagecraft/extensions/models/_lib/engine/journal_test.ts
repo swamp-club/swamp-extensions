@@ -14,7 +14,14 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "@std/assert";
-import { actorFrom, JournalEventSchema, personName } from "./journal.ts";
+import {
+  actorFrom,
+  actorLabel,
+  JournalEventSchema,
+  namedPerson,
+  personName,
+  WITHHELD_PERSON,
+} from "./journal.ts";
 
 Deno.test("actorFrom: the platform's initiatedBy is the principal", () => {
   assertEquals(actorFrom({ tagOverrides: { initiatedBy: "user:alice" } }), {
@@ -35,6 +42,78 @@ Deno.test("actorFrom: an asserted actor is kept beside the principal, not in pla
   assertEquals(
     actorFrom({ tagOverrides: { initiatedBy: "user:bot" } }, "linear:jane"),
     { principal: "user:bot", source: "platform", asserted: "linear:jane" },
+  );
+});
+
+Deno.test("actorLabel: the person the caller acted for, with the principal as via", () => {
+  const nobody = "nobody";
+  assertEquals(
+    actorLabel({
+      principal: "user:poller",
+      source: "platform",
+      asserted: "sam",
+    }, nobody),
+    "sam (via user:poller)",
+  );
+  assertEquals(
+    actorLabel({ principal: null, source: "none", asserted: "sam" }, nobody),
+    "sam",
+  );
+  assertEquals(
+    actorLabel({ principal: "user:alice", source: "platform" }, nobody),
+    "user:alice",
+  );
+  assertEquals(actorLabel({ principal: null, source: "none" }, nobody), nobody);
+  assertEquals(
+    actorLabel(
+      { principal: null, source: "none", asserted: "sam" },
+      nobody,
+      (name) => `[${name}]`,
+    ),
+    "[sam]",
+  );
+  // Entries written before names were kept lowercased read the same way.
+  assertEquals(
+    actorLabel({ principal: null, source: "none", asserted: " Sam " }, nobody),
+    "sam",
+  );
+});
+
+Deno.test("namedPerson: a name that could break a notice or status line is withheld", () => {
+  const as = (asserted: string) =>
+    namedPerson({ principal: null, source: "none", asserted });
+  assertEquals(as("sam@example.com"), { shown: true, name: "sam@example.com" });
+  assertEquals(as("sam smith"), { shown: true, name: "sam smith" });
+  // Not refused as unassigned, whatever the runtime's Unicode version.
+  assertEquals(as("sam \u{1FAE9}"), { shown: true, name: "sam \u{1FAE9}" });
+  assertEquals(as("a".repeat(64)), { shown: true, name: "a".repeat(64) });
+  for (
+    const name of [
+      "a".repeat(65),
+      "sam`x",
+      'say "$HOME"',
+      "sam\nnext line",
+      "sam\u202Eevil",
+      "sam\u200Bzero",
+      "sam\u2028next",
+      "sam\u2029next",
+      "sam\u00A0smith",
+      "sam\u2003admin",
+      "sam\u3164",
+    ]
+  ) {
+    assertEquals(as(name), { shown: false }, JSON.stringify(name));
+  }
+  assertEquals(
+    namedPerson({ principal: "user:alice", source: "platform" }),
+    null,
+  );
+  assertEquals(
+    actorLabel(
+      { principal: "user:poller", source: "platform", asserted: "sam`x" },
+      "nobody",
+    ),
+    `${WITHHELD_PERSON} (via user:poller)`,
   );
 });
 

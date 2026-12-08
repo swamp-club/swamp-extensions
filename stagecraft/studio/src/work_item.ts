@@ -31,7 +31,10 @@ import {
   type DesignView,
   designView,
 } from "../../extensions/models/_lib/engine/design_view.ts";
-import type { JournalEvent } from "../../extensions/models/_lib/engine/journal.ts";
+import {
+  actorLabel,
+  type JournalEvent,
+} from "../../extensions/models/_lib/engine/journal.ts";
 import { computeMetrics } from "../../extensions/models/_lib/engine/metrics.ts";
 import {
   currentCycle,
@@ -305,7 +308,8 @@ export interface TimelineEntry {
   type: JournalEvent["type"];
   text: string;
   stage: string;
-  /** The person or agent who caused it, when known. */
+  /** The person or agent who caused it, when known: the person the caller
+   * acted for, with the principal as "via" when there is one. */
   actor: string | null;
   /** In an era before the current one. */
   earlier: boolean;
@@ -323,7 +327,7 @@ export function timelineOf(run: RunRecord): TimelineEntry[] {
     type: e.type,
     text: journalText(e),
     stage: e.type === "advanced" ? e.to : e.stage,
-    actor: e.actor.principal,
+    actor: actorLabel(e.actor, "") || null,
     earlier: e.era !== run.era,
   }));
 }

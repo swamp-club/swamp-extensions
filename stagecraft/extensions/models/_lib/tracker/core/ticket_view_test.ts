@@ -130,9 +130,50 @@ Deno.test("ticket view: each event a person needs gets a comment", () => {
       gateId: "ship-approval",
       decision: "approve",
     }, doc),
+    `**${KEY}**: a person named by the caller approved ` +
+      "`ship-approval` in **review**.",
+    "an asserted name that could break the body is withheld",
+  );
+  assertEquals(
+    commentFor(KEY, {
+      ...BASE,
+      actor: { ...NOBODY, asserted: "sam" },
+      stage: "review",
+      type: "approval",
+      approvalId: 2,
+      gateId: "ship-approval",
+      decision: "approve",
+    }, doc),
+    `**${KEY}**: \`sam\` approved \`ship-approval\` in **review**.`,
+    "onBehalfOf with no principal names the person",
+  );
+  assertEquals(
+    commentFor(KEY, {
+      ...BASE,
+      actor: { principal: "user:poller", source: "platform", asserted: "sam" },
+      stage: "review",
+      type: "approval",
+      approvalId: 2,
+      gateId: "ship-approval",
+      decision: "decline",
+    }, doc),
+    `**${KEY}**: \`sam\` (via user:poller) declined \`ship-approval\` in ` +
+      "**review**.",
+    "onBehalfOf with a principal names both",
+  );
+  assertEquals(
+    commentFor(KEY, {
+      ...BASE,
+      actor: NOBODY,
+      stage: "review",
+      type: "approval",
+      approvalId: 2,
+      gateId: "ship-approval",
+      decision: "approve",
+    }, doc),
     `**${KEY}**: an unidentified caller approved \`ship-approval\` in ` +
       "**review**.",
-    "an asserted actor is free text and is left out",
+    "neither a principal nor onBehalfOf",
   );
   assertEquals(
     commentFor(KEY, {
@@ -244,6 +285,18 @@ Deno.test("ticket view: a park at the dispatch cap asks for a dispatch override,
   assertEquals(
     commentFor(KEY, { ...grant, actor: NOBODY }, doc),
     `**${KEY}**: an unidentified caller granted a dispatch override in ` +
+      "**write**.",
+  );
+  assertEquals(
+    commentFor(KEY, { ...grant, actor: { ...NOBODY, asserted: "sam" } }, doc),
+    `**${KEY}**: \`sam\` granted a dispatch override in **write**.`,
+  );
+  assertEquals(
+    commentFor(KEY, {
+      ...grant,
+      actor: { principal: "user:poller", source: "platform", asserted: "Sam" },
+    }, doc),
+    `**${KEY}**: \`sam\` (via user:poller) granted a dispatch override in ` +
       "**write**.",
   );
 });

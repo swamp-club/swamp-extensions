@@ -688,7 +688,11 @@ is stored trimmed and lowercased, and the summary reads entries written before
 the same way, so `Sam` and `sam` are one person. A person's decision written
 without it (`approve`, `decline`, `grant_override`, `reset`, `retarget`,
 `rebind`, a manual or global `advance`, or evidence recorded by a person)
-succeeds, and its output adds `no onBehalfOf: the journal names only <caller>`. Any other
+succeeds, and its output adds `no onBehalfOf: the journal names only <caller>`.
+A decline's reason in `status` and `stage`, the studio's journal and tracker
+notices name the person first, with the caller's principal as `via` (see
+`publish` under [Linear](#linear)); the approval count still goes by
+principal. Any other
 refused write fails with its reason and writes nothing. Every
 method but `start`, reads included, refuses a key with no work item: `no work
 item '<key>' in this repository (<path>)`, with how to reach another repository
@@ -1835,7 +1839,15 @@ a tracker that keeps lifecycle entries, with a factory definition that declares
 them, it writes those instead of comments): a comment for each event a person
 needs (the start, each stage entered, approvals, waits at a human stop, a park
 at the dispatch cap and the dispatch override that ends it, resets, the finish),
-and the status when the stage's status key changes. Every work-item write runs
+and the status when the stage's status key changes. An approval, decline or
+dispatch override names who made it: the person given as `onBehalfOf`, as given
+and in code formatting, with the caller's principal after it when there is one
+(``**team-12**: `sam` (via user:poller) approved `ship-approval` in
+**review**.``); the principal alone when no person was named; and `an
+unidentified caller` when neither is known. `onBehalfOf` is not verified, and a
+name that could break the comment (over 64 characters, or with a backtick, a
+double quote, or a control, separator or invisible character) reads `a person
+named by the caller` instead. Every work-item write runs
 it (see [Publishing after each write](#publishing-after-each-write)); it
 delivers only what is new, and after a failure a re-run picks up where it
 stopped. It is the only writer of a work item's ticket status, and it runs only
