@@ -113,12 +113,20 @@ export type Validation = z.infer<typeof ValidationSchema>;
  * harness often reports one total (Claude Code's subagent_tokens), so the
  * input/output split is optional: a usage has a total, the split, or both.
  * The total is not checked against the split, since a harness total can count
- * tokens (cache reads) the split does not.
+ * tokens the split does not.
+ *
+ * Cache tokens are a second optional pair, given together or not at all:
+ * cacheReadTokens (input read from the provider's prompt cache) and
+ * cacheWriteTokens (input written to it). inputTokens is the input that was
+ * neither, so input, cache read, cache write and output together are every
+ * token the provider counted (swamp-club #5526).
  */
 const USAGE_FIELDS = {
   totalTokens: z.number().int().nonnegative().optional(),
   inputTokens: z.number().int().nonnegative().optional(),
   outputTokens: z.number().int().nonnegative().optional(),
+  cacheReadTokens: z.number().int().nonnegative().optional(),
+  cacheWriteTokens: z.number().int().nonnegative().optional(),
   toolUses: z.number().int().nonnegative().optional(),
   durationMs: z.number().int().nonnegative().optional(),
   model: z.string().min(1).optional(),
@@ -130,13 +138,17 @@ function usageComplete(u: {
   totalTokens?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
 }): boolean {
   return (u.inputTokens === undefined) === (u.outputTokens === undefined) &&
+    (u.cacheReadTokens === undefined) === (u.cacheWriteTokens === undefined) &&
     (u.totalTokens !== undefined || u.inputTokens !== undefined);
 }
 
 const USAGE_MESSAGE = "usage needs totalTokens, or inputTokens and " +
-  "outputTokens together (or all three)";
+  "outputTokens together (or all three); cacheReadTokens and " +
+  "cacheWriteTokens go together or not at all";
 
 export const UsageSchema = z.strictObject(USAGE_FIELDS).refine(
   usageComplete,

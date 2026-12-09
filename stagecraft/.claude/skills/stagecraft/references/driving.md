@@ -629,8 +629,21 @@ the subagent says: a subagent cannot see its own token count, so never ask one
 block of the subagent's task notification, or of the Agent tool result when the
 call was synchronous: `subagent_tokens` is `totalTokens`, and `tool_uses` and
 `duration_ms` are `toolUses` and `durationMs`. That is one total, with no
-input/output split; give `inputTokens` and `outputTokens` too only when the
-harness reports them. Take `model` from the model the Agent call resolved to.
+input/output split and no cache figures; give `inputTokens` and `outputTokens`,
+and `cacheReadTokens` and `cacheWriteTokens`, only when the harness reports
+them. Take `model` from the model the Agent call resolved to.
+
+A headless run reports the full split. `inputTokens` is always the input that
+was not cached:
+
+| Harness                                            | `inputTokens`                              | `outputTokens`  | `cacheReadTokens`         | `cacheWriteTokens`                                         |
+| -------------------------------------------------- | ------------------------------------------ | --------------- | ------------------------- | ---------------------------------------------------------- |
+| Claude (`claude -p --output-format json`, the SDK) | `usage.input_tokens`                       | `output_tokens` | `cache_read_input_tokens` | `cache_creation_input_tokens`                              |
+| Codex (`codex exec --json`)                        | `input_tokens` minus `cached_input_tokens` | `output_tokens` | `cached_input_tokens`     | `cache_write_input_tokens`, or `0` when the event has none |
+
+`@swamp/agent-runner` reports usage under these same four names: copy them
+across. Give the cache pair together or not at all, and never estimate it: a
+dispatch with no cache figures counts as not known, not as zero.
 
 Each subagent's report is its own entry, numbered as the dispatch printed its
 prompts (`subagent 1 of 2` is `"subagent": 1`). Never add them up yourself and
@@ -663,6 +676,11 @@ swamp behavior run @swamp/stagecraft/work-item record_usage <key> \
   --input totalTokens=<tokens> --input toolUses=<tool-uses> \
   --input durationMs=<duration-ms> --input model=<model>
 ```
+
+When the harness gave the split and cache figures, add them:
+`--input inputTokens=<n> --input outputTokens=<n> --input cacheReadTokens=<n>
+--input cacheWriteTokens=<n>`
+(and in a product write's `usage`, the same names).
 
 Each subagent, and each dispatch with no subagents, takes usage once. A dispatch
 that sent one prompt takes one entry, with or without `subagent`. A stage with

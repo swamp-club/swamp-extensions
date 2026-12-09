@@ -866,8 +866,11 @@ is in. On the product write, `record_artifact` or `record_evidence` takes
 with the product or not at all. `usage` is JSON: one object for a dispatch that sent one prompt or
 none, or a list with one object per subagent, each naming its `subagent` (1 to
 the number of prompts the dispatch printed). Each object takes `totalTokens`, or
-`inputTokens` and `outputTokens` (or all three), and optionally `toolUses`,
-`durationMs` and `model`. The dispatch must belong to the current stage and
+`inputTokens` and `outputTokens` (or all three), and optionally
+`cacheReadTokens` and `cacheWriteTokens` (together or not at all), `toolUses`,
+`durationMs` and `model`. `inputTokens` is the input that was not cached, so
+with the cache pair and `outputTokens` it makes up every token the provider
+counted; `totalTokens`, when left out, is the parts given added up. The dispatch must belong to the current stage and
 cycle. A payload its schema rejects records no usage; a refused usage writes no
 product.
 
@@ -879,14 +882,15 @@ subagent, each naming it: a record with no `subagent` is refused. Each subagent,
 and each dispatch with no subagents, takes usage once.
 
 A dispatch's usage is its subagents' added up: tokens and tool uses summed,
-duration the longest (they run side by side), the input/output split only when
-every subagent gave it. It is complete once every subagent has reported, and
+duration the longest (they run side by side), the input/output split and the
+cache pair each only when every subagent gave them. It is complete once every subagent has reported, and
 partial until then. The summary and metrics count partial dispatches apart
-(`dispatchesPartial`, `dispatchesPartialEnded`, `subagentsReported`,
+(`dispatchesPartial`, `dispatchesPartialClosed`, `subagentsReported`,
 `subagentsExpected`). A partial dispatch reads `partial: r of n subagents
 reported, usage still to come`, open or closed: a closed one's missing reports
-may still be recorded. `dispatchesPartialEnded` counts the partial dispatches
-that are closed; the name is kept for queries written against it. A dispatch recorded before usage was kept per subagent
+may still be recorded. `dispatchesPartialClosed` counts the partial dispatches
+that are closed; `dispatchesPartialEnded`, its first name, holds the same count
+for queries written against it. A dispatch recorded before usage was kept per subagent
 has one record and counts as complete.
 
 ### What is waiting on a person
@@ -1607,7 +1611,242 @@ introduced, `rebuild_metrics` rewrites the record from the run:
 swamp behavior run @swamp/stagecraft/work-item rebuild_metrics <key>
 ```
 
-See [DESIGN.md](DESIGN.md), "Summary and metrics", for what each metric means.
+See [DESIGN.md](DESIGN.md), "Summary and metrics", for how each metric is
+derived.
+
+### The metrics record
+
+The `metrics` record is a contract you can build on: a swamp app, a report, a
+workflow or a spreadsheet can read it without reading stagecraft's code. The
+tables below describe every field.
+
+**Compatibility.** `schemaVersion` names the record's shape. Within one schema
+version, fields are only added: none is renamed, removed or given a new
+meaning. A change that would do any of those bumps `schemaVersion`. So a
+consumer should:
+
+- check `schemaVersion` and refuse a version it does not know;
+- ignore fields it does not know, since a later release may add some;
+- read a field that is absent as not known, never as zero. A record written
+  before a field was added has no such field until the work item's next write,
+  or until `rebuild_metrics` rewrites it.
+
+**Usage per visit.** Each stage visit (one entry into a stage; a rework re-entry
+is a new visit with the next `cycle`) carries the usage of the dispatches made
+in it. A dispatch keeps the visit it was made in, so usage recorded later with
+`record_usage`, after the work item moved on, is counted on that visit. The
+summary of each era, and of the whole work item, adds up the same dispatches,
+so its usage is the sum of its visits'.
+
+**Tokens, not prices.** Stagecraft records tokens only. `inputTokens` is input
+that was not cached; `cacheReadTokens` is input read from the provider's prompt
+cache and `cacheWriteTokens` input written to it; with `outputTokens` the four
+are every token the provider counted, which is what a price table charges for.
+Bring your own rates.
+
+**Zero, or not reported.** A usage sum is always a number, `0` when nothing was
+reported, and comes with a count of the dispatches it covers. The cache figures
+cover `dispatchesWithCache` of `dispatchesWithUsage`: all of them is complete,
+fewer is partial, and `0` means not known (the harness gave no cache figures),
+not that nothing was cached. The input/output split works the same way with
+`dispatchesWithSplit`. Per model, `recordsWithSplit` and `recordsWithCache`
+count usage records (one per subagent), not dispatches.
+
+**Reading it.** Every work item's latest record, in one query:
+
+```bash
+swamp data query 'modelType == "@swamp/stagecraft/work-item" && name == "metrics"' --json
+```
+
+A swamp app granted `data:read` sends the same predicate with `data.query`;
+each result's `attributes` is the record:
+
+```ts
+const reply = await request("data.query", {
+  predicate: 'modelType == "@swamp/stagecraft/work-item" && ' +
+    'name == "metrics" && isLatest',
+  limit: 200,
+});
+```
+
+A workflow step or a report reads one work item's record with CEL, as
+`data.latest("<key>", "metrics").attributes`, for example
+`data.latest("<key>", "metrics").attributes.summary.usage.totalTokens`.
+
+<!-- metrics-fields:begin. Generated by deno task build:reference from metrics_schema.ts; edit the descriptions there, not here. -->
+
+#### The record
+
+A work item's metrics record.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `schemaVersion` | always `1` | The record's schema version. Fields are only added within one version; a breaking change bumps it. |
+| `key` | text | The work item's key. |
+| `externalRefs` | map of name to text | Tracker ids, as on the work item. |
+| `factory` | text | The factory the work item started in. |
+| `definition` | object | The factory definition the work item is pinned to. |
+| `definition.digest` | text | The pinned definition's content digest. |
+| `definition.version` | whole number, optional | The version of the pinned copy; absent on older work items. |
+| `status` | one of `active`, `terminal` | The work item's status. |
+| `stage` | text | The current stage. |
+| `journalVersion` | whole number | The length of the journal these metrics were computed from. |
+| `startedAt` | time (ISO 8601 text) | When the work item started. |
+| `endedAt` | time (ISO 8601 text) or null | When it reached a terminal stage; null while active. |
+| `durationMs` | whole number or null | Start to end; null while active. |
+| `eras` | list of [each era](#each-era) | Every era, in order. |
+| `summary` | [a summary](#a-summary) | Every era together. |
+
+#### Each era
+
+One era: from the start or a reset until the next.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `era` | text | The era's id. A reset starts a new era. |
+| `startedAt` | time (ISO 8601 text) | When the era began: the start, or a reset. |
+| `endedAt` | time (ISO 8601 text) or null | When it reached a terminal stage or was reset; null while running. |
+| `endedBy` | one of `terminal`, `reset` or null | How the era ended; null while running. |
+| `durationMs` | whole number or null | The era's length; null while running. |
+| `visits` | list of [each stage visit](#each-stage-visit) | Every stage visit in the era, in order. |
+| `waits` | list of [each wait](#each-wait) | Every wait in the era: finished ones in the order they ended, then those still running in the order they began. |
+| `dispatches` | list of object | Dispatches per stage entry that had any. |
+| `dispatches[].stage` | text | The stage. |
+| `dispatches[].cycle` | whole number | The stage's cycle. |
+| `dispatches[].dispatches` | whole number | Dispatches in the stage entry. |
+| `dispatches[].retries` | whole number | Those after the first, not counting interrupted ones. |
+| `dispatches[].outcomes` | [dispatch outcomes](#dispatch-outcomes) | How dispatches ended. |
+| `overrides` | list of object | Overrides granted in the era, in order. |
+| `overrides[].kind` | one of `cycle`, `dispatch` | The override's kind. |
+| `overrides[].stage` | text | The stage it was granted for. |
+| `overrides[].at` | time (ISO 8601 text) | When it was granted. |
+| `summary` | [a summary](#a-summary) | Counts and times over an era, or over the whole work item. |
+
+#### Each stage visit
+
+One entry into a stage.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `stage` | text | The stage entered. |
+| `cycle` | whole number | Which entry into the stage this is in the era, from 1. A rework re-entry is a new visit with the next cycle. |
+| `enteredAt` | time (ISO 8601 text) | When the work item entered the stage. |
+| `leftAt` | time (ISO 8601 text) or null | When it left; null while the stage is current, and for a terminal stage. |
+| `durationMs` | whole number or null | Time in the visit; null while it is running, and for a terminal stage. |
+| `leftBy` | text or null | The transition taken out, or `reset`. |
+| `terminal` | true or false | Whether the stage is terminal. |
+| `usage` | [a usage block](#a-usage-block) | Usage of the dispatches made in this visit (same era, stage and cycle). Usage recorded after the work item left, with record_usage, is counted here too: a dispatch keeps the visit it was made in. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+
+#### Each wait
+
+A period in which work was held only by a person.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `kind` | one of `exit`, `dispatch-override` | `exit`: an exit of the stage held only by a person; `dispatch-override`: the stage's next dispatch parked at its dispatch cap until a person grants a dispatch override. |
+| `stage` | text | The stage the work item waited in. |
+| `cycle` | whole number | The stage's cycle. |
+| `transition` | text or null | The exit waited on; null for a dispatch-override wait. |
+| `manual` | true or false | Whether the exit is manual. |
+| `gateIds` | list of text | The exit's human-approval gates pending. |
+| `from` | time (ISO 8601 text) | When the wait began. |
+| `until` | time (ISO 8601 text) or null | When it ended; null while still waiting. |
+| `durationMs` | whole number or null | The wait's length; null while still waiting. |
+| `endedBy` | one of `approved`, `declined`, `overridden`, `advanced`, `reset`, `cleared` or null | `approved` / `declined`: a decision on one of its gates released it; `overridden`: a dispatch override released a parked dispatch; `advanced`: the work item moved on; `reset`: a reset ended it; `cleared`: the exit stopped needing a person for another reason; null: still waiting. |
+
+#### A summary
+
+Counts and times over an era, or over the whole work item.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `stages` | map of name to [stage totals](#stage-totals) | Totals per stage, keyed by stage name. |
+| `rework` | object | Rework. |
+| `rework.reentries` | whole number | Entries into a stage after its first, in the era. |
+| `rework.reviewRounds` | map of name to object | Per artifact the factory definition declares with `reviews`, keyed by its name. |
+| `rework.reviewRounds.<name>.reviews` | text | The artifact it reviews. |
+| `rework.reviewRounds.<name>.rounds` | whole number | Versions recorded of the reviewing artifact. |
+| `rework.declines` | whole number | Human-approval declines. |
+| `rework.rejections` | whole number | Payloads refused by their schema. |
+| `waits` | object | Waits on a person. |
+| `waits.count` | whole number | Waits, per exit. |
+| `waits.open` | whole number | Waits still running. |
+| `waits.timeMs` | whole number | Time covered by finished waits; waits at once count once. |
+| `dispatches` | object | Dispatches. |
+| `dispatches.count` | whole number | Dispatches. |
+| `dispatches.retries` | whole number | Dispatches after the first in a stage entry, not counting interrupted ones. |
+| `dispatchOutcomes` | [dispatch outcomes](#dispatch-outcomes) | How dispatches ended. |
+| `overrides` | object | Overrides granted. |
+| `overrides.cycle` | whole number | Cycle overrides granted. |
+| `overrides.dispatch` | whole number | Dispatch overrides granted. |
+| `usage` | [a usage block](#a-usage-block) | Token usage over a set of dispatches. Stagecraft records tokens only, never prices. |
+
+#### A usage block
+
+Token usage over a set of dispatches. Stagecraft records tokens only, never prices.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `totalTokens` | whole number | Tokens over every dispatch with usage: each dispatch's totalTokens when reported, else every part it reported added up (input, output, cache read, cache write). |
+| `inputTokens` | whole number | Uncached input tokens, over the dispatches counted in dispatchesWithSplit. |
+| `outputTokens` | whole number | Output tokens, over the dispatches counted in dispatchesWithSplit. |
+| `dispatchesWithSplit` | whole number | Dispatches that reported inputTokens and outputTokens (for a dispatch with subagents: every subagent did). |
+| `cacheReadTokens` | whole number | Input tokens read from the provider's prompt cache, over the dispatches counted in dispatchesWithCache. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `cacheWriteTokens` | whole number | Input tokens written to the provider's prompt cache, over the dispatches counted in dispatchesWithCache. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `dispatchesWithCache` | whole number | Dispatches that reported cacheReadTokens and cacheWriteTokens (for a dispatch with subagents: every subagent did). Cache figures are complete when this equals dispatchesWithUsage, partial when it is less, and not known when it is 0. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `toolUses` | whole number | Tool uses, over the dispatches that reported them. |
+| `durationMs` | whole number | Reported duration, over the dispatches that reported it. A dispatch's duration is its longest subagent's, since its subagents run side by side. |
+| `byModel` | map of name to [usage on one model](#usage-on-one-model) | Usage per model, keyed by the model name each record gave, or `unknown`. |
+| `dispatchesWithUsage` | whole number | Dispatches with any usage recorded. |
+| `dispatchesPartial` | whole number | Of dispatchesWithUsage, those where some subagents have not reported yet: their figures are in the totals but are not final. |
+| `dispatchesPartialEnded` | whole number | The same count as dispatchesPartialClosed, under its first name, kept for queries written against it. |
+| `dispatchesPartialClosed` | whole number | Of dispatchesPartial, those that are closed (an outcome is recorded). Their missing reports may still come, since a driver records the product first and usage when it arrives. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `subagentsReported` | whole number | Over the partial dispatches: the subagents that have reported. |
+| `subagentsExpected` | whole number | Over the partial dispatches: the subagents those dispatches sent. |
+| `dispatchesWithoutUsage` | whole number | Dispatches with no usage recorded. |
+| `withoutUsageByMode` | map of name to whole number | Dispatches without usage by their stage's work mode. An interactive dispatch normally has none: nothing reports the driver's own tokens. |
+| `attested` | always `true` | Always true: usage is reported by whoever did the work, not measured. |
+
+#### Usage on one model
+
+Usage on one model.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `totalTokens` | whole number | Tokens on this model: each record's totalTokens when reported, else every part it reported added up (input, output, cache read, cache write). |
+| `inputTokens` | whole number | Uncached input tokens, over the records counted in recordsWithSplit. |
+| `outputTokens` | whole number | Output tokens, over the records counted in recordsWithSplit. |
+| `cacheReadTokens` | whole number | Input tokens read from the provider's prompt cache, over the records counted in recordsWithCache. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `cacheWriteTokens` | whole number | Input tokens written to the provider's prompt cache, over the records counted in recordsWithCache. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `dispatches` | whole number | Dispatches that used this model. A dispatch whose subagents ran on several models counts once for each. |
+| `records` | whole number | Usage records on this model: one per subagent that reported, or one for a dispatch with a single record. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `recordsWithSplit` | whole number | Of records, those that reported inputTokens and outputTokens. Counts records, not dispatches. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+| `recordsWithCache` | whole number | Of records, those that reported cacheReadTokens and cacheWriteTokens. Counts records, not dispatches. Added in stagecraft 2026.12.09.1: a record written before then has no such field, which means not known, never zero. |
+
+#### Dispatch outcomes
+
+How dispatches ended.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `succeeded` | whole number | Dispatches closed as succeeded. |
+| `failed` | whole number | Dispatches closed as failed. |
+| `interrupted` | whole number | Dispatches closed as interrupted (abandoned, or superseded). |
+| `open` | whole number | Dispatches with no outcome yet, in the stage entry the work item is in now. |
+| `none` | whole number | Dispatches with no outcome in a stage entry the work item has left, which never will have one. |
+
+#### Stage totals
+
+One stage's totals.
+
+| Field | Type | Description |
+| ----- | ---- | ----------- |
+| `visits` | whole number | Entries into the stage. |
+| `reentries` | whole number | Entries after the first. |
+| `timeMs` | whole number | Time in finished visits. |
+| `open` | true or false | Whether a visit is still running (never for a terminal stage). |
+
+<!-- metrics-fields:end -->
 
 ## Built-in tracker
 

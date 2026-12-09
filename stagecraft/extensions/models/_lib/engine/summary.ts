@@ -197,6 +197,10 @@ function summaryLines(summary: Summary): string[] {
       ? ` (${u.inputTokens} in, ${u.outputTokens} out over ` +
         `${u.dispatchesWithSplit} with the split)`
       : "") +
+    (u.dispatchesWithCache > 0
+      ? ` (${u.cacheReadTokens} cache read, ${u.cacheWriteTokens} cache ` +
+        `write over ${u.dispatchesWithCache} with cache figures)`
+      : "") +
     (u.toolUses > 0 ? `; ${u.toolUses} tool uses` : "") +
     (u.durationMs > 0 ? `; ${formatDuration(u.durationMs)} reported` : "") +
     `; ${u.dispatchesWithoutUsage} without usage` +
@@ -278,6 +282,14 @@ function usageText(usage: Omit<Usage, "attested">): string {
   }
   if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
     parts.push(`${usage.inputTokens} in, ${usage.outputTokens} out`);
+  }
+  if (
+    usage.cacheReadTokens !== undefined && usage.cacheWriteTokens !== undefined
+  ) {
+    parts.push(
+      `${usage.cacheReadTokens} cache read, ${usage.cacheWriteTokens} ` +
+        "cache write",
+    );
   }
   if (usage.toolUses !== undefined) parts.push(`${usage.toolUses} tool uses`);
   if (usage.durationMs !== undefined) {

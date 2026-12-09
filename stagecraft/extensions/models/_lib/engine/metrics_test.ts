@@ -17,6 +17,7 @@ import { assert, assertEquals, assertRejects } from "@std/assert";
 import { type FakeSwamp, fakeSwamp } from "./fake_swamp.ts";
 import { smallDefinition } from "./test_support.ts";
 import { computeMetrics, type Metrics } from "./metrics.ts";
+import { MetricsSchema } from "./metrics_schema.ts";
 import {
   DEFINITION_SCHEMA_VERSION,
   parseDefinition,
@@ -101,6 +102,16 @@ async function driven(definition = stopsDefinition()) {
         { dispatchId, inputTokens, outputTokens, model: "m1" },
         env,
       ),
+    usageCached: (
+      dispatchId: number,
+      figures: {
+        inputTokens: number;
+        outputTokens: number;
+        cacheReadTokens: number;
+        cacheWriteTokens: number;
+      },
+      model = "m1",
+    ) => recordUsageMethod(ctx(), { dispatchId, ...figures, model }, env),
     usageTotal: (dispatchId: number, totalTokens: number) =>
       recordUsageMethod(
         ctx(),
@@ -124,6 +135,12 @@ async function driven(definition = stopsDefinition()) {
       ),
     move: async (transition: string) =>
       advanceMethod(ctx(), { transition, ...await expected() }, env),
+    confirm: async (transition: string) =>
+      advanceMethod(
+        ctx(),
+        { transition, confirm: true, ...await expected() },
+        env,
+      ),
     grantDispatch: async () =>
       grantOverrideMethod(
         ctx(),
@@ -239,6 +256,9 @@ Deno.test("metrics: stage times, waits, rework, dispatches, overrides and usage 
     inputTokens: 100,
     outputTokens: 50,
     dispatchesWithSplit: 1,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    dispatchesWithCache: 0,
     toolUses: 0,
     durationMs: 0,
     byModel: {
@@ -246,12 +266,18 @@ Deno.test("metrics: stage times, waits, rework, dispatches, overrides and usage 
         totalTokens: 150,
         inputTokens: 100,
         outputTokens: 50,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
         dispatches: 1,
+        records: 1,
+        recordsWithSplit: 1,
+        recordsWithCache: 0,
       },
     },
     dispatchesWithUsage: 1,
     dispatchesPartial: 0,
     dispatchesPartialEnded: 0,
+    dispatchesPartialClosed: 0,
     subagentsReported: 0,
     subagentsExpected: 0,
     dispatchesWithoutUsage: 1,
@@ -277,12 +303,27 @@ Deno.test("metrics: a harness total counts as reported; the split only where giv
   ]);
   assertEquals([u.toolUses, u.durationMs], [4, 90_000]);
   assertEquals(u.byModel, {
-    m1: { totalTokens: 150, inputTokens: 100, outputTokens: 50, dispatches: 1 },
+    m1: {
+      totalTokens: 150,
+      inputTokens: 100,
+      outputTokens: 50,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      dispatches: 1,
+      records: 1,
+      recordsWithSplit: 1,
+      recordsWithCache: 0,
+    },
     unknown: {
       totalTokens: 65_155,
       inputTokens: 0,
       outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
       dispatches: 1,
+      records: 1,
+      recordsWithSplit: 0,
+      recordsWithCache: 0,
     },
   });
   assertEquals([u.dispatchesWithUsage, u.dispatchesWithoutUsage], [2, 0]);
@@ -653,4 +694,140 @@ Deno.test("metrics: an interrupted dispatch is not a retry, and dispatches witho
   }]);
   assertEquals(m.summary.dispatches, { count: 3, retries: 1 });
   assertEquals(m.summary.dispatchOutcomes.interrupted, 1);
+});
+
+// swamp-club #5526: cache tokens and usage per stage visit.
+
+Deno.test("metrics: a rework loop gives each visit its own usage, cache tokens included, and late usage lands on the visit that dispatched", async () => {
+  const wi = await driven();
+  wi.at("10:05");
+  await wi.dispatch(); // 1: draft, cycle 1
+  await wi.usageCached(1, {
+    inputTokens: 100,
+    outputTokens: 50,
+    cacheReadTokens: 4_000,
+    cacheWriteTokens: 600,
+  });
+  await wi.record("artifact", "plan", { text: "v1" });
+  wi.at("10:10");
+  await wi.move("submit");
+  await wi.dispatch(); // 2: review, cycle 1; its product first, usage later
+  await wi.record("artifact", "review", { text: "needs tests" });
+  wi.at("10:20");
+  await wi.confirm("revise"); // back to draft: cycle 2
+  await wi.dispatch(); // 3: draft, cycle 2, a total only
+  await wi.usageTotal(3, 900);
+  // Dispatch 2's usage arrives after the work item has left review.
+  await wi.usageCached(2, {
+    inputTokens: 10,
+    outputTokens: 20,
+    cacheReadTokens: 3_000,
+    cacheWriteTokens: 0,
+  }, "m2");
+
+  const m = storedMetrics(wi.swamp);
+  const visits = m.eras[0].visits;
+  assertEquals(
+    visits.map((v) => [v.stage, v.cycle, v.usage.totalTokens]),
+    [
+      ["draft", 1, 4_750],
+      ["review", 1, 3_030],
+      ["draft", 2, 900],
+    ],
+  );
+  const [draft1, review1, draft2] = visits;
+  assertEquals(
+    [
+      draft1.usage.cacheReadTokens,
+      draft1.usage.cacheWriteTokens,
+      draft1.usage.dispatchesWithCache,
+    ],
+    [4_000, 600, 1],
+  );
+  assertEquals(Object.keys(review1.usage.byModel), ["m2"]);
+  assertEquals(review1.usage.byModel.m2.cacheReadTokens, 3_000);
+  assertEquals(review1.usage.byModel.m2.recordsWithCache, 1);
+  // A total with no cache figures: cache not known for that visit.
+  assertEquals(
+    [draft2.usage.dispatchesWithUsage, draft2.usage.dispatchesWithCache],
+    [1, 0],
+  );
+
+  // The era and item summaries are the sum of the visits.
+  const u = m.summary.usage;
+  assertEquals(u.totalTokens, 4_750 + 3_030 + 900);
+  assertEquals([u.cacheReadTokens, u.cacheWriteTokens], [7_000, 600]);
+  assertEquals([u.dispatchesWithCache, u.dispatchesWithUsage], [2, 3]);
+  assertEquals(m.eras[0].summary.usage, u);
+  // The record is what the schema, and so the reference, says.
+  MetricsSchema.parse(m);
+});
+
+Deno.test("metrics: a total is the parts reported added up, cache included, when none is given", async () => {
+  const wi = await driven();
+  await wi.dispatch();
+  await wi.usageCached(1, {
+    inputTokens: 1,
+    outputTokens: 2,
+    cacheReadTokens: 30,
+    cacheWriteTokens: 400,
+  });
+  const u = storedMetrics(wi.swamp).summary.usage;
+  assertEquals(u.totalTokens, 433);
+  assertEquals(u.byModel.m1.totalTokens, 433);
+});
+
+Deno.test("metrics: cache tokens go together or not at all", async () => {
+  const wi = await driven();
+  await wi.dispatch();
+  await assertRejects(
+    () =>
+      wi.usageCached(1, {
+        inputTokens: 1,
+        outputTokens: 2,
+        cacheReadTokens: 30,
+        cacheWriteTokens: undefined as unknown as number,
+      }),
+    Error,
+    "cacheReadTokens and cacheWriteTokens go together",
+  );
+});
+
+Deno.test("metrics: a record stored before #5526 is read as cache-unknown and rebuild_metrics brings it level", async () => {
+  const old = JSON.parse(
+    await Deno.readTextFile(
+      new URL(
+        "../../../../testdata/metrics/v1-before-5526.json",
+        import.meta.url,
+      ),
+    ),
+  );
+  assertEquals(old.schemaVersion, 1);
+  // What a consumer following the reference reads: an absent field is not
+  // known, never zero.
+  const u = old.summary.usage;
+  assertEquals(u.cacheReadTokens, undefined);
+  assertEquals(u.dispatchesWithCache, undefined);
+  assertEquals(old.eras[0].visits[0].usage, undefined);
+  // Every field it has still means what it meant.
+  assertEquals(u.totalTokens, 150);
+  assertEquals(u.dispatchesPartialEnded, 0);
+
+  // Stored at the run's own journal version, it is still rewritten: it
+  // differs from what the run gives now.
+  const wi = await driven();
+  await wi.dispatch();
+  await wi.usage(1, 100, 50);
+  const current = storedMetrics(wi.swamp);
+  const versions = wi.swamp.resources.get(ITEM)!.get("metrics")!;
+  versions.push(
+    { ...old, journalVersion: current.journalVersion } as unknown as never,
+  );
+  const before = versions.length;
+  await wi.rebuild();
+  assertEquals(versions.length, before + 1);
+  assertEquals(storedMetrics(wi.swamp), current);
+  // Level now: nothing more is written.
+  await wi.rebuild();
+  assertEquals(versions.length, before + 1);
 });

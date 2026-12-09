@@ -24,7 +24,8 @@ import {
 // ---------------------------------------------------------------------------
 // A dispatch's usage. A dispatch stage sends one prompt per subagent, and
 // each subagent's harness reports its own count, so usage is kept per
-// subagent and added up here: tokens and tool uses summed, duration the
+// subagent and added up here: tokens and tool uses summed (the input/output
+// split and the cache pair only when every subagent gave them), duration the
 // longest, since the subagents run side by side. A dispatch with no subagent
 // prompts (interactive, workflow, behavior) takes one record, as does every
 // dispatch recorded before usage was kept per subagent.
@@ -40,6 +41,8 @@ export interface UsageReport {
   totalTokens?: number;
   inputTokens?: number;
   outputTokens?: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
   toolUses?: number;
   durationMs?: number;
   model?: string;
@@ -50,6 +53,8 @@ const REPORT_KEYS = new Set([
   "totalTokens",
   "inputTokens",
   "outputTokens",
+  "cacheReadTokens",
+  "cacheWriteTokens",
   "toolUses",
   "durationMs",
   "model",
@@ -146,8 +151,12 @@ export function subagentCount(dispatch: Dispatch): number {
   return dispatch.subagentPrompts?.length ?? 0;
 }
 
-function tokensOf(u: Usage | SubagentUsage): number {
-  return u.totalTokens ?? (u.inputTokens ?? 0) + (u.outputTokens ?? 0);
+/** A record's tokens: its totalTokens when reported, else every part it
+ * reported added up (input, output, cache read and cache write). */
+export function tokensOf(u: Usage | SubagentUsage): number {
+  return u.totalTokens ??
+    (u.inputTokens ?? 0) + (u.outputTokens ?? 0) +
+      (u.cacheReadTokens ?? 0) + (u.cacheWriteTokens ?? 0);
 }
 
 /** A dispatch's usage and how complete it is, or undefined with none. */
@@ -170,6 +179,9 @@ export function dispatchUsage(dispatch: Dispatch): DispatchUsage | undefined {
   const split = records.every((r) =>
     r.inputTokens !== undefined && r.outputTokens !== undefined
   );
+  const cache = records.every((r) =>
+    r.cacheReadTokens !== undefined && r.cacheWriteTokens !== undefined
+  );
   const tools = records.filter((r) => r.toolUses !== undefined);
   const durations = records.flatMap((r) =>
     r.durationMs !== undefined ? [r.durationMs] : []
@@ -182,6 +194,18 @@ export function dispatchUsage(dispatch: Dispatch): DispatchUsage | undefined {
       ? {
         inputTokens: records.reduce((n, r) => n + (r.inputTokens ?? 0), 0),
         outputTokens: records.reduce((n, r) => n + (r.outputTokens ?? 0), 0),
+      }
+      : {}),
+    ...(cache
+      ? {
+        cacheReadTokens: records.reduce(
+          (n, r) => n + (r.cacheReadTokens ?? 0),
+          0,
+        ),
+        cacheWriteTokens: records.reduce(
+          (n, r) => n + (r.cacheWriteTokens ?? 0),
+          0,
+        ),
       }
       : {}),
     ...(tools.length > 0

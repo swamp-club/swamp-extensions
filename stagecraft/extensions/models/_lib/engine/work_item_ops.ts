@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { z } from "npm:zod@4.6.7";
-import { digestOf, jsonSafe } from "./canonical.ts";
+import { canonicalJson, digestOf, jsonSafe } from "./canonical.ts";
 import { buildCelContext } from "./cel_context.ts";
 import {
   buildDispatch,
@@ -2671,6 +2671,8 @@ export async function recordUsageMethod(
     totalTokens?: number;
     inputTokens?: number;
     outputTokens?: number;
+    cacheReadTokens?: number;
+    cacheWriteTokens?: number;
     toolUses?: number;
     durationMs?: number;
     model?: string;
@@ -2685,6 +2687,8 @@ export async function recordUsageMethod(
     totalTokens: args.totalTokens,
     inputTokens: args.inputTokens,
     outputTokens: args.outputTokens,
+    cacheReadTokens: args.cacheReadTokens,
+    cacheWriteTokens: args.cacheWriteTokens,
     toolUses: args.toolUses,
     durationMs: args.durationMs,
     model: args.model,
@@ -3517,9 +3521,12 @@ export async function summary(
 }
 
 /**
- * Rewrite the derived metrics record from the run when it is missing or
- * behind: after a failed metrics write, or for a work item that has not
- * committed since metrics were introduced. Writes nothing when it is level.
+ * Rewrite the derived metrics record from the run when it is missing, behind
+ * or differs from what the run gives now: after a failed metrics write, for a
+ * work item that has not committed since metrics were introduced, or for a
+ * record written before fields were added to its schema version. Writes
+ * nothing when it is level. Metrics are a pure function of the run, so a
+ * level record is equal to the computed one, compared as canonical JSON.
  */
 export async function rebuildMetrics(
   ctx: MethodContextLike,
@@ -3528,10 +3535,7 @@ export async function rebuildMetrics(
   const { handles, run, pinned } = await open(ctx, env);
   const stored = await ctx.readResource?.(METRICS_NAME) ?? null;
   const current = computeMetrics(run, pinned.definition);
-  if (
-    stored !== null && stored.schemaVersion === current.schemaVersion &&
-    stored.journalVersion === current.journalVersion
-  ) {
+  if (stored !== null && canonicalJson(stored) === canonicalJson(current)) {
     ctx.logger.info("{summary}", {
       summary:
         `metrics are up to date at journal version ${current.journalVersion}`,
@@ -3543,6 +3547,8 @@ export async function rebuildMetrics(
     summary: `rebuilt metrics at journal version ${current.journalVersion}` +
       (stored === null
         ? " (there were none)"
+        : stored.journalVersion === current.journalVersion
+        ? " (they were at the same version, written before fields were added)"
         : ` (they were at ${String(stored.journalVersion)})`),
   });
   return { dataHandles: handles };

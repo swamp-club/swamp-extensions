@@ -125,3 +125,47 @@ Deno.test("dispatchUsage: one subagent or none takes one record; none recorded i
     );
   }
 });
+
+Deno.test("dispatchUsage: the cache pair is summed only when every subagent gave it (swamp-club #5526)", () => {
+  const cached = (subagent: number, read: number, write: number) => ({
+    subagent,
+    inputTokens: 10,
+    outputTokens: 5,
+    cacheReadTokens: read,
+    cacheWriteTokens: write,
+  });
+  const both = attached(dispatchOf(2), [cached(1, 100, 20), cached(2, 50, 0)]);
+  assertEquals(dispatchUsage(both)?.usage, {
+    totalTokens: 10 + 5 + 100 + 20 + 10 + 5 + 50,
+    inputTokens: 20,
+    outputTokens: 10,
+    cacheReadTokens: 150,
+    cacheWriteTokens: 20,
+    attested: true,
+  });
+  const one = attached(dispatchOf(2), [
+    cached(1, 100, 20),
+    { subagent: 2, inputTokens: 10, outputTokens: 5 },
+  ]);
+  const u = dispatchUsage(one)?.usage;
+  assertEquals([u?.cacheReadTokens, u?.cacheWriteTokens], [
+    undefined,
+    undefined,
+  ]);
+  assertEquals([u?.inputTokens, u?.totalTokens], [20, 150]);
+  // A report reads the pair from a product write's usage JSON.
+  const read = usageReportsFrom(
+    '{"totalTokens":9,"cacheReadTokens":1,"cacheWriteTokens":2}',
+  );
+  assert(read.ok);
+  assertEquals(read.reports[0], {
+    totalTokens: 9,
+    cacheReadTokens: 1,
+    cacheWriteTokens: 2,
+  });
+  const half = attachUsage(dispatchOf(0), [{
+    totalTokens: 9,
+    cacheReadTokens: 1,
+  }]);
+  assert(!half.ok && half.reason.includes("go together"), JSON.stringify(half));
+});

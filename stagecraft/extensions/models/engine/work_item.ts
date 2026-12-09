@@ -100,8 +100,8 @@ const productArguments = z.object({
   ]).optional().describe(
     "The usage already reported for the dispatch, recorded with the " +
       "product (record_usage takes the rest when it arrives): one object " +
-      "(totalTokens, or inputTokens and outputTokens; toolUses, durationMs, " +
-      "model), or a list with one per subagent, each naming its subagent " +
+      "(totalTokens, or inputTokens and outputTokens; cacheReadTokens and " +
+      "cacheWriteTokens together; toolUses, durationMs, model), or a list with one per subagent, each naming its subagent " +
       "(1, 2, ...), as JSON",
   ),
   ...ActorInputs,
@@ -134,7 +134,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.08.1",
+  version: "2026.12.09.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -220,6 +220,13 @@ export const model = {
       description: "A terminal stage's onEnter call runs when a work item " +
         "enters it, journaled as an on_enter event; add run_on_enter (no " +
         "argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
+      description: "Usage takes cacheReadTokens and cacheWriteTokens, and " +
+        "the metrics record carries cache tokens and usage per stage visit " +
+        "(no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -417,7 +424,9 @@ export const model = {
         "Attach reported token usage to a dispatch, whenever it arrives: " +
         "after its product was recorded (even once the item has moved on), " +
         "or for a dispatch that records no product. totalTokens, or " +
-        "inputTokens and outputTokens, or all three; once per dispatch, or " +
+        "inputTokens and outputTokens, or all three, with cacheReadTokens " +
+        "and cacheWriteTokens together when the harness reports them; " +
+        "inputTokens is the uncached input; once per dispatch, or " +
         "once per subagent, naming it, when the dispatch sent several",
       arguments: z.object({
         dispatchId: z.coerce.number().int().positive(),
@@ -428,6 +437,10 @@ export const model = {
         totalTokens: z.coerce.number().int().nonnegative().optional(),
         inputTokens: z.coerce.number().int().nonnegative().optional(),
         outputTokens: z.coerce.number().int().nonnegative().optional(),
+        cacheReadTokens: z.coerce.number().int().nonnegative().optional()
+          .describe("Input tokens read from the provider's prompt cache"),
+        cacheWriteTokens: z.coerce.number().int().nonnegative().optional()
+          .describe("Input tokens written to the provider's prompt cache"),
         toolUses: z.coerce.number().int().nonnegative().optional(),
         durationMs: z.coerce.number().int().nonnegative().optional(),
         model: z.string().min(1).optional(),
@@ -441,6 +454,8 @@ export const model = {
           totalTokens?: number;
           inputTokens?: number;
           outputTokens?: number;
+          cacheReadTokens?: number;
+          cacheWriteTokens?: number;
           toolUses?: number;
           durationMs?: number;
           model?: string;

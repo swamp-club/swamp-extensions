@@ -26,6 +26,7 @@ import {
   parseDefinition,
 } from "../../extensions/models/_lib/engine/definition_schema.ts";
 import type { Metrics } from "../../extensions/models/_lib/engine/metrics.ts";
+import { MetricsSchema } from "../../extensions/models/_lib/engine/metrics_schema.ts";
 import { stopsDefinition } from "../../extensions/models/_lib/engine/test_support.ts";
 import {
   BUILD_DEFINITION,
@@ -616,6 +617,7 @@ Deno.test("cli: a product recorded before its usage closes the dispatch; record_
     let metrics = await repo.data(key, "metrics") as unknown as Metrics;
     assertEquals(metrics.summary.usage.dispatchesPartial, 1);
     assertEquals(metrics.summary.usage.dispatchesPartialEnded, 1);
+    assertEquals(metrics.summary.usage.dispatchesPartialClosed, 1);
     const second = await repo.workItem(key, "record_usage", {
       dispatchId: "1",
       subagent: "2",
@@ -639,6 +641,7 @@ Deno.test("cli: a product recorded before its usage closes the dispatch; record_
     assertEquals(metrics.summary.usage.totalTokens, 135095);
     assertEquals(metrics.summary.usage.dispatchesPartial, 0);
     assertEquals(metrics.summary.usage.dispatchesPartialEnded, 0);
+    assertEquals(metrics.summary.usage.dispatchesPartialClosed, 0);
   });
 });
 
@@ -1400,5 +1403,95 @@ Deno.test("cli: {{name}} placeholders, one named like a swamp namespace, and CEL
     const parsed = parseDefinition(definition);
     assert(parsed.ok);
     assertEquals(pinned.definition, JSON.parse(JSON.stringify(parsed.value)));
+  });
+});
+
+// The metrics record carries usage per stage visit, cache tokens included,
+// and usage recorded after the work item left a visit still lands on it
+// (swamp-club #5526). Driven on real swamp through a rework loop: plan,
+// plan-review (findings), back to plan, plan-review again.
+Deno.test("cli: metrics give each visit of a rework loop its own usage, with cache tokens, late usage on the visit that dispatched (#5526)", async () => {
+  await withRepo(async (repo) => {
+    const key = await started(repo);
+    const { record, go } = driver(repo, key);
+    const resultDir = join(repo.dir, "results");
+    await Deno.mkdir(resultDir);
+    const review = async (findings: Record<string, unknown>[]) => {
+      await repo.workItem(key, "dispatch", {
+        resultDir,
+        ...await repo.expected(key),
+      });
+      await record("artifact", "plan-review", { findings });
+    };
+    await record("artifact", "plan", PLAN);
+    await go("submit");
+    // Review 1 finds a blocking issue; its product goes in at once.
+    await review([{ id: "f1", severity: "high", description: "no tests" }]);
+    await go("rework");
+    await record("artifact", "plan", PLAN);
+    await go("submit");
+    // Review 2, with its usage on the product write.
+    await repo.workItem(key, "dispatch", {
+      resultDir,
+      ...await repo.expected(key),
+    });
+    await repo.workItem(key, "record_artifact", {
+      name: "plan-review",
+      payload: JSON.stringify({ findings: [] }),
+      dispatchId: "2",
+      usage: JSON.stringify({
+        inputTokens: 40,
+        outputTokens: 900,
+        cacheReadTokens: 20000,
+        cacheWriteTokens: 1500,
+        model: "claude-opus-5-5",
+      }),
+      ...await repo.expected(key),
+    });
+    // Review 1's usage arrives late, after the item moved on, as CLI inputs.
+    const late = await repo.workItem(key, "record_usage", {
+      dispatchId: "1",
+      inputTokens: "30",
+      outputTokens: "700",
+      cacheReadTokens: "18000",
+      cacheWriteTokens: "2500",
+      model: "claude-opus-5-5",
+    });
+    assert(late.output.includes("recorded usage for dispatch 1"), late.output);
+
+    const metrics = await repo.data(key, "metrics") as unknown as Metrics;
+    const reviews = metrics.eras[0].visits.filter((v) =>
+      v.stage === "plan-review"
+    );
+    assertEquals(
+      reviews.map((v) => [
+        v.cycle,
+        v.usage.totalTokens,
+        v.usage.cacheReadTokens,
+        v.usage.cacheWriteTokens,
+        v.usage.dispatchesWithCache,
+      ]),
+      [
+        [1, 30 + 700 + 18000 + 2500, 18000, 2500, 1],
+        [2, 40 + 900 + 20000 + 1500, 20000, 1500, 1],
+      ],
+    );
+    assertEquals(
+      reviews[0].usage.byModel["claude-opus-5-5"].recordsWithCache,
+      1,
+    );
+    const u = metrics.summary.usage;
+    assertEquals([u.cacheReadTokens, u.cacheWriteTokens], [38000, 4000]);
+    assertEquals([u.dispatchesWithCache, u.dispatchesWithUsage], [2, 2]);
+    MetricsSchema.parse(metrics);
+
+    // The summary prints the cache figures.
+    const summary = await repo.workItem(key, "summary");
+    assert(
+      summary.output.includes(
+        "(38000 cache read, 4000 cache write over 2 with cache figures)",
+      ),
+      summary.output,
+    );
   });
 });

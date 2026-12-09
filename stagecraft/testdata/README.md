@@ -26,3 +26,9 @@ Every fixture is also analysed as a graph
 each one has are listed in that test with the reason they are expected. The
 ported examples' rework loops set no `maxCycles`, as the originals did, so the
 default cycle limit is their only bound.
+
+`metrics/v1-before-5526.json` is a `metrics` record as stagecraft computed it
+before cache tokens and per-visit usage were added to schema version 1
+(swamp-club #5526), written by that release's own code. `metrics_test.ts` reads
+it as a consumer would (absent fields are not known) and checks that
+`rebuild_metrics` brings it level. Never edit it.

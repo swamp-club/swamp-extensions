@@ -15,190 +15,49 @@
 
 import type { AwaitingExit, JournalEvent } from "./journal.ts";
 import { type FactoryDefinition, findStage } from "./definition_schema.ts";
-import { dispatchUsage } from "./dispatch_usage.ts";
+import {
+  type DispatchUsage,
+  dispatchUsage,
+  tokensOf,
+} from "./dispatch_usage.ts";
 import { currentCycle, type RunRecord } from "./run_record.ts";
+import {
+  type DispatchOutcomes,
+  type EraMetrics,
+  type Metrics,
+  METRICS_SCHEMA_VERSION,
+  type ModelUsage,
+  type StageTotals,
+  type StageVisit,
+  type Summary,
+  type Usage,
+  type Wait,
+} from "./metrics_schema.ts";
 
 // ---------------------------------------------------------------------------
 // Per-work-item metrics, computed from the run record and its journal alone.
 // Nothing here reads the clock: a stage or wait still running has its start
 // and a null end, so the same run record always gives the same metrics. The
 // model types store the result as the derived `metrics` record after every
-// commit; it can always be rebuilt from the run.
+// commit; it can always be rebuilt from the run. Its shape, and the meaning
+// of every field, is metrics_schema.ts.
 // ---------------------------------------------------------------------------
 
-export const METRICS_SCHEMA_VERSION = 1;
-
-/** One entry into a stage. */
-export interface StageVisit {
-  stage: string;
-  cycle: number;
-  enteredAt: string;
-  /** Null while the stage is current, and for a terminal stage. */
-  leftAt: string | null;
-  durationMs: number | null;
-  /** The transition taken out, or "reset". */
-  leftBy: string | null;
-  terminal: boolean;
-}
-
-/**
- * A period in which work was held only by a person: an exit of the stage
- * (kind `exit`), or the stage's next dispatch, parked at its dispatch cap
- * until a person grants a dispatch override (kind `dispatch-override`, with
- * no transition, not manual and no gates).
- */
-export interface Wait {
-  kind: "exit" | "dispatch-override";
-  stage: string;
-  cycle: number;
-  transition: string | null;
-  manual: boolean;
-  gateIds: string[];
-  from: string;
-  /** Null while still waiting. */
-  until: string | null;
-  durationMs: number | null;
-  /**
-   * approved / declined: a decision on one of its gates released it;
-   * overridden: a dispatch override released a parked dispatch;
-   * advanced: the work item moved on; reset: a reset ended it; cleared: the
-   * exit stopped needing a person for another reason (a gate it passed on
-   * now fails, or its cooldown restarted); null: still waiting.
-   */
-  endedBy:
-    | "approved"
-    | "declined"
-    | "overridden"
-    | "advanced"
-    | "reset"
-    | "cleared"
-    | null;
-}
-
-export interface StageTotals {
-  visits: number;
-  reentries: number;
-  /** Time in finished visits. */
-  timeMs: number;
-  /** Whether a visit is still running (never for a terminal stage). */
-  open: boolean;
-}
-
-export interface ModelUsage {
-  totalTokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  dispatches: number;
-}
-
-export interface Usage {
-  /** Each dispatch's totalTokens when reported, else its input plus output. */
-  totalTokens: number;
-  /** Over the dispatches that reported the input/output split. */
-  inputTokens: number;
-  outputTokens: number;
-  dispatchesWithSplit: number;
-  /** Over the dispatches that reported them. A dispatch's duration is its
-   * longest subagent's, since its subagents run side by side. */
-  toolUses: number;
-  durationMs: number;
-  byModel: Record<string, ModelUsage>;
-  dispatchesWithUsage: number;
-  /** Of dispatchesWithUsage, those where some subagents have not reported
-   * yet: their figures are in the totals but are not final. */
-  dispatchesPartial: number;
-  /** Of dispatchesPartial, those that are closed (an outcome is recorded)
-   * while reports are missing. Their missing reports may still come, since
-   * a driver records the product first and usage when it arrives
-   * (swamp-club #5292); the name is kept for queries written against it. */
-  dispatchesPartialEnded: number;
-  /** Over the partial dispatches: subagents that have reported, and how
-   * many those dispatches sent. */
-  subagentsReported: number;
-  subagentsExpected: number;
-  dispatchesWithoutUsage: number;
-  /** Dispatches without usage by their stage's work mode. An interactive
-   * dispatch normally has none: nothing reports the driver's own tokens. */
-  withoutUsageByMode: Record<string, number>;
-  /** Usage is reported by whoever did the work, not measured. */
-  attested: true;
-}
-
-/**
- * How dispatches ended. open: no outcome yet in the stage entry the work item
- * is in now; none: no outcome in an entry it has left, which never will.
- */
-export interface DispatchOutcomes {
-  succeeded: number;
-  failed: number;
-  interrupted: number;
-  open: number;
-  none: number;
-}
+export { METRICS_SCHEMA_VERSION };
+export type {
+  DispatchOutcomes,
+  EraMetrics,
+  Metrics,
+  ModelUsage,
+  StageTotals,
+  StageVisit,
+  Summary,
+  Usage,
+  Wait,
+};
 
 function emptyOutcomes(): DispatchOutcomes {
   return { succeeded: 0, failed: 0, interrupted: 0, open: 0, none: 0 };
-}
-
-/** Counts and times over an era, or over the whole work item. */
-export interface Summary {
-  stages: Record<string, StageTotals>;
-  rework: {
-    /** Entries into a stage after its first, in the era. */
-    reentries: number;
-    /** Versions recorded of each artifact that reviews another. */
-    reviewRounds: Record<string, { reviews: string; rounds: number }>;
-    declines: number;
-    rejections: number;
-  };
-  /** count and open are per exit; timeMs is the time covered by finished
-   * waits, so a person kept waiting on two exits at once counts once. */
-  waits: { count: number; open: number; timeMs: number };
-  dispatches: { count: number; retries: number };
-  /** How the dispatches ended. */
-  dispatchOutcomes: DispatchOutcomes;
-  overrides: { cycle: number; dispatch: number };
-  usage: Usage;
-}
-
-export interface EraMetrics {
-  era: string;
-  startedAt: string;
-  endedAt: string | null;
-  endedBy: "terminal" | "reset" | null;
-  durationMs: number | null;
-  visits: StageVisit[];
-  waits: Wait[];
-  /** Dispatches per stage entry; retries are those after the first, not
-   * counting interrupted ones: an interruption is not the work failing. */
-  dispatches: {
-    stage: string;
-    cycle: number;
-    dispatches: number;
-    retries: number;
-    outcomes: DispatchOutcomes;
-  }[];
-  overrides: { kind: "cycle" | "dispatch"; stage: string; at: string }[];
-  summary: Summary;
-}
-
-export interface Metrics {
-  schemaVersion: typeof METRICS_SCHEMA_VERSION;
-  key: string;
-  externalRefs: Record<string, string>;
-  factory: RunRecord["factory"];
-  definition: RunRecord["definition"];
-  status: RunRecord["status"];
-  stage: string;
-  /** The length of the journal these metrics were computed from. */
-  journalVersion: number;
-  startedAt: string;
-  /** When the work item reached a terminal stage; null while active. */
-  endedAt: string | null;
-  durationMs: number | null;
-  eras: EraMetrics[];
-  /** Every era together. */
-  summary: Summary;
 }
 
 function between(from: string, until: string): number {
@@ -206,7 +65,41 @@ function between(from: string, until: string): number {
 }
 
 function emptyModelUsage(): ModelUsage {
-  return { totalTokens: 0, inputTokens: 0, outputTokens: 0, dispatches: 0 };
+  return {
+    totalTokens: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    dispatches: 0,
+    records: 0,
+    recordsWithSplit: 0,
+    recordsWithCache: 0,
+  };
+}
+
+function emptyUsage(): Usage {
+  return {
+    totalTokens: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    dispatchesWithSplit: 0,
+    cacheReadTokens: 0,
+    cacheWriteTokens: 0,
+    dispatchesWithCache: 0,
+    toolUses: 0,
+    durationMs: 0,
+    byModel: {},
+    dispatchesWithUsage: 0,
+    dispatchesPartial: 0,
+    dispatchesPartialEnded: 0,
+    dispatchesPartialClosed: 0,
+    subagentsReported: 0,
+    subagentsExpected: 0,
+    dispatchesWithoutUsage: 0,
+    withoutUsageByMode: {},
+    attested: true,
+  };
 }
 
 function emptySummary(): Summary {
@@ -217,23 +110,7 @@ function emptySummary(): Summary {
     dispatches: { count: 0, retries: 0 },
     dispatchOutcomes: emptyOutcomes(),
     overrides: { cycle: 0, dispatch: 0 },
-    usage: {
-      totalTokens: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      dispatchesWithSplit: 0,
-      toolUses: 0,
-      durationMs: 0,
-      byModel: {},
-      dispatchesWithUsage: 0,
-      dispatchesPartial: 0,
-      dispatchesPartialEnded: 0,
-      subagentsReported: 0,
-      subagentsExpected: 0,
-      dispatchesWithoutUsage: 0,
-      withoutUsageByMode: {},
-      attested: true,
-    },
+    usage: emptyUsage(),
   };
 }
 
@@ -327,6 +204,7 @@ export function computeMetrics(
       durationMs: null,
       leftBy: null,
       terminal: isTerminal(event.stage),
+      usage: emptyUsage(),
     };
     current = {
       metrics: {
@@ -396,6 +274,7 @@ export function computeMetrics(
           durationMs: null,
           leftBy: null,
           terminal,
+          usage: emptyUsage(),
         };
         state.metrics.visits.push(state.visit);
         if (terminal) endEra(state, event.at, "terminal");
@@ -598,55 +477,123 @@ function summarize(
       entry.dispatches - entry.outcomes.interrupted - 1,
     );
     s.dispatches.count++;
+    const mode = dispatch.mode ??
+      findStage(definition, dispatch.stage)?.work?.mode ?? "interactive";
     const reported = dispatchUsage(dispatch);
-    if (reported === undefined) {
-      s.usage.dispatchesWithoutUsage++;
-      // A dispatch recorded before its mode was kept falls back to the
-      // stage's mode in the pinned definition.
-      const mode = dispatch.mode ??
-        findStage(definition, dispatch.stage)?.work?.mode ?? "interactive";
-      s.usage.withoutUsageByMode[mode] =
-        (s.usage.withoutUsageByMode[mode] ?? 0) + 1;
-      continue;
-    }
-    const usage = reported.usage;
-    s.usage.dispatchesWithUsage++;
-    if (reported.coverage === "partial") {
-      s.usage.dispatchesPartial++;
-      if (reported.closed) s.usage.dispatchesPartialEnded++;
-      s.usage.subagentsReported += reported.reported;
-      s.usage.subagentsExpected += reported.expected;
-    }
-    s.usage.totalTokens += usage.totalTokens ??
-      (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
-    if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
-      s.usage.dispatchesWithSplit++;
-      s.usage.inputTokens += usage.inputTokens;
-      s.usage.outputTokens += usage.outputTokens;
-    }
-    s.usage.toolUses += usage.toolUses ?? 0;
-    s.usage.durationMs += usage.durationMs ?? 0;
-    // Per model, each record on its own: subagents of one dispatch may run
-    // on different models. A dispatch counts once for each model it used.
-    const models = new Set<string>();
-    for (const record of reported.records) {
-      const model = record.model ?? "unknown";
-      const byModel = s.usage.byModel[model] ?? emptyModelUsage();
-      byModel.totalTokens += record.totalTokens ??
-        (record.inputTokens ?? 0) + (record.outputTokens ?? 0);
-      if (
-        record.inputTokens !== undefined && record.outputTokens !== undefined
-      ) {
-        byModel.inputTokens += record.inputTokens;
-        byModel.outputTokens += record.outputTokens;
-      }
-      if (!models.has(model)) byModel.dispatches++;
-      models.add(model);
-      s.usage.byModel[model] = byModel;
-    }
+    addDispatchUsage(s.usage, reported, mode);
+    // The visit the dispatch was made in: era, stage and cycle name one.
+    // Usage recorded after the work item left lands here all the same.
+    const visit = m.visits.find((v) =>
+      v.stage === dispatch.stage && v.cycle === dispatch.cycle
+    );
+    if (visit !== undefined) addDispatchUsage(visit.usage, reported, mode);
   }
   s.dispatches.retries = m.dispatches.reduce((n, d) => n + d.retries, 0);
   for (const override of m.overrides) s.overrides[override.kind]++;
+}
+
+/** Add one dispatch's usage, or its lack of any, to a usage block. */
+function addDispatchUsage(
+  u: Usage,
+  reported: DispatchUsage | undefined,
+  mode: string,
+): void {
+  if (reported === undefined) {
+    u.dispatchesWithoutUsage++;
+    // A dispatch recorded before its mode was kept falls back to the
+    // stage's mode in the pinned definition (the caller resolves it).
+    u.withoutUsageByMode[mode] = (u.withoutUsageByMode[mode] ?? 0) + 1;
+    return;
+  }
+  const usage = reported.usage;
+  u.dispatchesWithUsage++;
+  if (reported.coverage === "partial") {
+    u.dispatchesPartial++;
+    if (reported.closed) {
+      u.dispatchesPartialClosed++;
+      u.dispatchesPartialEnded++;
+    }
+    u.subagentsReported += reported.reported;
+    u.subagentsExpected += reported.expected;
+  }
+  u.totalTokens += tokensOf(usage);
+  if (usage.inputTokens !== undefined && usage.outputTokens !== undefined) {
+    u.dispatchesWithSplit++;
+    u.inputTokens += usage.inputTokens;
+    u.outputTokens += usage.outputTokens;
+  }
+  if (
+    usage.cacheReadTokens !== undefined && usage.cacheWriteTokens !== undefined
+  ) {
+    u.dispatchesWithCache++;
+    u.cacheReadTokens += usage.cacheReadTokens;
+    u.cacheWriteTokens += usage.cacheWriteTokens;
+  }
+  u.toolUses += usage.toolUses ?? 0;
+  u.durationMs += usage.durationMs ?? 0;
+  // Per model, each record on its own: subagents of one dispatch may run
+  // on different models. A dispatch counts once for each model it used.
+  const models = new Set<string>();
+  for (const record of reported.records) {
+    const model = record.model ?? "unknown";
+    const byModel = u.byModel[model] ?? emptyModelUsage();
+    byModel.totalTokens += tokensOf(record);
+    byModel.records++;
+    if (
+      record.inputTokens !== undefined && record.outputTokens !== undefined
+    ) {
+      byModel.recordsWithSplit++;
+      byModel.inputTokens += record.inputTokens;
+      byModel.outputTokens += record.outputTokens;
+    }
+    if (
+      record.cacheReadTokens !== undefined &&
+      record.cacheWriteTokens !== undefined
+    ) {
+      byModel.recordsWithCache++;
+      byModel.cacheReadTokens += record.cacheReadTokens;
+      byModel.cacheWriteTokens += record.cacheWriteTokens;
+    }
+    if (!models.has(model)) byModel.dispatches++;
+    models.add(model);
+    u.byModel[model] = byModel;
+  }
+}
+
+/** Add one usage block into another. */
+function addUsage(u: Usage, from: Usage): void {
+  u.totalTokens += from.totalTokens;
+  u.inputTokens += from.inputTokens;
+  u.outputTokens += from.outputTokens;
+  u.dispatchesWithSplit += from.dispatchesWithSplit;
+  u.cacheReadTokens += from.cacheReadTokens;
+  u.cacheWriteTokens += from.cacheWriteTokens;
+  u.dispatchesWithCache += from.dispatchesWithCache;
+  u.toolUses += from.toolUses;
+  u.durationMs += from.durationMs;
+  u.dispatchesWithUsage += from.dispatchesWithUsage;
+  u.dispatchesPartial += from.dispatchesPartial;
+  u.dispatchesPartialEnded += from.dispatchesPartialEnded;
+  u.dispatchesPartialClosed += from.dispatchesPartialClosed;
+  u.subagentsReported += from.subagentsReported;
+  u.subagentsExpected += from.subagentsExpected;
+  u.dispatchesWithoutUsage += from.dispatchesWithoutUsage;
+  for (const [mode, n] of Object.entries(from.withoutUsageByMode)) {
+    u.withoutUsageByMode[mode] = (u.withoutUsageByMode[mode] ?? 0) + n;
+  }
+  for (const [model, m] of Object.entries(from.byModel)) {
+    const byModel = u.byModel[model] ?? emptyModelUsage();
+    byModel.totalTokens += m.totalTokens;
+    byModel.inputTokens += m.inputTokens;
+    byModel.outputTokens += m.outputTokens;
+    byModel.cacheReadTokens += m.cacheReadTokens;
+    byModel.cacheWriteTokens += m.cacheWriteTokens;
+    byModel.dispatches += m.dispatches;
+    byModel.records += m.records;
+    byModel.recordsWithSplit += m.recordsWithSplit;
+    byModel.recordsWithCache += m.recordsWithCache;
+    u.byModel[model] = byModel;
+  }
 }
 
 function addSummary(into: Summary, from: Summary): void {
@@ -682,28 +629,5 @@ function addSummary(into: Summary, from: Summary): void {
   }
   into.overrides.cycle += from.overrides.cycle;
   into.overrides.dispatch += from.overrides.dispatch;
-  const u = into.usage;
-  u.totalTokens += from.usage.totalTokens;
-  u.inputTokens += from.usage.inputTokens;
-  u.outputTokens += from.usage.outputTokens;
-  u.dispatchesWithSplit += from.usage.dispatchesWithSplit;
-  u.toolUses += from.usage.toolUses;
-  u.durationMs += from.usage.durationMs;
-  u.dispatchesWithUsage += from.usage.dispatchesWithUsage;
-  u.dispatchesPartial += from.usage.dispatchesPartial;
-  u.dispatchesPartialEnded += from.usage.dispatchesPartialEnded;
-  u.subagentsReported += from.usage.subagentsReported;
-  u.subagentsExpected += from.usage.subagentsExpected;
-  u.dispatchesWithoutUsage += from.usage.dispatchesWithoutUsage;
-  for (const [mode, n] of Object.entries(from.usage.withoutUsageByMode)) {
-    u.withoutUsageByMode[mode] = (u.withoutUsageByMode[mode] ?? 0) + n;
-  }
-  for (const [model, m] of Object.entries(from.usage.byModel)) {
-    const byModel = u.byModel[model] ?? emptyModelUsage();
-    byModel.totalTokens += m.totalTokens;
-    byModel.inputTokens += m.inputTokens;
-    byModel.outputTokens += m.outputTokens;
-    byModel.dispatches += m.dispatches;
-    u.byModel[model] = byModel;
-  }
+  addUsage(into.usage, from.usage);
 }

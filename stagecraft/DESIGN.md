@@ -1669,7 +1669,7 @@ Per era, and summed over every era:
 | Waits        | From the `awaiting` event that adds an exit (or its `readyAt`) until an event drops it (`approved` or `declined` when a decision on one of its gates caused that, otherwise `cleared`), the work item moves on (`advanced`), or a reset. A park at the dispatch cap is a wait of kind `dispatch-override` (every other is `exit`), with no transition: from the refused dispatch until the hold is dropped (`overridden` when a dispatch override caused that, otherwise `cleared`, as when the commit of the grant could not read the run data and a later readable one dropped it), the work item moves on, or a reset. A wait still running has no end. The summary's time is the time covered by finished waits: waits at once count once. |
 | Dispatches   | Per stage entry; retries are the dispatches after the first, not counting interrupted ones. How they ended: succeeded, failed, interrupted, open (no outcome, in the entry the work item is in now) or none (no outcome, in an entry it has left).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Overrides    | Cycle and dispatch overrides granted, with their stage.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Usage        | Tokens in total and by model (a dispatch's `totalTokens` when reported, else its input plus output), the input/output split over the dispatches that reported one, tool uses and reported duration, and dispatches without usage, by stage mode. Always `attested: true`: the harness or whoever did the work reported it.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Usage        | Tokens in total and by model (a dispatch's `totalTokens` when reported, else every part it reported added up), the input/output split and the cache read/write pair each over the dispatches that reported them (with the count, so not reported reads apart from zero), tool uses and reported duration, and dispatches without usage, by stage mode; per stage visit too, from the dispatches made in it, wherever their usage was recorded later. Always `attested: true`: the harness or whoever did the work reported it.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 
 A wait that would end before its cooldown lifted is not counted: the person
 decided before the exit was ready. With `minApprovals` above 1, one wait stays
@@ -1677,6 +1677,29 @@ open until the gate passes.
 
 The summary shows product versions and digests, never payload contents. Team
 roll-ups are out of scope: they are a query over these records.
+
+### The metrics record as a contract
+
+**Decision (swamp-club #5526).** The `metrics` record is data others build on
+(a swamp app, a report, a spreadsheet), so its shape is a schema with a
+description on every field (`_lib/engine/metrics_schema.ts`). `metrics.ts`
+takes its types from it, a test parses computed metrics against it, and
+REFERENCE.md's field tables are generated from its descriptions, so none of
+the three can drift. Within one `METRICS_SCHEMA_VERSION` fields are only
+added; a rename, removal or change of meaning bumps it. Consumers read an
+absent field as not known, since a record written before a field was added
+lacks it until the next write or `rebuild_metrics`, which rewrites any stored
+record that differs from the computed one (compared as canonical JSON, so a
+level record is still left alone).
+
+Usage is kept per stage visit as well as per era and item: a dispatch names
+its era, stage and cycle, which name exactly one visit, so usage recorded late
+lands on the visit that dispatched it. Cache tokens are a second optional pair
+beside the input/output split, with `inputTokens` the uncached input, so the
+four parts are what a price table charges for; every sum carries the count of
+dispatches (or, per model, records) it covers, the pattern the split already
+used, so a consumer tells not reported from zero. Stagecraft records tokens,
+never prices.
 
 ## The design view
 

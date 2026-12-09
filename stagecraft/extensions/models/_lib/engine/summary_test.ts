@@ -151,6 +151,36 @@ Deno.test("summary: usage shows the harness total, and dispatches without usage 
   }
 });
 
+Deno.test("summary: usage shows cache tokens where they were reported (swamp-club #5526)", async () => {
+  const { swamp, env, ctx, expected } = await reviewed();
+  await dispatch(ctx(), await expected(), env);
+  await recordUsageMethod(
+    ctx(),
+    {
+      dispatchId: 1,
+      inputTokens: 10,
+      outputTokens: 20,
+      cacheReadTokens: 3000,
+      cacheWriteTokens: 400,
+      model: "claude-opus-5-5",
+    },
+    env,
+  );
+  await summary(ctx(), env);
+  const markdown = String(swamp.logs.at(-1)?.props?.summary);
+  for (
+    const expected of [
+      "usage for dispatch 1: 10 in, 20 out, 3000 cache read, 400 cache write " +
+      "(claude-opus-5-5), attested",
+      "- **Tokens (attested):** 3430 over 1 dispatch(es) (10 in, 20 out over " +
+      "1 with the split) (3000 cache read, 400 cache write over 1 with cache " +
+      "figures)",
+    ]
+  ) {
+    assert(markdown.includes(expected), `missing ${expected}\n${markdown}`);
+  }
+});
+
 Deno.test("summary: a park at the dispatch cap is in the timeline and the waits", async () => {
   const { swamp, env, ctx, expected } = await reviewed();
   await dispatch(ctx(), await expected(), env);

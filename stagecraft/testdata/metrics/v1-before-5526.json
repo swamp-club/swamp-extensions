@@ -1,0 +1,173 @@
+{
+  "schemaVersion": 1,
+  "key": "stops-abcdefgh",
+  "externalRefs": {},
+  "factory": "team",
+  "definition": {
+    "digest": "sha256:c59bac0b34a0897f76d44e9d071090b85ef3cb71f65d3097b872a6118d2ff88f",
+    "version": 1
+  },
+  "status": "active",
+  "stage": "draft",
+  "journalVersion": 3,
+  "startedAt": "2026-09-29T10:00:00.000Z",
+  "endedAt": null,
+  "durationMs": null,
+  "eras": [
+    {
+      "era": "era-1",
+      "startedAt": "2026-09-29T10:00:00.000Z",
+      "endedAt": null,
+      "endedBy": null,
+      "durationMs": null,
+      "visits": [
+        {
+          "stage": "draft",
+          "cycle": 1,
+          "enteredAt": "2026-09-29T10:00:00.000Z",
+          "leftAt": null,
+          "durationMs": null,
+          "leftBy": null,
+          "terminal": false
+        }
+      ],
+      "waits": [],
+      "dispatches": [
+        {
+          "stage": "draft",
+          "cycle": 1,
+          "dispatches": 1,
+          "retries": 0,
+          "outcomes": {
+            "succeeded": 0,
+            "failed": 0,
+            "interrupted": 0,
+            "open": 1,
+            "none": 0
+          }
+        }
+      ],
+      "overrides": [],
+      "summary": {
+        "stages": {
+          "draft": {
+            "visits": 1,
+            "reentries": 0,
+            "timeMs": 0,
+            "open": true
+          }
+        },
+        "rework": {
+          "reentries": 0,
+          "reviewRounds": {},
+          "declines": 0,
+          "rejections": 0
+        },
+        "waits": {
+          "count": 0,
+          "open": 0,
+          "timeMs": 0
+        },
+        "dispatches": {
+          "count": 1,
+          "retries": 0
+        },
+        "dispatchOutcomes": {
+          "succeeded": 0,
+          "failed": 0,
+          "interrupted": 0,
+          "open": 1,
+          "none": 0
+        },
+        "overrides": {
+          "cycle": 0,
+          "dispatch": 0
+        },
+        "usage": {
+          "totalTokens": 150,
+          "inputTokens": 100,
+          "outputTokens": 50,
+          "dispatchesWithSplit": 1,
+          "toolUses": 0,
+          "durationMs": 0,
+          "byModel": {
+            "m1": {
+              "totalTokens": 150,
+              "inputTokens": 100,
+              "outputTokens": 50,
+              "dispatches": 1
+            }
+          },
+          "dispatchesWithUsage": 1,
+          "dispatchesPartial": 0,
+          "dispatchesPartialEnded": 0,
+          "subagentsReported": 0,
+          "subagentsExpected": 0,
+          "dispatchesWithoutUsage": 0,
+          "withoutUsageByMode": {},
+          "attested": true
+        }
+      }
+    }
+  ],
+  "summary": {
+    "stages": {
+      "draft": {
+        "visits": 1,
+        "reentries": 0,
+        "timeMs": 0,
+        "open": true
+      }
+    },
+    "rework": {
+      "reentries": 0,
+      "reviewRounds": {},
+      "declines": 0,
+      "rejections": 0
+    },
+    "waits": {
+      "count": 0,
+      "open": 0,
+      "timeMs": 0
+    },
+    "dispatches": {
+      "count": 1,
+      "retries": 0
+    },
+    "dispatchOutcomes": {
+      "succeeded": 0,
+      "failed": 0,
+      "interrupted": 0,
+      "open": 1,
+      "none": 0
+    },
+    "overrides": {
+      "cycle": 0,
+      "dispatch": 0
+    },
+    "usage": {
+      "totalTokens": 150,
+      "inputTokens": 100,
+      "outputTokens": 50,
+      "dispatchesWithSplit": 1,
+      "toolUses": 0,
+      "durationMs": 0,
+      "byModel": {
+        "m1": {
+          "totalTokens": 150,
+          "inputTokens": 100,
+          "outputTokens": 50,
+          "dispatches": 1
+        }
+      },
+      "dispatchesWithUsage": 1,
+      "dispatchesPartial": 0,
+      "dispatchesPartialEnded": 0,
+      "subagentsReported": 0,
+      "subagentsExpected": 0,
+      "dispatchesWithoutUsage": 0,
+      "withoutUsageByMode": {},
+      "attested": true
+    }
+  }
+}

@@ -17,6 +17,9 @@ import { assert, assertEquals, assertThrows } from "@std/assert";
 import {
   BEGIN,
   END,
+  METRICS_BEGIN,
+  METRICS_END,
+  metricsFieldsMarkdown,
   readReference,
   readStudioCss,
   spliceReference,
@@ -46,10 +49,12 @@ Deno.test("reference: every documented field has a row", () => {
 });
 
 Deno.test("reference: splicing keeps the text around the markers", () => {
-  const text = `before\n${BEGIN}\nold\n${END}\nafter\n`;
+  const text = `before\n${BEGIN}\nold\n${END}\nmiddle\n` +
+    `${METRICS_BEGIN}\nold\n${METRICS_END}\nafter\n`;
   const next = spliceReference(text);
   assert(next.startsWith(`before\n${BEGIN}\n\n`));
-  assert(next.endsWith(`\n\n${END}\nafter\n`));
+  assert(next.includes(`\n\n${END}\nmiddle\n${METRICS_BEGIN}\n\n`));
+  assert(next.endsWith(`\n\n${METRICS_END}\nafter\n`));
   assertEquals(spliceReference(next), next);
   assertThrows(() => spliceReference("no markers"), Error, "markers");
 });
@@ -61,4 +66,34 @@ Deno.test("reference: every theme token has a row with its built-in values (swam
   }
   assert(markdown.includes("| `--accent` | colour | `#199e00` | `#39ff14` |"));
   assert(markdown.includes("| `--glow` | number (0 to 1) | `.7` | `1` |"));
+});
+
+Deno.test("reference: every metrics field has a described row (swamp-club #5526)", () => {
+  const markdown = metricsFieldsMarkdown();
+  for (
+    const path of [
+      "schemaVersion",
+      "visits",
+      "usage",
+      "cacheReadTokens",
+      "dispatchesWithCache",
+      "dispatchesPartialClosed",
+      "recordsWithCache",
+      "rework.reviewRounds.<name>.rounds",
+      "dispatches[].outcomes",
+    ]
+  ) {
+    assert(markdown.includes(`| \`${path}\` |`), path);
+  }
+  // No row without a description.
+  for (const line of markdown.split("\n")) {
+    if (!line.startsWith("| `")) continue;
+    assert(!line.endsWith("|  |"), `undescribed: ${line}`);
+  }
+  // A field holding a named part links to its table.
+  assert(
+    markdown.includes(
+      "| `usage` | [a usage block](#a-usage-block) |",
+    ),
+  );
 });
