@@ -963,3 +963,128 @@ Deno.test("isForeignModelMark: only another model's data marks are foreign", () 
   assertEquals(isForeignModelMark("ns/data/@t/fan/m2/x", models, "ns"), true);
   assertEquals(isForeignModelMark("ns/outputs/x", models, "ns"), false);
 });
+
+Deno.test({
+  name:
+    "pushChanged mid-walk is not changed by a peer's scoped prepare (swamp-club#5606)",
+  ...opts,
+  fn: () =>
+    world(async (w) => {
+      const c = await synced(w);
+      // Model b holds many files, so pushChanged's walk of it spans many
+      // turns; model a one.
+      for (let f = 0; f < 200; f++) {
+        await write(c.dir, `${dataDir("b")}/${f}/raw`, `b ${f}\n`);
+      }
+      await write(c.dir, `${dataDir("a")}/1/raw`, "a 1\n");
+      await mark(c, dataDir("b"));
+      await mark(c, dataDir("a"));
+      await c.svc.commitPush(await c.svc.preparePush({ namespace: NS }), {
+        namespace: NS,
+      });
+
+      // b's mark goes first, so pushChanged walks b before a.
+      await Deno.remove(join(c.dir, NS, `${dataDir("b")}/0/raw`));
+      await mark(c, dataDir("b"));
+      await write(c.dir, `${dataDir("a")}/1/raw`, "a 2\n");
+      await mark(c, dataDir("a"));
+
+      // a's prepare starts once pushChanged has read b's shard, so it
+      // replaces the index while pushChanged is still walking b.
+      let bRead!: () => void;
+      const bReadDone = new Promise<void>((r) => (bRead = r));
+      w.holdGet(SHARD("b"), async (read) => {
+        await read();
+        bRead();
+      });
+      w.reset();
+      const [, a] = await Promise.all([
+        c.svc.pushChanged({ namespace: NS }),
+        bReadDone.then(() =>
+          c.svc.preparePush({
+            namespace: NS,
+            context: { models: [model("a")] },
+          })
+        ),
+      ]);
+      await c.svc.commitPush(a, { namespace: NS });
+
+      const bPuts = w.puts().filter((k) =>
+        k.startsWith(`${NS}/${dataDir("b")}/`)
+      );
+      const fresh = await w.connect();
+      await fresh.svc.pullChanged({ namespace: NS });
+      await assertRejects(
+        () => Deno.stat(join(fresh.dir, NS, `${dataDir("b")}/0/raw`)),
+        Deno.errors.NotFound,
+        undefined,
+        "b's delete reached the remote",
+      );
+      assertEquals(bPuts, [], "pushChanged re-uploaded nothing unchanged in b");
+    }),
+});
+
+Deno.test({
+  name:
+    "a scoped prepare mid-walk is not changed by an overlapping pushChanged (swamp-club#5606)",
+  ...opts,
+  fn: () =>
+    world(async (w) => {
+      const c = await synced(w);
+      // Model a holds many files, so its prepare's walk spans many turns.
+      for (let f = 0; f < 200; f++) {
+        await write(c.dir, `${dataDir("a")}/${f}/raw`, `a ${f}\n`);
+      }
+      await write(c.dir, `${dataDir("b")}/1/raw`, "b 1\n");
+      await mark(c, dataDir("a"));
+      await mark(c, dataDir("b"));
+      await c.svc.commitPush(await c.svc.preparePush({ namespace: NS }), {
+        namespace: NS,
+      });
+
+      await Deno.remove(join(c.dir, NS, `${dataDir("a")}/0/raw`));
+      await mark(c, dataDir("a"));
+      await write(c.dir, `${dataDir("b")}/1/raw`, "b 2\n");
+      await mark(c, dataDir("b"));
+
+      // pushChanged starts once a's prepare has read its shard, so its index
+      // read lands while a is still walking. A guard, not a reproduction:
+      // marks are shared, so pushChanged's index holds a's entries too and
+      // did not change a's walk even before the lock; the case above is the
+      // one that failed.
+      let aRead!: () => void;
+      const aReadDone = new Promise<void>((r) => (aRead = r));
+      let aReads = 0;
+      w.holdGet(SHARD("a"), async (read) => {
+        await read();
+        if (++aReads === 1) aRead();
+      });
+      w.reset();
+      const [a] = await Promise.all([
+        c.svc.preparePush({ namespace: NS, context: { models: [model("a")] } }),
+        aReadDone.then(() => c.svc.pushChanged({ namespace: NS })),
+      ]) as unknown as [InternalManifest, unknown];
+
+      assertEquals(a.deletedKeys, [`${dataDir("a")}/0/raw`], "a's delete kept");
+      assertEquals(a.pushed, 0, "a re-uploaded nothing unchanged");
+      await c.svc.commitPush(a as never, { namespace: NS });
+
+      const aPuts = w.puts().filter((k) =>
+        k.startsWith(`${NS}/${dataDir("a")}/`)
+      );
+      assertEquals(aPuts, [], "nothing unchanged in a was uploaded");
+      const fresh = await w.connect();
+      await fresh.svc.pullChanged({ namespace: NS });
+      await assertRejects(
+        () => Deno.stat(join(fresh.dir, NS, `${dataDir("a")}/0/raw`)),
+        Deno.errors.NotFound,
+        undefined,
+        "a's delete reached the remote",
+      );
+      assertEquals(
+        await Deno.readTextFile(join(fresh.dir, NS, `${dataDir("b")}/1/raw`)),
+        "b 2\n",
+      );
+      assertEquals((await sidecar(c)).localDirty, false, "no mark remains");
+    }),
+});

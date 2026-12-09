@@ -3432,6 +3432,50 @@ export class S3CacheSyncService implements DatastoreSyncService {
     return release;
   }
 
+  /**
+   * Merges a pushChanged's uploads and deletes into `index`. Called with the
+   * index lock held. It never creates an index: one holding only this push's
+   * entries would pass the completeness check and, written back, drop every
+   * other entry (swamp-club#5606).
+   */
+  private mergePushIntoIndex(
+    index: DatastoreIndex,
+    upserts: Record<string, IndexEntry>,
+    removals: Iterable<string>,
+    touchLastPulled: boolean,
+  ): void {
+    for (const [rel, entry] of Object.entries(upserts)) {
+      index.entries[rel] = entry;
+    }
+    for (const rel of removals) delete index.entries[rel];
+    if (touchLastPulled) index.lastPulled = new Date().toISOString();
+  }
+
+  /**
+   * pushChanged's v1 clean mark: records `etag` as the verified baseline when
+   * the cache holds every index entry. Reads the index a concurrent prepare
+   * may be replacing, so it holds the index lock; nothing in it calls S3
+   * (swamp-club#5606).
+   */
+  private async markSyncedIfComplete(
+    etag: string,
+    snap: DirtySnapshot,
+    index?: DatastoreIndex,
+  ): Promise<void> {
+    const release = await this.acquireIndexLock(undefined);
+    try {
+      if (await this.localHasAllRemoteEntries(index ?? this.index)) {
+        try {
+          await this.markSynced(etag, snap);
+        } catch {
+          // Non-fatal: sidecar update is opportunistic.
+        }
+      }
+    } finally {
+      release();
+    }
+  }
+
   /** A snapshot for a push that walked nothing: it clears no mark. */
   private emptyDirtySnapshot(): DirtySnapshot {
     return {
@@ -4900,6 +4944,7 @@ export class S3CacheSyncService implements DatastoreSyncService {
     return await getTracer().startActiveSpan(
       "s3-datastore push",
       async (span) => {
+        let releaseIndexLock: (() => void) | null = null;
         try {
           span.setAttribute(Attr.DATASTORE_NAMESPACE, options?.namespace ?? "");
           const signal = options?.signal;
@@ -4952,9 +4997,41 @@ export class S3CacheSyncService implements DatastoreSyncService {
           let v2CommitSeq: number | null = null;
           const lastSynced = await this.readLastSyncedEntries();
           const willScopeWalk = !snap.bulkInvalidated && snap.paths.size > 0;
+          // Shard reads and the control-plane migration leave `index` alone,
+          // so they run before the index lock, as in preparePush: a commit
+          // waiting on the lock never waits on this push's remote calls
+          // (swamp-club#5606).
           const assembled = willScopeWalk
             ? await this.assembleDirtyShardsOnly(snap.paths.keys(), signal)
             : await this.assembleIndexFromShards(signal);
+          if (assembled) {
+            tracePhase(
+              "pushChanged.shardAssembly",
+              indexStart,
+              willScopeWalk ? `scoped=${snap.paths.size}` : `full`,
+            );
+            if (needsDataKeyMigration) {
+              // v2 shard-first index is in place — data is already
+              // namespaced, skip root migration (swamp-club #2091).
+              try {
+                // Leaves localDirty as it is: nothing is pushed yet.
+                const sidecar = this.buildV2State();
+                sidecar.dataKeyMigrated = true;
+                await this.writeSyncState(sidecar);
+              } catch { /* non-fatal */ }
+            }
+            if (needsControlPlaneMigration) {
+              await this.migrateControlPlaneForPush(signal);
+            }
+          }
+
+          // Held from here to the end of the walk, so the index this push
+          // walks against is the one it read, and a concurrent prepare's
+          // walk is not judged against this push's index (swamp-club#5606).
+          const lockStart = Date.now();
+          releaseIndexLock = await this.acquireIndexLock(signal);
+          tracePhase("pushChanged.indexLock", lockStart);
+
           let indexFromRemote = assembled !== null;
           if (assembled) {
             this.index = {
@@ -4965,12 +5042,9 @@ export class S3CacheSyncService implements DatastoreSyncService {
             this.indexIsPartial = willScopeWalk;
             this.scrubIndex();
             v2CommitSeq = assembled.commitSeq;
-            tracePhase(
-              "pushChanged.shardAssembly",
-              indexStart,
-              willScopeWalk ? `scoped=${snap.paths.size}` : `full`,
-            );
           } else {
+            // The legacy monolith path reads into `index` itself, so it runs
+            // under the lock.
             const report = { fromRemote: false };
             indexETag = await this.pullIndex({
               forceRemote: true,
@@ -4985,19 +5059,8 @@ export class S3CacheSyncService implements DatastoreSyncService {
               indexETag = null;
             }
             tracePhase("pushChanged.pullIndex", indexStart);
-          }
 
-          if (needsDataKeyMigration) {
-            if (assembled) {
-              // v2 shard-first index is in place — data is already
-              // namespaced, skip root migration (swamp-club #2091).
-              try {
-                // Leaves localDirty as it is: nothing is pushed yet.
-                const sidecar = this.buildV2State();
-                sidecar.dataKeyMigrated = true;
-                await this.writeSyncState(sidecar);
-              } catch { /* non-fatal */ }
-            } else {
+            if (needsDataKeyMigration) {
               const { copied, total } = await this.migrateRootDataToNamespace(
                 signal,
               );
@@ -5009,18 +5072,9 @@ export class S3CacheSyncService implements DatastoreSyncService {
               } catch { /* non-fatal */ }
               if (copied > 0) return copied;
             }
-          }
-
-          if (needsControlPlaneMigration) {
-            const { copied, total } = await this
-              .migrateRootControlPlaneToNamespace(signal);
-            try {
-              const sidecar = this.buildV2State();
-              if (total === 0 || copied === total) {
-                sidecar.controlPlaneKeysMigrated = true;
-              }
-              await this.writeSyncState(sidecar);
-            } catch { /* non-fatal */ }
+            if (needsControlPlaneMigration) {
+              await this.migrateControlPlaneForPush(signal);
+            }
           }
 
           // A peer's deletions must not come back with this push
@@ -5038,6 +5092,11 @@ export class S3CacheSyncService implements DatastoreSyncService {
 
           const walkStart = Date.now();
           const { toPush, toDelete } = await this.collectPushWork(snap, true);
+          // Uploads and deletes run alongside other pushes; only the walk is
+          // held. What they change is merged into `index` under the lock at
+          // writeback.
+          releaseIndexLock();
+          releaseIndexLock = null;
           tracePhase(
             "pushChanged.walk",
             walkStart,
@@ -5051,7 +5110,8 @@ export class S3CacheSyncService implements DatastoreSyncService {
           }
           const uploaded: string[] = [];
           // Kept here: an overlapping push can replace the shared index before
-          // this one commits (swamp-club#4102).
+          // this one commits (swamp-club#4102), and `index` is written only
+          // under the index lock (swamp-club#5606).
           const uploadedEntries: Record<string, IndexEntry> = {};
           const failures = await this.uploadPushCandidates(
             toPush,
@@ -5060,7 +5120,6 @@ export class S3CacheSyncService implements DatastoreSyncService {
             (rel, entry) => {
               uploaded.push(rel);
               uploadedEntries[rel] = entry;
-              if (this.index) this.index.entries[rel] = entry;
             },
             // Reuses only uploads no commit has indexed yet.
             ++this.prepareSeq,
@@ -5091,10 +5150,6 @@ export class S3CacheSyncService implements DatastoreSyncService {
               const result = results[j];
               if (result.status === "fulfilled") {
                 deleted++;
-                if (this.index) {
-                  delete this.index.entries[batch[j]];
-                  this.indexMutated = true;
-                }
               } else {
                 deleteFailures.push({ file: batch[j], error: result.reason });
               }
@@ -5111,9 +5166,6 @@ export class S3CacheSyncService implements DatastoreSyncService {
           // that need to propagate to the remote (swamp-club#29 migration path).
           if ((pushed > 0 || deleted > 0 || this.indexMutated) && this.index) {
             const writebackStart = Date.now();
-            if (pushed > 0 || deleted > 0) {
-              this.index.lastPulled = new Date().toISOString();
-            }
 
             const dirtyPartitionKeys = new Set<string>();
             for (const rel of uploaded) {
@@ -5152,94 +5204,145 @@ export class S3CacheSyncService implements DatastoreSyncService {
                 true,
               );
 
-              const indexComplete = await this.writeLocalIndexAfterPush(
-                uploadedEntries,
-                toDelete,
-              );
-              this.indexMutated = false;
-              this.forgetCommittedUploads(uploadedEntries, toDelete);
-
+              // From here on it merges into the index a concurrent prepare
+              // may be replacing, so it holds the index lock; nothing below
+              // calls S3 (swamp-club#5606). The remote commit has landed, so
+              // the wait is not abortable, as in commitPush.
+              const lockStart = Date.now();
+              const release = await this.acquireIndexLock(undefined);
+              tracePhase("pushChanged.commitIndexLock", lockStart);
               try {
-                // Clears only the marks this push handled; one made while
-                // it ran keeps the cache dirty (swamp-club #3860).
-                // Two windows have to be clean for the merged-index arm.
-                // `committed.upToDate` is the compare-and-swap's verdict that
-                // nothing landed between the base commitSeq and this commit
-                // (swamp-club #2245); `ownCommitsCover` says nothing but this
-                // instance's own commits landed before this push read that
-                // base, so the on-disk index it merged into is not itself
-                // stale (swamp-club #2242, #4102). A full index still arms the old way,
-                // via the stat walk, but `indexComplete` gates both arms: a
-                // failed index write leaves disk missing this push's entries,
-                // and an armed commitSeq would stop the next pull from ever
-                // rebuilding it.
-                // Re-checked here, after the earlier pushes' index writes: an
-                // own commit `upToDate` counted is dropped if its write failed.
-                const armCommitSeq = committed.upToDate && indexComplete &&
-                  this.ownCommitsCover(v2CommitSeq, committed.commitSeq - 1) &&
-                  ((deletionsReconciled &&
-                    this.ownCommitsCover(priorCommitSeq, v2CommitSeq)) ||
-                    (!this.indexIsPartial &&
-                      await this.localHasAllRemoteEntries()));
-                // Cleared after the await above, next to the write, so the
-                // marks it clears are exactly the ones it persists.
-                const localDirty = this.clearHandledMarks(snap);
-                const sidecar = this.buildV2State({ localDirty });
-                if (armCommitSeq) {
-                  sidecar.commitSeq = this.armedCommitSeq(
-                    committed.commitSeq,
-                    sidecar.commitSeq,
+                // A namespace prune may have cleared the index while this
+                // waited: it is left cleared, so the local index write reports
+                // incomplete and nothing arms (swamp-club#5606).
+                if (this.index) {
+                  this.mergePushIntoIndex(
+                    this.index,
+                    uploadedEntries,
+                    toDelete,
+                    pushed > 0 || deleted > 0,
                   );
                 }
-                if (!indexComplete) {
-                  // Disk lacks this commit's entries, so nothing may arm past
-                  // them, and an overlapping push must not have.
-                  this.ownCommits.delete(committed.commitSeq);
-                  if ((sidecar.commitSeq ?? 0) > committed.commitSeq) {
-                    sidecar.commitSeq = undefined;
+                const indexComplete = await this.writeLocalIndexAfterPush(
+                  uploadedEntries,
+                  toDelete,
+                );
+                this.indexMutated = false;
+                this.forgetCommittedUploads(uploadedEntries, toDelete);
+
+                try {
+                  // Clears only the marks this push handled; one made while
+                  // it ran keeps the cache dirty (swamp-club #3860).
+                  // Two windows have to be clean for the merged-index arm.
+                  // `committed.upToDate` is the compare-and-swap's verdict
+                  // that nothing landed between the base commitSeq and this
+                  // commit (swamp-club #2245); `ownCommitsCover` says nothing
+                  // but this instance's own commits landed before this push
+                  // read that base, so the on-disk index it merged into is
+                  // not itself stale (swamp-club #2242, #4102). A full index
+                  // still arms the old way, via the stat walk, but
+                  // `indexComplete` gates both arms: a failed index write
+                  // leaves disk missing this push's entries, and an armed
+                  // commitSeq would stop the next pull from ever rebuilding
+                  // it.
+                  // Re-checked here, after the earlier pushes' index writes:
+                  // an own commit `upToDate` counted is dropped if its write
+                  // failed.
+                  const armCommitSeq = committed.upToDate && indexComplete &&
+                    this.ownCommitsCover(
+                      v2CommitSeq,
+                      committed.commitSeq - 1,
+                    ) &&
+                    ((deletionsReconciled &&
+                      this.ownCommitsCover(priorCommitSeq, v2CommitSeq)) ||
+                      (!this.indexIsPartial &&
+                        await this.localHasAllRemoteEntries()));
+                  // Cleared after the await above, next to the write, so the
+                  // marks it clears are exactly the ones it persists.
+                  const localDirty = this.clearHandledMarks(snap);
+                  const sidecar = this.buildV2State({ localDirty });
+                  if (armCommitSeq) {
+                    sidecar.commitSeq = this.armedCommitSeq(
+                      committed.commitSeq,
+                      sidecar.commitSeq,
+                    );
                   }
+                  if (!indexComplete) {
+                    // Disk lacks this commit's entries, so nothing may arm
+                    // past them, and an overlapping push must not have.
+                    this.ownCommits.delete(committed.commitSeq);
+                    if ((sidecar.commitSeq ?? 0) > committed.commitSeq) {
+                      sidecar.commitSeq = undefined;
+                    }
+                  }
+                  sidecar.remoteIndexETag = "";
+                  await this.writeSyncState(sidecar);
+                } catch {
+                  // Non-fatal: sidecar update is opportunistic.
                 }
-                sidecar.remoteIndexETag = "";
-                await this.writeSyncState(sidecar);
-              } catch {
-                // Non-fatal: sidecar update is opportunistic.
+              } finally {
+                release();
               }
               tracePhase("pushChanged.v2writeback", writebackStart);
             } else {
-              // v1: write monolith + dual-write partitions.
+              // v1: write monolith + dual-write partitions. The merged index
+              // is copied under the lock, and the copy, not `index`, is what
+              // goes out: a concurrent prepare may replace `index` once the
+              // lock is released (swamp-club#5606).
+              let merged: DatastoreIndex;
+              const mergeRelease = await this.acquireIndexLock(signal);
+              try {
+                if (!this.index) {
+                  // Cleared (a namespace prune) while this push waited for the
+                  // lock. Writing back only this push's entries would drop
+                  // every other entry from the remote monolith, so nothing is
+                  // written and the marks stay for the next push.
+                  throw new Error(
+                    "[s3-sync] This push's uploads and deletes landed, but the index was cleared while it waited to write the index back, so the remote index was left unchanged; the next push re-walks the same changes and writes it.",
+                  );
+                }
+                this.mergePushIntoIndex(
+                  this.index,
+                  uploadedEntries,
+                  toDelete,
+                  pushed > 0 || deleted > 0,
+                );
+                merged = {
+                  ...this.index,
+                  entries: { ...this.index.entries },
+                };
+              } finally {
+                mergeRelease();
+              }
               const indexData = new TextEncoder().encode(
-                JSON.stringify(this.index),
+                JSON.stringify(merged),
               );
               const putResult = await retryWithBackoff(
                 () => this.s3.putObject(this.indexKey(), indexData, signal),
                 { signal },
               );
-              await this.writeLastSynced(this.index);
+              await this.writeLastSynced(merged);
               this.indexMutated = false;
               this.forgetCommittedUploads(uploadedEntries, toDelete);
 
               await this.writePartitionedIndex(
-                this.index,
+                merged,
                 signal,
                 dirtyPartitionKeys.size > 0 ? dirtyPartitionKeys : undefined,
               );
               // Record the new index ETag as the verified-clean baseline
               // (swamp-club #168, swamp-club#1225).
               const etag = putResult?.etag;
-              if (
-                etag && !isMultipartETag(etag) &&
-                await this.localHasAllRemoteEntries()
-              ) {
-                try {
-                  await this.markSynced(etag, snap);
-                } catch {
-                  // Non-fatal: sidecar update is opportunistic.
-                }
+              if (etag && !isMultipartETag(etag)) {
+                await this.markSyncedIfComplete(etag, snap, merged);
               }
               tracePhase("pushChanged.writeback", writebackStart);
             }
           } else if (v2CommitSeq !== null && this.index) {
-            // v2 no-writeback: update sidecar with current commitSeq.
+            // v2 no-writeback: update sidecar with current commitSeq. Reads
+            // the index a concurrent prepare may be replacing, so it holds
+            // the index lock; nothing in it calls S3 (swamp-club#5606).
+            const release = await this.acquireIndexLock(undefined);
             try {
               const armCommitSeq = !this.indexIsPartial &&
                 await this.localHasAllRemoteEntries();
@@ -5257,19 +5360,14 @@ export class S3CacheSyncService implements DatastoreSyncService {
               await this.writeSyncState(sidecar);
             } catch {
               // Non-fatal: sidecar update is opportunistic.
+            } finally {
+              release();
             }
           } else if (indexETag && this.index) {
             // v1 no-writeback: verify local matches remote before marking
             // clean (swamp-club#1225 data-loss scenario).
-            if (
-              !isMultipartETag(indexETag) &&
-              await this.localHasAllRemoteEntries()
-            ) {
-              try {
-                await this.markSynced(indexETag, snap);
-              } catch {
-                // Non-fatal: sidecar update is opportunistic.
-              }
+            if (!isMultipartETag(indexETag)) {
+              await this.markSyncedIfComplete(indexETag, snap);
             }
           }
 
@@ -5287,6 +5385,7 @@ export class S3CacheSyncService implements DatastoreSyncService {
           );
           throw err;
         } finally {
+          releaseIndexLock?.();
           await this.flushOwnMtimes();
           span.end();
         }
@@ -6244,10 +6343,12 @@ export class S3CacheSyncService implements DatastoreSyncService {
    * remote files" — the per-local-file walk above can't tell them
    * apart on its own.
    */
-  private async localHasAllRemoteEntries(): Promise<boolean> {
-    if (!this.index) return false;
+  private async localHasAllRemoteEntries(
+    index: DatastoreIndex | null = this.index,
+  ): Promise<boolean> {
+    if (!index) return false;
     if (this.lazyPullActive) return false;
-    for (const [rel, entry] of Object.entries(this.index.entries)) {
+    for (const [rel, entry] of Object.entries(index.entries)) {
       if (isInternalCacheFile(rel)) continue;
       // Never pulled, so never local; must not keep the fast path unarmed.
       if (isStrayNamespacePath(rel, this.namespace)) continue;

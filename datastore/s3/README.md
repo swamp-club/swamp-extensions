@@ -198,10 +198,11 @@ allowance is added on top.
   model (outputs, evaluated definitions, run records, the catalog export); it
   leaves other models' `data/` changes for their own push, so concurrent
   workflow steps never upload each other's data. A bulk or overflowed walk
-  still covers the whole cache. Concurrent pushes on one service walk one at a
-  time, each against the index it read, and upload in parallel; a file one of
-  them already sent and that has not changed since is uploaded once, and still
-  indexed by every push that carries it.
+  still covers the whole cache. Concurrent pushes on one service, the
+  single-phase `pushChanged` included, walk one at a time, each against the
+  index it read, and upload in parallel; a file one of them already sent and
+  that has not changed since is uploaded once, and still indexed by every push
+  that carries it.
 - **Config refresh / subdir-scoped pull**: The extension advertises
   `configRefresh`. When the framework passes `subdirs` (e.g. `["config"]`), pull
   only lists, walks, prunes, and downloads index entries under those prefixes. A

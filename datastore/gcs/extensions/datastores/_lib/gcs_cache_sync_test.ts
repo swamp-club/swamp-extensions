@@ -1054,6 +1054,160 @@ Deno.test("pushChanged: preserves remote index entries for files absent from loc
 // pushChanged should detect the absent dirty path, issue GCS DELETEs
 // for matching index entries, and remove them from the index.
 
+/**
+ * Hooks the writeback's index-lock acquisition: the walk takes the lock
+ * first, the writeback's local merge second (swamp-club#5606).
+ */
+function onWritebackLock5606(
+  service: GcsCacheSyncService,
+  hook: (release: () => void) => () => void,
+): { index: unknown } {
+  const internals = service as unknown as {
+    index: unknown;
+    acquireIndexLock: (...a: unknown[]) => Promise<() => void>;
+  };
+  const acquire = internals.acquireIndexLock.bind(service);
+  let acquisitions = 0;
+  internals.acquireIndexLock = async (...a: unknown[]) => {
+    const release = await acquire(...a);
+    return ++acquisitions === 2 ? hook(release) : release;
+  };
+  return internals;
+}
+
+Deno.test("pushChanged: a v1 writeback refuses an index cleared while it waited for the lock (swamp-club#5606)", async () => {
+  const cachePath = await Deno.makeTempDir({ prefix: "gcssync-5606-cleared-" });
+  try {
+    const mock = createMockGcsClient();
+    mock.storage.set(
+      ".datastore-index.json",
+      encodeIndex({
+        "data/@writer/alpha.yaml": {
+          key: "data/@writer/alpha.yaml",
+          size: 10,
+          lastModified: new Date().toISOString(),
+        },
+      }),
+    );
+    await seedFile(cachePath, "data/@reader/new.yaml", "reader: added\n");
+
+    const service = new GcsCacheSyncService(mock, cachePath);
+    // A namespace prune clears the index while the merge waits for the lock.
+    const internals = onWritebackLock5606(service, (release) => {
+      internals.index = null;
+      return release;
+    });
+
+    await assertRejects(
+      () => service.pushChanged(),
+      Error,
+      "index was cleared",
+    );
+    assertEquals(
+      mock.puts.filter((p) => p.key === ".datastore-index.json").length,
+      0,
+      "the remote monolith is left as it was",
+    );
+    assertEquals(
+      Object.keys(
+        decodeIndex(mock.storage.get(".datastore-index.json")!).entries,
+      ),
+      ["data/@writer/alpha.yaml"],
+    );
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
+});
+
+Deno.test("pushChanged: a v1 writeback sends the index it merged, not one a peer installs after (swamp-club#5606)", async () => {
+  const cachePath = await Deno.makeTempDir({ prefix: "gcssync-5606-copy-" });
+  try {
+    const mock = createMockGcsClient();
+    mock.storage.set(
+      ".datastore-index.json",
+      encodeIndex({
+        "data/@writer/alpha.yaml": {
+          key: "data/@writer/alpha.yaml",
+          size: 10,
+          lastModified: new Date().toISOString(),
+        },
+      }),
+    );
+    await seedFile(cachePath, "data/@reader/new.yaml", "reader: added\n");
+
+    const service = new GcsCacheSyncService(mock, cachePath);
+    // A concurrent prepare installs its own index as soon as the merge lets
+    // go of the lock, before the monolith PUT.
+    const internals = onWritebackLock5606(service, (release) => () => {
+      release();
+      internals.index = {
+        version: 1,
+        lastPulled: new Date().toISOString(),
+        entries: {},
+      };
+    });
+
+    await service.pushChanged();
+
+    const expected = ["data/@reader/new.yaml", "data/@writer/alpha.yaml"];
+    const indexPuts = mock.puts.filter(
+      (p) => p.key === ".datastore-index.json",
+    );
+    assertEquals(indexPuts.length, 1, "index written back once");
+    assertEquals(
+      Object.keys(decodeIndex(indexPuts[0].body).entries).sort(),
+      expected,
+      "the remote monolith holds the merged index",
+    );
+    const onDisk = JSON.parse(
+      await Deno.readTextFile(join(cachePath, ".datastore-index.json")),
+    ) as { entries: Record<string, unknown> };
+    assertEquals(
+      Object.keys(onDisk.entries).sort(),
+      expected,
+      "the local index holds the merged index",
+    );
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
+});
+
+Deno.test("pushChanged: a v2 writeback does not arm on an index cleared while it waited for the lock (swamp-club#5606)", async () => {
+  const cachePath = await Deno.makeTempDir({
+    prefix: "gcssync-5606-v2cleared-",
+  });
+  try {
+    const mock = createMockGcsClient();
+    // t1 is remote only, so nothing may vouch that this cache holds every
+    // remote entry.
+    seedV2Repo(mock, {
+      "config/models/t1.yaml": indexEntry("config/models/t1.yaml"),
+    }, 5);
+    await seedFile(cachePath, "config/models/new.yaml", "new\n");
+
+    const service = new GcsCacheSyncService(mock, cachePath);
+    // A namespace prune clears the index while the commit's local half waits
+    // for the lock.
+    const internals = onWritebackLock5606(service, (release) => {
+      internals.index = null;
+      return release;
+    });
+
+    await service.pushChanged();
+
+    const meta = decodeMeta(mock.storage.get("_index/_meta.json")!);
+    assertEquals(meta.commitSeq, 6, "the remote commit landed");
+    const sidecar = await requireSidecar(cachePath);
+    assertEquals(
+      sidecar.commitSeq,
+      undefined,
+      "an index holding only this push's entries must not arm the fast path",
+    );
+  } finally {
+    await Deno.remove(cachePath, { recursive: true });
+  }
+});
+
 Deno.test("pushChanged: scoped walk deletes absent dirty path from GCS and index", async () => {
   const cachePath = await Deno.makeTempDir({ prefix: "gcssync-test-del1-" });
   try {
@@ -14201,22 +14355,26 @@ Deno.test({
       const service = new GcsCacheSyncService(g.gcs, g.cachePath);
       await seed4102(service, g.cachePath);
 
-      // Hold the first push between its commit and its arm.
+      // Hold the first push between its remote commit and its arm. The local
+      // half of a push's commit runs under the index lock, so the hold sits
+      // before it, where a second push can still commit and arm
+      // (swamp-club#5606).
       const internals = service as unknown as {
-        writeLocalIndexAfterPush: (...a: unknown[]) => Promise<boolean>;
+        commitShardChanges: (...a: unknown[]) => Promise<unknown>;
       };
-      const original = internals.writeLocalIndexAfterPush.bind(service);
+      const original = internals.commitShardChanges.bind(service);
       let committed!: () => void;
       let resume!: () => void;
       const firstCommitted = new Promise<void>((r) => committed = r);
       const resumed = new Promise<void>((r) => resume = r);
       let calls = 0;
-      internals.writeLocalIndexAfterPush = async (...a: unknown[]) => {
+      internals.commitShardChanges = async (...a: unknown[]) => {
+        const result = await original(...a);
         if (++calls === 1) {
           committed();
           await resumed;
         }
-        return await original(...a);
+        return result;
       };
 
       await write4102(service, g.cachePath, version4102("a", 2), "v2 a\n");
@@ -14243,29 +14401,33 @@ Deno.test({
       await seed4102(service, g.cachePath);
 
       // Hold the first push's merge after it read the index file and before
-      // it wrote it back, and release it once the second push reaches its own.
+      // it wrote it back, and release it once the second push is queued on
+      // the index lock that merge holds (swamp-club#5606).
       const internals = service as unknown as {
         writeLastSynced: (...a: unknown[]) => Promise<void>;
-        writeLocalIndexAfterPush: (...a: unknown[]) => Promise<boolean>;
+        acquireIndexLock: (...a: unknown[]) => Promise<() => void>;
       };
       const writeLastSynced = internals.writeLastSynced.bind(service);
-      const merge = internals.writeLocalIndexAfterPush.bind(service);
+      const acquire = internals.acquireIndexLock.bind(service);
       let firstHeld!: () => void;
       let releaseFirst!: () => void;
       const held = new Promise<void>((r) => firstHeld = r);
       const released = new Promise<void>((r) => releaseFirst = r);
+      let holding = false;
       let writes = 0;
       internals.writeLastSynced = async (...a: unknown[]) => {
         if (++writes === 1) {
+          holding = true;
           firstHeld();
           await released;
         }
         return await writeLastSynced(...a);
       };
-      let merges = 0;
-      internals.writeLocalIndexAfterPush = (...a: unknown[]) => {
-        if (++merges === 2) releaseFirst();
-        return merge(...a);
+      internals.acquireIndexLock = (...a: unknown[]) => {
+        // Queues synchronously, so the second push is waiting once it returns.
+        const waiting = acquire(...a);
+        if (holding) releaseFirst();
+        return waiting;
       };
 
       await write4102(service, g.cachePath, version4102("a", 2), "v2 a\n");
@@ -14293,14 +14455,23 @@ Deno.test({
 
       const internals = service as unknown as {
         writeLocalIndexAfterPush: (...a: unknown[]) => Promise<boolean>;
+        commitShardChanges: (...a: unknown[]) => Promise<unknown>;
       };
       const merge = internals.writeLocalIndexAfterPush.bind(service);
+      const commit = internals.commitShardChanges.bind(service);
       let firstWriting!: () => void;
       let failFirst!: () => void;
-      let firstDone!: () => void;
       const writing = new Promise<void>((r) => firstWriting = r);
       const fail = new Promise<void>((r) => failFirst = r);
-      const done = new Promise<void>((r) => firstDone = r);
+      // The first push's index write fails once the second push's remote
+      // commit has landed. Its local half holds the index lock, so the
+      // failure lands before the second push arms (swamp-club#5606).
+      let commits = 0;
+      internals.commitShardChanges = async (...a: unknown[]) => {
+        const result = await commit(...a);
+        if (++commits === 2) failFirst();
+        return result;
+      };
       let merges = 0;
       internals.writeLocalIndexAfterPush = async (...a: unknown[]) => {
         if (++merges === 1) {
@@ -14308,17 +14479,13 @@ Deno.test({
           await fail;
           return false;
         }
-        // The first push's failure lands before this push arms, as the
-        // serialized writes order it.
-        failFirst();
-        await done;
         return await merge(...a);
       };
 
       // Both read their base before either commits.
       await write4102(service, g.cachePath, version4102("a", 2), "v2 a\n");
       const heldA = g.hold("POST", (k) => k === version4102("a", 2));
-      const first = service.pushChanged(scopedA4102).then(() => firstDone());
+      const first = service.pushChanged(scopedA4102);
       await heldA.arrived;
       await write4102(service, g.cachePath, version4102("b", 2), "v2 b\n");
       const heldB = g.hold("POST", (k) => k === version4102("b", 2));
@@ -14419,20 +14586,33 @@ Deno.test({
 
       const internals = service as unknown as {
         writeLocalIndexAfterPush: (...a: unknown[]) => Promise<boolean>;
+        commitShardChanges: (...a: unknown[]) => Promise<unknown>;
       };
       const original = internals.writeLocalIndexAfterPush.bind(service);
+      const commit = internals.commitShardChanges.bind(service);
 
-      // A second push commits and arms while the first is still writing an
-      // index write that then fails.
+      // A second push commits and arms while the first is between its remote
+      // commit and an index write that then fails. The local half of a
+      // commit runs under the index lock, so the first is held before it
+      // (swamp-club#5606).
       let committed!: () => void;
       let resume!: () => void;
       const firstCommitted = new Promise<void>((r) => committed = r);
       const resumed = new Promise<void>((r) => resume = r);
-      let calls = 0;
+      let commits = 0;
+      let failNext = false;
+      internals.commitShardChanges = async (...a: unknown[]) => {
+        const result = await commit(...a);
+        if (++commits === 1) {
+          committed();
+          await resumed;
+          failNext = true;
+        }
+        return result;
+      };
       internals.writeLocalIndexAfterPush = async (...a: unknown[]) => {
-        if (++calls > 1) return await original(...a);
-        committed();
-        await resumed;
+        if (!failNext) return await original(...a);
+        failNext = false;
         return false;
       };
       await write4102(service, g.cachePath, version4102("a", 2), "v2 a\n");
