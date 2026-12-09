@@ -422,6 +422,46 @@ const LAYOUT_SUBDIRS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * Returns true for a dirty mark that holds another model's data: after the
+ * bound namespace is stripped, a mark under `data/` that is neither inside
+ * nor above any named model's `data/<modelType>/<modelId>` directory,
+ * matched on whole segments. A model-scoped push leaves such marks for that
+ * model's own push (swamp-club#5586). Marks no path ties to a model (outputs,
+ * evaluated definitions, run records, the catalog export) are never foreign.
+ *
+ * Exported for unit tests; not part of the public extension API.
+ */
+export function isForeignModelMark(
+  mark: string,
+  models: ReadonlyArray<{ modelType: string; modelId: string }>,
+  namespace: string | null | undefined,
+): boolean {
+  const nsPrefix = namespace ? `${namespace}/` : "";
+  const bare = nsPrefix && mark.startsWith(nsPrefix)
+    ? mark.substring(nsPrefix.length)
+    : mark;
+  const segments = bare.split("/").filter((s) => s !== "");
+  if (segments[0] !== "data") return false;
+  for (const { modelType, modelId } of models) {
+    const root = [
+      "data",
+      ...modelType.split("/").filter((s) => s !== ""),
+      modelId,
+    ];
+    const shared = Math.min(segments.length, root.length);
+    let related = true;
+    for (let i = 0; i < shared; i++) {
+      if (segments[i] !== root[i]) {
+        related = false;
+        break;
+      }
+    }
+    if (related) return false;
+  }
+  return true;
+}
+
+/**
  * Returns true for a namespace-relative path under the doubled
  * `<namespace>/<namespace>/data/` tree that `hydrateFile` wrote before
  * swamp-club#2404 was fixed. Such files are copies of objects stored at the
@@ -483,6 +523,36 @@ function throwIfAborted(signal: AbortSignal | undefined): void {
       "AbortError",
     );
   }
+}
+
+/**
+ * Resolves when `waitFor` does, or rejects with `AbortError` as soon as the
+ * signal aborts, without waiting for it.
+ */
+function waitUnlessAborted<T>(
+  waitFor: Promise<T>,
+  signal: AbortSignal | undefined,
+): Promise<T> {
+  if (!signal) return waitFor;
+  throwIfAborted(signal);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => {
+      reject(
+        new DOMException(
+          signal.reason instanceof Error ? signal.reason.message : "Aborted",
+          "AbortError",
+        ),
+      );
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+    waitFor.then((value) => {
+      signal.removeEventListener("abort", onAbort);
+      resolve(value);
+    }, (err) => {
+      signal.removeEventListener("abort", onAbort);
+      reject(err);
+    });
+  });
 }
 
 /**
@@ -797,7 +867,35 @@ interface PushCandidate {
   rel: string;
   path: string;
   mark: string | null;
+  /** The index version of `rel` the walk judged it against (`indexVersion`). */
+  base: string | null;
 }
+
+/**
+ * One upload a push walk sent, keyed by the file's size and mtime as read
+ * before the upload. A file still at both is the one that was sent.
+ */
+interface WalkUpload {
+  size: number;
+  mtimeMs: number | null;
+  /** The index version of the file the uploading walk judged it against. */
+  base: string | null;
+  entry: Promise<IndexEntry | null>;
+  /** When the upload started, in ms since the epoch. */
+  createdAt: number;
+  /**
+   * The prepare sequence number current when a commit indexed this upload.
+   * Only a prepare that started before then may still reuse it.
+   */
+  committedAtSeq?: number;
+}
+
+/**
+ * How long a walk upload may be reused, from its start: the default push
+ * timeout. Past it, a prepare whose commit never ran cannot vouch for the
+ * object any more (swamp-club#5586).
+ */
+const WALK_UPLOAD_TTL_MS = 5 * 60_000;
 
 /** TTL in ms for using the local index cache instead of fetching from GCS. */
 const INDEX_CACHE_TTL_MS = 60_000;
@@ -1039,6 +1137,22 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   private shardListWarned = false;
   // Local index writes after a push run one at a time (swamp-club#4102).
   private localIndexWrites: Promise<unknown> = Promise.resolve();
+  // Held by preparePush from its dirty snapshot to the end of its walk, and
+  // by commitPush while it merges into `index`: concurrent prepares on one
+  // service each walk against the index they read, not a peer's
+  // (swamp-club#5586). The tail is the last holder's release.
+  private indexLockTail: Promise<void> = Promise.resolve();
+  // Uploads a push walk sent, by key, so a concurrent prepare reuses one
+  // for a file unchanged since rather than sending it again
+  // (swamp-club#5586).
+  private walkUploads = new Map<string, WalkUpload>();
+  // Prepares between their dirty snapshot and their return. Committed
+  // upload records are kept while any runs: it may have read the index
+  // before that commit (swamp-club#5586).
+  private preparesInFlight = 0;
+  // Numbers each prepare as it starts, so an upload a commit has indexed is
+  // reused only by prepares that started before that commit.
+  private prepareSeq = 0;
   private syncState: DatastoreSyncState | null = null;
   private syncStateLoaded = false;
   // Sidecar writes run one at a time through this chain (swamp-club #3860).
@@ -3195,6 +3309,53 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     };
   }
 
+  /** preparePush's control-plane key migration, recorded in the sidecar. */
+  private async migrateControlPlaneForPush(
+    signal: AbortSignal | undefined,
+  ): Promise<void> {
+    const { copied, total } = await this.migrateRootControlPlaneToNamespace(
+      signal,
+    );
+    try {
+      const sidecar = this.buildV2State();
+      if (total === 0 || copied === total) {
+        sidecar.controlPlaneKeysMigrated = true;
+      }
+      await this.writeSyncState(sidecar);
+    } catch { /* non-fatal */ }
+  }
+
+  /**
+   * Takes the index lock, waiting for every earlier holder. Returns its
+   * release. A wait the signal aborts gives its turn up at once: the next
+   * waiter still queues behind the holder before it (swamp-club#5586).
+   */
+  private async acquireIndexLock(
+    signal: AbortSignal | undefined,
+  ): Promise<() => void> {
+    const before = this.indexLockTail;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    this.indexLockTail = before.then(() => held);
+    try {
+      await waitUnlessAborted(before, signal);
+    } catch (err) {
+      release();
+      throw err;
+    }
+    return release;
+  }
+
+  /** As `acquireIndexLock`, recording the wait as a commit phase. */
+  private async acquireIndexLockTraced(
+    signal: AbortSignal | undefined,
+  ): Promise<() => void> {
+    const start = Date.now();
+    const release = await this.acquireIndexLock(signal);
+    tracePhase("commitPush.indexLock", start);
+    return release;
+  }
+
   /** A snapshot for a push that walked nothing: it clears no mark. */
   private emptyDirtySnapshot(): DirtySnapshot {
     return {
@@ -4756,6 +4917,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
               uploadedEntries[rel] = entry;
               if (this.index) this.index.entries[rel] = entry;
             },
+            // Reuses only uploads no commit has indexed yet.
+            ++this.prepareSeq,
           );
           const pushed = uploaded.length;
           tracePhase("pushChanged.upload", uploadStart, `pushed=${pushed}`);
@@ -4851,6 +5014,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
                 toDelete,
               );
               this.indexMutated = false;
+              this.forgetCommittedUploads(uploadedEntries, toDelete);
 
               try {
                 // Clears only the marks this push handled; one made while
@@ -4908,6 +5072,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
               );
               await this.writeLastSynced(this.index);
               this.indexMutated = false;
+              this.forgetCommittedUploads(uploadedEntries, toDelete);
 
               await this.writePartitionedIndex(
                 this.index,
@@ -4982,6 +5147,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     return await getTracer().startActiveSpan(
       "gcs-datastore preparePush",
       async (span) => {
+        let releaseIndexLock: (() => void) | null = null;
+        let counted = false;
         try {
           span.setAttribute(Attr.DATASTORE_NAMESPACE, options?.namespace ?? "");
 
@@ -5027,16 +5194,78 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             } as unknown as PushManifest;
           }
 
-          const indexStart = Date.now();
+          this.preparesInFlight++;
+          counted = true;
+          const startSeq = ++this.prepareSeq;
           // The marks this push walks, taken before it reads anything; the
           // manifest carries them to commitPush, which clears only these
           // (swamp-club #3860).
           const snap = this.takeDirtySnapshot();
+          // A model-scoped push leaves other models' data marks to their own
+          // push, so concurrent step pushes never send each other's files
+          // (swamp-club#5586). A bulk or overflow walk covers the whole cache.
+          const models = options?.context?.models;
+          if (
+            models && models.length > 0 && !snap.bulkInvalidated &&
+            !snap.overflowed && snap.paths.size > 0
+          ) {
+            for (const path of [...snap.paths.keys()]) {
+              if (isForeignModelMark(path, models, this.namespace)) {
+                snap.paths.delete(path);
+              }
+            }
+            if (snap.paths.size === 0) {
+              // Nothing of this push's own to walk: an empty per-path
+              // snapshot would otherwise walk the whole cache. Any pending
+              // key migration waits for a push with marks of its own. It
+              // read no index, so its commit must not arm the commitSeq
+              // (swamp-club #1225, #3193).
+              tracePhase("preparePush.scope", prepareStart, "empty");
+              return {
+                ...emptyManifest,
+                indexUnread: true,
+              } as unknown as PushManifest;
+            }
+          }
+          const indexStart = Date.now();
+          // Read before the remote index: a commit landing in between can
+          // only leave this push fewer peer deletions to apply.
           const lastSynced = await this.readLastSyncedEntries();
           const prepWillScope = !snap.bulkInvalidated && snap.paths.size > 0;
+          // Shard reads and the control-plane migration leave `index` alone,
+          // so they run before the index lock: a commit waiting on the lock
+          // (holding the global datastore lock) never waits on this push's
+          // remote calls (swamp-club#5586).
           const prepAssembled = prepWillScope
             ? await this.assembleDirtyShardsOnly(snap.paths.keys(), signal)
             : await this.assembleIndexFromShards(signal);
+          if (prepAssembled) {
+            tracePhase(
+              "preparePush.shardAssembly",
+              indexStart,
+              prepWillScope ? `scoped=${snap.paths.size}` : `full`,
+            );
+            if (needsDataKeyMigration) {
+              // v2 shard-first index is in place — data is already
+              // namespaced, skip root migration (swamp-club #2091).
+              try {
+                // Leaves localDirty as it is: nothing is pushed yet.
+                const sidecar = this.buildV2State();
+                sidecar.dataKeyMigrated = true;
+                await this.writeSyncState(sidecar);
+              } catch { /* non-fatal */ }
+            }
+            if (needsControlPlaneMigration) {
+              await this.migrateControlPlaneForPush(signal);
+            }
+          }
+
+          // Held from here to the end of the walk, so the index this push
+          // walks against is the one it read (swamp-club#5586).
+          const lockStart = Date.now();
+          releaseIndexLock = await this.acquireIndexLock(signal);
+          tracePhase("preparePush.indexLock", lockStart);
+
           let indexFromRemote = prepAssembled !== null;
           if (prepAssembled) {
             this.index = {
@@ -5046,12 +5275,9 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             };
             this.indexIsPartial = prepWillScope;
             this.scrubIndex();
-            tracePhase(
-              "preparePush.shardAssembly",
-              indexStart,
-              prepWillScope ? `scoped=${snap.paths.size}` : `full`,
-            );
           } else {
+            // The legacy monolith path reads into `index` itself, so it runs
+            // under the lock.
             const report = { fromRemote: false };
             await this.pullIndex({
               forceRemote: true,
@@ -5062,19 +5288,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             this.indexIsPartial = false;
             indexFromRemote = report.fromRemote;
             tracePhase("preparePush.pullIndex", indexStart);
-          }
 
-          if (needsDataKeyMigration) {
-            if (prepAssembled) {
-              // v2 shard-first index is in place — data is already
-              // namespaced, skip root migration (swamp-club #2091).
-              try {
-                // Leaves localDirty as it is: nothing is pushed yet.
-                const sidecar = this.buildV2State();
-                sidecar.dataKeyMigrated = true;
-                await this.writeSyncState(sidecar);
-              } catch { /* non-fatal */ }
-            } else {
+            if (needsDataKeyMigration) {
               const { copied, total } = await this.migrateRootDataToNamespace(
                 signal,
               );
@@ -5086,18 +5301,9 @@ export class GcsCacheSyncService implements DatastoreSyncService {
               } catch { /* non-fatal */ }
               if (total > 0) return emptyManifest as unknown as PushManifest;
             }
-          }
-
-          if (needsControlPlaneMigration) {
-            const { copied, total } = await this
-              .migrateRootControlPlaneToNamespace(signal);
-            try {
-              const sidecar = this.buildV2State();
-              if (total === 0 || copied === total) {
-                sidecar.controlPlaneKeysMigrated = true;
-              }
-              await this.writeSyncState(sidecar);
-            } catch { /* non-fatal */ }
+            if (needsControlPlaneMigration) {
+              await this.migrateControlPlaneForPush(signal);
+            }
           }
 
           // A peer's deletions must not come back with this push
@@ -5114,6 +5320,9 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           if (prepAssembled === null && indexFromRemote) await this.saveIndex();
 
           const { toPush, toDelete } = await this.collectPushWork(snap, false);
+          // Uploads run alongside other prepares; only the walk is held.
+          releaseIndexLock();
+          releaseIndexLock = null;
           tracePhase(
             "preparePush.walk",
             prepareStart,
@@ -5129,6 +5338,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
             (rel, entry) => {
               newEntries[rel] = entry;
             },
+            startSeq,
           );
           const pushed = Object.keys(newEntries).length;
 
@@ -5205,6 +5415,10 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           );
           throw err;
         } finally {
+          releaseIndexLock?.();
+          if (counted && --this.preparesInFlight === 0) {
+            this.purgeCommittedUploads();
+          }
           await this.flushOwnMtimes();
           span.end();
         }
@@ -5239,6 +5453,12 @@ export class GcsCacheSyncService implements DatastoreSyncService {
               // so mark the push as clean. commitSeq is only recorded when
               // the local cache is complete — pull fast path uses the same
               // commitSeq and must not skip unfetched shards (#1225).
+              // Reads the index a concurrent prepare may be replacing, so it
+              // holds the index lock; nothing in it calls GCS
+              // (swamp-club#5586). Taken without the signal: this sidecar
+              // update is non-fatal and must not turn into an abort, and the
+              // holder is bounded by its own signal.
+              const release = await this.acquireIndexLockTraced(undefined);
               try {
                 // A fast-path manifest read no index, so the existing
                 // commitSeq stays: arming here would vouch for commits
@@ -5260,6 +5480,8 @@ export class GcsCacheSyncService implements DatastoreSyncService {
                 await this.writeSyncState(sidecar);
               } catch {
                 // Non-fatal: sidecar update is opportunistic.
+              } finally {
+                release();
               }
               tracePhase("commitPush", commitStart, "v2noop");
               return 0;
@@ -5358,6 +5580,35 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       `dirty=${data.dirtyPartitionKeys.length}`,
     );
 
+    // From here on it merges into the index a concurrent prepare may be
+    // replacing, so it holds the index lock; nothing below calls GCS
+    // (swamp-club#5586). The remote commit has landed, so the wait is not
+    // abortable: an abort here would leave a live commit unmerged locally,
+    // its marks uncleared. The holder is bounded by its own signal.
+    const release = await this.acquireIndexLockTraced(undefined);
+    try {
+      return await this.finishShardFirstCommit(
+        data,
+        snap,
+        v2Meta,
+        committed,
+        deletionsReconciled,
+        priorCommitSeq,
+      );
+    } finally {
+      release();
+    }
+  }
+
+  /** The local half of a shard-first commit, run under the index lock. */
+  private async finishShardFirstCommit(
+    data: InternalPushManifest,
+    snap: DirtySnapshot,
+    v2Meta: PartitionMetaV2,
+    committed: { commitSeq: number; upToDate: boolean },
+    deletionsReconciled: boolean,
+    priorCommitSeq: number | undefined,
+  ): Promise<number> {
     // Update the local index cache from the in-memory state so
     // pullIndex's TTL cache and the fast-path sidecar stay coherent.
     // The monolithic remote upload is intentionally skipped — shards
@@ -5377,6 +5628,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     for (const key of data.deletedKeys) {
       delete this.index.entries[key];
     }
+    this.forgetCommittedUploads(data.newEntries, data.deletedKeys);
     this.index.lastPulled = new Date().toISOString();
     const indexComplete = await this.writeLocalIndexAfterPush(
       data.newEntries,
@@ -5461,6 +5713,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       );
       await this.writeLastSynced(this.index);
       this.indexMutated = false;
+      this.forgetCommittedUploads(data.newEntries, data.deletedKeys);
 
       const dirtyKeys = data.dirtyPartitionKeys.length > 0
         ? new Set(data.dirtyPartitionKeys)
@@ -5970,7 +6223,12 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           if (verdict === "vanished") {
             snap.unhandled.add(dirtyPath);
           } else if (verdict === "push") {
-            toPush.push({ rel: bareDirtyPath, path: absPath, mark: dirtyPath });
+            toPush.push({
+              rel: bareDirtyPath,
+              path: absPath,
+              mark: dirtyPath,
+              base: this.indexVersion(bareDirtyPath),
+            });
           }
         } else if (stat.isDirectory) {
           const localFilesInDir = new Set<string>();
@@ -6006,6 +6264,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
                   rel: bareRel,
                   path: entry.path,
                   mark: dirtyPath,
+                  base: this.indexVersion(bareRel),
                 });
               }
             }
@@ -6086,7 +6345,12 @@ export class GcsCacheSyncService implements DatastoreSyncService {
           if (verdict === "vanished") {
             snap.incomplete = true;
           } else if (verdict === "push") {
-            toPush.push({ rel: bareRel, path: entry.path, mark: null });
+            toPush.push({
+              rel: bareRel,
+              path: entry.path,
+              mark: null,
+              base: this.indexVersion(bareRel),
+            });
           }
         }
       }
@@ -6175,6 +6439,7 @@ export class GcsCacheSyncService implements DatastoreSyncService {
     snap: DirtySnapshot,
     signal: AbortSignal | undefined,
     onUploaded: (rel: string, entry: IndexEntry) => void,
+    startSeq: number,
   ): Promise<Array<{ file: string; error: unknown }>> {
     const failures: Array<{ file: string; error: unknown }> = [];
     let unmarkedFailure = false;
@@ -6187,7 +6452,9 @@ export class GcsCacheSyncService implements DatastoreSyncService {
       }
       const batch = toPush.slice(i, i + this.pushConcurrency);
       const results = await Promise.allSettled(
-        batch.map(({ rel, path }) => this.uploadWalkedFile(rel, path, signal)),
+        batch.map(({ rel, path, base }) =>
+          this.uploadWalkedFile(rel, path, base, startSeq, signal)
+        ),
       );
       for (let j = 0; j < results.length; j++) {
         const result = results[j];
@@ -6217,16 +6484,148 @@ export class GcsCacheSyncService implements DatastoreSyncService {
   private async uploadWalkedFile(
     rel: string,
     localPath: string,
+    base: string | null,
+    startSeq: number,
     signal?: AbortSignal,
   ): Promise<IndexEntry | null> {
     if (!isWithinDir(this.cachePath, normalize(localPath))) {
       throw new Error(`Path traversal detected: ${localPath}`);
     }
     let preReadStat: Deno.FileInfo;
-    let data: Uint8Array<ArrayBuffer>;
     try {
       // Stat before the read, as in pushFile.
       preReadStat = await Deno.stat(localPath);
+    } catch (err) {
+      if (err instanceof Deno.errors.NotFound) return null;
+      throw err;
+    }
+    // A concurrent prepare on this service already sent this file, and it
+    // has not changed since: reuse that upload, so N overlapping step pushes
+    // send it once, not N times. The entry still goes in this push's
+    // manifest, so this commit indexes it even if that push never commits
+    // (swamp-club#5586). Only while the index still holds the version that
+    // walk judged the file against: once another writer has committed the
+    // key, the object may hold its bytes, so the file is sent again. An
+    // upload a commit has indexed is reused only by a prepare that started
+    // before that commit, which may have read the index before it: any later
+    // prepare reads the index the commit wrote, and a key deleted since then
+    // must not come back from an old upload. Records expire with the push
+    // timeout. Checked and recorded with no await between, so two prepares
+    // never both miss.
+    const mtimeMs = preReadStat.mtime?.getTime() ?? null;
+    const reusable = (w: WalkUpload | undefined): w is WalkUpload =>
+      w !== undefined && mtimeMs !== null && w.mtimeMs === mtimeMs &&
+      w.size === preReadStat.size && w.base === base &&
+      Date.now() - w.createdAt <= WALK_UPLOAD_TTL_MS &&
+      (w.committedAtSeq === undefined || startSeq <= w.committedAtSeq);
+    let sent = this.walkUploads.get(rel);
+    let localHash: string | null = null;
+    while (reusable(sent)) {
+      const entry = await waitUnlessAborted(
+        sent.entry.catch(() => null),
+        signal,
+      );
+      if (entry) {
+        // Size and mtime can match after a rewrite within one mtime tick:
+        // reuse only bytes that hash the same as the file now.
+        localHash ??= await streamingSha256(localPath).catch(() => null);
+        if (localHash !== null && localHash === entry.sha256) return entry;
+        break;
+      }
+      // That upload failed. If another waiter has already sent it again,
+      // wait for that one instead of sending a third copy.
+      const next = this.walkUploads.get(rel);
+      if (next === sent) break;
+      sent = next;
+    }
+    const upload = this.sendWalkedFile(rel, localPath, preReadStat, signal);
+    this.walkUploads.set(rel, {
+      size: preReadStat.size,
+      mtimeMs,
+      base,
+      entry: upload,
+      createdAt: Date.now(),
+    });
+    try {
+      const entry = await upload;
+      if (entry === null) this.forgetWalkUpload(rel, upload);
+      return entry;
+    } catch (err) {
+      // A failed upload is never reused: the next prepare sends it again.
+      this.forgetWalkUpload(rel, upload);
+      throw err;
+    }
+  }
+
+  /**
+   * Identifies the index entry for `rel` the walk sees: its sha256, or its
+   * size and lastModified for a hashless entry; null when there is none.
+   */
+  private indexVersion(rel: string): string | null {
+    const entry = this.index?.entries[rel];
+    if (!entry) return null;
+    return entry.sha256 ?? `${entry.size}@${entry.lastModified}`;
+  }
+
+  /** Drops `rel`'s upload record if it is still `upload`. */
+  private forgetWalkUpload(
+    rel: string,
+    upload: Promise<IndexEntry | null>,
+  ): void {
+    if (this.walkUploads.get(rel)?.entry === upload) {
+      this.walkUploads.delete(rel);
+    }
+  }
+
+  /**
+   * Stamps the upload records a commit has now indexed with the current
+   * prepare sequence number, and drops those of keys it deleted. Stamped
+   * records are dropped once no prepare is running: one already running may
+   * have read the index before this commit and still judge those files
+   * against it.
+   */
+  private forgetCommittedUploads(
+    entries: Record<string, IndexEntry>,
+    deleted: Iterable<string>,
+  ): void {
+    for (const rel of deleted) this.walkUploads.delete(rel);
+    const seq = this.prepareSeq;
+    for (const [rel, entry] of Object.entries(entries)) {
+      const sent = this.walkUploads.get(rel);
+      if (!sent) continue;
+      void sent.entry.then((uploaded) => {
+        if (uploaded?.sha256 !== entry.sha256) return;
+        sent.committedAtSeq ??= seq;
+        if (this.preparesInFlight === 0) this.purgeCommittedUploads();
+      }, () => {});
+    }
+  }
+
+  /** Drops every upload record a commit has indexed, or that has expired. */
+  private purgeCommittedUploads(): void {
+    const now = Date.now();
+    for (const [rel, sent] of this.walkUploads) {
+      if (
+        sent.committedAtSeq !== undefined ||
+        now - sent.createdAt > WALK_UPLOAD_TTL_MS
+      ) {
+        this.walkUploads.delete(rel);
+      }
+    }
+  }
+
+  /**
+   * Reads, hashes and uploads one walked file whose stat was taken before
+   * the read. Returns its index entry, or null when it vanished first.
+   */
+  private async sendWalkedFile(
+    rel: string,
+    localPath: string,
+    preReadStat: Deno.FileInfo,
+    signal?: AbortSignal,
+  ): Promise<IndexEntry | null> {
+    let data: Uint8Array<ArrayBuffer>;
+    try {
       data = await Deno.readFile(localPath);
     } catch (err) {
       if (err instanceof Deno.errors.NotFound) return null;
