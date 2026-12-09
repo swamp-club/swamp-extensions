@@ -322,6 +322,21 @@ const StateSchema = z.object({
       minimumAvailableNodes: z.number(),
     }).partial(),
   }).partial().optional(),
+  validationCheck: z.object({
+    option: z.string(),
+    scenario: z.string(),
+    status: z.object({
+      result: z.array(
+        z.object({
+          category: z.string(),
+          description: z.string(),
+          details: z.string(),
+          reason: z.string(),
+          state: z.string(),
+        }).partial(),
+      ),
+    }).partial(),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -436,7 +451,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud GKE On-Prem BareMetalClusters.BareMetalNodePools. Registered at `@swamp/gcp/gkeonprem/baremetalclusters-baremetalnodepools`. */
 export const model = {
   type: "@swamp/gcp/gkeonprem/baremetalclusters-baremetalnodepools",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -619,6 +634,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

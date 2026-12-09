@@ -58,7 +58,7 @@ const VPCSchema = z.object({
 
 const ChangeHistorySchema = z.object({
   Status: z.enum(["ENABLED", "DISABLED"]).describe(
-    "Whether change history is enabled for the hosted zone.",
+    "Whether change history is enabled for the hosted zone. Valid values are ENABLED and DISABLED.",
   ).optional(),
   RetentionStartsAt: z.string().describe(
     "The earliest time the hosted zone's change history can be read from, as an ISO 8601 timestamp. Present only when Status is ENABLED.",
@@ -67,14 +67,16 @@ const ChangeHistorySchema = z.object({
 
 const ChangeGuardrailSchema = z.object({
   Status: z.enum(["ENABLED", "DISABLED"]).describe(
-    "The status of the Change Guardrail. ENABLED makes Route 53 block the corresponding destructive change; DISABLED turns the guardrail off.",
+    "The status of the Change Guardrail. ENABLED makes Route 53 block the corresponding change; DISABLED turns the guardrail off.",
   ),
   Name: z.enum([
     "NS_OCCLUSION_CHECK",
     "ALIAS_TARGET_CHECK",
     "ACTIVE_RECORD_CHECK",
     "ACTIVE_DELEGATION_CHECK",
-  ]).describe("The name of the Change Guardrail."),
+  ]).describe(
+    "The name of the Change Guardrail. Valid values are NS_OCCLUSION_CHECK, ALIAS_TARGET_CHECK, ACTIVE_RECORD_CHECK, and ACTIVE_DELEGATION_CHECK. NS_OCCLUSION_CHECK is available on both the standard and advanced tiers; the other values are available only on the advanced tier.",
+  ),
 });
 
 const HostedZoneTagStateSchema = z.object({
@@ -113,7 +115,9 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  DelegationSetId: z.string().optional(),
+  DelegationSetId: z.string().describe(
+    "If you want to associate a reusable delegation set with this hosted zone, the ID that Amazon Route 53 assigned to the reusable delegation set when you created it. For more information about reusable delegation sets, see [CreateReusableDelegationSet](https://docs.aws.amazon.com/Route53/latest/APIReference/API_CreateReusableDelegationSet.html). If you are using a reusable delegation set to create a public hosted zone for a subdomain, make sure that the parent hosted zone doesn't use one or more of the same name servers. If you have overlapping nameservers, the operation will cause a ConflictingDomainsExist error.",
+  ).optional(),
   HostedZoneTags: z.array(HostedZoneTagSchema).describe(
     "Adds, edits, or deletes tags for a health check or a hosted zone. For information about using tags for cost allocation, see [Using Cost Allocation Tags](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html) in the *User Guide*.",
   ).optional(),
@@ -121,10 +125,16 @@ const GlobalArgsSchema = z.object({
     "*Private hosted zones:* A complex type that contains information about the VPCs that are associated with the specified hosted zone. For public hosted zones, omit VPCs, VPCId, and VPCRegion.",
   ).optional(),
   HostedZoneFeatures: z.object({
-    ChangeHistory: ChangeHistorySchema.optional(),
+    ChangeHistory: ChangeHistorySchema.describe(
+      "The change history setting for the hosted zone. This property is read-only and reports whether change history is enabled for the hosted zone.",
+    ).optional(),
     EnableAcceleratedRecovery: z.boolean().optional(),
-    EnablePublicDNSFallback: z.boolean().optional(),
-    ChangeGuardrails: z.array(ChangeGuardrailSchema).optional(),
+    EnablePublicDNSFallback: z.boolean().describe(
+      "Enables public DNS fallback for a private hosted zone. When a query for a name in the private hosted zone matches no existing name, Route 53 falls back to public DNS instead of returning a negative response. Fallback does not occur when the name exists but has no record of the requested type. Supported on private hosted zones only, and only when the hosted zone is on the advanced tier.",
+    ).optional(),
+    ChangeGuardrails: z.array(ChangeGuardrailSchema).describe(
+      "The Change Guardrail settings for the hosted zone. When a guardrail is enabled, Route 53 blocks the corresponding change. NS_OCCLUSION_CHECK is available on both the standard and advanced tiers; the other guardrails are available only on the advanced tier.",
+    ).optional(),
   }).describe(
     "The features configuration for the hosted zone, including accelerated recovery settings and status information.",
   ).optional(),
@@ -132,9 +142,11 @@ const GlobalArgsSchema = z.object({
     Comment: z.string().max(256).describe(
       "Any comments that you want to include about the hosted zone.",
     ).optional(),
-    HostedZoneTier: z.enum(["STANDARD", "ADVANCED"]).optional(),
+    HostedZoneTier: z.enum(["STANDARD", "ADVANCED"]).describe(
+      "The service tier of the hosted zone. Specify ADVANCED for the advanced tier; specify STANDARD or omit the property for the standard tier.",
+    ).optional(),
   }).describe(
-    "A complex type that contains an optional comment. If you don't want to specify a comment, omit the HostedZoneConfig and Comment elements.",
+    "A complex type that contains an optional comment about the hosted zone and the hosted zone's service tier. If you don't want to specify a comment or a service tier, omit the HostedZoneConfig element and its child elements.",
   ).optional(),
   QueryLoggingConfig: z.object({
     CloudWatchLogsLogGroupArn: z.string().describe(
@@ -178,7 +190,9 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  DelegationSetId: z.string().optional(),
+  DelegationSetId: z.string().describe(
+    "If you want to associate a reusable delegation set with this hosted zone, the ID that Amazon Route 53 assigned to the reusable delegation set when you created it. For more information about reusable delegation sets, see [CreateReusableDelegationSet](https://docs.aws.amazon.com/Route53/latest/APIReference/API_CreateReusableDelegationSet.html). If you are using a reusable delegation set to create a public hosted zone for a subdomain, make sure that the parent hosted zone doesn't use one or more of the same name servers. If you have overlapping nameservers, the operation will cause a ConflictingDomainsExist error.",
+  ).optional(),
   HostedZoneTags: z.array(HostedZoneTagSchema).describe(
     "Adds, edits, or deletes tags for a health check or a hosted zone. For information about using tags for cost allocation, see [Using Cost Allocation Tags](https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html) in the *User Guide*.",
   ).optional(),
@@ -186,10 +200,16 @@ const InputsSchema = z.object({
     "*Private hosted zones:* A complex type that contains information about the VPCs that are associated with the specified hosted zone. For public hosted zones, omit VPCs, VPCId, and VPCRegion.",
   ).optional(),
   HostedZoneFeatures: z.object({
-    ChangeHistory: ChangeHistorySchema.optional(),
+    ChangeHistory: ChangeHistorySchema.describe(
+      "The change history setting for the hosted zone. This property is read-only and reports whether change history is enabled for the hosted zone.",
+    ).optional(),
     EnableAcceleratedRecovery: z.boolean().optional(),
-    EnablePublicDNSFallback: z.boolean().optional(),
-    ChangeGuardrails: z.array(ChangeGuardrailSchema).optional(),
+    EnablePublicDNSFallback: z.boolean().describe(
+      "Enables public DNS fallback for a private hosted zone. When a query for a name in the private hosted zone matches no existing name, Route 53 falls back to public DNS instead of returning a negative response. Fallback does not occur when the name exists but has no record of the requested type. Supported on private hosted zones only, and only when the hosted zone is on the advanced tier.",
+    ).optional(),
+    ChangeGuardrails: z.array(ChangeGuardrailSchema).describe(
+      "The Change Guardrail settings for the hosted zone. When a guardrail is enabled, Route 53 blocks the corresponding change. NS_OCCLUSION_CHECK is available on both the standard and advanced tiers; the other guardrails are available only on the advanced tier.",
+    ).optional(),
   }).describe(
     "The features configuration for the hosted zone, including accelerated recovery settings and status information.",
   ).optional(),
@@ -197,9 +217,11 @@ const InputsSchema = z.object({
     Comment: z.string().max(256).describe(
       "Any comments that you want to include about the hosted zone.",
     ).optional(),
-    HostedZoneTier: z.enum(["STANDARD", "ADVANCED"]).optional(),
+    HostedZoneTier: z.enum(["STANDARD", "ADVANCED"]).describe(
+      "The service tier of the hosted zone. Specify ADVANCED for the advanced tier; specify STANDARD or omit the property for the standard tier.",
+    ).optional(),
   }).describe(
-    "A complex type that contains an optional comment. If you don't want to specify a comment, omit the HostedZoneConfig and Comment elements.",
+    "A complex type that contains an optional comment about the hosted zone and the hosted zone's service tier. If you don't want to specify a comment or a service tier, omit the HostedZoneConfig element and its child elements.",
   ).optional(),
   QueryLoggingConfig: z.object({
     CloudWatchLogsLogGroupArn: z.string().describe(
@@ -232,7 +254,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53 HostedZone. Registered at `@swamp/aws/route53/hosted-zone`. */
 export const model = {
   type: "@swamp/aws/route53/hosted-zone",
-  version: "2026.11.20.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -306,6 +328,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.20.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

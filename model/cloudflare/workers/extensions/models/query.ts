@@ -244,13 +244,14 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   view: z.enum([
     "traces",
+    "trace-summaries",
     "events",
     "calculations",
     "invocations",
     "requests",
     "agents",
   ]).describe(
-    "Controls the shape of the response. 'events': individual log lines matching the query. 'calculations': aggregated metrics (count, avg, p99, etc.) with optional group-by breakdowns and time-series. 'invocations': events grouped by request ID. 'traces': distributed trace summaries. 'agents': agent-specific trace summaries.",
+    "Controls the shape of the response. 'events': individual log lines matching the query. 'calculations': aggregated metrics (count, avg, p99, etc.) with optional group-by breakdowns and time-series. 'invocations': events grouped by request ID. 'traces': distributed trace list (and optionally summaries when chart is true). 'trace-summaries': slowest distributed trace summaries for the scatter chart. 'agents': agent-specific trace summaries.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -749,6 +750,7 @@ const InputsSchema = z.object({
   }).optional(),
   view: z.enum([
     "traces",
+    "trace-summaries",
     "events",
     "calculations",
     "invocations",
@@ -763,7 +765,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Query. Registered at `@swamp/cloudflare/workers/query`. */
 export const model = {
   type: "@swamp/cloudflare/workers/query",
-  version: "2026.11.08.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -857,6 +859,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

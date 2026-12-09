@@ -43,9 +43,23 @@ const TagSchema = z.object({
   Value: z.string().describe("The tag value."),
 });
 
+const StandbyAvailabilityZoneSchema = z.object({
+  AvailabilityZone: z.string().min(1).describe(
+    "The name of the standby Availability Zone. For example, us-east-1a.",
+  ).optional(),
+  AvailabilityZoneId: z.string().min(1).describe(
+    "The ID of the standby Availability Zone. For example, use1-az1.",
+  ).optional(),
+});
+
 const TagStateSchema = z.object({
   Key: z.string(),
   Value: z.string(),
+}).partial();
+
+const StandbyAvailabilityZoneStateSchema = z.object({
+  AvailabilityZone: z.string(),
+  AvailabilityZoneId: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -109,6 +123,18 @@ const GlobalArgsSchema = z.object({
   VolumeInitializationRate: z.number().int().describe(
     "Specifies the Amazon EBS Provisioned Rate for Volume Initialization (volume initialization rate), in MiB/s, at which to download the snapshot blocks from Amazon S3 to the volume. This is also known as *volume initialization*. Specifying a volume initialization rate ensures that the volume is initialized at a predictable and consistent rate after creation. This parameter is supported only for volumes created from snapshots. Omit this parameter if: You want to create the volume using fast snapshot restore. You must specify a snapshot that is enabled for fast snapshot restore. In this case, the volume is fully initialized at creation. If you specify a snapshot that is enabled for fast snapshot restore and a volume initialization rate, the volume will be initialized at the specified rate instead of fast snapshot restore. You want to create a volume that is initialized at the default rate. For more information, see [Initialize Amazon EBS volumes](https://docs.aws.amazon.com/ebs/latest/userguide/initalize-volume.html) in the *Amazon EC2 User Guide*. Valid range: 100 - 300 MiB/s",
   ).optional(),
+  MultiAvailabilityZoneConfiguration: z.object({
+    ConfigurationType: z.string().describe(
+      "The type of Multi-Availability Zone configuration for the volume. Valid values: multi-az-1. For this configuration, the volume is synchronously replicated to a standby replica in a second Availability Zone.",
+    ).optional(),
+    ForceDetachStandby: z.boolean().describe(
+      "Specifies whether to force-detach the volume from any instance in the current standby Availability Zone as part of relocating the standby replica. Applies only when you change the standby Availability Zone of an existing volume. Before EBS can relocate the standby replica, the volume must be detached from the current standby Availability Zone. If the volume is attached and you do not set this property to true, the update fails. Setting it to true is highly recommended when the standby Availability Zone is unavailable, because a normal detach might not complete. This value is not returned when reading the volume and is ignored when creating a volume.",
+    ).optional(),
+    StandbyAvailabilityZones: z.array(StandbyAvailabilityZoneSchema).describe(
+      "The standby Availability Zone for the Multi-Availability Zone volume. You must specify exactly one. To move the standby replica to a different Availability Zone, change this value.",
+    ).optional(),
+  }).optional(),
+  TrimOnAttach: z.string().optional(),
 });
 
 const StateSchema = z.object({
@@ -128,6 +154,12 @@ const StateSchema = z.object({
   VolumeId: z.string(),
   Tags: z.array(TagStateSchema).optional(),
   VolumeInitializationRate: z.number().optional(),
+  MultiAvailabilityZoneConfiguration: z.object({
+    ConfigurationType: z.string(),
+    ForceDetachStandby: z.boolean(),
+    StandbyAvailabilityZones: z.array(StandbyAvailabilityZoneStateSchema),
+  }).partial().optional(),
+  TrimOnAttach: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -183,6 +215,18 @@ const InputsSchema = z.object({
   VolumeInitializationRate: z.number().int().describe(
     "Specifies the Amazon EBS Provisioned Rate for Volume Initialization (volume initialization rate), in MiB/s, at which to download the snapshot blocks from Amazon S3 to the volume. This is also known as *volume initialization*. Specifying a volume initialization rate ensures that the volume is initialized at a predictable and consistent rate after creation. This parameter is supported only for volumes created from snapshots. Omit this parameter if: You want to create the volume using fast snapshot restore. You must specify a snapshot that is enabled for fast snapshot restore. In this case, the volume is fully initialized at creation. If you specify a snapshot that is enabled for fast snapshot restore and a volume initialization rate, the volume will be initialized at the specified rate instead of fast snapshot restore. You want to create a volume that is initialized at the default rate. For more information, see [Initialize Amazon EBS volumes](https://docs.aws.amazon.com/ebs/latest/userguide/initalize-volume.html) in the *Amazon EC2 User Guide*. Valid range: 100 - 300 MiB/s",
   ).optional(),
+  MultiAvailabilityZoneConfiguration: z.object({
+    ConfigurationType: z.string().describe(
+      "The type of Multi-Availability Zone configuration for the volume. Valid values: multi-az-1. For this configuration, the volume is synchronously replicated to a standby replica in a second Availability Zone.",
+    ).optional(),
+    ForceDetachStandby: z.boolean().describe(
+      "Specifies whether to force-detach the volume from any instance in the current standby Availability Zone as part of relocating the standby replica. Applies only when you change the standby Availability Zone of an existing volume. Before EBS can relocate the standby replica, the volume must be detached from the current standby Availability Zone. If the volume is attached and you do not set this property to true, the update fails. Setting it to true is highly recommended when the standby Availability Zone is unavailable, because a normal detach might not complete. This value is not returned when reading the volume and is ignored when creating a volume.",
+    ).optional(),
+    StandbyAvailabilityZones: z.array(StandbyAvailabilityZoneSchema).describe(
+      "The standby Availability Zone for the Multi-Availability Zone volume. You must specify exactly one. To move the standby replica to a different Availability Zone, change this value.",
+    ).optional(),
+  }).optional(),
+  TrimOnAttach: z.string().optional(),
 });
 
 const _credentialKeys = new Set([
@@ -204,7 +248,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 Volume. Registered at `@swamp/aws/ec2/volume`. */
 export const model = {
   type: "@swamp/aws/ec2/volume",
-  version: "2026.11.08.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -269,6 +313,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
+      description: "Added: MultiAvailabilityZoneConfiguration, TrimOnAttach",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

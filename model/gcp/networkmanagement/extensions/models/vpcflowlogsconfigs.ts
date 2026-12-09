@@ -209,7 +209,7 @@ const GlobalArgsSchema = z.object({
     "Optional. Configures whether all, none or a subset of metadata fields should be added to the reported VPC flow logs. Default value is INCLUDE_ALL_METADATA.",
   ).optional(),
   metadataFields: z.array(z.string()).describe(
-    'Optional. Custom metadata fields to include in the reported VPC flow logs. Can only be specified if "metadata" was set to CUSTOM_METADATA.',
+    'Optional. Custom metadata fields to include in the reported VPC flow logs. Can only be specified if "metadata" was set to CUSTOM_METADATA. If empty when "metadata" is CUSTOM_METADATA, only base fields are exported (matching EXCLUDE_ALL_METADATA).',
   ).optional(),
   name: z.string().describe(
     "Identifier. Unique name of the configuration. The name can have one of the following forms: - For project-level configurations: `projects/{project_id}/locations/global/vpcFlowLogsConfigs/{vpc_flow_logs_config_id}` - For organization-level configurations: `organizations/{organization_id}/locations/global/vpcFlowLogsConfigs/{vpc_flow_logs_config_id}`",
@@ -313,7 +313,7 @@ const InputsSchema = z.object({
     "Optional. Configures whether all, none or a subset of metadata fields should be added to the reported VPC flow logs. Default value is INCLUDE_ALL_METADATA.",
   ).optional(),
   metadataFields: z.array(z.string()).describe(
-    'Optional. Custom metadata fields to include in the reported VPC flow logs. Can only be specified if "metadata" was set to CUSTOM_METADATA.',
+    'Optional. Custom metadata fields to include in the reported VPC flow logs. Can only be specified if "metadata" was set to CUSTOM_METADATA. If empty when "metadata" is CUSTOM_METADATA, only base fields are exported (matching EXCLUDE_ALL_METADATA).',
   ).optional(),
   name: z.string().describe(
     "Identifier. Unique name of the configuration. The name can have one of the following forms: - For project-level configurations: `projects/{project_id}/locations/global/vpcFlowLogsConfigs/{vpc_flow_logs_config_id}` - For organization-level configurations: `organizations/{organization_id}/locations/global/vpcFlowLogsConfigs/{vpc_flow_logs_config_id}`",
@@ -364,7 +364,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Management VpcFlowLogsConfigs. Registered at `@swamp/gcp/networkmanagement/vpcflowlogsconfigs`. */
 export const model = {
   type: "@swamp/gcp/networkmanagement/vpcflowlogsconfigs",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -503,6 +503,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

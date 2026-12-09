@@ -194,7 +194,7 @@ const GlobalArgsSchema = z.object({
     "Optional. A list of indexed fields and related configuration data.",
   ).optional(),
   locked: z.boolean().describe(
-    "Optional. Whether the bucket is locked.The retention period on a locked bucket cannot be changed. Locked buckets may only be deleted if they are empty.",
+    "Optional. Whether the bucket is locked.The retention period on a locked bucket cannot be changed. Locked buckets cannot be deleted.",
   ).optional(),
   restrictedFields: z.array(z.string()).describe(
     "Optional. Log entry field paths that are denied access in this bucket.The following fields and their children are eligible: textPayload, jsonPayload, protoPayload, httpRequest, labels, sourceLocation.Restricting a repeated field will restrict all values. Adding a parent will block all child fields. (e.g. foo.bar will block foo.bar.baz)",
@@ -282,7 +282,7 @@ const InputsSchema = z.object({
     "Optional. A list of indexed fields and related configuration data.",
   ).optional(),
   locked: z.boolean().describe(
-    "Optional. Whether the bucket is locked.The retention period on a locked bucket cannot be changed. Locked buckets may only be deleted if they are empty.",
+    "Optional. Whether the bucket is locked.The retention period on a locked bucket cannot be changed. Locked buckets cannot be deleted.",
   ).optional(),
   restrictedFields: z.array(z.string()).describe(
     "Optional. Log entry field paths that are denied access in this bucket.The following fields and their children are eligible: textPayload, jsonPayload, protoPayload, httpRequest, labels, sourceLocation.Restricting a repeated field will restrict all values. Adding a parent will block all child fields. (e.g. foo.bar will block foo.bar.baz)",
@@ -324,7 +324,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Logging Buckets. Registered at `@swamp/gcp/logging/buckets`. */
 export const model = {
   type: "@swamp/gcp/logging/buckets",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -473,6 +473,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

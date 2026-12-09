@@ -468,7 +468,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Chrome Management Customers.Telemetry.Devices. Registered at `@swamp/gcp/chromemanagement/customers-telemetry-devices`. */
 export const model = {
   type: "@swamp/gcp/chromemanagement/customers-telemetry-devices",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -610,6 +610,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -720,7 +725,7 @@ export const model = {
       description: "List devices resources",
       arguments: z.object({
         filter: z.string().describe(
-          'Optional. Only include resources that match the filter. Requests that don\'t specify a "reports_timestamp" value will default to returning only recent reports. Specify "reports_timestamp>=0" to get all report data. Supported filter fields: - org_unit_id - serial_number - device_id - reports_timestamp The "reports_timestamp" filter accepts either the Unix Epoch milliseconds format or the RFC3339 UTC "Zulu" format with nanosecond resolution and up to nine fractional digits. Both formats should be surrounded by simple double quotes. Examples: "2014-10-02T15:01:23Z", "2014-10-02T15:01:23.045123456Z", "1679283943823".',
+          'Optional. Only include resources that match the filter. Requests that don\'t specify a "reports_timestamp" value will default to returning only recent reports. Specify "reports_timestamp>=0" to get all report data. Supported filter fields: * `org_unit_id` * `serial_number` * `device_id` * `reports_timestamp`: Accepts either the Unix Epoch milliseconds format or the RFC3339 UTC "Zulu" format with nanosecond resolution and up to nine fractional digits. Both formats should be surrounded by simple double quotes. Examples: "2014-10-02T15:01:23Z", "2014-10-02T15:01:23.045123456Z", "1679283943823". * `status`: Equality (`=`) only; accepts the case-insensitive values `ACTIVE` (default unless filtering by `device_id`), `DISABLED`, `DEPROVISIONED`, or `ALL` (any of those three states). May be specified at most once and cannot be combined with `device_id`.',
         ).optional(),
         pageSize: z.number().describe(
           "Maximum number of results to return. Default value is 100. Maximum value is 1000.",

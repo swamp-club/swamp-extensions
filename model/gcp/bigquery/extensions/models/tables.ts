@@ -215,6 +215,9 @@ const GlobalArgsSchema = z.object({
     tableFormat: z.enum(["TABLE_FORMAT_UNSPECIFIED", "ICEBERG"]).describe(
       "Optional. The table format the metadata only snapshots are stored in.",
     ).optional(),
+    tableFormatVersion: z.string().describe(
+      'Optional. The format version of the table. ICEBERG supported format versions: "2" (Default), "3".',
+    ).optional(),
   }).describe(
     "Optional. Specifies the configuration of a BigQuery table for Apache Iceberg.",
   ).optional(),
@@ -984,6 +987,7 @@ const StateSchema = z.object({
     metadataExportMode: z.string(),
     storageUri: z.string(),
     tableFormat: z.string(),
+    tableFormatVersion: z.string(),
   }).partial().optional(),
   cloneDefinition: z.object({
     baseTableReference: z.object({
@@ -1416,6 +1420,9 @@ const InputsSchema = z.object({
     ).optional(),
     tableFormat: z.enum(["TABLE_FORMAT_UNSPECIFIED", "ICEBERG"]).describe(
       "Optional. The table format the metadata only snapshots are stored in.",
+    ).optional(),
+    tableFormatVersion: z.string().describe(
+      'Optional. The format version of the table. ICEBERG supported format versions: "2" (Default), "3".',
     ).optional(),
   }).describe(
     "Optional. Specifies the configuration of a BigQuery table for Apache Iceberg.",
@@ -2206,7 +2213,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud BigQuery Tables. Registered at `@swamp/gcp/bigquery/tables`. */
 export const model = {
   type: "@swamp/gcp/bigquery/tables",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2432,6 +2439,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

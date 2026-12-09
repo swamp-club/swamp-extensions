@@ -102,6 +102,9 @@ const DestinationLogsConfigurationSchema = z.object({
   BackupConfiguration: LogsBackupConfigurationSchema.optional(),
   LogGroupNameConfiguration: LogGroupNameConfigurationSchema.optional(),
   TagPropagationConfiguration: TagPropagationConfigurationSchema.optional(),
+  LogGroupDeletionProtection: z.enum(["ENABLED"]).describe(
+    "Specifies whether deletion protection is enabled for new destination log groups created by this centralization rule. Existing destination log groups are not modified, and removing this setting does not disable protection on destination log groups previously created with it enabled.",
+  ).optional(),
 });
 
 const MetricsBackupConfigurationSchema = z.object({
@@ -173,6 +176,7 @@ const DestinationLogsConfigurationStateSchema = z.object({
   BackupConfiguration: LogsBackupConfigurationStateSchema,
   LogGroupNameConfiguration: LogGroupNameConfigurationStateSchema,
   TagPropagationConfiguration: TagPropagationConfigurationStateSchema,
+  LogGroupDeletionProtection: z.string(),
 }).partial();
 
 const MetricsBackupConfigurationStateSchema = z.object({
@@ -270,7 +274,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ObservabilityAdmin OrganizationCentralizationRule. Registered at `@swamp/aws/observabilityadmin/organization-centralization-rule`. */
 export const model = {
   type: "@swamp/aws/observabilityadmin/organization-centralization-rule",
-  version: "2026.11.08.2",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.08.20.1",
@@ -299,6 +303,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

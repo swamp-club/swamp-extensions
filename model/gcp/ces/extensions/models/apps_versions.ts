@@ -343,6 +343,16 @@ const StateSchema = z.object({
         channelType: z.string(),
         disableBargeInControl: z.boolean(),
         disableDtmf: z.boolean(),
+        googleTelephonyConfig: z.object({
+          countryCode: z.number(),
+          phoneNumber: z.object({
+            conversationProfile: z.unknown(),
+            name: z.unknown(),
+            phoneNumber: z.unknown(),
+          }).partial(),
+          phoneNumberType: z.string(),
+          region: z.string(),
+        }).partial(),
         instagramConfig: z.object({
           description: z.string(),
           displayName: z.string(),
@@ -1030,7 +1040,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Versions. Registered at `@swamp/gcp/ces/apps-versions`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-versions",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1302,6 +1312,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

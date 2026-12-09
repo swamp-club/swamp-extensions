@@ -199,6 +199,9 @@ const GlobalArgsSchema = z.object({
         "CLONE",
       ]).describe("Optional. Supported operation types in table copy job.")
         .optional(),
+      recoverFromFailsafeStorage: z.boolean().describe(
+        "Optional. Optional. Indicates whether to recover a table from fail-safe storage when copying from a source table with a time-travel decorator (`table@`). Only supported for single-region `COPY` operations (`operation_type` is `COPY` or `OPERATION_TYPE_UNSPECIFIED`).",
+      ).optional(),
       sourceTable: z.object({
         datasetId: z.string().describe(
           "Required. The ID of the dataset containing this table.",
@@ -1253,6 +1256,7 @@ const StateSchema = z.object({
         tableId: z.string(),
       }).partial(),
       operationType: z.string(),
+      recoverFromFailsafeStorage: z.boolean(),
       sourceTable: z.object({
         datasetId: z.string(),
         projectId: z.string(),
@@ -1649,6 +1653,16 @@ const StateSchema = z.object({
         }).partial(),
       ),
       genAiStats: z.object({
+        endpointStats: z.array(
+          z.object({
+            cacheTokensDetails: z.unknown(),
+            candidatesTokensDetails: z.unknown(),
+            endpoint: z.unknown(),
+            promptTokensDetails: z.unknown(),
+            thoughtsTokenCount: z.unknown(),
+            trafficType: z.unknown(),
+          }).partial(),
+        ),
         errorStats: z.object({
           errors: z.array(z.unknown()),
         }).partial(),
@@ -2074,6 +2088,9 @@ const InputsSchema = z.object({
         "CLONE",
       ]).describe("Optional. Supported operation types in table copy job.")
         .optional(),
+      recoverFromFailsafeStorage: z.boolean().describe(
+        "Optional. Optional. Indicates whether to recover a table from fail-safe storage when copying from a source table with a time-travel decorator (`table@`). Only supported for single-region `COPY` operations (`operation_type` is `COPY` or `OPERATION_TYPE_UNSPECIFIED`).",
+      ).optional(),
       sourceTable: z.object({
         datasetId: z.string().describe(
           "Required. The ID of the dataset containing this table.",
@@ -2937,7 +2954,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud BigQuery Jobs. Registered at `@swamp/gcp/bigquery/jobs`. */
 export const model = {
   type: "@swamp/gcp/bigquery/jobs",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3372,6 +3389,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

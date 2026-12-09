@@ -104,50 +104,35 @@ const SendNotificationActionSchema = z.object({
 });
 
 const NotificationContentSchema = z.object({
-  EnUS: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  DeDE: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  EsES: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  FrFR: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  IdID: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  ItIT: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  JaJP: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  KoKR: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  PtBR: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  ZhCN: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
-  ZhTW: z.string().min(0).max(3000).describe("Localized notification content.")
-    .optional(),
+  EnUS: z.string().min(0).max(3000).optional(),
+  DeDE: z.string().min(0).max(3000).optional(),
+  EsES: z.string().min(0).max(3000).optional(),
+  FrFR: z.string().min(0).max(3000).optional(),
+  IdID: z.string().min(0).max(3000).optional(),
+  ItIT: z.string().min(0).max(3000).optional(),
+  JaJP: z.string().min(0).max(3000).optional(),
+  KoKR: z.string().min(0).max(3000).optional(),
+  PtBR: z.string().min(0).max(3000).optional(),
+  ZhCN: z.string().min(0).max(3000).optional(),
+  ZhTW: z.string().min(0).max(3000).optional(),
 });
 
 const InAppNotificationRecipientTypeSchema = z.object({
-  UserTags: z.record(z.string(), z.string()).describe(
-    "The collection of recipients who are identified by user tags",
-  ).optional(),
+  UserTags: z.record(z.string(), z.string()).optional(),
   UserArns: z.array(
     z.string().regex(
       new RegExp(
         "^$|arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/agent/[-a-zA-Z0-9]*$|^\\$\\..+$",
       ),
     ),
-  ).describe("The list of recipients by user arns.").optional(),
+  ).optional(),
 });
 
 const SendInAppNotificationActionSchema = z.object({
   Content: NotificationContentSchema,
   Recipient: InAppNotificationRecipientTypeSchema,
   Exclusion: InAppNotificationRecipientTypeSchema.optional(),
-  Priority: z.enum(["HIGH", "LOW"]).describe(
-    "The priority of the notification.",
-  ).optional(),
+  Priority: z.enum(["HIGH", "LOW"]).optional(),
 });
 
 const FieldValueSchema = z.object({
@@ -211,13 +196,19 @@ const TagSchema = z.object({
 
 const PreEvaluationFilterSchema = z.object({
   ResourceType: z.enum(["CONTACT", "CONTACT_EVALUATION"]).describe(
-    "The type of resource the filter applies to.",
+    "The type of resource to filter on. Valid values: CONTACT - Filter on attributes of the contact, such as tags assigned to the contact. CONTACT_EVALUATION - Filter on attributes of the contact evaluation, such as tags assigned to the contact evaluation, for rules triggered on the OnContactEvaluationSubmit event source.",
   ),
-  FilterType: z.enum(["TAG"]).describe("The type of the filter."),
-  FilterKey: z.string().describe("The key of the filter."),
-  FilterValue: z.string().describe("The value of the filter."),
+  FilterType: z.enum(["TAG"]).describe(
+    "The type of filter to apply. Valid values: TAG.",
+  ),
+  FilterKey: z.string().describe(
+    "The key of the attribute to filter on. For tag filters, this is the tag key.",
+  ),
+  FilterValue: z.string().describe(
+    "The value to match against. For tag filters, this is the tag value.",
+  ),
   Operator: z.enum(["EQUALS"]).describe(
-    "The comparison operator for the filter.",
+    "The comparison operator for the filter condition. Valid values: EQUALS.",
   ),
 });
 
@@ -410,9 +401,11 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   PreEvaluationFilters: z.object({
     AndConditions: z.array(PreEvaluationFilterSchema).describe(
-      "A list of filter conditions that are combined with AND logic.",
+      "A list of conditions that the rule evaluates together using AND logic. All conditions must be met for the event to be evaluated by the rule.",
     ).optional(),
-  }).optional(),
+  }).describe(
+    "The pre-evaluation filters for the rule, that restrict the rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact. The pre-evaluation filters are applied even before rule conditions are evaluated and are used to enforce tag-based-access-control while applying rules.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -523,9 +516,11 @@ const InputsSchema = z.object({
   ).optional(),
   PreEvaluationFilters: z.object({
     AndConditions: z.array(PreEvaluationFilterSchema).describe(
-      "A list of filter conditions that are combined with AND logic.",
+      "A list of conditions that the rule evaluates together using AND logic. All conditions must be met for the event to be evaluated by the rule.",
     ).optional(),
-  }).optional(),
+  }).describe(
+    "The pre-evaluation filters for the rule, that restrict the rule to be applied to only certain resources based on the resource's attributes, such as tags assigned to a contact. The pre-evaluation filters are applied even before rule conditions are evaluated and are used to enforce tag-based-access-control while applying rules.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -547,7 +542,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect Rule. Registered at `@swamp/aws/connect/rule`. */
 export const model = {
   type: "@swamp/aws/connect/rule",
-  version: "2026.11.18.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -647,6 +642,11 @@ export const model = {
     {
       toVersion: "2026.11.18.1",
       description: "Added: PreEvaluationFilters",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

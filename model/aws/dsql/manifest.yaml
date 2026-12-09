@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/dsql"
-version: "2026.11.26.1"
+version: "2026.12.09.1"
 license: "AGPL-3.0-or-later"
 description: "AWS DSQL infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -10,8 +10,11 @@ labels:
   - dsql
   - cloud
   - infrastructure
+releaseNotes: |
+  - Added: stream
 models:
   - cluster.ts
+  - stream.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

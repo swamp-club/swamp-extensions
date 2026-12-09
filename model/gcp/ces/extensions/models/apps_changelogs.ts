@@ -84,6 +84,9 @@ const LIST_CONFIG = {
       "location": "path",
       "required": true,
     },
+    "view": {
+      "location": "query",
+    },
   },
 } as const;
 
@@ -176,7 +179,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Changelogs. Registered at `@swamp/gcp/ces/apps-changelogs`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-changelogs",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -313,6 +316,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -438,6 +446,9 @@ export const model = {
         pageSize: z.number().describe(
           "Optional. Requested page size. Server may return fewer items than requested. If unspecified, server will pick an appropriate default.",
         ).optional(),
+        view: z.string().describe(
+          "Optional. Specifies whether response should include all fields or just the metadata.",
+        ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
@@ -459,6 +470,7 @@ export const model = {
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
         }
+        if (args["view"] !== undefined) params["view"] = String(args["view"]);
         const { items, nextPageToken } = await listResources(
           baseUrl,
           LIST_CONFIG,

@@ -321,7 +321,7 @@ const GlobalArgsSchema = z.object({
     "Optional. Reference to a read-only external dataset defined in data catalogs outside of BigQuery. Filled out when the dataset type is EXTERNAL.",
   ).optional(),
   failoverReservationId: z.string().describe(
-    "Optional. The failover reservation associated with the dataset in the regionless format. Example:.. To learn about about failover reservations see: https://docs.cloud.google.com/bigquery/docs/managed-disaster-recovery#overview",
+    "Optional. The failover reservation associated with the dataset, in regionless format. For example, `{admin_project}.{failover_reservation}`. To learn about failover reservations, see [Managed disaster recovery overview](https://cloud.google.com/bigquery/docs/managed-disaster-recovery#overview).",
   ).optional(),
   friendlyName: z.string().describe(
     "Optional. A descriptive name for the dataset.",
@@ -354,32 +354,32 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   replicas: z.array(z.object({
     backfillCompletionTime: z.string().describe(
-      "Output only. The time when the backfill was completed and replica is ready to use.",
+      "Output only. The time when the backfill was completed and the replica is ready to use.",
     ).optional(),
     creationTime: z.string().describe(
-      "Output only. The timestamp when the replica was created. For any dataset's first replica, this should be set to the dataset's creation_time.",
+      "Output only. The timestamp when the replica was created. For any dataset's first replica, this matches the dataset's `creation_time`.",
     ).optional(),
     failoverReservationUri: z.string().describe(
-      'Output only. Failover reservation ID for the replica\'s region if this replica is used for DR. Fully-qualified format, e.g. "projects/some-project/locations/US/reservations/some-reservation" The location portion of the format is upper case if "US" or "EU", otherwise a lower case cloud region like "asia-northeast1".',
+      'Output only. The failover reservation resource name for the replica\'s region if this replica is used for disaster recovery (DR). Fully-qualified format, for example: "projects/{project}/locations/{location}/reservations/{reservation}". The location portion of the format is uppercase if "US" or "EU", otherwise a lowercase cloud region like "asia-northeast1".',
     ).optional(),
     id: z.string().describe(
-      "Required. The user-visible string identifier for this dataset replica. This is generally named after the region.",
+      "Required. The user-visible string identifier for this dataset replica. For example, `us-east4-replica`.",
     ).optional(),
     location: z.string().describe(
-      'Required. The logical bigquery region where this replica is located. This is upper case if "US" or "EU", otherwise a lower case cloud region like "asia-northeast1".',
+      'Required. The logical BigQuery region where this replica is located. This is uppercase if "US" or "EU", otherwise a lowercase cloud region like "asia-northeast1". For more information, see [Dataset locations](https://cloud.google.com/bigquery/docs/locations).',
     ).optional(),
     primaryAssignmentCompletionTime: z.string().describe(
-      "Output only. After a new primary assignment is made, this is the time that the dataset's data has been fully replicated to the replica, and after which the system will use current reads in the new primary replica.",
+      "Output only. After a new primary assignment is made, this is the time that the dataset's data has been fully replicated to the replica, and after which the system uses current reads in the new primary replica.",
     ).optional(),
     primaryAssignmentTime: z.string().describe(
-      "Output only. The time at which the replica was assigned primary. Only one replica will have this field populated at any point.",
+      "Output only. The time at which the replica was assigned primary. Only one replica has this field populated at any point.",
     ).optional(),
     replicaOptions: z.object({
       defaultKmsKeyName: z.string().describe(
-        "Optional. Default KMS encryption key name.",
+        "Optional. The default Cloud KMS encryption key resource name for the replica.",
       ).optional(),
     }).describe(
-      "Optional. Contains modify options on the replica such as set a kms key on the replica.",
+      "Optional. Contains modification options for the replica, such as setting a Cloud KMS key.",
     ).optional(),
     replicaState: z.enum([
       "REPLICA_STATE_UNSPECIFIED",
@@ -388,9 +388,8 @@ const GlobalArgsSchema = z.object({
       "ASSIGNED_PRIMARY",
       "PREVIOUSLY_ASSIGNED_PRIMARY",
       "BACKFILLING",
-    ]).describe(
-      "Output only. Gives an explicit indicator of the replica primary state.",
-    ).optional(),
+    ]).describe("Output only. The current replication state of the replica.")
+      .optional(),
   })).describe(
     "Optional. The list of replicas in a cross region replicated or disaster recovery dataset.",
   ).optional(),
@@ -664,7 +663,7 @@ const InputsSchema = z.object({
     "Optional. Reference to a read-only external dataset defined in data catalogs outside of BigQuery. Filled out when the dataset type is EXTERNAL.",
   ).optional(),
   failoverReservationId: z.string().describe(
-    "Optional. The failover reservation associated with the dataset in the regionless format. Example:.. To learn about about failover reservations see: https://docs.cloud.google.com/bigquery/docs/managed-disaster-recovery#overview",
+    "Optional. The failover reservation associated with the dataset, in regionless format. For example, `{admin_project}.{failover_reservation}`. To learn about failover reservations, see [Managed disaster recovery overview](https://cloud.google.com/bigquery/docs/managed-disaster-recovery#overview).",
   ).optional(),
   friendlyName: z.string().describe(
     "Optional. A descriptive name for the dataset.",
@@ -697,32 +696,32 @@ const InputsSchema = z.object({
   ).optional(),
   replicas: z.array(z.object({
     backfillCompletionTime: z.string().describe(
-      "Output only. The time when the backfill was completed and replica is ready to use.",
+      "Output only. The time when the backfill was completed and the replica is ready to use.",
     ).optional(),
     creationTime: z.string().describe(
-      "Output only. The timestamp when the replica was created. For any dataset's first replica, this should be set to the dataset's creation_time.",
+      "Output only. The timestamp when the replica was created. For any dataset's first replica, this matches the dataset's `creation_time`.",
     ).optional(),
     failoverReservationUri: z.string().describe(
-      'Output only. Failover reservation ID for the replica\'s region if this replica is used for DR. Fully-qualified format, e.g. "projects/some-project/locations/US/reservations/some-reservation" The location portion of the format is upper case if "US" or "EU", otherwise a lower case cloud region like "asia-northeast1".',
+      'Output only. The failover reservation resource name for the replica\'s region if this replica is used for disaster recovery (DR). Fully-qualified format, for example: "projects/{project}/locations/{location}/reservations/{reservation}". The location portion of the format is uppercase if "US" or "EU", otherwise a lowercase cloud region like "asia-northeast1".',
     ).optional(),
     id: z.string().describe(
-      "Required. The user-visible string identifier for this dataset replica. This is generally named after the region.",
+      "Required. The user-visible string identifier for this dataset replica. For example, `us-east4-replica`.",
     ).optional(),
     location: z.string().describe(
-      'Required. The logical bigquery region where this replica is located. This is upper case if "US" or "EU", otherwise a lower case cloud region like "asia-northeast1".',
+      'Required. The logical BigQuery region where this replica is located. This is uppercase if "US" or "EU", otherwise a lowercase cloud region like "asia-northeast1". For more information, see [Dataset locations](https://cloud.google.com/bigquery/docs/locations).',
     ).optional(),
     primaryAssignmentCompletionTime: z.string().describe(
-      "Output only. After a new primary assignment is made, this is the time that the dataset's data has been fully replicated to the replica, and after which the system will use current reads in the new primary replica.",
+      "Output only. After a new primary assignment is made, this is the time that the dataset's data has been fully replicated to the replica, and after which the system uses current reads in the new primary replica.",
     ).optional(),
     primaryAssignmentTime: z.string().describe(
-      "Output only. The time at which the replica was assigned primary. Only one replica will have this field populated at any point.",
+      "Output only. The time at which the replica was assigned primary. Only one replica has this field populated at any point.",
     ).optional(),
     replicaOptions: z.object({
       defaultKmsKeyName: z.string().describe(
-        "Optional. Default KMS encryption key name.",
+        "Optional. The default Cloud KMS encryption key resource name for the replica.",
       ).optional(),
     }).describe(
-      "Optional. Contains modify options on the replica such as set a kms key on the replica.",
+      "Optional. Contains modification options for the replica, such as setting a Cloud KMS key.",
     ).optional(),
     replicaState: z.enum([
       "REPLICA_STATE_UNSPECIFIED",
@@ -731,9 +730,8 @@ const InputsSchema = z.object({
       "ASSIGNED_PRIMARY",
       "PREVIOUSLY_ASSIGNED_PRIMARY",
       "BACKFILLING",
-    ]).describe(
-      "Output only. Gives an explicit indicator of the replica primary state.",
-    ).optional(),
+    ]).describe("Output only. The current replication state of the replica.")
+      .optional(),
   })).describe(
     "Optional. The list of replicas in a cross region replicated or disaster recovery dataset.",
   ).optional(),
@@ -780,7 +778,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud BigQuery Datasets. Registered at `@swamp/gcp/bigquery/datasets`. */
 export const model = {
   type: "@swamp/gcp/bigquery/datasets",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -961,6 +959,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

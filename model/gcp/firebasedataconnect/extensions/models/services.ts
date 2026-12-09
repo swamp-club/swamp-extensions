@@ -231,6 +231,7 @@ const GlobalArgsSchema = z.object({
         ).optional(),
       }).describe("HTTP GraphQL server webhook configurations.").optional(),
       postgresql: z.object({
+        alloydb: z.unknown().describe("AlloyDB configurations.").optional(),
         cloudSql: z.unknown().describe("Cloud SQL configurations.").optional(),
         database: z.unknown().describe(
           "Required. Name of the PostgreSQL database.",
@@ -377,6 +378,7 @@ const StateSchema = z.object({
             uri: z.unknown(),
           }).partial(),
           postgresql: z.object({
+            alloydb: z.unknown(),
             cloudSql: z.unknown(),
             database: z.unknown(),
             ephemeral: z.unknown(),
@@ -474,6 +476,7 @@ const InputsSchema = z.object({
         ).optional(),
       }).describe("HTTP GraphQL server webhook configurations.").optional(),
       postgresql: z.object({
+        alloydb: z.unknown().describe("AlloyDB configurations.").optional(),
         cloudSql: z.unknown().describe("Cloud SQL configurations.").optional(),
         database: z.unknown().describe(
           "Required. Name of the PostgreSQL database.",
@@ -594,7 +597,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase SQL Connect Services. Registered at `@swamp/gcp/firebasedataconnect/services`. */
 export const model = {
   type: "@swamp/gcp/firebasedataconnect/services",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -793,6 +796,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

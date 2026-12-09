@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/gcp/iam"
-version: "2026.11.27.1"
+version: "2026.12.09.1"
 license: "AGPL-3.0-or-later"
 description: "Google Cloud iam infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: workforcepools_providers
+  - Added: workforcepools_installedapps
 models:
   - oauthclients.ts
   - oauthclients_credentials.ts
@@ -21,6 +21,7 @@ models:
   - serviceaccounts.ts
   - serviceaccounts_keys.ts
   - workforcepools.ts
+  - workforcepools_installedapps.ts
   - workforcepools_providers.ts
   - workforcepools_providers_keys.ts
   - workforcepools_providers_scimtenants.ts

@@ -38,34 +38,116 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const CodeSecurityIntegrationVpcConfigurationSchema = z.object({
+  vpcId: z.string().regex(new RegExp("^vpc-([a-z0-9]{8}|[a-z0-9]{17})$")),
+  vpcEndpointId: z.string().regex(
+    new RegExp("^vpce-[0-9a-f]{8}([0-9a-f]{9})?$"),
+  ),
+  codeConnectionsHostArn: z.string().regex(
+    new RegExp(
+      "^arn:aws(-[\\w]+)*:(codestar-connections|codeconnections):.+:[0-9]{12}:host\\/.+$",
+    ),
+  ).optional(),
+  subnetIds: z.array(
+    z.string().regex(new RegExp("^subnet-([a-z0-9]{8}|[a-z0-9]{17})$")),
+  ).optional(),
+  securityGroups: z.array(
+    z.string().regex(new RegExp("^sg-([a-z0-9]{8}|[a-z0-9]{17})$")),
+  ).optional(),
+  tlsCertificate: z.string().min(1).max(16384).optional(),
+});
+
 const CreateGitLabSelfManagedIntegrationDetailSchema = z.object({
   instanceUrl: z.string().regex(
     new RegExp("^https://[-a-zA-Z0-9()@:%_+.~#?&//=]{1,1024}$"),
   ),
   accessToken: z.string(),
+  vpcConfiguration: CodeSecurityIntegrationVpcConfigurationSchema.optional(),
+});
+
+const CreateGitHubEnterpriseIntegrationDetailSchema = z.object({
+  instanceUrl: z.string().regex(
+    new RegExp("^https://[-a-zA-Z0-9()@:%_+.~#?&//=]{1,1024}$"),
+  ),
+  vpcConfiguration: CodeSecurityIntegrationVpcConfigurationSchema.optional(),
 });
 
 const UpdateGitLabSelfManagedIntegrationDetailSchema = z.object({
   authCode: z.string().min(1).max(1024),
+  stateToken: z.string().min(1).max(1024).regex(new RegExp("^[A-Za-z0-9_-]+$"))
+    .optional(),
 });
 
 const UpdateGitHubIntegrationDetailSchema = z.object({
   code: z.string().min(1).max(1024),
   installationId: z.string().min(1).max(1024),
+  stateToken: z.string().min(1).max(1024).regex(new RegExp("^[A-Za-z0-9_-]+$"))
+    .optional(),
 });
+
+const UpdateGitHubEnterpriseServerAppInstallationDetailSchema = z.object({
+  code: z.string().min(1).max(1024),
+  installationId: z.string().min(1).max(1024).regex(new RegExp("^[0-9]+$")),
+  stateToken: z.string().min(1).max(1024).regex(new RegExp("^[A-Za-z0-9_-]+$"))
+    .optional(),
+});
+
+const GitHubEnterpriseServerAppRegistrationDetailSchema = z.object({
+  manifestCode: z.string().min(1).max(1024).regex(
+    new RegExp("^[a-zA-Z0-9._~+/-]+$"),
+  ),
+});
+
+const UpdateGitHubEnterpriseServerIntegrationDetailSchema = z.object({
+  appInstallation: UpdateGitHubEnterpriseServerAppInstallationDetailSchema
+    .optional(),
+  appRegistration: GitHubEnterpriseServerAppRegistrationDetailSchema.optional(),
+});
+
+const CodeSecurityIntegrationVpcConfigurationStateSchema = z.object({
+  vpcId: z.string(),
+  vpcEndpointId: z.string(),
+  codeConnectionsHostArn: z.string(),
+  subnetIds: z.array(z.string()),
+  securityGroups: z.array(z.string()),
+  tlsCertificate: z.string(),
+}).partial();
 
 const CreateGitLabSelfManagedIntegrationDetailStateSchema = z.object({
   instanceUrl: z.string(),
   accessToken: z.string(),
+  vpcConfiguration: CodeSecurityIntegrationVpcConfigurationStateSchema,
+}).partial();
+
+const CreateGitHubEnterpriseIntegrationDetailStateSchema = z.object({
+  instanceUrl: z.string(),
+  vpcConfiguration: CodeSecurityIntegrationVpcConfigurationStateSchema,
 }).partial();
 
 const UpdateGitLabSelfManagedIntegrationDetailStateSchema = z.object({
   authCode: z.string(),
+  stateToken: z.string(),
 }).partial();
 
 const UpdateGitHubIntegrationDetailStateSchema = z.object({
   code: z.string(),
   installationId: z.string(),
+  stateToken: z.string(),
+}).partial();
+
+const UpdateGitHubEnterpriseServerAppInstallationDetailStateSchema = z.object({
+  code: z.string(),
+  installationId: z.string(),
+  stateToken: z.string(),
+}).partial();
+
+const GitHubEnterpriseServerAppRegistrationDetailStateSchema = z.object({
+  manifestCode: z.string(),
+}).partial();
+
+const UpdateGitHubEnterpriseServerIntegrationDetailStateSchema = z.object({
+  appInstallation: UpdateGitHubEnterpriseServerAppInstallationDetailStateSchema,
+  appRegistration: GitHubEnterpriseServerAppRegistrationDetailStateSchema,
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -86,15 +168,19 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   Name: z.string().min(1).max(60).regex(new RegExp("^[a-zA-Z0-9-_$:.]*$"))
     .describe("Code Security Integration name").optional(),
-  Type: z.enum(["GITLAB_SELF_MANAGED", "GITHUB"]).describe("Integration Type")
-    .optional(),
+  Type: z.enum(["GITLAB_SELF_MANAGED", "GITHUB", "GITHUB_ENTERPRISE_SERVER"])
+    .describe("Integration Type").optional(),
   CreateIntegrationDetails: z.object({
-    gitlabSelfManaged: CreateGitLabSelfManagedIntegrationDetailSchema,
+    gitlabSelfManaged: CreateGitLabSelfManagedIntegrationDetailSchema
+      .optional(),
+    githubEnterprise: CreateGitHubEnterpriseIntegrationDetailSchema.optional(),
   }).describe("Create Integration Details").optional(),
   UpdateIntegrationDetails: z.object({
     gitlabSelfManaged: UpdateGitLabSelfManagedIntegrationDetailSchema
       .optional(),
     github: UpdateGitHubIntegrationDetailSchema.optional(),
+    githubEnterpriseServer: UpdateGitHubEnterpriseServerIntegrationDetailSchema
+      .optional(),
   }).describe("Update Integration Details").optional(),
   Tags: z.record(z.string(), z.string().regex(new RegExp("^.{1,255}$")))
     .optional(),
@@ -105,10 +191,13 @@ const StateSchema = z.object({
   Type: z.string().optional(),
   CreateIntegrationDetails: z.object({
     gitlabSelfManaged: CreateGitLabSelfManagedIntegrationDetailStateSchema,
+    githubEnterprise: CreateGitHubEnterpriseIntegrationDetailStateSchema,
   }).partial().optional(),
   UpdateIntegrationDetails: z.object({
     gitlabSelfManaged: UpdateGitLabSelfManagedIntegrationDetailStateSchema,
     github: UpdateGitHubIntegrationDetailStateSchema,
+    githubEnterpriseServer:
+      UpdateGitHubEnterpriseServerIntegrationDetailStateSchema,
   }).partial().optional(),
   Status: z.string().optional(),
   StatusReason: z.string().optional(),
@@ -129,16 +218,19 @@ const InputsSchema = z.object({
   region: z.string().optional(),
   Name: z.string().min(1).max(60).regex(new RegExp("^[a-zA-Z0-9-_$:.]*$"))
     .describe("Code Security Integration name").optional(),
-  Type: z.enum(["GITLAB_SELF_MANAGED", "GITHUB"]).describe("Integration Type")
-    .optional(),
+  Type: z.enum(["GITLAB_SELF_MANAGED", "GITHUB", "GITHUB_ENTERPRISE_SERVER"])
+    .describe("Integration Type").optional(),
   CreateIntegrationDetails: z.object({
     gitlabSelfManaged: CreateGitLabSelfManagedIntegrationDetailSchema
       .optional(),
+    githubEnterprise: CreateGitHubEnterpriseIntegrationDetailSchema.optional(),
   }).describe("Create Integration Details").optional(),
   UpdateIntegrationDetails: z.object({
     gitlabSelfManaged: UpdateGitLabSelfManagedIntegrationDetailSchema
       .optional(),
     github: UpdateGitHubIntegrationDetailSchema.optional(),
+    githubEnterpriseServer: UpdateGitHubEnterpriseServerIntegrationDetailSchema
+      .optional(),
   }).describe("Update Integration Details").optional(),
   Tags: z.record(z.string(), z.string().regex(new RegExp("^.{1,255}$")))
     .optional(),
@@ -163,7 +255,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for InspectorV2 CodeSecurityIntegration. Registered at `@swamp/aws/inspectorv2/code-security-integration`. */
 export const model = {
   type: "@swamp/aws/inspectorv2/code-security-integration",
-  version: "2026.11.08.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -232,6 +324,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

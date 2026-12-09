@@ -88,7 +88,7 @@ const GlobalArgsSchema = z.object({
     "json",
     "jsonc",
   ]).describe(
-    "The data type of the parameter, such as text or aws:ec2:image. The default is text.",
+    "The data type of the parameter, such as text, aws:ec2:image, or json. The default is text. For the list of data types, see the DataType parameter of PutParameter.",
   ).optional(),
   Name: z.string().describe(
     "The name of the parameter. The reported maximum length of 2048 characters for a parameter name includes 1037 characters that are reserved for internal use by SYS. The maximum length for a parameter name that you specify is 1011 characters. This count of 1011 characters includes the characters in the ARN that precede the name you specify. This ARN length will vary depending on your partition and Region. For example, the following 45 characters count toward the 1011 character maximum for a parameter created in the US East (Ohio) Region: arn:aws:ssm:us-east-2:111122223333:parameter/.",
@@ -152,7 +152,7 @@ const InputsSchema = z.object({
     "json",
     "jsonc",
   ]).describe(
-    "The data type of the parameter, such as text or aws:ec2:image. The default is text.",
+    "The data type of the parameter, such as text, aws:ec2:image, or json. The default is text. For the list of data types, see the DataType parameter of PutParameter.",
   ).optional(),
   Name: z.string().describe(
     "The name of the parameter. The reported maximum length of 2048 characters for a parameter name includes 1037 characters that are reserved for internal use by SYS. The maximum length for a parameter name that you specify is 1011 characters. This count of 1011 characters includes the characters in the ARN that precede the name you specify. This ARN length will vary depending on your partition and Region. For example, the following 45 characters count toward the 1011 character maximum for a parameter created in the US East (Ohio) Region: arn:aws:ssm:us-east-2:111122223333:parameter/.",
@@ -178,7 +178,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SSM Parameter. Registered at `@swamp/aws/ssm/parameter`. */
 export const model = {
   type: "@swamp/aws/ssm/parameter",
-  version: "2026.12.08.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -257,6 +257,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

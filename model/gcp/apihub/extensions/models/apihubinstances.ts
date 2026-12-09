@@ -135,10 +135,10 @@ const GlobalArgsSchema = z.object({
   config: z.object({
     agentRegistrySyncConfig: z.object({
       disabled: z.boolean().describe(
-        "Optional. If true, the MCP data sync to the Agent Registry will be disabled. The default value is false.",
+        "Optional. If true, agents and MCP servers in the API Hub instance do not sync to the Agent Registry. The default value is false.",
       ).optional(),
     }).describe(
-      "Optional. The configuration for syncing MCP data in the API Hub instance to the Agent Registry.",
+      "Optional. The configuration for syncing agents and MCP servers in the API Hub instance to the Agent Registry. The update mask path `config.agent_registry_sync_config` changes `disabled` only.",
     ).optional(),
     cmekKeyName: z.string().describe(
       "Optional. The Customer Managed Encryption Key (CMEK) used for data encryption. The CMEK name should follow the format of `projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)/cryptoKeys/([^/]+)`, where the location must match the instance location. If the CMEK is not provided, a GMEK will be created for the instance.",
@@ -202,10 +202,10 @@ const InputsSchema = z.object({
   config: z.object({
     agentRegistrySyncConfig: z.object({
       disabled: z.boolean().describe(
-        "Optional. If true, the MCP data sync to the Agent Registry will be disabled. The default value is false.",
+        "Optional. If true, agents and MCP servers in the API Hub instance do not sync to the Agent Registry. The default value is false.",
       ).optional(),
     }).describe(
-      "Optional. The configuration for syncing MCP data in the API Hub instance to the Agent Registry.",
+      "Optional. The configuration for syncing agents and MCP servers in the API Hub instance to the Agent Registry. The update mask path `config.agent_registry_sync_config` changes `disabled` only.",
     ).optional(),
     cmekKeyName: z.string().describe(
       "Optional. The Customer Managed Encryption Key (CMEK) used for data encryption. The CMEK name should follow the format of `projects/([^/]+)/locations/([^/]+)/keyRings/([^/]+)/cryptoKeys/([^/]+)`, where the location must match the instance location. If the CMEK is not provided, a GMEK will be created for the instance.",
@@ -264,7 +264,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud API hub ApiHubInstances. Registered at `@swamp/gcp/apihub/apihubinstances`. */
 export const model = {
   type: "@swamp/gcp/apihub/apihubinstances",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -413,6 +413,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

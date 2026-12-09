@@ -91,7 +91,9 @@ const SecretsManagerCertificateConfigurationSchema = z.object({
 
 const CustomJWTAuthorizerConfigurationSchema = z.object({
   DiscoveryUrl: z.string().regex(
-    new RegExp("^.+/\\.well-known/openid-configuration$"),
+    new RegExp(
+      "^[^\\s?#]+/\\.well-known/(openid-configuration|oauth-authorization-server)(/[^\\s?#]+)?$",
+    ),
   ),
   AllowedAudience: z.array(z.string()).optional(),
   AllowedClients: z.array(z.string()).optional(),
@@ -347,6 +349,11 @@ const GlobalArgsSchema = z.object({
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string().min(1).max(1024),
   }).optional(),
+  WorkloadIdentityTemplateArn: z.string().min(1).max(1011).regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+    ),
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -388,6 +395,7 @@ const StateSchema = z.object({
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string(),
   }).partial().optional(),
+  WorkloadIdentityTemplateArn: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -452,6 +460,11 @@ const InputsSchema = z.object({
   WorkloadIdentityDetails: z.object({
     WorkloadIdentityArn: z.string().min(1).max(1024).optional(),
   }).optional(),
+  WorkloadIdentityTemplateArn: z.string().min(1).max(1011).regex(
+    new RegExp(
+      "^arn:aws(-[^:]+)?:iam::([0-9]{12}|o-[a-z0-9]{10,32}):workload-identity-template/[a-zA-Z0-9_+=,.@/-]+$",
+    ),
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -473,7 +486,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore Gateway. Registered at `@swamp/aws/bedrockagentcore/gateway`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/gateway",
-  version: "2026.11.22.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -608,6 +621,11 @@ export const model = {
     {
       toVersion: "2026.11.22.1",
       description: "Added: DomainOverride",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
+      description: "Added: WorkloadIdentityTemplateArn",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

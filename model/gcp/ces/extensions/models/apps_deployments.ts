@@ -190,6 +190,35 @@ const GlobalArgsSchema = z.object({
     disableDtmf: z.boolean().describe(
       "Optional. Whether to disable DTMF (dual-tone multi-frequency).",
     ).optional(),
+    googleTelephonyConfig: z.object({
+      countryCode: z.number().int().describe(
+        "Optional. The ITU country calling code for PSTN phone numbers (e.g. `1` for US). Defaults to `1` if unset.",
+      ).optional(),
+      phoneNumber: z.object({
+        conversationProfile: z.string().describe(
+          "Output only. The Dialogflow ConversationProfile resource name linked to the provisioned phone number. Format: `projects/{project}/locations/{location}/conversationProfiles/{conversation_profile}`.",
+        ).optional(),
+        name: z.string().describe(
+          "Output only. The Dialogflow PhoneNumber resource name. Format: `projects/{project}/locations/{location}/phoneNumbers/{phone_number}`.",
+        ).optional(),
+        phoneNumber: z.string().describe(
+          "Output only. The provisioned phone number in E.164 format.",
+        ).optional(),
+      }).describe(
+        "Output only. The provisioned Dialogflow phone number details.",
+      ).optional(),
+      phoneNumberType: z.enum([
+        "PHONE_NUMBER_TYPE_UNSPECIFIED",
+        "PSTN",
+        "VIRTUAL",
+      ]).describe("Required. The type of phone number to provision.")
+        .optional(),
+      region: z.string().describe(
+        "Optional. The GCP region to provision the telephony resources in (e.g. `europe-west1`). Defaults to the deployment's location if unset.",
+      ).optional(),
+    }).describe(
+      "Optional. Configuration specific to Google Telephony Platform deployments.",
+    ).optional(),
     instagramConfig: z.object({
       description: z.string().describe(
         "Output only. The description of the Meta business page or profile.",
@@ -374,6 +403,16 @@ const StateSchema = z.object({
     channelType: z.string(),
     disableBargeInControl: z.boolean(),
     disableDtmf: z.boolean(),
+    googleTelephonyConfig: z.object({
+      countryCode: z.number(),
+      phoneNumber: z.object({
+        conversationProfile: z.string(),
+        name: z.string(),
+        phoneNumber: z.string(),
+      }).partial(),
+      phoneNumberType: z.string(),
+      region: z.string(),
+    }).partial(),
     instagramConfig: z.object({
       description: z.string(),
       displayName: z.string(),
@@ -480,6 +519,35 @@ const InputsSchema = z.object({
     ).optional(),
     disableDtmf: z.boolean().describe(
       "Optional. Whether to disable DTMF (dual-tone multi-frequency).",
+    ).optional(),
+    googleTelephonyConfig: z.object({
+      countryCode: z.number().int().describe(
+        "Optional. The ITU country calling code for PSTN phone numbers (e.g. `1` for US). Defaults to `1` if unset.",
+      ).optional(),
+      phoneNumber: z.object({
+        conversationProfile: z.string().describe(
+          "Output only. The Dialogflow ConversationProfile resource name linked to the provisioned phone number. Format: `projects/{project}/locations/{location}/conversationProfiles/{conversation_profile}`.",
+        ).optional(),
+        name: z.string().describe(
+          "Output only. The Dialogflow PhoneNumber resource name. Format: `projects/{project}/locations/{location}/phoneNumbers/{phone_number}`.",
+        ).optional(),
+        phoneNumber: z.string().describe(
+          "Output only. The provisioned phone number in E.164 format.",
+        ).optional(),
+      }).describe(
+        "Output only. The provisioned Dialogflow phone number details.",
+      ).optional(),
+      phoneNumberType: z.enum([
+        "PHONE_NUMBER_TYPE_UNSPECIFIED",
+        "PSTN",
+        "VIRTUAL",
+      ]).describe("Required. The type of phone number to provision.")
+        .optional(),
+      region: z.string().describe(
+        "Optional. The GCP region to provision the telephony resources in (e.g. `europe-west1`). Defaults to the deployment's location if unset.",
+      ).optional(),
+    }).describe(
+      "Optional. Configuration specific to Google Telephony Platform deployments.",
     ).optional(),
     instagramConfig: z.object({
       description: z.string().describe(
@@ -682,7 +750,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Gemini Enterprise for Customer Experience Apps.Deployments. Registered at `@swamp/gcp/ces/apps-deployments`. */
 export const model = {
   type: "@swamp/gcp/ces/apps-deployments",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -858,6 +926,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

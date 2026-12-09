@@ -94,6 +94,7 @@ const ResourceSchema = z.object({
   auto_scale: z.boolean().optional(),
   min_nodes: z.number().optional(),
   max_nodes: z.number().optional(),
+  spot_reclaimed_at: z.string().optional(),
   nodes: z.array(z.object({
     id: z.string().optional(),
     name: z.string().optional(),
@@ -134,7 +135,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean kubernetes cluster node pool. Registered at `@swamp/digitalocean/kubernetes-cluster-node-pool`. */
 export const model = {
   type: "@swamp/digitalocean/kubernetes-cluster-node-pool",
-  version: "2026.10.23.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -173,6 +174,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

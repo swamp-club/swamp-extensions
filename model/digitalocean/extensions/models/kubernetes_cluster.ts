@@ -193,6 +193,7 @@ const GlobalArgsSchema = z.object({
     auto_scale: z.boolean().optional(),
     min_nodes: z.number().int().optional(),
     max_nodes: z.number().int().optional(),
+    spot_reclaimed_at: z.string().optional(),
     nodes: z.array(z.object({
       id: z.string().optional(),
       name: z.string().optional(),
@@ -214,6 +215,10 @@ const GlobalArgsSchema = z.object({
   isolated_workers: z.boolean().describe(
     "A boolean value indicating whether worker nodes in the cluster are not assigned public IP addresses. When omitted on create, the default value is false. When enabled, a NAT gateway must exist in the VPC where the cluster is created.",
   ).optional(),
+  max_pods_per_node: z.union([z.literal(110), z.literal(220), z.literal(450)])
+    .describe(
+      "The maximum number of pods that can run on each worker node in the cluster. When omitted on create, the default value is 110. This can only be set at creation time. Supported on Kubernetes 1.34.12-do.3 and later, 1.35.9-do.3 and later, 1.36.5-do.3 and later, and 1.37.0-do.3 and later.",
+    ).optional(),
   insights: z.object({
     logs: z.boolean().optional(),
   }).describe(
@@ -251,6 +256,7 @@ const ResourceSchema = z.object({
     auto_scale: z.boolean().optional(),
     min_nodes: z.number().optional(),
     max_nodes: z.number().optional(),
+    spot_reclaimed_at: z.string().optional(),
     nodes: z.array(z.object({
       id: z.string().optional(),
       name: z.string().optional(),
@@ -270,6 +276,7 @@ const ResourceSchema = z.object({
   }).nullable().optional(),
   auto_upgrade: z.boolean().optional(),
   isolated_workers: z.boolean().optional(),
+  max_pods_per_node: z.number().optional(),
   gpu_operator_ready: z.boolean().optional(),
   status: z.object({
     state: z.string().optional(),
@@ -435,6 +442,7 @@ const InputsSchema = z.object({
     auto_scale: z.boolean().optional(),
     min_nodes: z.number().int().optional(),
     max_nodes: z.number().int().optional(),
+    spot_reclaimed_at: z.string().optional(),
     nodes: z.array(z.object({
       id: z.string().optional(),
       name: z.string().optional(),
@@ -452,6 +460,8 @@ const InputsSchema = z.object({
     ]).optional(),
   })).optional(),
   isolated_workers: z.boolean().optional(),
+  max_pods_per_node: z.union([z.literal(110), z.literal(220), z.literal(450)])
+    .optional(),
   insights: z.object({
     logs: z.boolean().optional(),
   }).optional(),
@@ -461,7 +471,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean kubernetes cluster. Registered at `@swamp/digitalocean/kubernetes-cluster`. */
 export const model = {
   type: "@swamp/digitalocean/kubernetes-cluster",
-  version: "2026.11.05.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -583,6 +593,11 @@ export const model = {
       description: "Added: insights",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.09.1",
+      description: "Added: max_pods_per_node",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -655,6 +670,9 @@ export const model = {
         if (g.auto_upgrade !== undefined) body.auto_upgrade = g.auto_upgrade;
         if (g.isolated_workers !== undefined) {
           body.isolated_workers = g.isolated_workers;
+        }
+        if (g.max_pods_per_node !== undefined) {
+          body.max_pods_per_node = g.max_pods_per_node;
         }
         if (g.gpu_operator_ready !== undefined) {
           body.gpu_operator_ready = g.gpu_operator_ready;

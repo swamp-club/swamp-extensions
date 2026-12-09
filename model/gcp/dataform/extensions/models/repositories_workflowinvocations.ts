@@ -148,6 +148,13 @@ const GlobalArgsSchema = z.object({
     concurrentActionsLimit: z.number().int().describe(
       "Optional. Maximum number of actions that can be executed concurrently.",
     ).optional(),
+    effectiveLineageEmissionMode: z.enum([
+      "LINEAGE_EMISSION_MODE_UNSPECIFIED",
+      "ENABLED",
+      "DISABLED",
+    ]).describe(
+      "Output only. Indicates whether OpenLineage events are emitted for actions in this workflow invocation. Reflects the resolved emission state (from `workflow_settings.yaml` and `lineage_emission_mode`).",
+    ).optional(),
     endUserAuthConfig: z.object({
       oauthConfig: z.object({
         additionalOauthScopes: z.array(z.string()).describe(
@@ -187,6 +194,13 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     })).describe("Optional. The set of action identifiers to include.")
       .optional(),
+    lineageEmissionMode: z.enum([
+      "LINEAGE_EMISSION_MODE_UNSPECIFIED",
+      "ENABLED",
+      "DISABLED",
+    ]).describe(
+      "Optional. Override for OpenLineage emission (set on an invocation or a WorkflowConfig).",
+    ).optional(),
     queryPriority: z.enum([
       "QUERY_PRIORITY_UNSPECIFIED",
       "INTERACTIVE",
@@ -225,6 +239,7 @@ const StateSchema = z.object({
   internalMetadata: z.string().optional(),
   invocationConfig: z.object({
     concurrentActionsLimit: z.number(),
+    effectiveLineageEmissionMode: z.string(),
     endUserAuthConfig: z.object({
       oauthConfig: z.object({
         additionalOauthScopes: z.array(z.string()),
@@ -241,6 +256,7 @@ const StateSchema = z.object({
         schema: z.string(),
       }).partial(),
     ),
+    lineageEmissionMode: z.string(),
     queryPriority: z.string(),
     serviceAccount: z.string(),
     transitiveDependenciesIncluded: z.boolean(),
@@ -280,6 +296,13 @@ const InputsSchema = z.object({
     concurrentActionsLimit: z.number().int().describe(
       "Optional. Maximum number of actions that can be executed concurrently.",
     ).optional(),
+    effectiveLineageEmissionMode: z.enum([
+      "LINEAGE_EMISSION_MODE_UNSPECIFIED",
+      "ENABLED",
+      "DISABLED",
+    ]).describe(
+      "Output only. Indicates whether OpenLineage events are emitted for actions in this workflow invocation. Reflects the resolved emission state (from `workflow_settings.yaml` and `lineage_emission_mode`).",
+    ).optional(),
     endUserAuthConfig: z.object({
       oauthConfig: z.object({
         additionalOauthScopes: z.array(z.string()).describe(
@@ -319,6 +342,13 @@ const InputsSchema = z.object({
       ).optional(),
     })).describe("Optional. The set of action identifiers to include.")
       .optional(),
+    lineageEmissionMode: z.enum([
+      "LINEAGE_EMISSION_MODE_UNSPECIFIED",
+      "ENABLED",
+      "DISABLED",
+    ]).describe(
+      "Optional. Override for OpenLineage emission (set on an invocation or a WorkflowConfig).",
+    ).optional(),
     queryPriority: z.enum([
       "QUERY_PRIORITY_UNSPECIFIED",
       "INTERACTIVE",
@@ -375,7 +405,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataform Repositories.WorkflowInvocations. Registered at `@swamp/gcp/dataform/repositories-workflowinvocations`. */
 export const model = {
   type: "@swamp/gcp/dataform/repositories-workflowinvocations",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -548,6 +578,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

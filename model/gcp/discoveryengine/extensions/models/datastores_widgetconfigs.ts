@@ -614,7 +614,7 @@ const GlobalArgsSchema = z.object({
     ]).describe("Describes widget (or web app) interaction type").optional(),
     modelConfigInfo: z.object({
       autoModelId: z.string().describe(
-        'Output only. The `model_id` a client must send when the end-user picks the "Auto" entry (the empty `model_id`). Populated only for surfaces known to have no true "Auto" mode, where leaving the model unset would fall back to a platform default rather than a backend-chosen model. Empty on every other surface, where "Auto" is resolved server-side, and when none of the surface\'s ranked models is available. When set, it is always one of the non-empty `model_id`s present in `resolved_models`.',
+        'Output only. The `model_id` a client must send when the end-user picks the "Auto" entry (the empty `model_id`). Populated only for surfaces known to have no true "Auto" mode, where leaving the model unset would fall back to a platform default rather than a backend-chosen model. Empty on every other surface, where "Auto" is resolved server-side, and when none of the surface\'s ranked models is eligible. When set, it is always one of the non-empty `model_id`s present in `resolved_models`.',
       ).optional(),
       defaultModelId: z.string().describe(
         "Output only. The `model_id` of the model that should be selected by default in the model selector when the end-user has not made an explicit choice. The value is always one of the `model_id`s present in `resolved_models`.",
@@ -641,6 +641,9 @@ const GlobalArgsSchema = z.object({
         ).optional(),
         displayName: z.string().describe(
           "Output only. Localized display name of the model (e.g. `Gemini 3.1 Pro`). Localized server-side based on the LookupWidgetConfigRequest.language_code and LookupWidgetConfigRequest.region_code of the request.",
+        ).optional(),
+        effortLevel: z.string().describe(
+          "Output only. The effort level to run Sobi tasks on this model at (e.g. `high`). Empty means the backend names none. Valid values are those of `TaskSpec.ModelConfig.effort_level` in the Sobi TaskService API.",
         ).optional(),
         family: z.string().describe(
           "Output only. Groups models that render together in the selector. Models sharing a value form one group; empty means the model belongs to no group. Compared for equality only -- never parsed, and never shown to a user, so it is not localized.",
@@ -677,6 +680,9 @@ const GlobalArgsSchema = z.object({
           displayName: z.unknown().describe(
             "Output only. Localized display name of the model (e.g. `Gemini 3.1 Pro`). Localized server-side based on the LookupWidgetConfigRequest.language_code and LookupWidgetConfigRequest.region_code of the request.",
           ).optional(),
+          effortLevel: z.unknown().describe(
+            "Output only. The effort level to run Sobi tasks on this model at (e.g. `high`). Empty means the backend names none. Valid values are those of `TaskSpec.ModelConfig.effort_level` in the Sobi TaskService API.",
+          ).optional(),
           family: z.unknown().describe(
             "Output only. Groups models that render together in the selector. Models sharing a value form one group; empty means the model belongs to no group. Compared for equality only -- never parsed, and never shown to a user, so it is not localized.",
           ).optional(),
@@ -699,16 +705,16 @@ const GlobalArgsSchema = z.object({
             "Output only. Whether this model should be promoted in the GE chat homepage banner.",
           ).optional(),
         }).describe(
-          "Output only. Display metadata and virtual identifier of the model (e.g. `gemini-flash-next`, `gemini-pro-next`).",
+          'Output only. Display metadata and virtual identifier of the model (e.g. `gemini-flash-next`, `gemini-pro-next`, or empty string for "Auto"). `effort_level` is the one this virtual entry names for `target_model_id`, independent of that model\'s own entry in `resolved_models`.',
         ).optional(),
         sobiModelSelectionMode: z.string().describe(
-          "Output only. The `ModelSelectionMode` enum value name to pass on Sobi Task API requests when this virtual entry is selected (e.g. `GEMINI_FLASH_NEXT`, `GEMINI_PRO_NEXT`). Valid values are the enum value names of `TaskSpec.ModelConfig.ModelSelectionMode` in the Sobi TaskService API. Clients should ignore virtual models whose `sobi_model_selection_mode` is unrecognized.",
+          "Output only. The `ModelSelectionMode` enum value name to pass through on Sobi TaskService requests when this virtual entry is selected (e.g. `AUTO`, `GEMINI_FLASH_NEXT`, `GEMINI_PRO_NEXT`). May be empty when no specific selection mode applies. Valid values are the enum value names of `TaskSpec.ModelConfig.ModelSelectionMode` in the Sobi TaskService API.",
         ).optional(),
         targetModelId: z.string().describe(
-          "Output only. The concrete `model_id` from `resolved_models` that the client sends as the task's model when this virtual entry is selected.",
+          "Output only. The concrete `model_id` that the client sends as the task's model when this virtual entry is selected. Always matches one of the non-empty `model_id`s present in `resolved_models`.",
         ).optional(),
       })).describe(
-        "Output only. Virtual models available in the selector, in display order. Kept separate from `resolved_models` for backward compatibility with clients that only send concrete model ids. Populated only on Sobi surfaces when a virtual model entry is offered and resolves to a concrete `model_id` present in `resolved_models`.",
+        "Output only. Virtual models available in the selector, in display order. Kept separate from `resolved_models` for backward compatibility with clients that only send concrete model ids. Populated only on Sobi surfaces when a virtual model entry is offered and resolves to an eligible concrete `model_id`.",
       ).optional(),
     }).describe(
       "Output only. The resolved, server-side view of model selector configuration. Holds both the ordered list of models that should appear in the model selector dropdown and the model that should be selected by default. Clients should render this directly without applying their own filtering, ordering, or localization. The legacy `model_configs` map above is retained for backward compatibility with clients that have not yet migrated to consuming this field.",
@@ -987,6 +993,7 @@ const StateSchema = z.object({
           }).partial(),
           description: z.string(),
           displayName: z.string(),
+          effortLevel: z.string(),
           family: z.string(),
           icon: z.string(),
           iconUrl: z.string(),
@@ -1002,6 +1009,7 @@ const StateSchema = z.object({
             adminView: z.unknown(),
             description: z.unknown(),
             displayName: z.unknown(),
+            effortLevel: z.unknown(),
             family: z.unknown(),
             icon: z.unknown(),
             iconUrl: z.unknown(),
@@ -1547,7 +1555,7 @@ const InputsSchema = z.object({
     ]).describe("Describes widget (or web app) interaction type").optional(),
     modelConfigInfo: z.object({
       autoModelId: z.string().describe(
-        'Output only. The `model_id` a client must send when the end-user picks the "Auto" entry (the empty `model_id`). Populated only for surfaces known to have no true "Auto" mode, where leaving the model unset would fall back to a platform default rather than a backend-chosen model. Empty on every other surface, where "Auto" is resolved server-side, and when none of the surface\'s ranked models is available. When set, it is always one of the non-empty `model_id`s present in `resolved_models`.',
+        'Output only. The `model_id` a client must send when the end-user picks the "Auto" entry (the empty `model_id`). Populated only for surfaces known to have no true "Auto" mode, where leaving the model unset would fall back to a platform default rather than a backend-chosen model. Empty on every other surface, where "Auto" is resolved server-side, and when none of the surface\'s ranked models is eligible. When set, it is always one of the non-empty `model_id`s present in `resolved_models`.',
       ).optional(),
       defaultModelId: z.string().describe(
         "Output only. The `model_id` of the model that should be selected by default in the model selector when the end-user has not made an explicit choice. The value is always one of the `model_id`s present in `resolved_models`.",
@@ -1574,6 +1582,9 @@ const InputsSchema = z.object({
         ).optional(),
         displayName: z.string().describe(
           "Output only. Localized display name of the model (e.g. `Gemini 3.1 Pro`). Localized server-side based on the LookupWidgetConfigRequest.language_code and LookupWidgetConfigRequest.region_code of the request.",
+        ).optional(),
+        effortLevel: z.string().describe(
+          "Output only. The effort level to run Sobi tasks on this model at (e.g. `high`). Empty means the backend names none. Valid values are those of `TaskSpec.ModelConfig.effort_level` in the Sobi TaskService API.",
         ).optional(),
         family: z.string().describe(
           "Output only. Groups models that render together in the selector. Models sharing a value form one group; empty means the model belongs to no group. Compared for equality only -- never parsed, and never shown to a user, so it is not localized.",
@@ -1610,6 +1621,9 @@ const InputsSchema = z.object({
           displayName: z.unknown().describe(
             "Output only. Localized display name of the model (e.g. `Gemini 3.1 Pro`). Localized server-side based on the LookupWidgetConfigRequest.language_code and LookupWidgetConfigRequest.region_code of the request.",
           ).optional(),
+          effortLevel: z.unknown().describe(
+            "Output only. The effort level to run Sobi tasks on this model at (e.g. `high`). Empty means the backend names none. Valid values are those of `TaskSpec.ModelConfig.effort_level` in the Sobi TaskService API.",
+          ).optional(),
           family: z.unknown().describe(
             "Output only. Groups models that render together in the selector. Models sharing a value form one group; empty means the model belongs to no group. Compared for equality only -- never parsed, and never shown to a user, so it is not localized.",
           ).optional(),
@@ -1632,16 +1646,16 @@ const InputsSchema = z.object({
             "Output only. Whether this model should be promoted in the GE chat homepage banner.",
           ).optional(),
         }).describe(
-          "Output only. Display metadata and virtual identifier of the model (e.g. `gemini-flash-next`, `gemini-pro-next`).",
+          'Output only. Display metadata and virtual identifier of the model (e.g. `gemini-flash-next`, `gemini-pro-next`, or empty string for "Auto"). `effort_level` is the one this virtual entry names for `target_model_id`, independent of that model\'s own entry in `resolved_models`.',
         ).optional(),
         sobiModelSelectionMode: z.string().describe(
-          "Output only. The `ModelSelectionMode` enum value name to pass on Sobi Task API requests when this virtual entry is selected (e.g. `GEMINI_FLASH_NEXT`, `GEMINI_PRO_NEXT`). Valid values are the enum value names of `TaskSpec.ModelConfig.ModelSelectionMode` in the Sobi TaskService API. Clients should ignore virtual models whose `sobi_model_selection_mode` is unrecognized.",
+          "Output only. The `ModelSelectionMode` enum value name to pass through on Sobi TaskService requests when this virtual entry is selected (e.g. `AUTO`, `GEMINI_FLASH_NEXT`, `GEMINI_PRO_NEXT`). May be empty when no specific selection mode applies. Valid values are the enum value names of `TaskSpec.ModelConfig.ModelSelectionMode` in the Sobi TaskService API.",
         ).optional(),
         targetModelId: z.string().describe(
-          "Output only. The concrete `model_id` from `resolved_models` that the client sends as the task's model when this virtual entry is selected.",
+          "Output only. The concrete `model_id` that the client sends as the task's model when this virtual entry is selected. Always matches one of the non-empty `model_id`s present in `resolved_models`.",
         ).optional(),
       })).describe(
-        "Output only. Virtual models available in the selector, in display order. Kept separate from `resolved_models` for backward compatibility with clients that only send concrete model ids. Populated only on Sobi surfaces when a virtual model entry is offered and resolves to a concrete `model_id` present in `resolved_models`.",
+        "Output only. Virtual models available in the selector, in display order. Kept separate from `resolved_models` for backward compatibility with clients that only send concrete model ids. Populated only on Sobi surfaces when a virtual model entry is offered and resolves to an eligible concrete `model_id`.",
       ).optional(),
     }).describe(
       "Output only. The resolved, server-side view of model selector configuration. Holds both the ordered list of models that should appear in the model selector dropdown and the model that should be selected by default. Clients should render this directly without applying their own filtering, ordering, or localization. The legacy `model_configs` map above is retained for backward compatibility with clients that have not yet migrated to consuming this field.",
@@ -1712,7 +1726,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Discovery Engine DataStores.WidgetConfigs. Registered at `@swamp/gcp/discoveryengine/datastores-widgetconfigs`. */
 export const model = {
   type: "@swamp/gcp/discoveryengine/datastores-widgetconfigs",
-  version: "2026.12.08.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2021,6 +2035,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

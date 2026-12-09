@@ -64,12 +64,53 @@ const MapFilterSchema = z.object({
   Value: z.string().min(0).max(256).optional(),
 });
 
+const PurlQualifierFilterSchema = z.object({
+  Comparison: z.enum(["EQUALS"]),
+  Key: z.enum([
+    "arch",
+    "collector",
+    "dev_dependency",
+    "distro",
+    "epoch",
+    "go_toolchain",
+    "hardened",
+    "private",
+    "rust_toolchain",
+    "scope",
+    "skip_chromium_download",
+    "source",
+    "stream",
+    "transitive_dependency",
+    "unresolved",
+    "vendor",
+  ]),
+  Value: z.string().min(0).max(256).optional(),
+});
+
+const RuntimeReachabilityFilterSchema = z.object({
+  Comparison: z.enum(["EQUALS", "NOT_EQUALS"]),
+  Value: z.enum(["REACHABLE", "NOT_REACHABLE", "UNKNOWN"]),
+});
+
+const RuntimeReachabilityReasonFilterSchema = z.object({
+  Comparison: z.enum(["EQUALS", "NOT_EQUALS"]),
+  Value: z.enum([
+    "PACKAGE_IN_DOCKERFILE_WORKLOAD_PATH",
+    "PACKAGE_NOT_IN_DOCKERFILE_WORKLOAD_PATH",
+    "PROCESS_OBSERVED_IN_EC2_RUNTIME",
+    "PROCESS_NOT_OBSERVED_IN_EC2_RUNTIME",
+  ]),
+});
+
 const PackageFilterSchema = z.object({
   Architecture: StringFilterSchema.optional(),
   Epoch: NumberFilterSchema.optional(),
   FilePath: StringFilterSchema.optional(),
   Name: StringFilterSchema.optional(),
+  PurlQualifier: PurlQualifierFilterSchema.optional(),
   Release: StringFilterSchema.optional(),
+  RuntimeReachability: RuntimeReachabilityFilterSchema.optional(),
+  RuntimeReachabilityReason: RuntimeReachabilityReasonFilterSchema.optional(),
   SourceLambdaLayerArn: StringFilterSchema.optional(),
   SourceLayerHash: StringFilterSchema.optional(),
   Version: StringFilterSchema.optional(),
@@ -101,12 +142,31 @@ const MapFilterStateSchema = z.object({
   Value: z.string(),
 }).partial();
 
+const PurlQualifierFilterStateSchema = z.object({
+  Comparison: z.string(),
+  Key: z.string(),
+  Value: z.string(),
+}).partial();
+
+const RuntimeReachabilityFilterStateSchema = z.object({
+  Comparison: z.string(),
+  Value: z.string(),
+}).partial();
+
+const RuntimeReachabilityReasonFilterStateSchema = z.object({
+  Comparison: z.string(),
+  Value: z.string(),
+}).partial();
+
 const PackageFilterStateSchema = z.object({
   Architecture: StringFilterStateSchema,
   Epoch: NumberFilterStateSchema,
   FilePath: StringFilterStateSchema,
   Name: StringFilterStateSchema,
+  PurlQualifier: PurlQualifierFilterStateSchema,
   Release: StringFilterStateSchema,
+  RuntimeReachability: RuntimeReachabilityFilterStateSchema,
+  RuntimeReachabilityReason: RuntimeReachabilityReasonFilterStateSchema,
   SourceLambdaLayerArn: StringFilterStateSchema,
   SourceLayerHash: StringFilterStateSchema,
   Version: StringFilterStateSchema,
@@ -318,7 +378,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for InspectorV2 Filter. Registered at `@swamp/aws/inspectorv2/filter`. */
 export const model = {
   type: "@swamp/aws/inspectorv2/filter",
-  version: "2026.11.08.2",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -392,6 +452,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

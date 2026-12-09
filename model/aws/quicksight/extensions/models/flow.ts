@@ -43,6 +43,11 @@ const PermissionSchema = z.object({
   Principal: z.string().min(1).max(256),
 });
 
+const FlowTagSchema = z.object({
+  Key: z.string().min(1).max(128).describe("The key name of the tag."),
+  Value: z.string().min(0).max(256).describe("The value for the tag."),
+});
+
 const PermissionStateSchema = z.object({
   Actions: z.array(z.string()),
   Principal: z.string(),
@@ -51,6 +56,11 @@ const PermissionStateSchema = z.object({
 const StepAliasMappingStateSchema = z.object({
   StepId: z.string(),
   StepAlias: z.string(),
+}).partial();
+
+const FlowTagStateSchema = z.object({
+  Key: z.string(),
+  Value: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -78,6 +88,9 @@ const GlobalArgsSchema = z.object({
   Name: z.string().min(1).max(128).regex(new RegExp('^(?!\\s+$)[^{}"\\\\<>]*$'))
     .optional(),
   Permissions: z.array(PermissionSchema).optional(),
+  Tags: z.array(FlowTagSchema).describe(
+    "A list of key-value pairs to associate with the flow resource.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -92,6 +105,7 @@ const StateSchema = z.object({
   Permissions: z.array(PermissionStateSchema).optional(),
   PublishState: z.string().optional(),
   StepAliases: z.array(StepAliasMappingStateSchema).optional(),
+  Tags: z.array(FlowTagStateSchema).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -111,6 +125,9 @@ const InputsSchema = z.object({
   Name: z.string().min(1).max(128).regex(new RegExp('^(?!\\s+$)[^{}"\\\\<>]*$'))
     .optional(),
   Permissions: z.array(PermissionSchema).optional(),
+  Tags: z.array(FlowTagSchema).describe(
+    "A list of key-value pairs to associate with the flow resource.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -132,7 +149,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for QuickSight Flow. Registered at `@swamp/aws/quicksight/flow`. */
 export const model = {
   type: "@swamp/aws/quicksight/flow",
-  version: "2026.11.08.2",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -167,6 +184,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
+      description: "Added: Tags",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

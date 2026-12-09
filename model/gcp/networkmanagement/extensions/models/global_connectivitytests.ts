@@ -542,6 +542,7 @@ const StateSchema = z.object({
             gkeNetworkPolicy: z.unknown(),
             gkeNetworkPolicySkipped: z.unknown(),
             gkePod: z.unknown(),
+            googleManagedService: z.unknown(),
             googleService: z.unknown(),
             hybridSubnet: z.unknown(),
             instance: z.unknown(),
@@ -617,6 +618,7 @@ const StateSchema = z.object({
             gkeNetworkPolicy: z.unknown(),
             gkeNetworkPolicySkipped: z.unknown(),
             gkePod: z.unknown(),
+            googleManagedService: z.unknown(),
             googleService: z.unknown(),
             hybridSubnet: z.unknown(),
             instance: z.unknown(),
@@ -968,7 +970,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Management Global.ConnectivityTests. Registered at `@swamp/gcp/networkmanagement/global-connectivitytests`. */
 export const model = {
   type: "@swamp/gcp/networkmanagement/global-connectivitytests",
-  version: "2026.12.05.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1251,6 +1253,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

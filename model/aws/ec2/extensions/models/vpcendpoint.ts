@@ -92,7 +92,9 @@ const GlobalArgsSchema = z.object({
     "ServiceNetwork",
     "Resource",
     "Tunnel",
-  ]).describe("The type of endpoint. Default: Gateway").optional(),
+  ]).describe(
+    "The type of endpoint. For more information about the types of VPC endpoints, see [VPC endpoints](https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html#concepts-vpc-endpoints) in the *User Guide*. Default: Gateway",
+  ).optional(),
   VpcId: z.string().describe("The ID of the VPC.").optional(),
   ServiceNetworkArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the service network.",
@@ -193,7 +195,9 @@ const InputsSchema = z.object({
     "ServiceNetwork",
     "Resource",
     "Tunnel",
-  ]).describe("The type of endpoint. Default: Gateway").optional(),
+  ]).describe(
+    "The type of endpoint. For more information about the types of VPC endpoints, see [VPC endpoints](https://docs.aws.amazon.com/vpc/latest/privatelink/concepts.html#concepts-vpc-endpoints) in the *User Guide*. Default: Gateway",
+  ).optional(),
   VpcId: z.string().describe("The ID of the VPC.").optional(),
   ServiceNetworkArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the service network.",
@@ -254,7 +258,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EC2 VPCEndpoint. Registered at `@swamp/aws/ec2/vpcendpoint`. */
 export const model = {
   type: "@swamp/aws/ec2/vpcendpoint",
-  version: "2026.11.08.2",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -348,6 +352,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

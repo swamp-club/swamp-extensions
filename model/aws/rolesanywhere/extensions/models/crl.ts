@@ -71,6 +71,11 @@ const GlobalArgsSchema = z.object({
     new RegExp("^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:trust-anchor.*)$"),
   ).optional(),
   Tags: z.array(TagSchema).optional(),
+  AliasName: z.string().min(1).max(256).regex(
+    new RegExp("^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$"),
+  ).describe(
+    "The alias name of the CRL. It must be unique among the CRLs in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -80,6 +85,8 @@ const StateSchema = z.object({
   Name: z.string().optional(),
   TrustAnchorArn: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
+  AliasName: z.string().optional(),
+  AliasArn: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -97,6 +104,11 @@ const InputsSchema = z.object({
     new RegExp("^arn:aws(-[^:]+)?:rolesanywhere(:.*){2}(:trust-anchor.*)$"),
   ).optional(),
   Tags: z.array(TagSchema).optional(),
+  AliasName: z.string().min(1).max(256).regex(
+    new RegExp("^(?!.*//)([A-Za-z]([A-Za-z0-9_/-]*[A-Za-z0-9_-])?)?$"),
+  ).describe(
+    "The alias name of the CRL. It must be unique among the CRLs in the account and Region, and names starting with aws/ are reserved. While AliasName is set in the template it is sent on every update: if the alias was changed outside CloudFormation and another resource now uses this name, updates fail until the template or that resource changes. To move or swap an alias between resources in one stack, use DependsOn so the resource that releases the alias is updated first, or make the change in two stack updates.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -118,7 +130,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RolesAnywhere CRL. Registered at `@swamp/aws/rolesanywhere/crl`. */
 export const model = {
   type: "@swamp/aws/rolesanywhere/crl",
-  version: "2026.11.08.2",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -188,6 +200,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
+      description: "Added: AliasName",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

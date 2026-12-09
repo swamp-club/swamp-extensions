@@ -210,7 +210,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   contents: z.object({
     contents: z.string().describe(
-      "Required. The contents of the spec. The contents should be base64 encoded while calling the OnePlatform APIs like CreateSpec, UpdateSpec and CollectApiData.",
+      "Required. The contents of the spec. The contents should be base64 encoded when calling methods such as CreateSpec, UpdateSpec and CollectApiData.",
     ).optional(),
     mimeType: z.string().describe(
       "Required. The mime type of the content for example application/json, application/yaml, application/wsdl etc.",
@@ -534,7 +534,7 @@ const InputsSchema = z.object({
   ).optional(),
   contents: z.object({
     contents: z.string().describe(
-      "Required. The contents of the spec. The contents should be base64 encoded while calling the OnePlatform APIs like CreateSpec, UpdateSpec and CollectApiData.",
+      "Required. The contents of the spec. The contents should be base64 encoded when calling methods such as CreateSpec, UpdateSpec and CollectApiData.",
     ).optional(),
     mimeType: z.string().describe(
       "Required. The mime type of the content for example application/json, application/yaml, application/wsdl etc.",
@@ -717,7 +717,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud API hub Apis.Versions.Specs. Registered at `@swamp/gcp/apihub/apis-versions-specs`. */
 export const model = {
   type: "@swamp/gcp/apihub/apis-versions-specs",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -894,6 +894,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

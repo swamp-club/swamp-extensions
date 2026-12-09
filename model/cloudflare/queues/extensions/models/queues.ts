@@ -78,8 +78,9 @@ const GlobalArgsSchema = z.object({
   queue_id: z.string().optional(),
   queue_name: z.string().optional(),
   settings: z.object({
-    delivery_delay: z.number().int().min(0).max(86400).optional(),
-    message_retention_period: z.number().int().min(60).max(1209600).optional(),
+    delivery_delay: z.number().int().optional(),
+    delivery_paused: z.boolean().optional(),
+    message_retention_period: z.number().int().optional(),
   }).describe(
     "Optional delivery and message retention settings for the new queue.",
   ).optional(),
@@ -179,8 +180,9 @@ const InputsSchema = z.object({
   queue_id: z.string().optional(),
   queue_name: z.string().optional(),
   settings: z.object({
-    delivery_delay: z.number().int().min(0).max(86400).optional(),
-    message_retention_period: z.number().int().min(60).max(1209600).optional(),
+    delivery_delay: z.number().int().optional(),
+    delivery_paused: z.boolean().optional(),
+    message_retention_period: z.number().int().optional(),
   }).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -190,7 +192,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Queues. Registered at `@swamp/cloudflare/queues/queues`. */
 export const model = {
   type: "@swamp/cloudflare/queues/queues",
-  version: "2026.12.02.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -264,6 +266,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.02.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

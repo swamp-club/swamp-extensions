@@ -203,6 +203,18 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("HTTP GraphQL server webhook configurations.").optional(),
     postgresql: z.object({
+      alloydb: z.object({
+        edition: z.enum([
+          "EDITION_UNSPECIFIED",
+          "EDITION_ENTERPRISE",
+          "EDITION_ENTERPRISE_PLUS",
+          "EDITION_DEVELOPER",
+        ]).describe("Output only. [Output only] The AlloyDB instance edition.")
+          .optional(),
+        instance: z.string().describe(
+          "Required. Name of the AlloyDB instance, in the format: ` projects/{project}/locations/{location}/clusters/{cluster}/instances/{instance} `",
+        ).optional(),
+      }).describe("AlloyDB configurations.").optional(),
       cloudSql: z.object({
         edition: z.enum([
           "EDITION_UNSPECIFIED",
@@ -292,6 +304,10 @@ const StateSchema = z.object({
         uri: z.string(),
       }).partial(),
       postgresql: z.object({
+        alloydb: z.object({
+          edition: z.string(),
+          instance: z.string(),
+        }).partial(),
         cloudSql: z.object({
           edition: z.string(),
           instance: z.string(),
@@ -344,6 +360,18 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("HTTP GraphQL server webhook configurations.").optional(),
     postgresql: z.object({
+      alloydb: z.object({
+        edition: z.enum([
+          "EDITION_UNSPECIFIED",
+          "EDITION_ENTERPRISE",
+          "EDITION_ENTERPRISE_PLUS",
+          "EDITION_DEVELOPER",
+        ]).describe("Output only. [Output only] The AlloyDB instance edition.")
+          .optional(),
+        instance: z.string().describe(
+          "Required. Name of the AlloyDB instance, in the format: ` projects/{project}/locations/{location}/clusters/{cluster}/instances/{instance} `",
+        ).optional(),
+      }).describe("AlloyDB configurations.").optional(),
       cloudSql: z.object({
         edition: z.enum([
           "EDITION_UNSPECIFIED",
@@ -449,7 +477,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase SQL Connect Services.Schemas. Registered at `@swamp/gcp/firebasedataconnect/services-schemas`. */
 export const model = {
   type: "@swamp/gcp/firebasedataconnect/services-schemas",
-  version: "2026.11.13.1",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -653,6 +681,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

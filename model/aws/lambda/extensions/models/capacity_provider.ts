@@ -42,7 +42,9 @@ const TargetTrackingScalingPolicySchema = z.object({
   PredefinedMetricType: z.enum([
     "LambdaCapacityProviderAverageCPUUtilization",
     "LambdaCapacityProviderAverageGPUUtilization",
-  ]).describe("The predefined metric type to track for scaling decisions."),
+  ]).describe(
+    "The predefined metric type to track for scaling decisions. Use LambdaCapacityProviderAverageCPUUtilization to scale on the average CPU utilization of compute instances, or LambdaCapacityProviderAverageGPUUtilization to scale on the average GPU utilization of GPU instances.",
+  ),
   TargetValue: z.number().min(0).describe(
     "The target value for the metric that the scaling policy attempts to maintain through scaling actions.",
   ),
@@ -117,12 +119,12 @@ const GlobalArgsSchema = z.object({
     AllowedInstanceTypes: z.array(
       z.string().min(1).max(30).regex(new RegExp("^[a-zA-Z0-9\\.\\*\\-]+$")),
     ).describe(
-      "A list of EC2 instance types that the capacity provider is allowed to use. If not specified, all compatible instance types are allowed.",
+      "A list of EC2 instance types that the capacity provider is allowed to use. You can use wildcards to specify an instance family, for example g6.*. If not specified, all compatible instance types are allowed.",
     ).optional(),
     ExcludedInstanceTypes: z.array(
       z.string().min(1).max(30).regex(new RegExp("^[a-zA-Z0-9\\.\\*\\-]+$")),
     ).describe(
-      "A list of EC2 instance types that the capacity provider should not use, even if they meet other requirements.",
+      "A list of EC2 instance types that the capacity provider should not use, even if they meet other requirements. You can use wildcards to specify an instance family, for example g6.*.",
     ).optional(),
   }).describe(
     "The instance requirements for compute resources managed by the capacity provider.",
@@ -239,12 +241,12 @@ const InputsSchema = z.object({
     AllowedInstanceTypes: z.array(
       z.string().min(1).max(30).regex(new RegExp("^[a-zA-Z0-9\\.\\*\\-]+$")),
     ).describe(
-      "A list of EC2 instance types that the capacity provider is allowed to use. If not specified, all compatible instance types are allowed.",
+      "A list of EC2 instance types that the capacity provider is allowed to use. You can use wildcards to specify an instance family, for example g6.*. If not specified, all compatible instance types are allowed.",
     ).optional(),
     ExcludedInstanceTypes: z.array(
       z.string().min(1).max(30).regex(new RegExp("^[a-zA-Z0-9\\.\\*\\-]+$")),
     ).describe(
-      "A list of EC2 instance types that the capacity provider should not use, even if they meet other requirements.",
+      "A list of EC2 instance types that the capacity provider should not use, even if they meet other requirements. You can use wildcards to specify an instance family, for example g6.*.",
     ).optional(),
   }).describe(
     "The instance requirements for compute resources managed by the capacity provider.",
@@ -317,7 +319,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda CapacityProvider. Registered at `@swamp/aws/lambda/capacity-provider`. */
 export const model = {
   type: "@swamp/aws/lambda/capacity-provider",
-  version: "2026.11.08.2",
+  version: "2026.12.09.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -426,6 +428,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.09.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
