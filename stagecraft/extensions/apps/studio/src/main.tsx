@@ -27,6 +27,7 @@ import {
 } from "@stagecraft/studio";
 import studioCss from "@stagecraft/studio/studio.css?raw";
 import { appBase, belowBase } from "./paths.ts";
+import { FIRST_CONNECTION_WAIT_MS, watchConnection } from "./connection.ts";
 
 /** How often the page reads data again where serve has no change feed. */
 const POLL_MS = 3000;
@@ -39,11 +40,18 @@ async function start() {
     history.pushState(null, "", base + path);
     dispatchEvent(new PopStateEvent("popstate"));
   };
+  const connection = watchConnection();
   const { client, session, transport } = await connectApp({
     onTheme: (theme) => setHostTheme(theme.mode),
-    onConnection: setConnected,
+    onConnection: (connected) => {
+      connection.update(connected);
+      setConnected(connected);
+    },
     onPath: showPath,
   });
+  // The dashboard hands over the port before this app's socket opens, and
+  // refuses a request until it does: the first reads wait for it.
+  connection.settle(session.connected);
   // Open on the view the dashboard's address names.
   if (session.path !== "" && session.path !== "/") {
     history.replaceState(null, "", base + session.path);
@@ -75,8 +83,14 @@ async function start() {
     wait: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
   }).catch(() => {});
   document.addEventListener("visibilitychange", () => void source.shown());
+  await connection.ready(FIRST_CONNECTION_WAIT_MS);
   await source.start();
-  await startStudio({ source, basePath: base, hostTheme: session.theme.mode });
+  await startStudio({
+    source,
+    basePath: base,
+    hostTheme: session.theme.mode,
+    connected: connection.connected,
+  });
 }
 
 void start();

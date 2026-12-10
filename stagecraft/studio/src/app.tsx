@@ -38,6 +38,7 @@ import {
   FACTORY_VIEWS,
   navCurrent,
   navHref,
+  type Route,
   setBasePath,
   titleFor,
   VIEW_NAMES,
@@ -69,6 +70,7 @@ import {
   orientationSetting,
   type PanelTab,
   panelTab,
+  runFirstRead,
   selectFactory,
   selection,
   setConnected,
@@ -542,6 +544,11 @@ export interface StudioStart {
   basePath: string;
   /** The dashboard's light or dark, when the studio runs inside it. */
   hostTheme?: "light" | "dark";
+  /**
+   * Whether the page starts connected, true when left out. A page that
+   * starts disconnected reads again once the connection comes up.
+   */
+  connected?: boolean;
 }
 
 /** Starts the studio page in #root. */
@@ -552,24 +559,25 @@ export async function startStudio(how: StudioStart) {
   // The address names the view, and the factory if it is a factory view.
   const start = startRoute();
   createRoot(document.getElementById("root")!).render(<App />);
-  setConnected(true);
+  setConnected(how.connected ?? true);
   // Listen first, so a file saved while the first load is in flight is
   // reloaded rather than missed.
   listen();
   void loadThemeReport();
   followAddress();
   keepBoardCurrent();
-  try {
-    const pick = await loadFactories(
-      start.view === "work-item" ? null : start.factory,
-    );
-    // A work item's page picks the factory the item started in, once the
-    // list is in; any other view, or an item that cannot be read, the one
-    // the list picked.
-    if (start.view === "work-item") await loadWorkItem();
-    if (start.view === "ticket") await loadTicketPage();
-    if (pick !== null && factory.value === null) await selectFactory(pick);
-  } catch (e) {
-    sourceError.value = e instanceof Error ? e.message : String(e);
-  }
+  await runFirstRead(() => firstRead(start));
+}
+
+/** The page's first reads, for the view the address names. */
+async function firstRead(start: Route) {
+  const pick = await loadFactories(
+    start.view === "work-item" ? null : start.factory,
+  );
+  // A work item's page picks the factory the item started in, once the
+  // list is in; any other view, or an item that cannot be read, the one
+  // the list picked.
+  if (start.view === "work-item") await loadWorkItem();
+  if (start.view === "ticket") await loadTicketPage();
+  if (pick !== null && factory.value === null) await selectFactory(pick);
 }

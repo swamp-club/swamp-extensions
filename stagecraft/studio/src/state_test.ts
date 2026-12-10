@@ -54,6 +54,7 @@ import {
   prepareItemCopy,
   reloadFactories,
   resetPickedFor,
+  runFirstRead,
   runs,
   scenario,
   selectFactory,
@@ -63,6 +64,7 @@ import {
   setStudioSource,
   setTheme,
   simOverlay,
+  sourceError,
   stale,
   type StudioEvent,
   systemLight,
@@ -449,6 +451,8 @@ Deno.test("state: after its connection comes back, the page reads the list and t
   const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
   try {
     await selectFactory(NAME);
+    // startStudio sets the page's connection before it listens.
+    setConnected(true);
     listen();
     asked.length = 0;
     // The first connection reads nothing again.
@@ -474,6 +478,129 @@ Deno.test("state: after its connection comes back, the page reads the list and t
     setConnected(true);
     await nextTask();
     assertEquals(asked, []);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+/** A fetch stub answering the list and the definition, noting each read. */
+async function listAndDefinition(asked: string[]): Promise<typeof fetch> {
+  const text = await exampleText(NAME);
+  return (input) => {
+    const url = String(input);
+    asked.push(url);
+    const body = url === "/api/factories"
+      ? { factories: [{ name: NAME, path: modelPath(NAME) }] }
+      : { path: modelPath(NAME), text, digest: "sha256:x" };
+    return Promise.resolve(
+      new Response(JSON.stringify(body), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  };
+}
+
+Deno.test("state: a page that starts disconnected reads the list and the definition when its connection comes up", async () => {
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = await listAndDefinition(asked);
+  try {
+    await selectFactory(NAME);
+    // Inside the dashboard, the app's socket can open after the page starts.
+    setConnected(false);
+    listen();
+    asked.length = 0;
+    setConnected(true);
+    await until(
+      "the list and the definition",
+      () => asked.includes(api(NAME)),
+      () => asked,
+    );
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+Deno.test("state: first reads refused while disconnected run again when the connection comes back, and only then", async () => {
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = await listAndDefinition(asked);
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    await selectFactory(NAME);
+    setConnected(false);
+    listen();
+    let runs = 0;
+    await runFirstRead(() => {
+      runs++;
+      return runs === 1
+        ? Promise.reject(new Error("Not connected"))
+        : Promise.resolve();
+    });
+    assertEquals(sourceError.value, "Not connected");
+    asked.length = 0;
+    setConnected(true);
+    // The page's own first reads run again, for the view its address
+    // names, in place of the plain re-read.
+    await until("the first reads again", () => runs === 2, () => runs);
+    await nextTask();
+    assertEquals(asked.filter((u) => u !== "/api/theme"), []);
+    // Connected again with no drop runs nothing more.
+    setConnected(true);
+    await nextTask();
+    assertEquals(runs, 2);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+Deno.test("state: first reads that fail while connected are not retried on every answer (studio serve)", async () => {
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = await listAndDefinition(asked);
+  const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+  try {
+    await selectFactory(NAME);
+    setConnected(true);
+    listen();
+    let runs = 0;
+    await runFirstRead(() => {
+      runs++;
+      return Promise.reject(new Error("model.search failed"));
+    });
+    // studio serve says connected after every answer, errors included.
+    for (let i = 0; i < 3; i++) setConnected(true);
+    await nextTask();
+    assertEquals(runs, 1);
+    assertEquals(sourceError.value, "model.search failed");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+Deno.test("state: a connection that comes up while the first reads run retries them at once when they fail", async () => {
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = await listAndDefinition(asked);
+  try {
+    await selectFactory(NAME);
+    setConnected(false);
+    listen();
+    let runs = 0;
+    let refuse: (e: Error) => void = () => {};
+    const first = runFirstRead(() => {
+      runs++;
+      return runs === 1
+        ? new Promise<void>((_, reject) => (refuse = reject))
+        : Promise.resolve();
+    });
+    asked.length = 0;
+    setConnected(true);
+    // No plain re-read while the first reads are still out.
+    assertEquals(asked, []);
+    refuse(new Error("Not connected"));
+    await first;
+    assertEquals(runs, 2);
   } finally {
     globalThis.fetch = realFetch;
   }

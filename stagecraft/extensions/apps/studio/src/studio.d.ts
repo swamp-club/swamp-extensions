@@ -43,6 +43,7 @@ declare module "@stagecraft/studio" {
     source: BrokerSource;
     basePath: string;
     hostTheme?: "light" | "dark";
+    connected?: boolean;
   }
 
   export function startStudio(how: StudioStart): Promise<void>;

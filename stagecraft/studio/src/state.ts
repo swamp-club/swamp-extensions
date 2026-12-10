@@ -1563,6 +1563,39 @@ export async function loadThemeReport(): Promise<void> {
 /** Told when the connection to swamp drops or comes back (setConnected). */
 let onConnection: ((connected: boolean) => void) | null = null;
 
+/**
+ * The page's first reads (startStudio's), kept so a failed one can run
+ * again when the connection comes back; done once they succeed.
+ */
+let firstRead: (() => Promise<void>) | null = null;
+let firstReadState: "running" | "failed" | "done" = "done";
+/** The connection came back while the first reads ran: a failure retries. */
+let retryWhenDone = false;
+
+/**
+ * Runs the page's first reads, for the view and factory the address names.
+ * When they fail because the connection was down, the connection coming
+ * back runs them again (listen); a failure while connected stays shown.
+ */
+export async function runFirstRead(read: () => Promise<void>) {
+  firstRead = read;
+  firstReadState = "running";
+  try {
+    await read();
+    firstReadState = "done";
+    retryWhenDone = false;
+  } catch (e) {
+    sourceError.value = message(e);
+    if (retryWhenDone) {
+      // The connection came up while these reads were refused.
+      retryWhenDone = false;
+      void loadThemeReport();
+      return await runFirstRead(read);
+    }
+    firstReadState = "failed";
+  }
+}
+
 /** The connection to swamp dropped or came back. */
 export function setConnected(connected: boolean) {
   if (onConnection === null) live.value = connected;
@@ -1582,8 +1615,15 @@ export function listen() {
     if (mode.value === "ticket") void loadTicketPage();
     void loadThemeReport();
   };
-  // The first connection reads nothing again: the page has just read it all.
-  let dropped = false;
+  // The first connection reads nothing again: the page has just read it
+  // all. Only a connection that comes back up reads again, so studio serve,
+  // which says connected after every answer, never loops on a failing read.
+  // A page that started disconnected comes up that way too; if its first
+  // reads failed, they run again, for the view the address names.
+  let dropped = !live.value;
+  firstRead = null;
+  firstReadState = "done";
+  retryWhenDone = false;
   onConnection = (connected) => {
     live.value = connected;
     if (!connected) {
@@ -1592,6 +1632,15 @@ export function listen() {
     }
     if (!dropped) return;
     dropped = false;
+    if (firstReadState === "running") {
+      retryWhenDone = true;
+      return;
+    }
+    if (firstReadState === "failed" && firstRead !== null) {
+      void loadThemeReport();
+      void runFirstRead(firstRead);
+      return;
+    }
     readAgain();
   };
   studioSource().subscribe((event: StudioEvent) => {
