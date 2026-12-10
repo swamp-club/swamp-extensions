@@ -28,7 +28,7 @@ import {
   type StudioEvent,
 } from "./studio_server.ts";
 import { digestOf, jsonSafe } from "./canonical.ts";
-import { start } from "./run_ops.ts";
+import { hold, start } from "./run_ops.ts";
 import { watchWorkItems } from "./studio_work_items.ts";
 import type { QueryData } from "./work_item_reads.ts";
 import {
@@ -225,10 +225,12 @@ Deno.test("studio: the page is served on each view's path, and nowhere else", as
 });
 
 /** A query over one titled work item of team, as swamp's would answer. */
-async function workItemQuery(): Promise<QueryData & { asked: string[] }> {
+async function workItemQuery(
+  heldFor?: string,
+): Promise<QueryData & { asked: string[] }> {
   const definition = smallDefinition();
   const digest = await digestOf(definition);
-  const run = start(
+  const started = start(
     definition,
     {
       key: "team-a",
@@ -241,6 +243,15 @@ async function workItemQuery(): Promise<QueryData & { asked: string[] }> {
     ALICE,
     settableEnv("2026-10-02T10:00:00.000Z"),
   );
+  const held = heldFor === undefined ? null : hold(
+    started,
+    heldFor,
+    undefined,
+    ALICE,
+    settableEnv("2026-10-02T10:30:00.000Z"),
+  );
+  if (held !== null && !held.ok) throw new Error(held.reason);
+  const run = held === null ? started : held.run;
   const asked: string[] = [];
   const query = (predicate: string, select?: string) => {
     asked.push(predicate);
@@ -284,6 +295,25 @@ Deno.test("studio: /api/work-items gives the board a card per work item of the f
     query.asked.every((p) => p.includes('"team-a"') || p.includes('"team"')),
     query.asked.join("\n"),
   );
+});
+
+Deno.test("studio: /api/work-items gives a held work item's card its hold (swamp-club #5564)", async () => {
+  const { deps } = setup();
+  const query = await workItemQuery("waiting on a decision");
+  deps.query = query;
+  deps.workItems = watchWorkItems(query, () => {});
+  deps.env = settableEnv("2026-10-02T11:00:00.000Z");
+  const res = await handleStudioRequest(
+    get("/api/work-items?factory=team"),
+    deps,
+  );
+  assertEquals(res.status, 200);
+  const [card] = (await body(res)).items as Record<string, unknown>[];
+  assertEquals(card.hold, {
+    reason: "waiting on a decision",
+    since: "2026-10-02T10:30:00.000Z",
+    by: "user:alice",
+  });
 });
 
 Deno.test("studio: /api/work-items?parks=later leaves cycle-limit parks for the full read; any other parks value is refused (#4799)", async () => {

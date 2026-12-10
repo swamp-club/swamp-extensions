@@ -163,6 +163,8 @@ export interface StageRead {
   subagentsDispatchId: number | null;
   awaitingDispatchOverride: boolean;
   parkedOn: RunStatus["parkedOn"];
+  /** A person's hold, while it stands (swamp-club #5564). */
+  hold: RunStatus["hold"];
   /** A terminal stage's onEnter call, when it declares one. */
   onEnter: RunStatus["onEnter"];
   products: StageProduct[];
@@ -378,6 +380,7 @@ export function stageRead(
     openDispatches: status.openDispatches,
     awaitingDispatchOverride: status.awaitingDispatchOverride,
     parkedOn: status.parkedOn,
+    hold: status.hold,
     onEnter: status.onEnter,
     next,
   };
@@ -570,6 +573,10 @@ function headLines(view: StageRead): string[] {
   return [
     `${view.key}${view.title === null ? "" : ` (${view.title})`}: ` +
     `${view.status} at stage '${view.stage}' cycle ${view.cycle}`,
+    ...(view.hold === null ? [] : [
+      `  HELD by ${view.hold.by} since ${view.hold.since}: ` +
+      view.hold.reason,
+    ]),
     `  expect: --input expectedStage=${view.expected.expectedStage} ` +
     `--input expectedCycle=${view.expected.expectedCycle} ` +
     `--input expectedEra=${view.expected.expectedEra}`,

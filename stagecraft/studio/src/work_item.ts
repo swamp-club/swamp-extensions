@@ -218,6 +218,9 @@ export interface Waiting {
   personRecords: string[];
   /** The stage's work, when it dispatches; null when it does not. */
   dispatch: { mode: string; ready: boolean; problems: string[] } | null;
+  /** A person's hold, while it stands: nothing moves until it is released
+   * (swamp-club #5564). */
+  hold: { reason: string; since: string; by: string } | null;
   /** Parked at the dispatch cap until a person grants an override. */
   parkedAtDispatchCap: boolean;
   /** Parked because interrupted dispatches, not ordinary ones, reached
@@ -292,6 +295,7 @@ export function waiting(item: Item): Waiting {
       ready: status.dispatch.ready,
       problems: status.dispatch.ready ? [] : status.dispatch.problems,
     },
+    hold: status.hold ?? null,
     parkedAtDispatchCap: status.awaitingDispatchOverride,
     parkedOnInterruptions: status.parkedOn === "interruptions",
     open: status.openDispatches,
@@ -502,9 +506,10 @@ export function runAsScenario(
         rebinds++;
         break;
       default:
-        // started, reset, usage, outcome, checkpoint, awaiting and on_enter:
-        // the scenario's own start, records of dispatches and onEnter calls
-        // it leaves out, or derived from other events.
+        // started, reset, usage, outcome, checkpoint, awaiting, on_enter,
+        // held and released: the scenario's own start, records of
+        // dispatches and onEnter calls it leaves out, derived from other
+        // events, or a person's hold, which a scenario does not play.
         break;
     }
   }

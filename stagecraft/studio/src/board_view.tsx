@@ -39,6 +39,7 @@ import {
   CLAIMED,
   COLUMN_PAGE,
   durationText,
+  heldCount,
   isClaimed,
   isStale,
   keyAsShown,
@@ -66,6 +67,7 @@ import {
   openedCols,
   showClaimed,
   showFinished,
+  showHeld,
   shown,
   sourceError,
   tickets,
@@ -114,7 +116,9 @@ function Card(props: {
     card.waiting !== null ? "waiting" : "",
     card.parked.length > 0 ? "parked" : "",
     stale ? "stale" : "",
+    card.hold !== undefined ? "held" : "",
   ].filter((c) => c !== "").join(" ");
+  const heldFor = card.hold === undefined ? null : since(card.hold.since, now);
   return (
     <li>
       <a
@@ -149,6 +153,13 @@ function Card(props: {
             : `in stage ${durationText(inStage)}`}
           {card.cycle > 1 && ` · cycle ${card.cycle}`}
         </span>
+        {card.hold !== undefined && (
+          <span className="badge b-held">
+            HELD by {card.hold.by}
+            {heldFor !== null && ` ${durationText(heldFor)}`}:{" "}
+            {card.hold.reason}
+          </span>
+        )}
         {card.waiting !== null && (
           <span className="badge b-wait">
             WAITING ON A PERSON{waited !== null && ` ${durationText(waited)}`}
@@ -494,6 +505,14 @@ function Filters() {
         />
         Show finished
       </label>
+      <label className="filter">
+        <input
+          type="checkbox"
+          checked={showHeld.value}
+          onChange={(e) => (showHeld.value = e.currentTarget.checked)}
+        />
+        Show held
+      </label>
     </div>
   );
 }
@@ -514,10 +533,19 @@ export function BoardMode() {
     filter: boardFilter.value,
     currentDigest,
     showFinished: showFinished.value,
+    showHeld: showHeld.value,
     shown: shown.value,
   });
   const total = read?.items.length ?? 0;
   const matching = columns.reduce((n, c) => n + c.total, 0);
+  const held = read === null ? 0 : heldCount(read.items);
+  const heldNote = held === 0
+    ? ""
+    : showHeld.value
+    ? ` · ${held} held`
+    : ` · ${held} held, hidden`;
+  // Held work items Show held hides are not counted as filtered out.
+  const shownTotal = showHeld.value ? total : total - held;
   const waiting = tickets.value?.factory === factory.value
     ? tickets.value?.data ?? null
     : null;
@@ -596,9 +624,9 @@ export function BoardMode() {
               : "Reading work items…"
             : total === 0
             ? `No work items in ${read.factory} yet.`
-            : matching === total
-            ? `${total} work item(s)`
-            : `${matching} of ${total} work item(s) match`}
+            : matching === shownTotal
+            ? `${shownTotal} work item(s)${heldNote}`
+            : `${matching} of ${shownTotal} work item(s) match${heldNote}`}
         </p>
         <EdgeCue
           box={box}

@@ -296,6 +296,16 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...EVENT_BASE,
+    type: z.literal("held"),
+    /** Why a person holds the work item: free text, one line. */
+    reason: z.string().min(1),
+  }),
+  z.strictObject({
+    ...EVENT_BASE,
+    type: z.literal("released"),
+  }),
+  z.strictObject({
+    ...EVENT_BASE,
     type: z.literal("on_enter"),
     /** The idempotency key the call was given: the work item, era, stage and
      * cycle of the entry, the same on every retry. */

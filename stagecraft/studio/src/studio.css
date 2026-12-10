@@ -1158,6 +1158,11 @@ kbd {
   color: var(--loop-ink);
   border-color: color-mix(in srgb, var(--loop) 55%, transparent);
 }
+.lchip.held {
+  color: var(--text);
+  border-style: dashed;
+  border-color: var(--muted);
+}
 .stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3012,8 +3017,8 @@ button.finding:hover,
   box-shadow: 0 0 calc(8px * var(--glow))
     color-mix(in srgb, var(--highlight) 45%, transparent);
 }
-/* The edge shows the most pressing state: a person waited on, then a
-   park, then a stale pin. Each is also written on the card. */
+/* The edge shows the most pressing state: a hold, then a person waited
+   on, then a park, then a stale pin. Each is also written on the card. */
 .card.stale {
   border-left-color: var(--loop);
 }
@@ -3022,6 +3027,12 @@ button.finding:hover,
 }
 .card.waiting {
   border-left-color: var(--person);
+}
+/* A hold outranks the rest: nothing moves until a person releases it. The
+   edge is dashed as well as grey, so it does not rest on colour alone. */
+.card.held {
+  border-left-color: var(--muted);
+  border-left-style: dashed;
 }
 .card-head {
   display: flex;
@@ -3090,6 +3101,12 @@ button.finding:hover,
 .b-stale {
   color: var(--loop-ink);
   background: color-mix(in srgb, var(--loop) 8%, transparent);
+}
+.b-held {
+  color: var(--text);
+  border-color: var(--muted);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--muted) 12%, transparent);
 }
 .card-problem {
   font-size: 11.5px;
@@ -3360,6 +3377,10 @@ button.finding:hover,
 }
 .waits li.w-done {
   border-left-color: var(--success);
+}
+.waits li.w-held {
+  border-left-color: var(--muted);
+  border-left-style: dashed;
 }
 .timeline {
   list-style: none;

@@ -25,11 +25,15 @@ import {
   checkpointRefusal,
   checkProduct,
   closeIfRecorded,
+  currentHold,
   cycleLimit,
   dispatchCap,
   type Env,
   expectedOf,
   grantOverride,
+  heldRefusal,
+  hold,
+  HOLD_REASON_MAX,
   lastAwaitingEvent,
   openDispatches,
   parkAtDispatchCap,
@@ -41,6 +45,7 @@ import {
   recordOutcome,
   recordUsage,
   rejectProduct,
+  release,
   reset,
   resumeCheckpoint,
   retarget,
@@ -55,6 +60,7 @@ import { heldDispatchOverride } from "./awaiting.ts";
 import { currentCycle, parseRun, type RunRecord } from "./run_record.ts";
 import {
   ALICE,
+  BOB,
   FAIL,
   NOBODY,
   PASS,
@@ -1974,4 +1980,248 @@ Deno.test("closeIfRecorded: a dispatch that sent subagents waits for every produ
       ?.value,
     "succeeded",
   );
+});
+
+// --- holds (swamp-club #5564) ---------------------------------------------------
+
+function held(
+  run: RunRecord,
+  env: Env,
+  reason = "waiting on the API decision",
+) {
+  const result = hold(run, reason, undefined, ALICE, env);
+  assert(result.ok, result.ok ? "" : result.reason);
+  return result.run;
+}
+
+Deno.test("hold: journals a held event and moves nothing", async () => {
+  const env = testEnv();
+  const run = await toReview(fresh(env), env);
+  const result = hold(
+    run,
+    "  waiting on the API decision ",
+    undefined,
+    ALICE,
+    env,
+  );
+  assert(result.ok);
+  assertEquals(result.value, true);
+  const after = result.run;
+  assertEquals(after.journal.length, run.journal.length + 1);
+  const event = after.journal.at(-1)!;
+  assert(event.type === "held");
+  assertEquals(event.reason, "waiting on the API decision");
+  assertEquals(event.actor, ALICE);
+  assertEquals(event.stage, "review");
+  const { journal: _a, ...rest } = after;
+  const { journal: _b, ...before } = run;
+  assertEquals(rest, before);
+  const current = currentHold(after);
+  assertEquals(current?.reason, "waiting on the API decision");
+  assertEquals(current?.since, event.at);
+  // It survives a parse: the run record keeps its schema.
+  const parsed = parseRun(JSON.parse(JSON.stringify(after)));
+  assert(parsed.ok);
+  assertEquals(
+    currentHold(parsed.value)?.reason,
+    "waiting on the API decision",
+  );
+});
+
+Deno.test("hold: again with another reason replaces it; the same reason writes nothing", () => {
+  const env = testEnv();
+  const run = held(fresh(env), env, "first");
+  const same = hold(run, "first", undefined, BOB, env);
+  assert(same.ok);
+  assertEquals(same.value, false);
+  assertEquals(same.run, run);
+  const other = hold(run, "second", undefined, BOB, env);
+  assert(other.ok && other.value);
+  assertEquals(currentHold(other.run)?.reason, "second");
+  assertEquals(currentHold(other.run)?.actor, BOB);
+});
+
+Deno.test("hold: refused when finished, stale, or the reason is empty, too long or more than a line", async () => {
+  const env = testEnv();
+  const run = fresh(env);
+  const finished = await advance(
+    run,
+    DEFINITION,
+    expectedOf(run),
+    { transition: "abort" },
+    PASS,
+    ALICE,
+    env,
+  );
+  assert(finished.ok);
+  const done = hold(finished.run, "r", undefined, ALICE, env);
+  assert(!done.ok && done.reason.includes("only an active work item"));
+  const stale = hold(run, "r", { ...expectedOf(run), cycle: 9 }, ALICE, env);
+  assert(!stale.ok && stale.reason.startsWith("stale:"));
+  const current = hold(run, "r", expectedOf(run), ALICE, env);
+  assert(current.ok);
+  // A joined emoji and astral characters up to the limit are kept.
+  assert(hold(run, "blocked 👩\u200D💻", undefined, ALICE, env).ok);
+  assert(hold(run, "😀".repeat(HOLD_REASON_MAX), undefined, ALICE, env).ok);
+  const named = hold(run, "bidi \u202e", undefined, ALICE, env);
+  assert(!named.ok && named.reason.includes("U+202E"), JSON.stringify(named));
+  for (
+    const reason of [
+      "   ",
+      "x".repeat(HOLD_REASON_MAX + 1),
+      "two\nlines",
+      "bidi \u202e",
+    ]
+  ) {
+    const refused = hold(run, reason, undefined, ALICE, env);
+    assert(!refused.ok, JSON.stringify(reason));
+  }
+});
+
+Deno.test("release: clears the hold; when not held it writes nothing", () => {
+  const env = testEnv();
+  const run = fresh(env);
+  const none = release(run, undefined, ALICE, env);
+  assert(none.ok);
+  assertEquals(none.value, false);
+  assertEquals(none.run, run);
+  const h = held(run, env);
+  const stale = release(h, { ...expectedOf(h), era: "other" }, BOB, env);
+  assert(!stale.ok && stale.reason.startsWith("stale:"));
+  const released = release(h, undefined, BOB, env);
+  assert(released.ok && released.value);
+  assertEquals(released.run.journal.at(-1)?.type, "released");
+  assertEquals(released.run.journal.at(-1)?.actor, BOB);
+  assertEquals(currentHold(released.run), undefined);
+  // Held again after a release: the latest event decides.
+  assertEquals(currentHold(held(released.run, env, "again"))?.reason, "again");
+});
+
+Deno.test("hold: dispatch, advance and reset are refused, naming the hold", async () => {
+  const env = testEnv();
+  const run = held(fresh(env), env);
+  const dispatched = recordDispatch(
+    run,
+    DEFINITION,
+    expectedOf(run),
+    { inputs: {} },
+    ALICE,
+    env,
+  );
+  assert(!dispatched.ok);
+  assert(
+    dispatched.reason.includes("held by user:alice") &&
+      dispatched.reason.includes("waiting on the API decision") &&
+      dispatched.reason.includes("before dispatching"),
+    dispatched.reason,
+  );
+  const moved = await advance(
+    run,
+    DEFINITION,
+    expectedOf(run),
+    { transition: "submit" },
+    PASS,
+    ALICE,
+    env,
+  );
+  assert(!moved.ok && moved.reason.includes("before advancing"));
+  const again = reset(run, DEFINITION, expectedOf(run), ALICE, env);
+  assert(!again.ok && again.reason.includes("before resetting"));
+  assertEquals(heldRefusal(fresh(env), "x"), null);
+  // Released, each goes through again.
+  const free = release(run, undefined, ALICE, env);
+  assert(free.ok);
+  assert(
+    recordDispatch(
+      free.run,
+      DEFINITION,
+      expectedOf(free.run),
+      { inputs: {} },
+      ALICE,
+      env,
+    ).ok,
+  );
+});
+
+Deno.test("hold: open dispatches still close, and a person still decides a gate", async () => {
+  const env = testEnv();
+  let run = fresh(env);
+  const opened = recordDispatch(
+    run,
+    DEFINITION,
+    expectedOf(run),
+    { inputs: {} },
+    ALICE,
+    env,
+  );
+  assert(opened.ok);
+  run = held(opened.run, env);
+  const closed = recordOutcome(
+    run,
+    opened.value,
+    "failed",
+    "stopped",
+    ALICE,
+    env,
+  );
+  assert(closed.ok, closed.ok ? "" : closed.reason);
+  const accepted = acceptProduct(
+    closed.run,
+    "artifact",
+    "summary",
+    { version: 1, digest: "sha256:s" },
+    ALICE,
+    env,
+  );
+  assertEquals(currentHold(accepted)?.reason, "waiting on the API decision");
+  // At the review stage, the approval is still a person's to give.
+  const atReview = held(await toReview(fresh(env), env), env);
+  const approved = recordApproval(
+    atReview,
+    DEFINITION,
+    expectedOf(atReview),
+    { gateId: "ship-approval", decision: "approve" },
+    ALICE,
+    env,
+  );
+  assert(approved.ok, approved.ok ? "" : approved.reason);
+});
+
+Deno.test("hold: a held work item at its dispatch cap is refused for the hold and does not park", () => {
+  const definition = limited();
+  const env = testEnv();
+  let run = start(
+    definition,
+    {
+      key: "wi-1",
+      tracker: TEST_TRACKER,
+      factory: "team",
+      definitionDigest: "sha256:l",
+    },
+    ALICE,
+    env,
+  );
+  const first = recordDispatch(
+    run,
+    definition,
+    expectedOf(run),
+    { inputs: {} },
+    ALICE,
+    env,
+  );
+  assert(first.ok);
+  run = held(first.run, env);
+  assertEquals(
+    wouldRefuseAtCap(run, definition, expectedOf(run), {}, ALICE, env),
+    false,
+  );
+  const refused = recordDispatch(
+    run,
+    definition,
+    expectedOf(run),
+    { inputs: {} },
+    ALICE,
+    env,
+  );
+  assert(!refused.ok && refused.reason.includes("held by"));
 });

@@ -3387,3 +3387,112 @@ Deno.test("closing: an orphan open dispatch at the cap closes with record_outcom
   await call(swamp, "dispatch", await expected(swamp));
   assertEquals(swamp.logs.at(-1)?.props?.dispatchId, 3);
 });
+
+// --- holds (swamp-club #5564) ---------------------------------------------------
+
+Deno.test("hold: status shows the hold and stops the driver; dispatch is refused until release", async () => {
+  const swamp = await started();
+  const before = (await runOf(swamp)).journal.length;
+  await call(swamp, "hold", {
+    reason: "waiting on the team's API decision",
+    onBehalfOf: "Sam",
+  });
+  const wrote = String(swamp.logs.at(-1)?.props?.summary);
+  assert(wrote.startsWith("held\n"), wrote);
+  assert(!wrote.includes("no onBehalfOf"), wrote);
+  assert(
+    wrote.includes(
+      "HELD by sam (via user:alice) since ",
+    ) && wrote.includes(": waiting on the team's API decision"),
+    wrote,
+  );
+  assert(wrote.includes("next: the work item is held by sam"), wrote);
+  const run = await runOf(swamp);
+  assertEquals(run.journal.length, before + 1);
+  assertEquals(run.stage, "plan");
+
+  await call(swamp, "status");
+  const status = swamp.logs.at(-1)?.props?.status as {
+    hold: { reason: string; since: string; by: string } | null;
+  };
+  assertEquals(status.hold?.reason, "waiting on the team's API decision");
+  assertEquals(status.hold?.by, "sam (via user:alice)");
+  await call(swamp, "stage");
+  const stage = swamp.logs.at(-1)?.props?.stage as {
+    hold: { reason: string } | null;
+    next: string;
+  };
+  assertEquals(stage.hold?.reason, "waiting on the team's API decision");
+  assert(stage.next.startsWith("the work item is held"), stage.next);
+
+  await assertRejects(
+    async () =>
+      await call(swamp, "dispatch", {
+        driverId: "w1",
+        ...await expected(swamp),
+      }),
+    Error,
+    "held by sam (via user:alice)",
+  );
+  assertEquals((await runOf(swamp)).dispatches, []);
+
+  // The same reason again writes nothing.
+  await call(swamp, "hold", {
+    reason: "waiting on the team's API decision",
+    onBehalfOf: "sam",
+  });
+  assert(
+    String(swamp.logs.at(-1)?.props?.summary).startsWith(
+      "already held for this reason; nothing written",
+    ),
+  );
+  assertEquals((await runOf(swamp)).journal.length, before + 1);
+
+  await call(swamp, "release", { ...await expected(swamp) });
+  const released = String(swamp.logs.at(-1)?.props?.summary);
+  assert(released.startsWith("released"), released);
+  assert(released.includes("no onBehalfOf"), released);
+  assert(!released.includes("HELD"), released);
+  await call(swamp, "release");
+  assert(
+    String(swamp.logs.at(-1)?.props?.summary).startsWith(
+      "not held; nothing written",
+    ),
+  );
+  await call(swamp, "dispatch", { driverId: "w1", ...await expected(swamp) });
+  assertEquals((await runOf(swamp)).dispatches.length, 1);
+});
+
+Deno.test("hold: the expectation is all three or none, and a finished work item cannot be held", async () => {
+  const swamp = await started();
+  await assertRejects(
+    async () =>
+      await call(swamp, "hold", { reason: "r", expectedStage: "plan" }),
+    Error,
+    "or none",
+  );
+  await assertRejects(
+    async () =>
+      await call(swamp, "hold", {
+        reason: "r",
+        ...await expected(swamp),
+        expectedCycle: "9",
+      }),
+    Error,
+    "stale",
+  );
+  await assertRejects(async () => await call(swamp, "hold", {}));
+  await call(swamp, "approve", {
+    gateId: "abandon-confirmation",
+    ...await expected(swamp),
+  });
+  await call(swamp, "advance", {
+    transition: "abandon",
+    ...await expected(swamp),
+  });
+  await assertRejects(
+    async () => await call(swamp, "hold", { reason: "r" }),
+    Error,
+    "only an active work item",
+  );
+});

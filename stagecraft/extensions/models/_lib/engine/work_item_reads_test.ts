@@ -25,9 +25,11 @@ import {
   advance,
   type Env,
   expectedOf,
+  hold,
   lastAwaitingEvent,
   parkAtDispatchCap,
   recordDispatch,
+  release,
   start,
 } from "./run_ops.ts";
 import type { RunRecord } from "./run_record.ts";
@@ -49,6 +51,7 @@ import {
   waitingOf,
 } from "./work_item_reads.ts";
 import type { BoardCard, Park } from "./studio_cards.ts";
+import { waitingLines } from "./waiting.ts";
 import {
   definitionItem,
   matchesQuery,
@@ -1068,4 +1071,69 @@ Deno.test("board: a failed batch read costs speed, not the Board: the single rea
       : store.query(predicate, select);
   const got = await readBoard(failing, "team", env);
   assertEquals(got, want);
+});
+
+// --- holds (swamp-club #5564) ---------------------------------------------------
+
+Deno.test("waiting: a held work item is left out and counted unless includeHeld, and its card carries the hold", async () => {
+  const { store } = await waitingFixture();
+  const env = settableEnv(AFTER_LIFT);
+  const ready = await readRun(store.query, "team-ready");
+  assert(ready !== null);
+  const held = hold(
+    ready,
+    "waiting on the API decision",
+    undefined,
+    ALICE,
+    env,
+  );
+  assert(held.ok);
+  store.put(ready.key, "run", jsonSafe(held.run) as Record<string, unknown>);
+
+  const board = await readBoard(store.query, "team", env);
+  const card = board.cards.find((c) => c.key === "team-ready")!;
+  assertEquals(card.hold, {
+    reason: "waiting on the API decision",
+    since: held.run.journal.at(-1)!.at,
+    by: "user:alice",
+  });
+  // Still waiting on a person at its gate: the hold is a layer on top.
+  assert(card.waiting !== null);
+  assertEquals(
+    board.cards.filter((c) => c.key !== "team-ready").every((c) =>
+      c.hold === undefined
+    ),
+    true,
+  );
+
+  const hidden = await readWaiting(store.query, "team", env);
+  assertEquals(hidden.items.some((i) => i.key === "team-ready"), false);
+  assertEquals(hidden.heldHidden, 1);
+  const lines = waitingLines(hidden).join("\n");
+  assert(
+    lines.includes("1 held work item not listed") &&
+      lines.includes("includeHeld=true"),
+    lines,
+  );
+
+  const all = await readWaiting(store.query, "team", env, {
+    includeHeld: true,
+  });
+  assertEquals(all.heldHidden, 0);
+  const item = all.items.find((i) => i.key === "team-ready");
+  assertEquals(item?.hold?.reason, "waiting on the API decision");
+  assert(
+    waitingLines(all).join("\n").includes(
+      "held by user:alice since",
+    ),
+  );
+
+  // Released, it is listed again with no hold.
+  const freed = release(held.run, undefined, ALICE, env);
+  assert(freed.ok);
+  store.put(ready.key, "run", jsonSafe(freed.run) as Record<string, unknown>);
+  const back = await readWaiting(store.query, "team", env);
+  assertEquals(back.heldHidden, 0);
+  const again = back.items.find((i) => i.key === "team-ready");
+  assert(again !== undefined && again.hold === undefined);
 });

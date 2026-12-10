@@ -1105,3 +1105,33 @@ Deno.test("waiting: an instance a rebind left is waiting only until its ticket h
   assertEquals(waitingOn(run, "linear", "lin", null), true);
   assertEquals(waitingOn(run, "linear", "lin", { journalVersion: 3 }), false);
 });
+
+Deno.test("ticket view: a hold and its release get a comment; a reason that could break the body is not repeated", () => {
+  const doc = definition();
+  assertEquals(
+    commentFor(KEY, {
+      ...BASE,
+      actor: { ...BASE.actor, asserted: "sam" },
+      stage: "review",
+      type: "held",
+      reason: "waiting on the API decision",
+    }, doc),
+    `**${KEY}**: \`sam\` (via user:alice) put it on hold in **review**: ` +
+      "`waiting on the API decision`. It is not dispatched or advanced " +
+      "until it is released.",
+  );
+  for (const reason of ["uses `code`", 'says "$HOME"']) {
+    const text = commentFor(KEY, {
+      ...BASE,
+      stage: "review",
+      type: "held",
+      reason,
+    }, doc);
+    assert(text !== null && !text.includes(reason), String(text));
+    assert(text.includes("the reason is in the work item's status"));
+  }
+  assertEquals(
+    commentFor(KEY, { ...BASE, stage: "review", type: "released" }, doc),
+    `**${KEY}**: user:alice released the hold in **review**.`,
+  );
+});

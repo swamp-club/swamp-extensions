@@ -33,6 +33,7 @@ import {
   CLAIMED,
   COLUMN_PAGE,
   durationText,
+  heldCount,
   isStale,
   keyAsShown,
   NO_FILTER,
@@ -586,4 +587,31 @@ Deno.test("board: a factory with a long lane reads in flow order, done at the ri
     order.map((s) => s.id),
     loaded.definition.stages.map((s) => s.id),
   );
+});
+
+Deno.test("board: held work items are hidden unless Show held, and counted (swamp-club #5564)", () => {
+  const hold = { reason: "waiting on a decision", since: "x", by: "sam" };
+  const cards = [
+    card("p1", "plan"),
+    card("p2", "plan", { hold }),
+    card("b1", "build", { hold }),
+  ];
+  const hidden = columns(cards);
+  assertEquals(
+    hidden.flatMap((c) => c.cards.map((k) => k.key)),
+    ["p1"],
+  );
+  assertEquals(hidden.reduce((n, c) => n + c.total, 0), 1);
+  assertEquals(heldCount(cards), 2);
+  const shown = columns(cards, { showHeld: true });
+  assertEquals(
+    shown.flatMap((c) => c.cards.map((k) => k.key)),
+    ["p1", "p2", "b1"],
+  );
+  // A filter still applies to a held card that is shown.
+  const waitingOnly = columns(cards, {
+    showHeld: true,
+    filter: { ...NO_FILTER, waiting: true },
+  });
+  assertEquals(waitingOnly.flatMap((c) => c.cards), []);
 });

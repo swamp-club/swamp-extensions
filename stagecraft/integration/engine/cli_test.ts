@@ -1495,3 +1495,65 @@ Deno.test("cli: metrics give each visit of a rework loop its own usage, with cac
     );
   });
 });
+
+Deno.test("cli: a held work item leaves waiting, refuses dispatch and advance, and comes back on release (#5564)", async () => {
+  await withRepo(async (repo) => {
+    await repo.factory("team", stopsDefinition());
+    const key = await repo.newKey("team");
+    await repo.workItem(key, "start", { factory: "team" });
+    await repo.workItem(key, "record_artifact", {
+      name: "plan",
+      payload: JSON.stringify({ text: "the plan" }),
+      ...await repo.expected(key),
+    });
+    await repo.workItem(key, "advance", {
+      transition: "submit",
+      ...await repo.expected(key),
+    });
+    const waitingKeys = async (inputs: Record<string, string> = {}) => {
+      const ran = await repo.factoryMethod("team", "waiting", { inputs });
+      return ran.output;
+    };
+    assert((await waitingKeys()).includes(key), "waiting before the hold");
+
+    const held = await repo.workItem(key, "hold", {
+      reason: "waiting on the team's API decision",
+      onBehalfOf: "sam",
+    });
+    assert(held.output.includes("HELD by sam"), held.output);
+    assert(held.output.includes("next: the work item is held"), held.output);
+    const hidden = await waitingKeys();
+    assert(!hidden.includes(`${key}:`), hidden);
+    assert(hidden.includes("1 held work item not listed"), hidden);
+    const all = await waitingKeys({ includeHeld: "true" });
+    assert(all.includes(key) && all.includes("held by sam"), all);
+
+    for (
+      const [method, inputs] of [
+        ["dispatch", {}],
+        ["advance", { transition: "approve" }],
+      ] as const
+    ) {
+      const refused = await repo.workItem(key, method, {
+        ...inputs,
+        ...await repo.expected(key),
+      }, { allowFailure: true });
+      assertNotEquals(refused.code, 0, method);
+      assert(refused.output.includes("held by sam"), refused.output);
+    }
+    const run = await repo.run(key);
+    assertEquals(run.stage, "review");
+    assertEquals(run.dispatches, []);
+
+    const released = await repo.workItem(key, "release", {
+      onBehalfOf: "sam",
+    });
+    assert(!released.output.includes("HELD"), released.output);
+    const back = await waitingKeys();
+    assert(back.includes(`${key}:`) && !back.includes("held by"), back);
+    assertEquals(
+      (await repo.run(key)).journal.slice(-2).map((e) => e.type),
+      ["held", "released"],
+    );
+  });
+});

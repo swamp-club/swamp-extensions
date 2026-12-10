@@ -507,7 +507,9 @@ answer to issue-lifecycle's `review --input version`).
 
 1. `status`.
 2. If the item is terminal, stop and report; first run `run_on_enter` once if
-   its `onEnter:` line says the call has not succeeded.
+   its `onEnter:` line says the call has not succeeded. If its status has a
+   `HELD by` line, a person holds it: stop, report the reason, and leave it
+   ([Held work items](#held-work-items)).
 3. `dispatch`, then do the stage's work. When you need what the stage expects
    and the packet has scrolled away, run `stage`, never a query of the factory
    definition, and never `dispatch` again: each `dispatch` is a new attempt and
@@ -733,8 +735,10 @@ swamp behavior run @swamp/stagecraft/work-item open_dispatches <key> \
 ```
 
 Any open dispatch under your id that you are not running now is dead: a restart
-killed it. Dispatch again at once, naming its id in `supersedes`, which closes
-it as `interrupted`:
+killed it. On a held work item, leave it: a hold refuses the superseding
+dispatch, so record the dead one as `interrupted` with `record_outcome` instead,
+or leave it open until the hold is released. Dispatch again at once, naming its
+id in `supersedes`, which closes it as `interrupted`:
 
 ```sh
 swamp behavior run @swamp/stagecraft/work-item dispatch <key> \
@@ -1070,6 +1074,34 @@ The record is a copy at `asOf`. When `recheckBy` is set, a cooldown lifts then
 and the list may change with nothing written, so run `waiting` again after it
 rather than reusing the record. Against a deployed serve, add `--server <url>`.
 
+A work item a person holds is left out and counted in `heldHidden`. Say how many
+are held when it is not 0; list them with `--input includeHeld=true` when the
+person asks, each with its `hold` reason, who and since when.
+
+## Held work items
+
+A person holds a work item when it should wait for something stagecraft does not
+see: a team decision, another ticket, a local run. Only on the person's word:
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item hold <key> \
+  --input reason="<their words>" --input onBehalfOf=<person> \
+  --literal-inputs
+swamp behavior run @swamp/stagecraft/work-item release <key> \
+  --input onBehalfOf=<person>
+```
+
+The reason is one line of at most 500 characters, and anyone who can read the
+ticket can read it.
+
+A held work item is settled: `dispatch`, `advance` and `reset` are refused until
+someone releases it, and its status says `HELD by <who> since <when>: <reason>`
+with a next step that tells you to leave it. Never release a hold on your own,
+and never work around one. A person's records and decisions still go through
+(`approve`, `decline`, `grant_override`, evidence they record), and a dispatch
+already running can still record its products or its outcome. A claim on a held
+work item leaves it held.
+
 ## Keep the ticket in step
 
 When the work item was started with `externalRefs` for its tracker, every write
@@ -1340,6 +1372,7 @@ A failed write exits non-zero with its reason. Nothing is ever half-written.
 | `stale: dispatch N was recorded after this packet was built`                         | Another dispatch of this item was recorded while yours was being built. Nothing was written, and nothing parked.                         | Read `status`, check whether that dispatch is yours to wait on, then dispatch again if the work still needs doing.                                                                                                                                                                                                                                                            |
 | `stage '<stage>' is not ready to dispatch:`                                          | A let value failed, a placeholder has no value, or a call's target is not a name swamp accepts.                                          | Record the product the let value reads, then dispatch again.                                                                                                                                                                                                                                                                                                                  |
 | `the work item finished at stage '<stage>'`                                          | It has finished.                                                                                                                         | Nothing to do.                                                                                                                                                                                                                                                                                                                                                                |
+| `the work item is held by <who> since <when>: <reason>. Release it ...`              | A person holds it. Nothing was written.                                                                                                  | Stop, and leave it. Tell the person the reason. Only on their word, run `release`.                                                                                                                                                                                                                                                                                            |
 | `no work item '<key>' in this repository (<path>)`                                   | Nothing under that key has started here: a mistyped key, or the work item is in another repository. `status` and `summary` say the same. | Use a key the message lists as similar, or run from the repository that holds it (or pass `--repo-dir <path>`). Do not `start` it: that begins a second, empty work item. The empty instance swamp made under the name is harmless; it does not take the key from `claim`.                                                                                                    |
 | `work item '<key>' has not started: it is claimed as '<key>' by tracker '<tracker>'` | A ticket claimed the key and its `start` never ran (or failed).                                                                          | Run the start command `claim` printed, or run `claim` again to print it. This is the one case where starting the key is right.                                                                                                                                                                                                                                                |
 

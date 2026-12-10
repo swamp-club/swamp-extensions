@@ -428,6 +428,12 @@ export function journalText(e: JournalEvent): string {
     case "rebound":
       return `rebound from tracker ${e.from.tracker.instance} to ` +
         `${e.to.tracker.instance}: ${e.reason}`;
+    case "held":
+      return `held by ${
+        actorLabel(e.actor, "an unidentified caller")
+      }: ${e.reason}`;
+    case "released":
+      return `released by ${actorLabel(e.actor, "an unidentified caller")}`;
     case "on_enter":
       return `onEnter ${e.outcome.replace("_", " ")}` +
         (e.reason !== undefined ? `: ${e.reason}` : "");

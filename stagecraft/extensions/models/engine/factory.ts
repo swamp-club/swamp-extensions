@@ -115,7 +115,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.11.20.5",
+  version: "2026.12.10.1",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -178,6 +178,14 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },
+    {
+      toVersion: "2026.12.10.1",
+      description: "waiting leaves out work items a person holds unless " +
+        "includeHeld, and its record counts them (#5564); a definition is " +
+        "unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
   ],
   resources: {
     [WAITING_SPEC]: {
@@ -229,13 +237,18 @@ export const model = {
     },
     waiting: {
       description:
-        "List every work item of this factory a person must act on: held by a person at an approval or decision, or parked until an override; the Board's answer, as one read, written as the waiting record",
+        "List every work item of this factory a person must act on: held by a person at an approval or decision, or parked until an override; the Board's answer, as one read, written as the waiting record. Work items a person put on hold are left out and counted, unless includeHeld",
       // A read: it takes no lock on the factory, runs no work-item method,
       // and writes only its own record.
       kind: "read" as const,
-      arguments: z.object({}),
-      execute: (_args: Record<string, never>, context: WaitingContext) =>
-        waitingMethod(context, systemEnv),
+      arguments: z.object({
+        includeHeld: z.stringbool().optional().describe(
+          "List work items a person holds (method hold) too; by default " +
+            "they are left out and counted",
+        ),
+      }),
+      execute: (args: { includeHeld?: boolean }, context: WaitingContext) =>
+        waitingMethod(context, systemEnv, args),
     },
   },
 };

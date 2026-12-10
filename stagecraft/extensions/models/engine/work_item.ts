@@ -45,6 +45,7 @@ import {
   ExpectedInputs,
   ExternalRefsInput,
   grantOverrideMethod,
+  holdMethod,
   type MethodContextLike,
   METRICS_SPEC,
   openDispatchesMethod,
@@ -57,6 +58,7 @@ import {
   recordOutcomeMethod,
   recordProductMethod,
   recordUsageMethod,
+  releaseMethod,
   resetMethod,
   retargetMethod,
   runOnEnterMethod,
@@ -126,6 +128,14 @@ const dispatchArguments = z.object({
   ...OutputInputs,
 });
 
+/** A hold or release moves nothing, so the expectation is optional: all
+ * three, or none. */
+const HoldExpectedInputs = {
+  expectedStage: ExpectedInputs.expectedStage.optional(),
+  expectedCycle: ExpectedInputs.expectedCycle.optional(),
+  expectedEra: ExpectedInputs.expectedEra.optional(),
+};
+
 /**
  * The `@swamp/stagecraft/work-item` model: starts work items in a factory and
  * drives each through its stages, gates and human stops.
@@ -134,7 +144,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.09.1",
+  version: "2026.12.10.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -227,6 +237,12 @@ export const model = {
       description: "Usage takes cacheReadTokens and cacheWriteTokens, and " +
         "the metrics record carries cache tokens and usage per stage visit " +
         "(no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Add hold and release: a person holds a work item where " +
+        "it is, journaled as held and released events (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -695,6 +711,48 @@ export const model = {
         },
         context: MethodContextLike,
       ) => retargetMethod(context, args, writeEnv),
+    },
+    hold: {
+      description:
+        "Hold the work item where it is, for a person's reason: dispatch, advance and reset are refused, and waiting and the studio hide it, until release; no stage change",
+      arguments: z.object({
+        reason: z.string().min(1).describe(
+          "Why the work item is held: one line, shown in status, the studio and the ticket",
+        ),
+        ...HoldExpectedInputs,
+        ...ActorInputs,
+        ...OutputInputs,
+      }),
+      execute: (
+        args: {
+          reason: string;
+          expectedStage?: string;
+          expectedCycle?: number;
+          expectedEra?: string;
+          onBehalfOf?: string;
+          detail?: OutputDetail;
+        },
+        context: MethodContextLike,
+      ) => holdMethod(context, args, writeEnv),
+    },
+    release: {
+      description:
+        "Release a held work item, so it can be dispatched, advanced and reset again; no stage change",
+      arguments: z.object({
+        ...HoldExpectedInputs,
+        ...ActorInputs,
+        ...OutputInputs,
+      }),
+      execute: (
+        args: {
+          expectedStage?: string;
+          expectedCycle?: number;
+          expectedEra?: string;
+          onBehalfOf?: string;
+          detail?: OutputDetail;
+        },
+        context: MethodContextLike,
+      ) => releaseMethod(context, args, writeEnv),
     },
     rebind: {
       description:

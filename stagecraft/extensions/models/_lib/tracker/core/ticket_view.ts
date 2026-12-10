@@ -147,6 +147,21 @@ export function commentFor(
               : ".")
           : "failed.");
     }
+    case "held": {
+      // The reason is free text: shown in a code span, so markdown and
+      // mentions in it are inert, unless it carries a backtick (which would
+      // end the span) or a double quote (swamp-club#2284).
+      const who = noticeActor(event.actor);
+      const shown = !/[`"]/.test(event.reason);
+      return `${item}: ${who} put it on hold in **${event.stage}**` +
+        (shown
+          ? `: \`${event.reason}\``
+          : "; the reason is in the work item's status") +
+        ". It is not dispatched or advanced until it is released.";
+    }
+    case "released":
+      return `${item}: ${noticeActor(event.actor)} released the hold in ` +
+        `**${event.stage}**.`;
     case "dispatched":
     case "usage":
     case "checkpoint":

@@ -13,13 +13,14 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
-import type {
-  Actor,
-  DispatchOutcomeValue,
-  DispatchOverrideHold,
-  JournalEvent,
-  OnEnterOutcome,
-  ProductKind,
+import {
+  type Actor,
+  actorLabel,
+  type DispatchOutcomeValue,
+  type DispatchOverrideHold,
+  type JournalEvent,
+  type OnEnterOutcome,
+  type ProductKind,
 } from "./journal.ts";
 import {
   type FactoryDefinition,
@@ -224,6 +225,8 @@ export function reset(
 ): OpResult<string> {
   const stale = checkExpected(run, expected);
   if (stale !== null) return refuse(stale);
+  const held = heldRefusal(run, "resetting");
+  if (held !== null) return refuse(held);
   const initial = definition.stages.find((s) => s.initial === true);
   if (initial === undefined) throw new Error("definition has no initial stage");
   const previousEra = run.era;
@@ -244,6 +247,146 @@ export function reset(
     ...(repinned !== undefined ? { repinned } : {}),
   }));
   return { ok: true, run: next, value: next.era };
+}
+
+// ---------------------------------------------------------------------------
+// Holds (swamp-club #5564): a person's decision to stop a work item where it
+// is, for a reason only the factory's people know (a team decision, another
+// ticket, a local run). The journal is the record: the current hold is the
+// last held event with no released event after it, across eras. A hold
+// moves nothing: stage, cycle, gates, products and dispatches stay as they
+// are. While it stands, dispatch, advance and reset are refused; records,
+// gate decisions and overrides still go through, so work already running
+// can close and a person can still decide.
+// ---------------------------------------------------------------------------
+
+/** The longest hold reason kept. */
+export const HOLD_REASON_MAX = 500;
+
+/** Characters a hold reason may not carry: control, format and line or
+ * paragraph separators, which would break the status line and the ticket
+ * comment it is shown in. The zero-width joiner is let through: it joins
+ * emoji, and breaks nothing. */
+const HOLD_REASON_REFUSED = /(?!\u200D)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
+
+/** A hold that stands: why, since when, and who held the work item. */
+export interface WorkItemHold {
+  reason: string;
+  since: string;
+  actor: Actor;
+}
+
+/** The hold that stands on a run, or undefined when it is not held. */
+export function currentHold(run: RunRecord): WorkItemHold | undefined {
+  for (let i = run.journal.length - 1; i >= 0; i--) {
+    const event = run.journal[i];
+    if (event.type === "released") return undefined;
+    if (event.type === "held") {
+      return { reason: event.reason, since: event.at, actor: event.actor };
+    }
+  }
+  return undefined;
+}
+
+/** Who a reader names for a hold: the person, else the platform caller. */
+export function holdBy(hold: WorkItemHold): string {
+  return actorLabel(hold.actor, "an unknown caller");
+}
+
+/** The refusal a held work item gives a write that would move it on, or
+ * null when it is not held. */
+export function heldRefusal(run: RunRecord, what: string): string | null {
+  const hold = currentHold(run);
+  if (hold === undefined) return null;
+  return `the work item is held by ${holdBy(hold)} since ${hold.since}: ` +
+    `${hold.reason}. Release it (method release) before ${what}`;
+}
+
+/** Why a hold reason is refused, or null when it may be kept as given. */
+export function holdReasonProblem(reason: string): string | null {
+  if (reason === "") return "hold needs a reason";
+  const length = [...reason].length;
+  if (length > HOLD_REASON_MAX) {
+    return `the hold reason is ${length} characters; at most ` +
+      `${HOLD_REASON_MAX} are kept`;
+  }
+  const refused = HOLD_REASON_REFUSED.exec(reason);
+  if (refused !== null) {
+    const code = refused[0].codePointAt(0)!.toString(16).toUpperCase()
+      .padStart(4, "0");
+    return "the hold reason must be one line of text, with no control, " +
+      `format or line separator characters; it has U+${code}`;
+  }
+  return null;
+}
+
+/**
+ * Hold a work item: journal a held event. A held work item may be held again
+ * for another reason, which replaces it; the same reason again changes
+ * nothing (value false, run unchanged), so a script may run it twice.
+ */
+export function hold(
+  run: RunRecord,
+  reason: string,
+  expected: Expected | undefined,
+  actor: Actor,
+  env: Env,
+): OpResult<boolean> {
+  const inactive = requireActive(run);
+  if (inactive !== null) {
+    return refuse(`${inactive}; only an active work item can be held`);
+  }
+  if (expected !== undefined) {
+    const stale = checkExpected(run, expected);
+    if (stale !== null) return refuse(stale);
+  }
+  const kept = reason.trim();
+  const problem = holdReasonProblem(kept);
+  if (problem !== null) return refuse(problem);
+  if (currentHold(run)?.reason === kept) {
+    return { ok: true, run, value: false };
+  }
+  return {
+    ok: true,
+    value: true,
+    run: {
+      ...run,
+      journal: [
+        ...run.journal,
+        journal(run, actor, env, { type: "held", reason: kept }),
+      ],
+    },
+  };
+}
+
+/**
+ * Release a held work item: journal a released event. A work item that is
+ * not held changes nothing (value false, run unchanged), so a script may
+ * run it twice. A finished work item cannot be held, so release asks only
+ * that a hold stands.
+ */
+export function release(
+  run: RunRecord,
+  expected: Expected | undefined,
+  actor: Actor,
+  env: Env,
+): OpResult<boolean> {
+  if (expected !== undefined) {
+    const stale = checkExpected(run, expected);
+    if (stale !== null) return refuse(stale);
+  }
+  if (currentHold(run) === undefined) return { ok: true, run, value: false };
+  return {
+    ok: true,
+    value: true,
+    run: {
+      ...run,
+      journal: [
+        ...run.journal,
+        journal(run, actor, env, { type: "released" }),
+      ],
+    },
+  };
 }
 
 export interface RetargetInput {
@@ -611,6 +754,8 @@ export function wouldRefuseAtCap(
   if (requireActive(run) !== null || checkExpected(run, expected) !== null) {
     return false;
   }
+  // A held work item refuses the dispatch for the hold, and does not park.
+  if (heldRefusal(run, "dispatching") !== null) return false;
   if (checkExpectedId(run, input.expectedId) !== null) return false;
   const base = input.supersedes === undefined
     ? run
@@ -639,6 +784,8 @@ export function recordDispatch(
   if (inactive !== null) return refuse(inactive);
   const stale = checkExpected(run, expected);
   if (stale !== null) return refuse(stale);
+  const held = heldRefusal(run, "dispatching");
+  if (held !== null) return refuse(held);
   const staleId = checkExpectedId(run, input.expectedId);
   if (staleId !== null) return refuse(staleId);
   const id = nextDispatchId(run);
@@ -1602,6 +1749,8 @@ export async function advance(
   if (inactive !== null) return refuse(inactive);
   const stale = checkExpected(run, expected);
   if (stale !== null) return refuse(stale);
+  const held = heldRefusal(run, "advancing");
+  if (held !== null) return refuse(held);
   const available = transitionsFrom(definition, stageOf(definition, run));
   const transition = available.find((t) => t.name === input.transition);
   if (transition === undefined) {

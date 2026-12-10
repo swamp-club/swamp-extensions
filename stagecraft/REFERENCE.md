@@ -690,7 +690,7 @@ prints one ready-to-send prompt per subagent instead of the rendered prompt,
 with result files under `resultDir` (a new temporary directory when omitted).
 Writes are `record_artifact`, `record_evidence`, `dispatch`, `record_usage`,
 `record_outcome`, `record_checkpoint`, `approve`, `decline`, `grant_override`,
-`advance`, `reset`, `retarget` and `rebind`. Pass `--literal-inputs` on every write that
+`advance`, `reset`, `retarget`, `rebind`, `hold` and `release`. Pass `--literal-inputs` on every write that
 carries text (a payload, note, reason or title): without it swamp evaluates a
 `${{ }}` in the text. A payload swamp did not store as received (it redacted a
 secret a vault expression resolved to) is refused and not recorded; its stored
@@ -702,7 +702,8 @@ text from being evaluated. Only evidence declared `recordedBy: person` takes
 is stored trimmed and lowercased, and the summary reads entries written before
 the same way, so `Sam` and `sam` are one person. A person's decision written
 without it (`approve`, `decline`, `grant_override`, `reset`, `retarget`,
-`rebind`, a manual or global `advance`, or evidence recorded by a person)
+`rebind`, `hold`, `release`, a manual or global `advance`, or evidence recorded
+by a person)
 succeeds, and its output adds `no onBehalfOf: the journal names only <caller>`.
 A decline's reason in `status` and `stage`, the studio's journal and tracker
 notices name the person first, with the caller's principal as `via` (see
@@ -893,6 +894,58 @@ that are closed; `dispatchesPartialEnded`, its first name, holds the same count
 for queries written against it. A dispatch recorded before usage was kept per subagent
 has one record and counts as complete.
 
+### Holding a work item
+
+A person can hold a work item where it is, for a reason only the factory's
+people know: it waits for a team decision, another ticket, or a local run. A
+hold is the person's record, not a stage or a gate: it changes no stage, cycle,
+gate, product or dispatch, and stagecraft gives the reason no meaning of its
+own.
+
+```bash
+swamp behavior run @swamp/stagecraft/work-item hold team-4 \
+  --input reason="waiting on the team's API decision" \
+  --input onBehalfOf=sam --literal-inputs
+swamp behavior run @swamp/stagecraft/work-item release team-4 \
+  --input onBehalfOf=sam
+```
+
+While the hold stands:
+
+- `dispatch` (a superseding one included), `advance` and `reset` are refused,
+  naming who held it, since when and why, and saying to run `release` first. A
+  held work item at its dispatch cap is refused for the hold and is not parked.
+- Record writes (`record_artifact`, `record_evidence`, `record_outcome`,
+  `record_checkpoint`, `record_usage`), `approve`, `decline` and
+  `grant_override` still go through, so a dispatch already running when the hold
+  lands can close, and a person can still decide a gate.
+- `status` and `stage` print `HELD by <who> since <when>: <reason>` under the
+  first line, and their `hold` field is `{ "reason", "since", "by" }` (null when
+  not held). The next step says the work item is held and a person runs
+  `release`: a driver treats a held work item as settled and leaves it.
+- The factory's `waiting` method leaves it out and counts it, and the studio's
+  Board hides it until **Show held** is ticked
+  ([What is waiting on a person](#what-is-waiting-on-a-person),
+  [The studio](#the-studio)).
+- A tracker that publishes comments gets one on the hold and one on the release
+  ([Publishing after each write](#publishing-after-each-write)). The ticket's
+  status does not move.
+
+`reason` is one line of at most 500 characters, kept trimmed; anyone who can
+read the ticket can read it. `hold` on a held work item replaces the reason; the
+same reason again writes nothing. `release` on a work item that is not held
+writes nothing. Both take `expectedStage`, `expectedCycle` and `expectedEra`
+(all three, or none: a hold moves nothing, so it needs no fresh status).
+`onBehalfOf` is optional, as on `approve`, and anyone who can run the work
+item's methods may hold or release it, the person who held it or not. Only an
+active work item can be held. A hold survives `retarget` and `rebind`. Both
+are ordinary method runs, so an enrolled worker that can run the work item's
+methods can hold and release it without edit rights on its definition.
+
+The hold is kept in the journal as `held` and `released` events: the latest one
+decides. Wait metrics do not know about holds: a held work item at a human gate
+still counts as waiting on a person there.
+
 ### What is waiting on a person
 
 One call on the factory lists every work item of it a person must act on:
@@ -915,8 +968,11 @@ It lists the work items the studio's Board marks **waiting on a person** or
   grants a dispatch override; or at an exit whose gates all pass but whose
   target stage is at its cycle limit, until a person grants a cycle override.
 
-Finished work items are left out. There is no approver on a gate, so the list
-is of what waits on any person, not on whoever asks.
+Finished work items are left out. A work item a person holds
+([Holding a work item](#holding-a-work-item)) is left out too, and counted in
+`heldHidden`; `--input includeHeld=true` lists it, with its `hold`. There is no
+approver on a gate, so the list is of what waits on any person, not on whoever
+asks.
 
 The answer is the factory's `waiting` record, which the `--json` output carries
 under `dataArtifacts` (the log shows it in words), and which
@@ -949,6 +1005,7 @@ reads back later:
       "parked": []
     }
   ],
+  "heldHidden": 0,
   "problems": []
 }
 ```
@@ -958,7 +1015,8 @@ reads back later:
 `"interruptions": { "count", "limit" }` when the interruption cap refused, or
 `{ "kind": "cycle-limit", "transition", "to", "count", "limit", "granted" }`.
 `problems` names each work item whose records could not be read or whose parks
-could not be worked out: it may be waiting too.
+could not be worked out: it may be waiting too. A held work item listed with
+`includeHeld` carries `"hold": { "reason", "since", "by" }`.
 
 The record is a copy at `asOf`. A cooldown can lift with nothing written, so
 `recheckBy` is when the next one lifts on an exit a person will then hold; past
@@ -1041,6 +1099,10 @@ the page shows them as the agent saves.
   the dispatch cap or by a cycle limit (an exit whose gates all pass but whose
   target stage is at its limit, so only a cycle override lets it through), and
   **stale pin** (pinned to another definition than the file's current one).
+  A work item a person holds is hidden until **Show held** is ticked, and the
+  count says how many are held; its card then reads **HELD by** the person, for
+  how long, and the reason, with a dashed grey edge that outranks the other
+  states. Its work-item page says so too.
   The factory's `waiting` method lists the same waiting and parked work items
   without the studio
   ([What is waiting on a person](#what-is-waiting-on-a-person)). Filters keep
@@ -2096,9 +2158,13 @@ assigned writes nothing.
 a tracker that keeps lifecycle entries, with a factory definition that declares
 them, it writes those instead of comments): a comment for each event a person
 needs (the start, each stage entered, approvals, waits at a human stop, a park
-at the dispatch cap and the dispatch override that ends it, resets, the finish),
-and the status when the stage's status key changes. An approval, decline or
-dispatch override names who made it: the person given as `onBehalfOf`, as given
+at the dispatch cap and the dispatch override that ends it, resets, a hold and
+its release, the finish), and the status when the stage's status key changes. A
+hold's comment carries its reason in code formatting, unless the reason has a
+backtick or a double quote: then it says the reason is in the work item's
+status. A hold is not a lifecycle entry, so a definition that publishes entries
+does not send it. An approval, decline, dispatch override, hold or release
+names who made it: the person given as `onBehalfOf`, as given
 and in code formatting, with the caller's principal after it when there is one
 (``**team-12**: `sam` (via user:poller) approved `ship-approval` in
 **review**.``); the principal alone when no person was named; and `an

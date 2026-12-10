@@ -21,10 +21,12 @@ import {
 import { digestOf } from "./canonical.ts";
 import { evaluateGates } from "./gates.ts";
 import {
+  currentHold,
   currentPark,
   cycleLimitFor,
   dispatchCap,
   type Env,
+  holdBy,
   lastAwaitingEvent,
 } from "./run_ops.ts";
 import { currentCycle, parseRun, type RunRecord } from "./run_record.ts";
@@ -37,6 +39,7 @@ import {
 import type {
   BoardCard,
   CardExit,
+  CardHold,
   Park,
   WorkItemProblem,
 } from "./studio_cards.ts";
@@ -633,6 +636,10 @@ export async function boardCard(
     parked: [],
     pinnedDigest: run.definition.digest,
   };
+  const held = run.status === "active" ? currentHold(run) : undefined;
+  if (held !== undefined) {
+    card.hold = { reason: held.reason, since: held.since, by: holdBy(held) };
+  }
   if (definition === null) {
     card.problem = "its pinned definition could not be read, so whether it " +
       "is parked is unknown";
@@ -736,6 +743,8 @@ export interface WaitingItem {
   waiting: { since: string; exits: CardExit[] } | null;
   /** Parked until a person grants an override. */
   parked: Park[];
+  /** A person's hold: listed only when the read includes held work items. */
+  hold?: CardHold;
 }
 
 /** Every work item of a factory a person must act on, as of `asOf`. */
@@ -750,6 +759,10 @@ export interface WaitingList {
    */
   recheckBy: string | null;
   items: WaitingItem[];
+  /** Work items left out because a person holds them (swamp-club #5564):
+   * held work is settled until it is released, so it is not listed unless
+   * the read asks for it; 0 when it does. */
+  heldHidden: number;
   /** What could not be read or worked out: such a work item may be waiting
    * too, so it is named here whether or not it is listed. */
   problems: WorkItemProblem[];
@@ -779,6 +792,11 @@ export async function readWaiting(
   query: QueryData,
   factory: string,
   env: Env,
+  options: {
+    /** List work items a person holds too (by default they are counted in
+     * heldHidden and left out). */
+    includeHeld?: boolean;
+  } = {},
 ): Promise<WaitingList> {
   const asOf = env.now();
   // One moment for the whole read: every card's waitingOf and recheckBy
@@ -790,6 +808,7 @@ export async function readWaiting(
   const items: WaitingItem[] = [];
   const cardProblems: WorkItemProblem[] = [];
   let recheckBy: string | null = null;
+  let heldHidden = 0;
   for (const { run, card } of entries) {
     // A work item already named (its pin could not be read) is named once.
     if (
@@ -802,6 +821,10 @@ export async function readWaiting(
       recheckBy = lift;
     }
     if (card.waiting === null && card.parked.length === 0) continue;
+    if (card.hold !== undefined && options.includeHeld !== true) {
+      heldHidden++;
+      continue;
+    }
     items.push({
       key: card.key,
       title: card.title,
@@ -810,6 +833,7 @@ export async function readWaiting(
       cycle: card.cycle,
       waiting: card.waiting,
       parked: card.parked,
+      ...(card.hold !== undefined ? { hold: card.hold } : {}),
     });
   }
   return {
@@ -817,6 +841,7 @@ export async function readWaiting(
     asOf,
     recheckBy,
     items,
+    heldHidden,
     problems: [...problems, ...cardProblems],
   };
 }

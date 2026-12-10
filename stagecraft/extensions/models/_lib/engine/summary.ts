@@ -152,6 +152,10 @@ function detail(event: JournalEvent, run: RunRecord): string {
         `(${refsText(event.from.refs)}) to tracker ` +
         `'${event.to.tracker.instance}' (${refsText(event.to.refs)}): ` +
         event.reason;
+    case "held":
+      return `held: ${event.reason}`;
+    case "released":
+      return "released";
     case "on_enter":
       return `onEnter ${event.target} ${event.outcome.replace("_", " ")}` +
         (event.reason !== undefined ? `: ${event.reason}` : "");

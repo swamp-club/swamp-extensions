@@ -84,6 +84,9 @@ export interface ItemStatus {
   awaitingDispatchOverride: boolean;
   /** The cap a park is at, or null when not parked. */
   parkedOn: "dispatches" | "interruptions" | null;
+  /** A person's hold, or null when not held; absent from a serve that
+   * predates holds (swamp-club #5564). */
+  hold?: { reason: string; since: string; by: string } | null;
   /** Open dispatches of the current stage and cycle. */
   openDispatches: { id: number; at: string; driverId: string | null }[];
   exits: StatusExit[];

@@ -23,8 +23,10 @@ import {
 } from "./gates.ts";
 import { type FactoryDefinition, findStage } from "./definition_schema.ts";
 import {
+  currentHold,
   dispatchCap,
   type Env,
+  holdBy,
   lastOnEnter,
   onEnterDue,
   onEnterKey,
@@ -99,7 +101,8 @@ export async function runStatus(
   const readiness: TransitionReadiness[] = active
     ? await evaluateTransitions(run, definition, store, env)
     : [];
-  const hold = heldDispatchOverride(run, definition);
+  const park = heldDispatchOverride(run, definition);
+  const held = active ? currentHold(run) : undefined;
   const view = {
     key: run.key,
     // A key no longer says what the work is, so the title goes beside it.
@@ -117,14 +120,20 @@ export async function runStatus(
     dispatchCap: active ? dispatchCap(run, definition) : null,
     /** Parked at the dispatch cap: a dispatch was refused, and the next one
      * waits on a person granting a dispatch override. */
-    awaitingDispatchOverride: hold !== undefined,
+    awaitingDispatchOverride: park !== undefined,
     /** Which cap the park is at: the interruption cap, when interrupted
      * dispatches are what refused. */
-    parkedOn: hold === undefined
+    parkedOn: park === undefined
       ? null
-      : hold.interruptions !== undefined
+      : park.interruptions !== undefined
       ? "interruptions" as const
       : "dispatches" as const,
+    /** A person's hold (swamp-club #5564): why, since when and who. While
+     * it stands, dispatch, advance and reset are refused, and a driver
+     * stops here until someone runs release. */
+    hold: held === undefined
+      ? null
+      : { reason: held.reason, since: held.since, by: holdBy(held) },
     /** The open dispatches of this stage and cycle: work in flight, or work
      * that died and a driver has yet to supersede. */
     openDispatches: openDispatches(run).map((d) => ({

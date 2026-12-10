@@ -57,6 +57,14 @@ export type Park =
     granted: number;
   };
 
+/** A person's hold on a work item, as a card or the waiting list shows it. */
+export interface CardHold {
+  reason: string;
+  since: string;
+  /** Who held it, as a reader names them. */
+  by: string;
+}
+
 /** A work item as the board shows it: only what the card needs. */
 export interface BoardCard {
   key: string;
@@ -76,6 +84,9 @@ export interface BoardCard {
    * current form (definition_upgrade.ts); the recorded one when it could not
    * be read. */
   pinnedDigest: string;
+  /** A person's hold, while it stands (swamp-club #5564): why, since when
+   * and who. Absent when the work item is not held. */
+  hold?: CardHold;
   /** Its cycle-limit parks are not worked out yet: the Board's quick answer
    * (parks=later) leaves them for the full one. Absent when they are known. */
   parksPending?: true;

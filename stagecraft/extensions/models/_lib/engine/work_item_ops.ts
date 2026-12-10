@@ -80,6 +80,8 @@ import {
   type Expected,
   expectedOf,
   grantOverride,
+  heldRefusal,
+  hold,
   lastOnEnter,
   onEnterDue,
   onEnterKey,
@@ -92,6 +94,7 @@ import {
   recordOnEnter,
   recordOutcome,
   recordUsage,
+  release,
   reset,
   retarget,
   wouldRefuseAtCap,
@@ -1849,6 +1852,10 @@ function statusLines(
   const lines = [
     `${view.key}${view.title === null ? "" : ` (${view.title})`}: ` +
     `${view.status} at stage '${view.stage}' cycle ${view.cycle}`,
+    ...(view.hold === null ? [] : [
+      `  HELD by ${view.hold.by} since ${view.hold.since}: ` +
+      view.hold.reason,
+    ]),
     `  expect: --input expectedStage=${view.expected.expectedStage} ` +
     `--input expectedCycle=${view.expected.expectedCycle} ` +
     `--input expectedEra=${view.expected.expectedEra}`,
@@ -2014,6 +2021,12 @@ function nextStep(view: StatusView, needs: GateNeed[]): string {
       ? `the work item is ${view.status}, and its onEnter call has not ` +
         "succeeded; run run_on_enter"
       : `the work item is ${view.status}; run summary`;
+  }
+  // A hold is a person's stop: nothing moves until someone releases it, so a
+  // driver treats the work item as settled (swamp-club #5564).
+  if (view.hold !== null) {
+    return `the work item is held by ${view.hold.by}: leave it; a person ` +
+      "runs release to go on";
   }
   const ready = view.exits.filter((e) => e.ready);
   const human = ready.filter((e) => e.humanGates.length > 0);
@@ -2464,6 +2477,10 @@ export async function dispatch(
   resultDirs: ResultDirs = defaultResultDirs,
 ): Promise<MethodOutput> {
   const { store, handles, run, pinned } = await open(ctx, env);
+  // Said before the packet is built: a held work item is refused for its
+  // hold, whatever else would stop the dispatch.
+  const held = heldRefusal(run, "dispatching");
+  if (held !== null) throw new Error(held);
   const packet = buildDispatch(
     pinned.definition,
     run,
@@ -3417,6 +3434,121 @@ export async function retargetMethod(
       noPersonLine(ctx, args.onBehalfOf, "retarget"),
     expectationProps(moved.run),
     { store, run: moved.run, pinned },
+    env,
+    args.detail,
+  );
+  return { dataHandles: handles };
+}
+
+/** The expectation a hold or release was given: all three of
+ * expectedStage, expectedCycle and expectedEra, or none (a hold moves
+ * nothing, so it may be written without reading status first). */
+function optionalExpected(args: {
+  expectedStage?: string;
+  expectedCycle?: number;
+  expectedEra?: string;
+}): Expected | undefined {
+  const given = [args.expectedStage, args.expectedCycle, args.expectedEra]
+    .filter((v) => v !== undefined).length;
+  if (given === 0) return undefined;
+  if (given < 3) {
+    throw new Error(
+      "pass all of expectedStage, expectedCycle and expectedEra, or none",
+    );
+  }
+  return {
+    stage: args.expectedStage!,
+    cycle: args.expectedCycle!,
+    era: args.expectedEra!,
+  };
+}
+
+/** Hold the work item where it is, for a person's reason (swamp-club #5564). */
+export async function holdMethod(
+  ctx: MethodContextLike,
+  args: {
+    reason: string;
+    expectedStage?: string;
+    expectedCycle?: number;
+    expectedEra?: string;
+    onBehalfOf?: string;
+    detail?: OutputDetail;
+  },
+  env: Env,
+): Promise<MethodOutput> {
+  const expected = optionalExpected(args);
+  const { store, handles, run, pinned } = await open(ctx, env);
+  const actor = actorOf(ctx, args.onBehalfOf);
+  // The same reason again writes nothing: judged on the run as read, and
+  // again in the write.
+  const dry = hold(run, args.reason, expected, actor, env);
+  if (dry.ok && !dry.value) {
+    await logWrite(
+      ctx,
+      "already held for this reason; nothing written",
+      {},
+      { store, run, pinned },
+      env,
+      args.detail,
+    );
+    return { dataHandles: handles };
+  }
+  const held = unwrap(
+    await update(
+      store,
+      (current) => hold(current, args.reason, expected, actor, env),
+    ),
+  );
+  await logWrite(
+    ctx,
+    // Another write may have held it for this reason since it was read.
+    (held.value ? "held" : "already held for this reason; nothing written") +
+      noPersonLine(ctx, args.onBehalfOf, "hold"),
+    expectationProps(held.run),
+    { store, run: held.run, pinned },
+    env,
+    args.detail,
+  );
+  return { dataHandles: handles };
+}
+
+/** Release a held work item (swamp-club #5564). */
+export async function releaseMethod(
+  ctx: MethodContextLike,
+  args: {
+    expectedStage?: string;
+    expectedCycle?: number;
+    expectedEra?: string;
+    onBehalfOf?: string;
+    detail?: OutputDetail;
+  },
+  env: Env,
+): Promise<MethodOutput> {
+  const expected = optionalExpected(args);
+  const { store, handles, run, pinned } = await open(ctx, env);
+  const actor = actorOf(ctx, args.onBehalfOf);
+  const dry = release(run, expected, actor, env);
+  if (dry.ok && !dry.value) {
+    await logWrite(
+      ctx,
+      "not held; nothing written",
+      {},
+      { store, run, pinned },
+      env,
+      args.detail,
+    );
+    return { dataHandles: handles };
+  }
+  const released = unwrap(
+    await update(store, (current) => release(current, expected, actor, env)),
+  );
+  await logWrite(
+    ctx,
+    // Another write may have released it since it was read.
+    (released.value ? "released" : "not held; nothing written") +
+      noPersonLine(ctx, args.onBehalfOf, "release"),
+    expectationProps(released.run),
+    { store, run: released.run, pinned },
     env,
     args.detail,
   );

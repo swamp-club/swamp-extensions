@@ -181,6 +181,8 @@ the short one, and a dispatch's whole packet.
 | `reset`           | `confirm=reset`, `repin` (optional), expect                                                        | yes              |
 | `retarget`        | `externalRefs` (a JSON object), `reason`, expect; a finished item: first ticket                    | yes              |
 | `rebind`          | through `@swamp/stagecraft/rebind` (below)                                                         | yes              |
+| `hold`            | `reason` (one line); expect optional                                                               | yes              |
+| `release`         | expect optional                                                                                    | yes              |
 
 Factory methods run by instance name: `swamp behavior run <factory> validate`
 checks a factory definition in full and runs its saved scenarios.
@@ -189,13 +191,14 @@ When the person asks what is waiting on them, or on anyone, run
 `swamp behavior run <factory> waiting --json` once per factory, never `status`
 once per work item. It lists every work item held by a person (the exits, the
 approvals pending, since when) or parked until an override, as the studio's
-Board marks them. The list is of what waits on any person: a gate names no
-approver. Show each item in one line: key, title, stage, what it waits on and
-for how long. Name any work item under `problems`, since it may be waiting too.
-Then, for the item the person picks, follow
-[references/driving.md](references/driving.md#human-stops). The answer is the
-`waiting` record under `dataArtifacts`; past its `recheckBy`, run it again. See
-[references/driving.md](references/driving.md#what-is-waiting-on-a-person).
+Board marks them. Work items a person holds are left out and counted in
+`heldHidden`; `--input includeHeld=true` lists them too. The list is of what
+waits on any person: a gate names no approver. Show each item in one line: key,
+title, stage, what it waits on and for how long. Name any work item under
+`problems`, since it may be waiting too. Then, for the item the person picks,
+follow [references/driving.md](references/driving.md#human-stops). The answer is
+the `waiting` record under `dataArtifacts`; past its `recheckBy`, run it again.
+See [references/driving.md](references/driving.md#what-is-waiting-on-a-person).
 
 Work starts from a tracker ticket, through the shipped tracker workflows, which
 drive every tracker the same way; `<tracker>` is the instance the factory is

@@ -178,6 +178,8 @@ export const board = signal<
 export const boardError = signal<string | null>(null);
 export const boardFilter = signal<BoardFilter>(NO_FILTER);
 export const showFinished = signal(false);
+/** Whether the Board shows work items a person holds (swamp-club #5564). */
+export const showHeld = signal(false);
 /** The factory's tickets with no work item, read with the board; null
  * before the first read. */
 export const tickets = signal<

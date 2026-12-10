@@ -134,6 +134,12 @@ export function matches(
     (card.title ?? "").toLowerCase().includes(text);
 }
 
+/** How many cards are of work items a person holds: those the Board hides
+ * unless Show held is on. */
+export function heldCount(cards: BoardCard[]): number {
+  return cards.filter((c) => c.hold !== undefined).length;
+}
+
 /** When a card's stage entry began, for sorting: unknown sorts last. */
 function entered(card: BoardCard): string {
   return card.enteredAt ?? "￿";
@@ -151,11 +157,15 @@ export function boardColumns(
     filter: BoardFilter;
     currentDigest: string | null;
     showFinished: boolean;
+    /** Show the cards of work items a person holds; hidden by default
+     * (swamp-club #5564). */
+    showHeld?: boolean;
     shown?: Record<string, number>;
   },
 ): BoardColumn[] {
   const byStage = new Map<string, BoardCard[]>();
   for (const card of cards) {
+    if (card.hold !== undefined && options.showHeld !== true) continue;
     if (!matches(card, options.filter, options.currentDigest)) continue;
     byStage.set(card.stage, [...(byStage.get(card.stage) ?? []), card]);
   }

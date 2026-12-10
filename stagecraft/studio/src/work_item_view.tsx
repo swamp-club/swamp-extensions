@@ -141,6 +141,7 @@ export function ItemHead() {
           <span className={`lchip${w.terminal ? " good" : ""}`}>
             {run.status}
           </span>
+          {w.hold !== null && <span className="lchip held">held</span>}
           {w.person.length > 0 && (
             <span className="lchip gold">waiting on a person</span>
           )}
@@ -198,6 +199,13 @@ function NowTab() {
       <h2 className="insp-title">{w.stage}</h2>
       <ul className="waits">
         {w.terminal && <li className="w-done">finished at stage {w.stage}</li>}
+        {w.hold !== null && (
+          <li className="w-held">
+            held by {w.hold.by} since {when(w.hold.since)}:{" "}
+            {w.hold.reason}. Nothing is dispatched or advanced until a person
+            runs release.
+          </li>
+        )}
         {w.person.map((p) => (
           <li className="w-person" key={p.exit}>
             waiting on a person: exit {p.exit} → {p.to}

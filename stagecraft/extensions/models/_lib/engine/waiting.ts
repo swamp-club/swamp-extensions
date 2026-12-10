@@ -84,7 +84,14 @@ export const WaitingListSchema = z.object({
       exits: z.array(CardExitSchema),
     }).nullable(),
     parked: z.array(ParkSchema),
+    hold: z.object({
+      reason: z.string(),
+      since: z.string(),
+      by: z.string(),
+    }).optional(),
   })),
+  /** Absent on records written before holds (swamp-club #5564). */
+  heldHidden: z.number().optional(),
   problems: z.array(z.object({ key: z.string(), error: z.string() })),
 });
 
@@ -144,11 +151,21 @@ function itemLines(item: WaitingItem, asOf: string): string[] {
     }
   }
   for (const park of item.parked) lines.push(`  ${parkLine(park)}`);
+  if (item.hold !== undefined) {
+    lines.push(
+      `  held by ${item.hold.by} since ${item.hold.since} (${
+        waitedFor(item.hold.since, asOf)
+      }): ${item.hold.reason}`,
+    );
+  }
   return lines;
 }
 
 /** The waiting list as the log shows it. */
-export function waitingLines(list: WaitingList): string[] {
+export function waitingLines(
+  // heldHidden may be absent on a record written before holds.
+  list: Omit<WaitingList, "heldHidden"> & { heldHidden?: number },
+): string[] {
   const n = list.items.length;
   const lines = [
     `factory '${list.factory}': ${
@@ -156,6 +173,16 @@ export function waitingLines(list: WaitingList): string[] {
     } waiting on a person, as of ${list.asOf}`,
   ];
   for (const item of list.items) lines.push(...itemLines(item, list.asOf));
+  const heldHidden = list.heldHidden ?? 0;
+  if (heldHidden > 0) {
+    lines.push(
+      `${heldHidden} held work item${
+        heldHidden === 1 ? "" : "s"
+      } not listed: a person holds ${
+        heldHidden === 1 ? "it" : "them"
+      }; pass includeHeld=true to list held work items too`,
+    );
+  }
   if (list.recheckBy !== null) {
     lines.push(
       `a cooldown lifts at ${list.recheckBy}; read again after it, since ` +
@@ -177,6 +204,7 @@ export function waitingLines(list: WaitingList): string[] {
 export async function waitingMethod(
   ctx: WaitingContext,
   env: Env,
+  args: { includeHeld?: boolean } = {},
 ): Promise<MethodOutput> {
   const name = ctx.definition?.name;
   if (name === undefined || name === "") {
@@ -194,7 +222,9 @@ export async function waitingMethod(
         "its record",
     );
   }
-  const list = await readWaiting(ctx.queryData.bind(ctx), name, env);
+  const list = await readWaiting(ctx.queryData.bind(ctx), name, env, {
+    includeHeld: args.includeHeld === true,
+  });
   const handle = await ctx.writeResource(
     WAITING_SPEC,
     WAITING_NAME,
