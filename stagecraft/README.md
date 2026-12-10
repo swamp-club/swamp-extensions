@@ -112,7 +112,9 @@ swamp dashboard
 On a deployed `swamp serve`, an operator approves it once and everyone who may
 open it sees the same studio, read through the dashboard's own sign-in; there
 is nothing else to run. It is the same page as `serve` below, with the same
-look, and it follows the dashboard's light or dark setting.
+look, and it follows the dashboard's light or dark setting. The dashboard's
+address names the view you are on, so bookmark or share that one; a link to
+it opens the studio on the same view.
 
 It asks to read swamp data and definitions, and the repo files it shows: the
 factory definitions, skills, and markdown, CSS and woff2 files (prompt files,

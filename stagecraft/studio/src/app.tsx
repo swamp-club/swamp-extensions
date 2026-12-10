@@ -26,6 +26,7 @@ import "./jitless.ts";
 import { createRoot } from "react-dom/client";
 import { useEffect, useRef, useState } from "react";
 import type { StudioSource } from "./broker_source.ts";
+import { type Address, browserAddress } from "./address.ts";
 import { CopyBox } from "./copy_box.tsx";
 import { Findings } from "./findings.tsx";
 import { fitZoom, Graph } from "./graph.tsx";
@@ -73,6 +74,7 @@ import {
   runFirstRead,
   selectFactory,
   selection,
+  setAddress,
   setConnected,
   setOrientation,
   setStudioSource,
@@ -549,12 +551,15 @@ export interface StudioStart {
    * starts disconnected reads again once the connection comes up.
    */
   connected?: boolean;
+  /** Where the page keeps its view; the browser's address bar if omitted. */
+  address?: Address;
 }
 
 /** Starts the studio page in #root. */
 export async function startStudio(how: StudioStart) {
   setStudioSource(how.source);
   setBasePath(how.basePath);
+  setAddress(how.address ?? browserAddress());
   if (how.hostTheme !== undefined) hostTheme.value = how.hostTheme;
   // The address names the view, and the factory if it is a factory view.
   const start = startRoute();

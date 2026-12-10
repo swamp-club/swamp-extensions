@@ -20,26 +20,24 @@
 import { connectApp, followDataChanges } from "@swamp-club/app-sdk";
 import {
   BrokerSource,
-  setAddressListener,
+  memoryAddress,
   setConnected,
   setHostTheme,
   startStudio,
 } from "@stagecraft/studio";
 import studioCss from "@stagecraft/studio/studio.css?raw";
-import { appBase, belowBase } from "./paths.ts";
 import { FIRST_CONNECTION_WAIT_MS, watchConnection } from "./connection.ts";
+import { navigateSender } from "./navigate.ts";
+import { appBase } from "./paths.ts";
 
 /** How often the page reads data again where serve has no change feed. */
 const POLL_MS = 3000;
 
 async function start() {
   const base = appBase(document.baseURI);
-  // Back and forward in the dashboard: show the view its address names.
-  const showPath = (path: string) => {
-    if (belowBase(location.pathname, base) === path) return;
-    history.pushState(null, "", base + path);
-    dispatchEvent(new PopStateEvent("popstate"));
-  };
+  // The dashboard's back and forward: show the view its address names. Set
+  // once the address exists; a move reported before then is the start path.
+  let moved: (path: string) => void = () => {};
   const connection = watchConnection();
   const { client, session, transport } = await connectApp({
     onTheme: (theme) => setHostTheme(theme.mode),
@@ -47,17 +45,20 @@ async function start() {
       connection.update(connected);
       setConnected(connected);
     },
-    onPath: showPath,
+    onPath: (path) => moved(path),
   });
   // The dashboard hands over the port before this app's socket opens, and
   // refuses a request until it does: the first reads wait for it.
   connection.settle(session.connected);
-  // Open on the view the dashboard's address names.
-  if (session.path !== "" && session.path !== "/") {
-    history.replaceState(null, "", base + session.path);
-  }
-  // The studio moved: the dashboard's address follows.
-  setAddressListener((path) => transport.post({ kind: "navigate", path }));
+  // The view is kept in memory, never in the frame's own address: WebKit
+  // refuses a path change in the dashboard's sandboxed frame (#5583). It
+  // opens on the view the dashboard's address names, and each move is passed
+  // to the dashboard, whose address follows.
+  const address = memoryAddress(
+    session.path,
+    navigateSender((path) => transport.post({ kind: "navigate", path })),
+  );
+  moved = (path) => address.moved(path);
 
   const source = new BrokerSource(
     (type, payload) =>
@@ -90,6 +91,7 @@ async function start() {
     basePath: base,
     hostTheme: session.theme.mode,
     connected: connection.connected,
+    address,
   });
 }
 

@@ -39,15 +39,30 @@ declare module "@stagecraft/studio" {
     start(): Promise<void>;
   }
 
+  export interface Address {
+    current(): string;
+    write(href: string, path: string, how: "push" | "replace"): void;
+    follow(moved: () => void): void;
+  }
+
+  export interface MemoryAddress extends Address {
+    moved(path: string): void;
+  }
+
+  export function memoryAddress(
+    start: string,
+    tell: (path: string) => void,
+  ): MemoryAddress;
+
   export interface StudioStart {
     source: BrokerSource;
     basePath: string;
     hostTheme?: "light" | "dark";
     connected?: boolean;
+    address?: Address;
   }
 
   export function startStudio(how: StudioStart): Promise<void>;
-  export function setAddressListener(listener: (path: string) => void): void;
   export function setConnected(connected: boolean): void;
   export function setHostTheme(mode: "light" | "dark"): void;
 }

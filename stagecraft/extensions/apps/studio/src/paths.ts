@@ -14,18 +14,10 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 // The app's files are served under a launch path (/app-files/<token>/, or
-// the Vite root under swamp app dev). The studio's views sit below it, so
-// a view's address in the frame is that path plus the view's own path.
+// the Vite root under swamp app dev). The studio's links name a view as that
+// path plus the view's own path; the view itself is kept in memory.
 
 /** The path the app's files are served under, without a trailing slash. */
 export function appBase(baseUri: string): string {
   return new URL(".", baseUri).pathname.replace(/\/$/, "");
-}
-
-/** A frame address as the view's own path: "/" for the base itself. */
-export function belowBase(pathname: string, base: string): string {
-  if (pathname === base) return "/";
-  return pathname.startsWith(`${base}/`)
-    ? pathname.slice(base.length)
-    : pathname;
 }

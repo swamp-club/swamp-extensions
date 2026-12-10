@@ -37,6 +37,7 @@ import {
   type Located,
 } from "./model.ts";
 import type { StudioSource } from "./broker_source.ts";
+import { type Address, browserAddress } from "./address.ts";
 import { applyTheme } from "./theme_apply.ts";
 import { navModel } from "./nav.ts";
 import {
@@ -831,27 +832,20 @@ export function currentRoute(): Route {
 }
 
 /**
- * Told the view's path (without the base path) whenever the page writes its
- * address: the swamp app passes it to the dashboard, whose address follows.
+ * Where the page keeps the view it shows: the browser's address bar, or, in
+ * the swamp app, a path in memory that the dashboard is told about.
  */
-let onAddress: ((path: string) => void) | null = null;
+let address: Address = browserAddress();
 
-export function setAddressListener(listener: (path: string) => void) {
-  onAddress = listener;
+/** Sets where the page keeps its view; called once, before startStudio. */
+export function setAddress(next: Address) {
+  address = next;
 }
 
-/** Put the current route in the address bar: a new entry, or in place. */
+/** Put the current route in the address: a new entry, or in place. */
 function writeAddress(how: "push" | "replace") {
-  // Outside a browser (the unit tests) there is no address to write.
-  if (typeof location === "undefined" || typeof history === "undefined") {
-    return;
-  }
   const route = currentRoute();
-  const href = routeHref(route);
-  if (href === location.pathname) return;
-  if (how === "push") history.pushState(null, "", href);
-  else history.replaceState(null, "", href);
-  onAddress?.(routePath(route));
+  address.write(routeHref(route), routePath(route), how);
 }
 
 /** Show a view: another factory view, or a work item. */
@@ -912,10 +906,10 @@ export function keepBoardCurrent() {
   document.addEventListener("visibilitychange", reread);
 }
 
-/** The browser's back and forward: show the route the address names. */
+/** Back and forward, the browser's or the dashboard's: show that route. */
 export function followAddress() {
-  addEventListener("popstate", () => {
-    void showRoute(parseRoute(location.pathname) ?? defaultRoute()).then(() =>
+  address.follow(() => {
+    void showRoute(parseRoute(address.current()) ?? defaultRoute()).then(() =>
       writeAddress("replace")
     );
   });
@@ -923,8 +917,9 @@ export function followAddress() {
 
 /** The route the page opens at: the address's, or the design view. */
 export function startRoute(): Route {
-  const found = parseRoute(location.pathname);
-  if (found === null) flash(`no view at ${location.pathname}`);
+  const at = address.current();
+  const found = parseRoute(at);
+  if (found === null) flash(`no view at ${at}`);
   const start = found ?? defaultRoute();
   batch(() => {
     mode.value = start.view;

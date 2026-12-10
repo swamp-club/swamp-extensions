@@ -17,6 +17,8 @@
 // of fetch that answers with whatever text the test has saved last.
 
 import { assert, assertEquals, assertMatch } from "@std/assert";
+import { browserAddress, memoryAddress } from "./address.ts";
+import { setBasePath } from "./route.ts";
 import {
   api,
   autoOrientation,
@@ -28,6 +30,7 @@ import {
   factories,
   factory,
   flashText,
+  followAddress,
   frame,
   frameIndex,
   frames,
@@ -59,6 +62,7 @@ import {
   scenario,
   selectFactory,
   selection,
+  setAddress,
   setConnected,
   setPlaying,
   setStudioSource,
@@ -66,6 +70,7 @@ import {
   simOverlay,
   sourceError,
   stale,
+  startRoute,
   type StudioEvent,
   systemLight,
   takeStep,
@@ -809,6 +814,65 @@ Deno.test("state: an address naming a factory the repo does not have says so", a
     assertEquals(flashText.value, "no factory named 'nobody'");
   } finally {
     address.restore();
+  }
+});
+
+Deno.test("state: in the swamp app the view lives in memory: the frame's address and history are never touched, and the dashboard is told each move", async () => {
+  // The dashboard's sandboxed frame: WebKit refuses a path change there
+  // (#5583), so any history call fails the test, and the frame's own path is
+  // its launch page, which names no view.
+  const g = globalThis as unknown as Record<string, unknown>;
+  const before = { location: g.location, history: g.history };
+  const refuse = () => {
+    throw new Error("history touched in the app's frame");
+  };
+  const frame = { pathname: "/w/ws/app-files/tok/index.html" };
+  g.location = frame;
+  g.history = { pushState: refuse, replaceState: refuse };
+  const text = await exampleText(NAME);
+  const real = globalThis.fetch;
+  globalThis.fetch = (input: string | URL | Request) => {
+    const url = String(input);
+    const body = url.startsWith("/api/work-items")
+      ? { factory: NAME, items: [], problems: [] }
+      : { path: modelPath(NAME), text, digest: "sha256:x" };
+    return Promise.resolve(
+      new Response(JSON.stringify(body), {
+        headers: { "content-type": "application/json" },
+      }),
+    );
+  };
+  const told: string[] = [];
+  const address = memoryAddress(`/f/${NAME}/board`, (p) => told.push(p));
+  try {
+    setBasePath("/w/ws/app-files/tok");
+    setAddress(address);
+    flashText.value = null;
+    // It opens on the view the dashboard's address names, not the frame's.
+    const start = startRoute();
+    assertEquals(start, { view: "board", factory: NAME });
+    assertEquals(flashText.value, null);
+    factories.value = [{ name: NAME, path: modelPath(NAME) }];
+    await selectFactory(NAME, "replace");
+    await go({ view: "work-item", key: "team-a" });
+    assertEquals(address.current(), "/w/team-a");
+    // The dashboard's back: the page shows that view, and is not told back.
+    followAddress();
+    address.moved(`/f/${NAME}/board`);
+    for (let i = 0; i < 10 && mode.value !== "board"; i++) {
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    assertEquals(mode.value, "board");
+    assertEquals(told, ["/w/team-a"]);
+    assertEquals(frame.pathname, "/w/ws/app-files/tok/index.html");
+  } finally {
+    globalThis.fetch = real;
+    g.location = before.location;
+    g.history = before.history;
+    setAddress(browserAddress());
+    setBasePath("");
+    mode.value = "design";
+    workItemKey.value = null;
   }
 });
 

@@ -14,7 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { expect, test } from "bun:test";
-import { appBase, belowBase } from "./paths.ts";
+import { appBase } from "./paths.ts";
 
 test("the app's base is its launch folder, without a trailing slash", () => {
   expect(appBase("http://h/w/ws/app-files/tok/index.html")).toBe(
@@ -22,12 +22,4 @@ test("the app's base is its launch folder, without a trailing slash", () => {
   );
   expect(appBase("http://h/app-files/tok/")).toBe("/app-files/tok");
   expect(appBase("http://localhost:5173/")).toBe("");
-});
-
-test("a frame address is the view's own path below the base", () => {
-  expect(belowBase("/app-files/tok/w/eng-1", "/app-files/tok")).toBe(
-    "/w/eng-1",
-  );
-  expect(belowBase("/app-files/tok", "/app-files/tok")).toBe("/");
-  expect(belowBase("/f/team/board", "")).toBe("/f/team/board");
 });

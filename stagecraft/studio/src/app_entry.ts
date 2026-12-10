@@ -20,4 +20,5 @@
 
 export { startStudio } from "./app.tsx";
 export { BrokerSource } from "./broker_source.ts";
-export { setAddressListener, setConnected, setHostTheme } from "./state.ts";
+export { memoryAddress } from "./address.ts";
+export { setConnected, setHostTheme } from "./state.ts";
