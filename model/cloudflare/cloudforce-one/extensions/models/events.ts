@@ -174,7 +174,7 @@ const GlobalArgsSchema = z.object({
       ])),
     ]),
   }))).describe(
-    "OR branches of structured search filters. Filters within a branch are AND'd, branches are OR'd, and the result is AND'd with `search`: `AND(search) AND OR(AND(branch 1), ...)`. Max 8 branches of 1-10 conditions each. Not supported for analytics datasets, and `indicator` filters are not yet supported inside branches. Cursor pages carry the original branches, so do not resend them with `cursor`.",
+    "OR branches of structured search filters. Filters within a branch are AND'd, branches are OR'd, and the result is AND'd with `search`: `AND(search) AND OR(AND(branch 1), ...)`. Max 8 branches of 1-10 conditions each. On analytics datasets, branches can't filter on `tags`, and on other datasets `indicator` filters are not yet supported inside branches. Cursor pages carry the original branches, so do not resend them with `cursor`.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -366,7 +366,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Events. Registered at `@swamp/cloudflare/cloudforce-one/events`. */
 export const model = {
   type: "@swamp/cloudflare/cloudforce-one/events",
-  version: "2026.11.19.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.10.02.1",
@@ -405,6 +405,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.19.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

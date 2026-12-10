@@ -74,6 +74,9 @@ const GlobalArgsSchema = z.object({
   ExcludeFilters: z.array(OTelEnrichmentMetricSelectorSchema).describe(
     "Removes metrics from the include set. Absent or empty means nothing is removed. Evaluated after IncludeFilters, so ExcludeFilters always wins.",
   ).optional(),
+  EnableTagEnrichment: z.boolean().describe(
+    "Specifies whether enriched metrics include resource tag labels. If true, enriched metrics include resource ARN and resource tag labels. If false, they include resource ARN labels but no resource tag labels. If you omit this property when you create the resource, the default is true. Removing this property from the template does not change the stored value; to change it, set it to true or false.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -81,6 +84,7 @@ const StateSchema = z.object({
   Status: z.string().optional(),
   IncludeFilters: z.array(OTelEnrichmentMetricSelectorStateSchema).optional(),
   ExcludeFilters: z.array(OTelEnrichmentMetricSelectorStateSchema).optional(),
+  EnableTagEnrichment: z.boolean().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -96,6 +100,9 @@ const InputsSchema = z.object({
   ).optional(),
   ExcludeFilters: z.array(OTelEnrichmentMetricSelectorSchema).describe(
     "Removes metrics from the include set. Absent or empty means nothing is removed. Evaluated after IncludeFilters, so ExcludeFilters always wins.",
+  ).optional(),
+  EnableTagEnrichment: z.boolean().describe(
+    "Specifies whether enriched metrics include resource tag labels. If true, enriched metrics include resource ARN and resource tag labels. If false, they include resource ARN labels but no resource tag labels. If you omit this property when you create the resource, the default is true. Removing this property from the template does not change the stored value; to change it, set it to true or false.",
   ).optional(),
 });
 
@@ -118,7 +125,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CloudWatch OTelEnrichment. Registered at `@swamp/aws/cloudwatch/otel-enrichment`. */
 export const model = {
   type: "@swamp/aws/cloudwatch/otel-enrichment",
-  version: "2026.11.08.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.06.06.1",
@@ -163,6 +170,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Added: EnableTagEnrichment",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

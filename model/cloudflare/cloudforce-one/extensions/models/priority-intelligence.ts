@@ -67,6 +67,7 @@ const GlobalArgsSchema = z.object({
       remove: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")))
         .optional(),
     }).optional(),
+    event_source: z.enum(["operational", "analytics"]).optional(),
     mode: z.enum(["managed", "custom"]),
     question: z.union([
       z.strictObject({
@@ -373,6 +374,7 @@ const InputsSchema = z.object({
       remove: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,63}$")))
         .optional(),
     }).optional(),
+    event_source: z.enum(["operational", "analytics"]).optional(),
     mode: z.enum(["managed", "custom"]),
     question: z.union([
       z.strictObject({
@@ -636,7 +638,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Priority-intelligence. Registered at `@swamp/cloudflare/cloudforce-one/priority-intelligence`. */
 export const model = {
   type: "@swamp/cloudflare/cloudforce-one/priority-intelligence",
-  version: "2026.11.19.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.09.29.1",
@@ -696,6 +698,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.19.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -107,7 +107,7 @@ const GlobalArgsSchema = z.object({
   AwsAccountId: z.string().min(12).max(12).regex(new RegExp("^[0-9]{12}$"))
     .optional(),
   CustomInstructions: z.object({
-    CustomInstructionsString: z.string().min(0).max(5000),
+    CustomInstructionsString: z.string().min(0).max(50000),
   }).optional(),
   DataSets: z.array(DataSetReferenceSchema).optional(),
   DataSetRelations: z.array(DataSetRelationSchema).optional(),
@@ -148,7 +148,7 @@ const InputsSchema = z.object({
   AwsAccountId: z.string().min(12).max(12).regex(new RegExp("^[0-9]{12}$"))
     .optional(),
   CustomInstructions: z.object({
-    CustomInstructionsString: z.string().min(0).max(5000).optional(),
+    CustomInstructionsString: z.string().min(0).max(50000).optional(),
   }).optional(),
   DataSets: z.array(DataSetReferenceSchema).optional(),
   DataSetRelations: z.array(DataSetRelationSchema).optional(),
@@ -181,7 +181,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for QuickSight TopicV2. Registered at `@swamp/aws/quicksight/topic-v2`. */
 export const model = {
   type: "@swamp/aws/quicksight/topic-v2",
-  version: "2026.11.08.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -205,6 +205,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

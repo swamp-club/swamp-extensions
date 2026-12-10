@@ -38,16 +38,51 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const CustomAttributeSchema = z.object({
+  ObjectIdentifier: z.string().describe(
+    "String that contains X.509 ObjectIdentifier information.",
+  ),
+  Value: z.string(),
+});
+
+const CrlDistributionPointExtensionConfigurationSchema = z.object({
+  OmitExtension: z.boolean(),
+});
+
+const CrlConfigurationSchema = z.object({
+  Enabled: z.boolean(),
+  ExpirationInDays: z.number().int().optional(),
+  CustomCname: z.string().optional(),
+  S3BucketName: z.string().optional(),
+  S3ObjectAcl: z.string().optional(),
+  CrlDistributionPointExtensionConfiguration:
+    CrlDistributionPointExtensionConfigurationSchema.describe(
+      "Configures the default behavior of the CRL Distribution Point extension for certificates issued by your certificate authority",
+    ).optional(),
+  CrlType: z.string().optional(),
+  CustomPath: z.string().optional(),
+});
+
+const OcspConfigurationSchema = z.object({
+  Enabled: z.boolean(),
+  OcspCustomCname: z.string().optional(),
+});
+
+const TagSchema = z.object({
+  Key: z.string(),
+  Value: z.string().optional(),
+});
+
 const KeyUsageSchema = z.object({
+  DigitalSignature: z.boolean().optional(),
+  NonRepudiation: z.boolean().optional(),
   KeyEncipherment: z.boolean().optional(),
   DataEncipherment: z.boolean().optional(),
-  DigitalSignature: z.boolean().optional(),
-  KeyCertSign: z.boolean().optional(),
-  DecipherOnly: z.boolean().optional(),
   KeyAgreement: z.boolean().optional(),
-  NonRepudiation: z.boolean().optional(),
+  KeyCertSign: z.boolean().optional(),
   CRLSign: z.boolean().optional(),
   EncipherOnly: z.boolean().optional(),
+  DecipherOnly: z.boolean().optional(),
 });
 
 const AccessMethodSchema = z.object({
@@ -59,11 +94,6 @@ const AccessMethodSchema = z.object({
   ).optional(),
 });
 
-const EdiPartyNameSchema = z.object({
-  PartyName: z.string(),
-  NameAssigner: z.string().optional(),
-});
-
 const OtherNameSchema = z.object({
   TypeId: z.string().describe(
     "String that contains X.509 ObjectIdentifier information.",
@@ -71,57 +101,55 @@ const OtherNameSchema = z.object({
   Value: z.string(),
 });
 
-const CustomAttributeSchema = z.object({
-  Value: z.string(),
-  ObjectIdentifier: z.string().describe(
-    "String that contains X.509 ObjectIdentifier information.",
-  ),
-});
-
 const SubjectSchema = z.object({
+  Country: z.string().optional(),
   Organization: z.string().optional(),
   OrganizationalUnit: z.string().optional(),
+  DistinguishedNameQualifier: z.string().optional(),
+  State: z.string().optional(),
+  CommonName: z.string().optional(),
+  SerialNumber: z.string().optional(),
   Locality: z.string().optional(),
   Title: z.string().optional(),
+  Surname: z.string().optional(),
   GivenName: z.string().optional(),
-  GenerationQualifier: z.string().optional(),
   Initials: z.string().optional(),
+  Pseudonym: z.string().optional(),
+  GenerationQualifier: z.string().optional(),
   CustomAttributes: z.array(CustomAttributeSchema).describe(
     "Array of X.500 attribute type and value. CustomAttributes cannot be used along with pre-defined attributes.",
   ).optional(),
-  SerialNumber: z.string().optional(),
-  State: z.string().optional(),
-  Country: z.string().optional(),
-  Surname: z.string().optional(),
-  DistinguishedNameQualifier: z.string().optional(),
-  CommonName: z.string().optional(),
-  Pseudonym: z.string().optional(),
+});
+
+const EdiPartyNameSchema = z.object({
+  PartyName: z.string(),
+  NameAssigner: z.string().optional(),
 });
 
 const GeneralNameSchema = z.object({
-  UniformResourceIdentifier: z.string().describe(
-    "String that contains X.509 UniformResourceIdentifier information.",
-  ).optional(),
-  DnsName: z.string().describe(
-    "String that contains X.509 DnsName information.",
-  ).optional(),
-  EdiPartyName: EdiPartyNameSchema.describe(
-    "Structure that contains X.509 EdiPartyName information.",
-  ).optional(),
-  RegisteredId: z.string().describe(
-    "String that contains X.509 ObjectIdentifier information.",
+  OtherName: OtherNameSchema.describe(
+    "Structure that contains X.509 OtherName information.",
   ).optional(),
   Rfc822Name: z.string().describe(
     "String that contains X.509 Rfc822Name information.",
   ).optional(),
-  OtherName: OtherNameSchema.describe(
-    "Structure that contains X.509 OtherName information.",
+  DnsName: z.string().describe(
+    "String that contains X.509 DnsName information.",
+  ).optional(),
+  DirectoryName: SubjectSchema.describe(
+    "Structure that contains X.500 distinguished name information for your CA.",
+  ).optional(),
+  EdiPartyName: EdiPartyNameSchema.describe(
+    "Structure that contains X.509 EdiPartyName information.",
+  ).optional(),
+  UniformResourceIdentifier: z.string().describe(
+    "String that contains X.509 UniformResourceIdentifier information.",
   ).optional(),
   IpAddress: z.string().describe(
     "String that contains X.509 IpAddress information.",
   ).optional(),
-  DirectoryName: SubjectSchema.describe(
-    "Structure that contains X.500 distinguished name information for your CA.",
+  RegisteredId: z.string().describe(
+    "String that contains X.509 ObjectIdentifier information.",
   ).optional(),
 });
 
@@ -134,103 +162,9 @@ const AccessDescriptionSchema = z.object({
   ),
 });
 
-const OcspConfigurationSchema = z.object({
-  OcspCustomCname: z.string().optional(),
-  Enabled: z.boolean(),
-});
-
-const CrlDistributionPointExtensionConfigurationSchema = z.object({
-  OmitExtension: z.boolean(),
-});
-
-const CrlConfigurationSchema = z.object({
-  CrlDistributionPointExtensionConfiguration:
-    CrlDistributionPointExtensionConfigurationSchema.describe(
-      "Configures the default behavior of the CRL Distribution Point extension for certificates issued by your certificate authority",
-    ).optional(),
-  CustomCname: z.string().optional(),
-  S3ObjectAcl: z.string().optional(),
-  CrlType: z.string().optional(),
-  ExpirationInDays: z.number().int().optional(),
-  Enabled: z.boolean(),
-  S3BucketName: z.string().optional(),
-  CustomPath: z.string().optional(),
-});
-
-const TagSchema = z.object({
-  Value: z.string().optional(),
-  Key: z.string(),
-});
-
-const KeyUsageStateSchema = z.object({
-  KeyEncipherment: z.boolean(),
-  DataEncipherment: z.boolean(),
-  DigitalSignature: z.boolean(),
-  KeyCertSign: z.boolean(),
-  DecipherOnly: z.boolean(),
-  KeyAgreement: z.boolean(),
-  NonRepudiation: z.boolean(),
-  CRLSign: z.boolean(),
-  EncipherOnly: z.boolean(),
-}).partial();
-
-const AccessMethodStateSchema = z.object({
-  CustomObjectIdentifier: z.string(),
-  AccessMethodType: z.string(),
-}).partial();
-
-const EdiPartyNameStateSchema = z.object({
-  PartyName: z.string(),
-  NameAssigner: z.string(),
-}).partial();
-
-const OtherNameStateSchema = z.object({
-  TypeId: z.string(),
-  Value: z.string(),
-}).partial();
-
 const CustomAttributeStateSchema = z.object({
-  Value: z.string(),
   ObjectIdentifier: z.string(),
-}).partial();
-
-const SubjectStateSchema = z.object({
-  Organization: z.string(),
-  OrganizationalUnit: z.string(),
-  Locality: z.string(),
-  Title: z.string(),
-  GivenName: z.string(),
-  GenerationQualifier: z.string(),
-  Initials: z.string(),
-  CustomAttributes: z.array(CustomAttributeStateSchema),
-  SerialNumber: z.string(),
-  State: z.string(),
-  Country: z.string(),
-  Surname: z.string(),
-  DistinguishedNameQualifier: z.string(),
-  CommonName: z.string(),
-  Pseudonym: z.string(),
-}).partial();
-
-const GeneralNameStateSchema = z.object({
-  UniformResourceIdentifier: z.string(),
-  DnsName: z.string(),
-  EdiPartyName: EdiPartyNameStateSchema,
-  RegisteredId: z.string(),
-  Rfc822Name: z.string(),
-  OtherName: OtherNameStateSchema,
-  IpAddress: z.string(),
-  DirectoryName: SubjectStateSchema,
-}).partial();
-
-const AccessDescriptionStateSchema = z.object({
-  AccessMethod: AccessMethodStateSchema,
-  AccessLocation: GeneralNameStateSchema,
-}).partial();
-
-const OcspConfigurationStateSchema = z.object({
-  OcspCustomCname: z.string(),
-  Enabled: z.boolean(),
+  Value: z.string(),
 }).partial();
 
 const CrlDistributionPointExtensionConfigurationStateSchema = z.object({
@@ -238,20 +172,86 @@ const CrlDistributionPointExtensionConfigurationStateSchema = z.object({
 }).partial();
 
 const CrlConfigurationStateSchema = z.object({
+  Enabled: z.boolean(),
+  ExpirationInDays: z.number(),
+  CustomCname: z.string(),
+  S3BucketName: z.string(),
+  S3ObjectAcl: z.string(),
   CrlDistributionPointExtensionConfiguration:
     CrlDistributionPointExtensionConfigurationStateSchema,
-  CustomCname: z.string(),
-  S3ObjectAcl: z.string(),
   CrlType: z.string(),
-  ExpirationInDays: z.number(),
-  Enabled: z.boolean(),
-  S3BucketName: z.string(),
   CustomPath: z.string(),
 }).partial();
 
+const OcspConfigurationStateSchema = z.object({
+  Enabled: z.boolean(),
+  OcspCustomCname: z.string(),
+}).partial();
+
 const TagStateSchema = z.object({
-  Value: z.string(),
   Key: z.string(),
+  Value: z.string(),
+}).partial();
+
+const KeyUsageStateSchema = z.object({
+  DigitalSignature: z.boolean(),
+  NonRepudiation: z.boolean(),
+  KeyEncipherment: z.boolean(),
+  DataEncipherment: z.boolean(),
+  KeyAgreement: z.boolean(),
+  KeyCertSign: z.boolean(),
+  CRLSign: z.boolean(),
+  EncipherOnly: z.boolean(),
+  DecipherOnly: z.boolean(),
+}).partial();
+
+const AccessMethodStateSchema = z.object({
+  CustomObjectIdentifier: z.string(),
+  AccessMethodType: z.string(),
+}).partial();
+
+const OtherNameStateSchema = z.object({
+  TypeId: z.string(),
+  Value: z.string(),
+}).partial();
+
+const SubjectStateSchema = z.object({
+  Country: z.string(),
+  Organization: z.string(),
+  OrganizationalUnit: z.string(),
+  DistinguishedNameQualifier: z.string(),
+  State: z.string(),
+  CommonName: z.string(),
+  SerialNumber: z.string(),
+  Locality: z.string(),
+  Title: z.string(),
+  Surname: z.string(),
+  GivenName: z.string(),
+  Initials: z.string(),
+  Pseudonym: z.string(),
+  GenerationQualifier: z.string(),
+  CustomAttributes: z.array(CustomAttributeStateSchema),
+}).partial();
+
+const EdiPartyNameStateSchema = z.object({
+  PartyName: z.string(),
+  NameAssigner: z.string(),
+}).partial();
+
+const GeneralNameStateSchema = z.object({
+  OtherName: OtherNameStateSchema,
+  Rfc822Name: z.string(),
+  DnsName: z.string(),
+  DirectoryName: SubjectStateSchema,
+  EdiPartyName: EdiPartyNameStateSchema,
+  UniformResourceIdentifier: z.string(),
+  IpAddress: z.string(),
+  RegisteredId: z.string(),
+}).partial();
+
+const AccessDescriptionStateSchema = z.object({
+  AccessMethod: AccessMethodStateSchema,
+  AccessLocation: GeneralNameStateSchema,
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -270,6 +270,46 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  Type: z.string().describe("The type of the certificate authority.")
+    .optional(),
+  KeyAlgorithm: z.string().describe(
+    "Public key algorithm and size, in bits, of the key pair that your CA creates when it issues a certificate.",
+  ).optional(),
+  SigningAlgorithm: z.string().describe(
+    "Algorithm your CA uses to sign certificate requests.",
+  ).optional(),
+  Subject: z.object({
+    Country: z.string().optional(),
+    Organization: z.string().optional(),
+    OrganizationalUnit: z.string().optional(),
+    DistinguishedNameQualifier: z.string().optional(),
+    State: z.string().optional(),
+    CommonName: z.string().optional(),
+    SerialNumber: z.string().optional(),
+    Locality: z.string().optional(),
+    Title: z.string().optional(),
+    Surname: z.string().optional(),
+    GivenName: z.string().optional(),
+    Initials: z.string().optional(),
+    Pseudonym: z.string().optional(),
+    GenerationQualifier: z.string().optional(),
+    CustomAttributes: z.array(CustomAttributeSchema).describe(
+      "Array of X.500 attribute type and value. CustomAttributes cannot be used along with pre-defined attributes.",
+    ).optional(),
+  }).describe(
+    "Structure that contains X.500 distinguished name information for your CA.",
+  ).optional(),
+  RevocationConfiguration: z.object({
+    CrlConfiguration: CrlConfigurationSchema.describe(
+      "Your certificate authority can create and maintain a certificate revocation list (CRL). A CRL contains information about certificates that have been revoked.",
+    ).optional(),
+    OcspConfiguration: OcspConfigurationSchema.describe(
+      "Helps to configure online certificate status protocol (OCSP) responder for your certificate authority",
+    ).optional(),
+  }).describe(
+    "Certificate revocation information used by the CreateCertificateAuthority and UpdateCertificateAuthority actions.",
+  ).optional(),
+  Tags: z.array(TagSchema).optional(),
   CsrExtensions: z.object({
     KeyUsage: KeyUsageSchema.describe(
       "Structure that contains X.509 KeyUsage information.",
@@ -280,87 +320,58 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Structure that contains CSR pass through extension information used by the CreateCertificateAuthority action.",
   ).optional(),
-  Type: z.string().describe("The type of the certificate authority.")
-    .optional(),
-  RevocationConfiguration: z.object({
-    OcspConfiguration: OcspConfigurationSchema.describe(
-      "Helps to configure online certificate status protocol (OCSP) responder for your certificate authority",
-    ).optional(),
-    CrlConfiguration: CrlConfigurationSchema.describe(
-      "Your certificate authority can create and maintain a certificate revocation list (CRL). A CRL contains information about certificates that have been revoked.",
-    ).optional(),
-  }).describe(
-    "Certificate revocation information used by the CreateCertificateAuthority and UpdateCertificateAuthority actions.",
-  ).optional(),
-  UsageMode: z.string().describe("Usage mode of the ceritificate authority.")
-    .optional(),
-  SigningAlgorithm: z.string().describe(
-    "Algorithm your CA uses to sign certificate requests.",
-  ).optional(),
   KeyStorageSecurityStandard: z.string().describe(
     "KeyStorageSecurityStadard defines a cryptographic key management compliance standard used for handling CA keys.",
   ).optional(),
-  Subject: z.object({
-    Organization: z.string().optional(),
-    OrganizationalUnit: z.string().optional(),
-    Locality: z.string().optional(),
-    Title: z.string().optional(),
-    GivenName: z.string().optional(),
-    GenerationQualifier: z.string().optional(),
-    Initials: z.string().optional(),
-    CustomAttributes: z.array(CustomAttributeSchema).describe(
-      "Array of X.500 attribute type and value. CustomAttributes cannot be used along with pre-defined attributes.",
-    ).optional(),
-    SerialNumber: z.string().optional(),
-    State: z.string().optional(),
-    Country: z.string().optional(),
-    Surname: z.string().optional(),
-    DistinguishedNameQualifier: z.string().optional(),
-    CommonName: z.string().optional(),
-    Pseudonym: z.string().optional(),
-  }).describe(
-    "Structure that contains X.500 distinguished name information for your CA.",
+  UsageMode: z.string().describe(
+    "Usage mode of the certificate authority. Specify SERVICE_AFFILIATED to create a service-affiliated certificate authority; this value is required when you provide ServiceAffiliation.",
   ).optional(),
-  Tags: z.array(TagSchema).optional(),
-  KeyAlgorithm: z.string().describe(
-    "Public key algorithm and size, in bits, of the key pair that your CA creates when it issues a certificate.",
+  ServiceAffiliation: z.object({
+    ServiceAffiliationCode: z.string().describe(
+      "The token that names the single AWS service permitted to issue from the CA.",
+    ),
+  }).describe(
+    "The service affiliation of a service-affiliated certificate authority (SACA).",
   ).optional(),
 });
 
 const StateSchema = z.object({
+  Arn: z.string(),
+  Type: z.string().optional(),
+  KeyAlgorithm: z.string().optional(),
+  SigningAlgorithm: z.string().optional(),
+  Subject: z.object({
+    Country: z.string(),
+    Organization: z.string(),
+    OrganizationalUnit: z.string(),
+    DistinguishedNameQualifier: z.string(),
+    State: z.string(),
+    CommonName: z.string(),
+    SerialNumber: z.string(),
+    Locality: z.string(),
+    Title: z.string(),
+    Surname: z.string(),
+    GivenName: z.string(),
+    Initials: z.string(),
+    Pseudonym: z.string(),
+    GenerationQualifier: z.string(),
+    CustomAttributes: z.array(CustomAttributeStateSchema),
+  }).partial().optional(),
+  RevocationConfiguration: z.object({
+    CrlConfiguration: CrlConfigurationStateSchema,
+    OcspConfiguration: OcspConfigurationStateSchema,
+  }).partial().optional(),
+  Tags: z.array(TagStateSchema).optional(),
+  CertificateSigningRequest: z.string().optional(),
   CsrExtensions: z.object({
     KeyUsage: KeyUsageStateSchema,
     SubjectInformationAccess: z.array(AccessDescriptionStateSchema),
   }).partial().optional(),
-  Type: z.string().optional(),
-  RevocationConfiguration: z.object({
-    OcspConfiguration: OcspConfigurationStateSchema,
-    CrlConfiguration: CrlConfigurationStateSchema,
-  }).partial().optional(),
-  CertificateSigningRequest: z.string().optional(),
-  UsageMode: z.string().optional(),
-  SigningAlgorithm: z.string().optional(),
   KeyStorageSecurityStandard: z.string().optional(),
-  Arn: z.string(),
-  Subject: z.object({
-    Organization: z.string(),
-    OrganizationalUnit: z.string(),
-    Locality: z.string(),
-    Title: z.string(),
-    GivenName: z.string(),
-    GenerationQualifier: z.string(),
-    Initials: z.string(),
-    CustomAttributes: z.array(CustomAttributeStateSchema),
-    SerialNumber: z.string(),
-    State: z.string(),
-    Country: z.string(),
-    Surname: z.string(),
-    DistinguishedNameQualifier: z.string(),
-    CommonName: z.string(),
-    Pseudonym: z.string(),
+  UsageMode: z.string().optional(),
+  ServiceAffiliation: z.object({
+    ServiceAffiliationCode: z.string(),
   }).partial().optional(),
-  Tags: z.array(TagStateSchema).optional(),
-  KeyAlgorithm: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -371,6 +382,46 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  Type: z.string().describe("The type of the certificate authority.")
+    .optional(),
+  KeyAlgorithm: z.string().describe(
+    "Public key algorithm and size, in bits, of the key pair that your CA creates when it issues a certificate.",
+  ).optional(),
+  SigningAlgorithm: z.string().describe(
+    "Algorithm your CA uses to sign certificate requests.",
+  ).optional(),
+  Subject: z.object({
+    Country: z.string().optional(),
+    Organization: z.string().optional(),
+    OrganizationalUnit: z.string().optional(),
+    DistinguishedNameQualifier: z.string().optional(),
+    State: z.string().optional(),
+    CommonName: z.string().optional(),
+    SerialNumber: z.string().optional(),
+    Locality: z.string().optional(),
+    Title: z.string().optional(),
+    Surname: z.string().optional(),
+    GivenName: z.string().optional(),
+    Initials: z.string().optional(),
+    Pseudonym: z.string().optional(),
+    GenerationQualifier: z.string().optional(),
+    CustomAttributes: z.array(CustomAttributeSchema).describe(
+      "Array of X.500 attribute type and value. CustomAttributes cannot be used along with pre-defined attributes.",
+    ).optional(),
+  }).describe(
+    "Structure that contains X.500 distinguished name information for your CA.",
+  ).optional(),
+  RevocationConfiguration: z.object({
+    CrlConfiguration: CrlConfigurationSchema.describe(
+      "Your certificate authority can create and maintain a certificate revocation list (CRL). A CRL contains information about certificates that have been revoked.",
+    ).optional(),
+    OcspConfiguration: OcspConfigurationSchema.describe(
+      "Helps to configure online certificate status protocol (OCSP) responder for your certificate authority",
+    ).optional(),
+  }).describe(
+    "Certificate revocation information used by the CreateCertificateAuthority and UpdateCertificateAuthority actions.",
+  ).optional(),
+  Tags: z.array(TagSchema).optional(),
   CsrExtensions: z.object({
     KeyUsage: KeyUsageSchema.describe(
       "Structure that contains X.509 KeyUsage information.",
@@ -381,50 +432,18 @@ const InputsSchema = z.object({
   }).describe(
     "Structure that contains CSR pass through extension information used by the CreateCertificateAuthority action.",
   ).optional(),
-  Type: z.string().describe("The type of the certificate authority.")
-    .optional(),
-  RevocationConfiguration: z.object({
-    OcspConfiguration: OcspConfigurationSchema.describe(
-      "Helps to configure online certificate status protocol (OCSP) responder for your certificate authority",
-    ).optional(),
-    CrlConfiguration: CrlConfigurationSchema.describe(
-      "Your certificate authority can create and maintain a certificate revocation list (CRL). A CRL contains information about certificates that have been revoked.",
-    ).optional(),
-  }).describe(
-    "Certificate revocation information used by the CreateCertificateAuthority and UpdateCertificateAuthority actions.",
-  ).optional(),
-  UsageMode: z.string().describe("Usage mode of the ceritificate authority.")
-    .optional(),
-  SigningAlgorithm: z.string().describe(
-    "Algorithm your CA uses to sign certificate requests.",
-  ).optional(),
   KeyStorageSecurityStandard: z.string().describe(
     "KeyStorageSecurityStadard defines a cryptographic key management compliance standard used for handling CA keys.",
   ).optional(),
-  Subject: z.object({
-    Organization: z.string().optional(),
-    OrganizationalUnit: z.string().optional(),
-    Locality: z.string().optional(),
-    Title: z.string().optional(),
-    GivenName: z.string().optional(),
-    GenerationQualifier: z.string().optional(),
-    Initials: z.string().optional(),
-    CustomAttributes: z.array(CustomAttributeSchema).describe(
-      "Array of X.500 attribute type and value. CustomAttributes cannot be used along with pre-defined attributes.",
-    ).optional(),
-    SerialNumber: z.string().optional(),
-    State: z.string().optional(),
-    Country: z.string().optional(),
-    Surname: z.string().optional(),
-    DistinguishedNameQualifier: z.string().optional(),
-    CommonName: z.string().optional(),
-    Pseudonym: z.string().optional(),
-  }).describe(
-    "Structure that contains X.500 distinguished name information for your CA.",
+  UsageMode: z.string().describe(
+    "Usage mode of the certificate authority. Specify SERVICE_AFFILIATED to create a service-affiliated certificate authority; this value is required when you provide ServiceAffiliation.",
   ).optional(),
-  Tags: z.array(TagSchema).optional(),
-  KeyAlgorithm: z.string().describe(
-    "Public key algorithm and size, in bits, of the key pair that your CA creates when it issues a certificate.",
+  ServiceAffiliation: z.object({
+    ServiceAffiliationCode: z.string().describe(
+      "The token that names the single AWS service permitted to issue from the CA.",
+    ).optional(),
+  }).describe(
+    "The service affiliation of a service-affiliated certificate authority (SACA).",
   ).optional(),
 });
 
@@ -447,7 +466,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ACMPCA CertificateAuthority. Registered at `@swamp/aws/acmpca/certificate-authority`. */
 export const model = {
   type: "@swamp/aws/acmpca/certificate-authority",
-  version: "2026.11.23.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -522,6 +541,11 @@ export const model = {
     {
       toVersion: "2026.11.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Added: ServiceAffiliation",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -646,6 +670,7 @@ export const model = {
             "CsrExtensions",
             "KeyStorageSecurityStandard",
             "UsageMode",
+            "ServiceAffiliation",
           ],
           credentials,
         );

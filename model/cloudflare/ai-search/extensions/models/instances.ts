@@ -132,6 +132,13 @@ const GlobalArgsSchema = z.object({
   score_threshold: z.number().min(0).max(1).describe(
     "Minimum similarity score a chunk must reach to be returned. Defaults to 0.4.",
   ).optional(),
+  search_for_agents: z.object({
+    hostname: z.string(),
+    zone_id: z.string(),
+    zone_name: z.string(),
+  }).describe(
+    "Search for Agents configuration: the zone and hostname whose agent traffic this instance answers. A new or changed value needs a non-empty zone_id and hostname without colons, a non-empty zone_name, and a canonical DNS hostname (lowercase, no trailing dot) not used by another namespace of the account. Set to null to remove it; omitting it keeps the current value. A null returns error 7133 while the server's current view does not yet show a valid stored link: retry the unlink once the link is visible on read; on unrelated updates, omit search_for_agents. On update, changing it cannot include paused (even unchanged) or a tokenizer change that requires a keyword index reset (error 7134), nor be combined with a public endpoint change that restricts access or cannot be classified safely, or with any submitted custom_domains (error 7110): send those in a separate update. A concurrent update can return error 7133; retry after the Retry-After delay. A value that conflicts with another Search for Agents change in the same request returns error 7132.",
+  ).optional(),
   source: z.string().describe(
     "The R2 bucket name for r2, the website URL for web-crawler, or the D1 database ID (UUID) for d1. A d1 instance also requires token_id, and the token needs D1 Read permission. The d1 database cannot be changed after creation.",
   ).optional(),
@@ -298,6 +305,11 @@ const ResourceSchema = z.object({
   rewrite_model: z.string().optional(),
   rewrite_query: z.boolean().optional(),
   score_threshold: z.number().optional(),
+  search_for_agents: z.object({
+    hostname: z.string().optional(),
+    zone_id: z.string().optional(),
+    zone_name: z.string().optional(),
+  }).optional(),
   source: z.string().optional(),
   source_params: z.object({
     d1: z.object({
@@ -424,6 +436,11 @@ const InputsSchema = z.object({
   rewrite_model: z.string().optional(),
   rewrite_query: z.boolean().optional(),
   score_threshold: z.number().min(0).max(1).optional(),
+  search_for_agents: z.object({
+    hostname: z.string(),
+    zone_id: z.string(),
+    zone_name: z.string(),
+  }).optional(),
   source: z.string().optional(),
   source_params: z.object({
     d1: z.object({
@@ -496,7 +513,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Instances. Registered at `@swamp/cloudflare/ai-search/instances`. */
 export const model = {
   type: "@swamp/cloudflare/ai-search/instances",
-  version: "2026.11.28.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -628,6 +645,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Added: search_for_agents",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -708,6 +730,9 @@ export const model = {
         if (g.rewrite_query !== undefined) body.rewrite_query = g.rewrite_query;
         if (g.score_threshold !== undefined) {
           body.score_threshold = g.score_threshold;
+        }
+        if (g.search_for_agents !== undefined) {
+          body.search_for_agents = g.search_for_agents;
         }
         if (g.source !== undefined) body.source = g.source;
         if (g.source_params !== undefined) body.source_params = g.source_params;
@@ -1016,6 +1041,9 @@ export const model = {
         if (g.score_threshold !== undefined) {
           body.score_threshold = g.score_threshold;
         }
+        if (g.search_for_agents !== undefined) {
+          body.search_for_agents = g.search_for_agents;
+        }
         if (g.source !== undefined) body.source = g.source;
         if (g.source_params !== undefined) body.source_params = g.source_params;
         if (g.summarization !== undefined) body.summarization = g.summarization;
@@ -1057,6 +1085,7 @@ export const model = {
           "rewrite_model",
           "rewrite_query",
           "score_threshold",
+          "search_for_agents",
           "source",
           "source_params",
           "sync_interval",

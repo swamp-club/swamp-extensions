@@ -124,7 +124,7 @@ const ActionConditionSchema = z.object({
 
 const LabelNameConditionSchema = z.object({
   LabelName: z.string().min(1).max(1024).regex(
-    new RegExp("^[0-9A-Za-z_\\-:]+$"),
+    new RegExp("^[0-9A-Za-z_\\-:.]+$"),
   ).describe("The label name of the condition.").optional(),
 });
 
@@ -511,7 +511,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ObservabilityAdmin OrganizationTelemetryRule. Registered at `@swamp/aws/observabilityadmin/organization-telemetry-rule`. */
 export const model = {
   type: "@swamp/aws/observabilityadmin/organization-telemetry-rule",
-  version: "2026.11.08.2",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.09.11.1",
@@ -550,6 +550,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

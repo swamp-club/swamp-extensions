@@ -308,7 +308,9 @@ const GlobalArgsSchema = z.object({
     SchemaRegistryConfig: SchemaRegistryConfigSchema.describe(
       "Specific configuration settings for a Kafka schema registry.",
     ).optional(),
-    ConsumptionMode: z.enum(["Stream", "Queue"]).optional(),
+    ConsumptionMode: z.enum(["Stream", "Queue"]).describe(
+      "The mode that Lambda uses to consume records from your self-managed Apache Kafka topic. Valid values are the following: Stream (default) – Lambda consumes records using a Kafka consumer group and preserves the order of records within each partition. Queue – Lambda consumes records using a Kafka share group. Multiple consumers can process records from the same partition concurrently, so Lambda doesn't preserve per-partition order. To use Queue mode, your cluster must run Apache Kafka version 4.2 or later with share groups enabled. If you omit this parameter, Lambda uses Stream. You cannot change ConsumptionMode after you create the event source mapping. To use a different consumption mode, create a new event source mapping. When ConsumptionMode is Queue, the StartingPosition, StartingPositionTimestamp, and MaximumBatchingWindowInSeconds parameters are not supported.",
+    ).optional(),
   }).describe(
     "Specific configuration settings for a self-managed Apache Kafka event source.",
   ).optional(),
@@ -536,7 +538,9 @@ const InputsSchema = z.object({
     SchemaRegistryConfig: SchemaRegistryConfigSchema.describe(
       "Specific configuration settings for a Kafka schema registry.",
     ).optional(),
-    ConsumptionMode: z.enum(["Stream", "Queue"]).optional(),
+    ConsumptionMode: z.enum(["Stream", "Queue"]).describe(
+      "The mode that Lambda uses to consume records from your self-managed Apache Kafka topic. Valid values are the following: Stream (default) – Lambda consumes records using a Kafka consumer group and preserves the order of records within each partition. Queue – Lambda consumes records using a Kafka share group. Multiple consumers can process records from the same partition concurrently, so Lambda doesn't preserve per-partition order. To use Queue mode, your cluster must run Apache Kafka version 4.2 or later with share groups enabled. If you omit this parameter, Lambda uses Stream. You cannot change ConsumptionMode after you create the event source mapping. To use a different consumption mode, create a new event source mapping. When ConsumptionMode is Queue, the StartingPosition, StartingPositionTimestamp, and MaximumBatchingWindowInSeconds parameters are not supported.",
+    ).optional(),
   }).describe(
     "Specific configuration settings for a self-managed Apache Kafka event source.",
   ).optional(),
@@ -599,7 +603,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda EventSourceMapping. Registered at `@swamp/aws/lambda/event-source-mapping`. */
 export const model = {
   type: "@swamp/aws/lambda/event-source-mapping",
-  version: "2026.11.20.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -688,6 +692,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.20.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

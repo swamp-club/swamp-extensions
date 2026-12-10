@@ -1482,7 +1482,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud VM Migration Sources.MigratingVms. Registered at `@swamp/gcp/vmmigration/sources-migratingvms`. */
 export const model = {
   type: "@swamp/gcp/vmmigration/sources-migratingvms",
-  version: "2026.12.05.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1671,6 +1671,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -2060,6 +2065,129 @@ export const model = {
         return { dataHandles, result: { count: items.length, nextPageToken } };
       },
     },
+    batch_create: {
+      description: "batch create",
+      arguments: z.object({
+        requestId: z.any().optional(),
+        requests: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        const body: Record<string, unknown> = {};
+        if (args["requestId"] !== undefined) {
+          body["requestId"] = args["requestId"];
+        }
+        if (args["requests"] !== undefined) body["requests"] = args["requests"];
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "vmmigration.projects.locations.sources.migratingVms.batchCreate",
+            "path": "v1/{+parent}/migratingVms:batchCreate",
+            "httpMethod": "POST",
+            "parameterOrder": ["parent"],
+            "parameters": {
+              "parent": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    batch_finalize_migrations: {
+      description: "batch finalize migrations",
+      arguments: z.object({
+        requestId: z.any().optional(),
+        requests: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        const body: Record<string, unknown> = {};
+        if (args["requestId"] !== undefined) {
+          body["requestId"] = args["requestId"];
+        }
+        if (args["requests"] !== undefined) body["requests"] = args["requests"];
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "vmmigration.projects.locations.sources.migratingVms.batchFinalizeMigrations",
+            "path": "v1/{+parent}/migratingVms:batchFinalizeMigrations",
+            "httpMethod": "POST",
+            "parameterOrder": ["parent"],
+            "parameters": {
+              "parent": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    batch_start_migrations: {
+      description: "batch start migrations",
+      arguments: z.object({
+        requestId: z.any().optional(),
+        requests: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        const body: Record<string, unknown> = {};
+        if (args["requestId"] !== undefined) {
+          body["requestId"] = args["requestId"];
+        }
+        if (args["requests"] !== undefined) body["requests"] = args["requests"];
+        const result = await createResource(
+          baseUrl,
+          {
+            "id":
+              "vmmigration.projects.locations.sources.migratingVms.batchStartMigrations",
+            "path": "v1/{+parent}/migratingVms:batchStartMigrations",
+            "httpMethod": "POST",
+            "parameterOrder": ["parent"],
+            "parameters": {
+              "parent": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
     extend_migration: {
       description: "extend migration",
       arguments: z.object({}),
@@ -2108,8 +2236,10 @@ export const model = {
     },
     finalize_migration: {
       description: "finalize migration",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, unknown>, context: any) => {
+      arguments: z.object({
+        migratingVm: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
@@ -2130,6 +2260,10 @@ export const model = {
         const existing = JSON.parse(new TextDecoder().decode(content));
         params["migratingVm"] = existing["name"]?.toString() ??
           g["name"]?.toString() ?? "";
+        const body: Record<string, unknown> = {};
+        if (args["migratingVm"] !== undefined) {
+          body["migratingVm"] = args["migratingVm"];
+        }
         const result = await createResource(
           baseUrl,
           {
@@ -2143,7 +2277,7 @@ export const model = {
             },
           },
           params,
-          {},
+          body,
           undefined,
           undefined,
           undefined,
@@ -2246,8 +2380,10 @@ export const model = {
     },
     start_migration: {
       description: "start migration",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, unknown>, context: any) => {
+      arguments: z.object({
+        migratingVm: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
         const baseUrl = g["apiEndpoint"]?.toString() ??
           Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
@@ -2268,6 +2404,10 @@ export const model = {
         const existing = JSON.parse(new TextDecoder().decode(content));
         params["migratingVm"] = existing["name"]?.toString() ??
           g["name"]?.toString() ?? "";
+        const body: Record<string, unknown> = {};
+        if (args["migratingVm"] !== undefined) {
+          body["migratingVm"] = args["migratingVm"];
+        }
         const result = await createResource(
           baseUrl,
           {
@@ -2281,7 +2421,7 @@ export const model = {
             },
           },
           params,
-          {},
+          body,
           undefined,
           undefined,
           undefined,

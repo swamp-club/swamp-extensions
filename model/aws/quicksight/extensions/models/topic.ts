@@ -666,7 +666,7 @@ const GlobalArgsSchema = z.object({
     QBusinessInsightsEnabled: z.boolean().optional(),
   }).optional(),
   CustomInstructions: z.object({
-    CustomInstructionsString: z.string().min(0).max(10000).describe(
+    CustomInstructionsString: z.string().min(0).max(50000).describe(
       "A text field for providing additional guidance or context for response generation.",
     ),
   }).describe(
@@ -715,7 +715,7 @@ const InputsSchema = z.object({
     QBusinessInsightsEnabled: z.boolean().optional(),
   }).optional(),
   CustomInstructions: z.object({
-    CustomInstructionsString: z.string().min(0).max(10000).describe(
+    CustomInstructionsString: z.string().min(0).max(50000).describe(
       "A text field for providing additional guidance or context for response generation.",
     ).optional(),
   }).describe(
@@ -751,7 +751,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for QuickSight Topic. Registered at `@swamp/aws/quicksight/topic`. */
 export const model = {
   type: "@swamp/aws/quicksight/topic",
-  version: "2026.11.08.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -825,6 +825,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

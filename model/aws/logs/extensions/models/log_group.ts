@@ -79,7 +79,12 @@ const GlobalArgsSchema = z.object({
   FieldIndexPolicies: z.array(z.record(z.string(), z.unknown())).describe(
     "Creates or updates a *field index policy* for the specified log group. Only log groups in the Standard log class support field index policies. For more information about log classes, see [Log classes](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html). You can use field index policies to create *field indexes* on fields found in log events in the log group. Creating field indexes lowers the costs for CWL Insights queries that reference those field indexes, because these queries attempt to skip the processing of log events that are known to not match the indexed field. Good fields to index are fields that you often need to query for and fields that have high cardinality of values Common examples of indexes include request ID, session ID, userID, and instance IDs. For more information, see [Create field indexes to improve query performance and reduce costs](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs-Field-Indexing.html). Currently, this array supports only one field index policy object.",
   ).optional(),
-  LogGroupClass: z.enum(["STANDARD", "INFREQUENT_ACCESS", "DELIVERY"]).describe(
+  LogGroupClass: z.enum([
+    "STANDARD",
+    "INFREQUENT_ACCESS",
+    "DELIVERY",
+    "ESSENTIALS",
+  ]).describe(
     "Specifies the log group class for this log group. There are two classes: The Standard log class supports all CWL features. The Infrequent Access log class supports a subset of CWL features and incurs lower costs. For details about the features supported by each class, see [Log classes](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html)",
   ).optional(),
   RetentionInDays: z.union([
@@ -131,6 +136,7 @@ const StateSchema = z.object({
   RetentionInDays: z.number().optional(),
   Tags: z.array(TagStateSchema).optional(),
   Arn: z.string().optional(),
+  LogGroupArn: z.string().optional(),
   ResourcePolicyDocument: z.record(z.string(), z.unknown()).optional(),
   DeletionProtectionEnabled: z.boolean().optional(),
   BearerTokenAuthenticationEnabled: z.boolean().optional(),
@@ -159,7 +165,12 @@ const InputsSchema = z.object({
   FieldIndexPolicies: z.array(z.record(z.string(), z.unknown())).describe(
     "Creates or updates a *field index policy* for the specified log group. Only log groups in the Standard log class support field index policies. For more information about log classes, see [Log classes](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html). You can use field index policies to create *field indexes* on fields found in log events in the log group. Creating field indexes lowers the costs for CWL Insights queries that reference those field indexes, because these queries attempt to skip the processing of log events that are known to not match the indexed field. Good fields to index are fields that you often need to query for and fields that have high cardinality of values Common examples of indexes include request ID, session ID, userID, and instance IDs. For more information, see [Create field indexes to improve query performance and reduce costs](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs-Field-Indexing.html). Currently, this array supports only one field index policy object.",
   ).optional(),
-  LogGroupClass: z.enum(["STANDARD", "INFREQUENT_ACCESS", "DELIVERY"]).describe(
+  LogGroupClass: z.enum([
+    "STANDARD",
+    "INFREQUENT_ACCESS",
+    "DELIVERY",
+    "ESSENTIALS",
+  ]).describe(
     "Specifies the log group class for this log group. There are two classes: The Standard log class supports all CWL features. The Infrequent Access log class supports a subset of CWL features and incurs lower costs. For details about the features supported by each class, see [Log classes](https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html)",
   ).optional(),
   RetentionInDays: z.union([
@@ -221,7 +232,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Logs LogGroup. Registered at `@swamp/aws/logs/log-group`. */
 export const model = {
   type: "@swamp/aws/logs/log-group",
-  version: "2026.11.08.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -295,6 +306,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

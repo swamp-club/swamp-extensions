@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Audit Manager AuditSchedules.
  *
- * An audit schedule, in one of the following formats: * `projects/{project}/locations/{location}/auditSchedules/{audit_schedule}` * `folders/{folder}/locations/{location}/auditSchedules/{audit_schedule}`
+ * An audit schedule, in one of the following formats: * `projects/{project}/locations/{location}/auditSchedules/{audit_schedule}` * `folders/{folder}/locations/{location}/auditSchedules/{audit_schedule}` * `organizations/{organization}/locations/{location}/auditSchedules/{audit_schedule}`
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -369,7 +369,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Audit Manager AuditSchedules. Registered at `@swamp/gcp/auditmanager/auditschedules`. */
 export const model = {
   type: "@swamp/gcp/auditmanager/auditschedules",
-  version: "2026.11.18.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -399,6 +399,11 @@ export const model = {
     {
       toVersion: "2026.11.18.1",
       description: "Added: reportExportFormats",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

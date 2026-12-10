@@ -213,7 +213,7 @@ const GlobalArgsSchema = z.object({
     "Wait for the selector to appear in page. Check [options](https://pptr.dev/api/puppeteer.page.waitforselector).",
   ).optional(),
   waitForTimeout: z.number().max(120000).describe(
-    "Waits for a specified timeout before continuing.",
+    "Waits for a specified timeout before continuing. Must be less than `actionTimeout`, which is 60000 ms when unset.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -418,7 +418,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Crawl. Registered at `@swamp/cloudflare/browser-rendering/crawl`. */
 export const model = {
   type: "@swamp/cloudflare/browser-rendering/crawl",
-  version: "2026.11.20.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.08.15.1",
@@ -478,6 +478,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.20.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

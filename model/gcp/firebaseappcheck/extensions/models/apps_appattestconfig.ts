@@ -102,12 +102,16 @@ const GlobalArgsSchema = z.object({
   tokenTtl: z.string().describe(
     "Specifies the duration for which App Check tokens exchanged from App Attest artifacts will be valid. If unset, a default value of 1 hour is assumed. Must be between 30 minutes and 7 days, inclusive.",
   ).optional(),
+  updateTime: z.string().describe(
+    "Output only. Timestamp when this App Attest configuration object was most recently updated.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
   etag: z.string().optional(),
   name: z.string(),
   tokenTtl: z.string().optional(),
+  updateTime: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -127,6 +131,9 @@ const InputsSchema = z.object({
   ).optional(),
   tokenTtl: z.string().describe(
     "Specifies the duration for which App Check tokens exchanged from App Attest artifacts will be valid. If unset, a default value of 1 hour is assumed. Must be between 30 minutes and 7 days, inclusive.",
+  ).optional(),
+  updateTime: z.string().describe(
+    "Output only. Timestamp when this App Attest configuration object was most recently updated.",
   ).optional(),
 });
 
@@ -156,7 +163,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase App Check Apps.AppAttestConfig. Registered at `@swamp/gcp/firebaseappcheck/apps-appattestconfig`. */
 export const model = {
   type: "@swamp/gcp/firebaseappcheck/apps-appattestconfig",
-  version: "2026.12.06.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -308,6 +315,11 @@ export const model = {
       description: "Added: etag",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Added: updateTime",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -394,6 +406,7 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g["etag"] !== undefined) body["etag"] = g["etag"];
         if (g["tokenTtl"] !== undefined) body["tokenTtl"] = g["tokenTtl"];
+        if (g["updateTime"] !== undefined) body["updateTime"] = g["updateTime"];
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {
           params["updateMask"] = updateMaskKeys.join(",");

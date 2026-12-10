@@ -14,10 +14,8 @@ methods:
 - **delete** — remove the resource from AWS
 - **sync** — refresh all resource properties from AWS
 
-Use
-`swamp model type describe @swamp/aws/observabilityadmin/dataset_integration` to
-see the full list of configurable properties and available methods for this
-model.
+Use `swamp model type describe @swamp/aws/observabilityadmin/connector` to see
+the full list of configurable properties and available methods for this model.
 
 ## Authentication
 
@@ -49,17 +47,17 @@ export AWS_SECRET_ACCESS_KEY=wJal...
 ## Usage
 
 ```bash
-# Create a new dataset_integration model
-swamp model create @swamp/aws/observabilityadmin/dataset_integration my-dataset_integration
+# Create a new connector model
+swamp model create @swamp/aws/observabilityadmin/connector my-connector
 
 # Edit the model to configure its properties
-swamp model edit my-dataset_integration
+swamp model edit my-connector
 
 # Create the resource in AWS
-swamp model method run my-dataset_integration create
+swamp model method run my-connector create
 
 # Sync current state from AWS
-swamp model method run my-dataset_integration sync
+swamp model method run my-connector sync
 ```
 
 ## License

@@ -54,6 +54,12 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  Tags: z.record(z.string(), z.string().min(0).max(256)).describe(
+    "A key-value pair to associate with the Security Hub V2 resource. You can specify a key that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ).optional(),
+  SecurityHubPlan: z.enum(["SECURITYHUB", "SECURITYHUB_ESSENTIALS"]).describe(
+    "The Security Hub plan for this account and Region: SECURITYHUB or SECURITYHUB_ESSENTIALS. Available only in the AWS commercial partition. If you omit this property, CloudFormation doesn't change the plan, except that a rollback can restore SECURITYHUB_ESSENTIALS when the restored template sets NetworkScanning to ENABLED. A new hub uses SECURITYHUB_ESSENTIALS unless an organization policy sets a different plan, in which case you must specify that plan. SECURITYHUB doesn't support Network Scanning: changing to SECURITYHUB disables it, and you can't set NetworkScanning to ENABLED with SECURITYHUB.",
+  ).optional(),
   NetworkScanning: z.object({
     Status: z.enum(["ENABLED", "DISABLED"]).describe(
       "Whether the Network Scanning feature is enabled for this account and Region.",
@@ -61,18 +67,16 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.",
   ).optional(),
-  Tags: z.record(z.string(), z.string().min(0).max(256)).describe(
-    "A key-value pair to associate with the Security Hub V2 resource. You can specify a key that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
-  ).optional(),
 });
 
 const StateSchema = z.object({
   HubV2Arn: z.string(),
+  SubscribedAt: z.string().optional(),
+  Tags: z.record(z.string(), z.unknown()).optional(),
+  SecurityHubPlan: z.string().optional(),
   NetworkScanning: z.object({
     Status: z.string(),
   }).partial().optional(),
-  SubscribedAt: z.string().optional(),
-  Tags: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -83,15 +87,18 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  Tags: z.record(z.string(), z.string().min(0).max(256)).describe(
+    "A key-value pair to associate with the Security Hub V2 resource. You can specify a key that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ).optional(),
+  SecurityHubPlan: z.enum(["SECURITYHUB", "SECURITYHUB_ESSENTIALS"]).describe(
+    "The Security Hub plan for this account and Region: SECURITYHUB or SECURITYHUB_ESSENTIALS. Available only in the AWS commercial partition. If you omit this property, CloudFormation doesn't change the plan, except that a rollback can restore SECURITYHUB_ESSENTIALS when the restored template sets NetworkScanning to ENABLED. A new hub uses SECURITYHUB_ESSENTIALS unless an organization policy sets a different plan, in which case you must specify that plan. SECURITYHUB doesn't support Network Scanning: changing to SECURITYHUB disables it, and you can't set NetworkScanning to ENABLED with SECURITYHUB.",
+  ).optional(),
   NetworkScanning: z.object({
     Status: z.enum(["ENABLED", "DISABLED"]).describe(
       "Whether the Network Scanning feature is enabled for this account and Region.",
     ).optional(),
   }).describe(
     "Configuration for the Network Scanning opt-in feature of Security Hub V2. Network Scanning is available in the AWS commercial and AWS GovCloud (US) partitions only; specifying this property in another partition, such as China, fails. This property is desired state: if you remove it from a stack that previously set it, the feature is disabled. If a stack has never set it, the feature is left as-is. A rollback enables it again when the restored template declares it ENABLED, unless an organization policy or the account's current Security Hub configuration prevents it, and leaves it as-is when no template declared it. Network Scanning requires Security Hub V2 to be enabled in the same account and Region.",
-  ).optional(),
-  Tags: z.record(z.string(), z.string().min(0).max(256)).describe(
-    "A key-value pair to associate with the Security Hub V2 resource. You can specify a key that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
   ).optional(),
 });
 
@@ -114,7 +121,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SecurityHub HubV2. Registered at `@swamp/aws/securityhub/hub-v2`. */
 export const model = {
   type: "@swamp/aws/securityhub/hub-v2",
-  version: "2026.12.08.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -194,6 +201,11 @@ export const model = {
     {
       toVersion: "2026.12.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Added: SecurityHubPlan",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

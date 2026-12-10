@@ -85,6 +85,9 @@ const GlobalArgsSchema = z.object({
   LaunchIntoSourceInstance: z.boolean().describe(
     "DRS will set the 'launch into instance ID' of any source server when performing a drill, recovery or failback to the previous region or availability zone, using the instance ID of the source instance.",
   ).optional(),
+  RecoveryMode: z.enum(["FAST", "OPTIMAL"]).describe(
+    "Recovery mode to use during launch. FAST skips conversion to reduce recovery time. OPTIMAL runs full conversion for maximum compatibility.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "A set of tags associated with the Launch Configuration Template.",
   ).optional(),
@@ -103,6 +106,7 @@ const StateSchema = z.object({
   ExportBucketArn: z.string().optional(),
   PostLaunchEnabled: z.boolean().optional(),
   LaunchIntoSourceInstance: z.boolean().optional(),
+  RecoveryMode: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
@@ -135,6 +139,9 @@ const InputsSchema = z.object({
   LaunchIntoSourceInstance: z.boolean().describe(
     "DRS will set the 'launch into instance ID' of any source server when performing a drill, recovery or failback to the previous region or availability zone, using the instance ID of the source instance.",
   ).optional(),
+  RecoveryMode: z.enum(["FAST", "OPTIMAL"]).describe(
+    "Recovery mode to use during launch. FAST skips conversion to reduce recovery time. OPTIMAL runs full conversion for maximum compatibility.",
+  ).optional(),
   Tags: z.array(TagSchema).describe(
     "A set of tags associated with the Launch Configuration Template.",
   ).optional(),
@@ -159,7 +166,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DRS LaunchConfigurationTemplate. Registered at `@swamp/aws/drs/launch-configuration-template`. */
 export const model = {
   type: "@swamp/aws/drs/launch-configuration-template",
-  version: "2026.11.08.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -174,6 +181,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
+      description: "Added: RecoveryMode",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

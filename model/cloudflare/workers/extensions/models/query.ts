@@ -56,7 +56,7 @@ const GlobalArgsSchema = z.object({
     "When true, executes the query without persisting the results. Useful for validation or previewing.",
   ).optional(),
   granularity: z.number().describe(
-    "Number of time-series buckets. Only used when view is 'calculations'. Omit to let the system auto-detect an appropriate granularity.",
+    "Time-series bucket size in milliseconds (minimum 1000ms, clamped to at most 2000 buckets for the requested timeframe). Omit to auto-detect (~60 buckets).",
   ).optional(),
   ignoreSeries: z.boolean().describe(
     "When true, omits time-series data from the response and returns only aggregated values. Reduces response size when series are not needed.",
@@ -765,7 +765,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Query. Registered at `@swamp/cloudflare/workers/query`. */
 export const model = {
   type: "@swamp/cloudflare/workers/query",
-  version: "2026.12.09.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -864,6 +864,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

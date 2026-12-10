@@ -227,7 +227,7 @@ const GlobalArgsSchema = z.object({
       "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*$",
     ),
   ).describe("The identifier of the Amazon Connect instance.").optional(),
-  Visibility: z.enum(["ALL", "ASSIGNED", "NONE"]).describe(
+  Visibility: z.enum(["ALL", "ASSIGNED", "PUBLIC", "NONE"]).describe(
     "The visibility of the workspace. Will always be set to ASSIGNED oninitial creation.",
   ).optional(),
   Description: z.string().min(0).max(500).regex(new RegExp("^[\\P{C}\r\n\t]*$"))
@@ -286,7 +286,7 @@ const InputsSchema = z.object({
       "^arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*$",
     ),
   ).describe("The identifier of the Amazon Connect instance.").optional(),
-  Visibility: z.enum(["ALL", "ASSIGNED", "NONE"]).describe(
+  Visibility: z.enum(["ALL", "ASSIGNED", "PUBLIC", "NONE"]).describe(
     "The visibility of the workspace. Will always be set to ASSIGNED oninitial creation.",
   ).optional(),
   Description: z.string().min(0).max(500).regex(new RegExp("^[\\P{C}\r\n\t]*$"))
@@ -330,7 +330,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect Workspace. Registered at `@swamp/aws/connect/workspace`. */
 export const model = {
   type: "@swamp/aws/connect/workspace",
-  version: "2026.11.08.2",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -399,6 +399,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

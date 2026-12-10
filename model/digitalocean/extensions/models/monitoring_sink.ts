@@ -47,16 +47,13 @@ const GlobalArgsSchema = z.object({
 });
 
 const ResourceSchema = z.object({
+  id: z.string(),
   destination: z.object({
     id: z.string().optional(),
     name: z.string().optional(),
     type: z.string().optional(),
     config: z.object({
       id: z.string().optional(),
-      credentials: z.object({
-        username: z.string().optional(),
-        password: z.string().meta({ sensitive: true }).optional(),
-      }).optional(),
       endpoint: z.string().optional(),
       cluster_uuid: z.string().optional(),
       cluster_name: z.string().optional(),
@@ -86,7 +83,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean monitoring sink. Registered at `@swamp/digitalocean/monitoring-sink`. */
 export const model = {
   type: "@swamp/digitalocean/monitoring-sink",
-  version: "2026.10.23.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -150,6 +147,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -83,6 +83,11 @@ const IamCredentialProviderSchema = z.object({
     .optional(),
 });
 
+const SvidCredentialProviderSchema = z.object({
+  Audiences: z.array(z.string().min(1).max(1000)).optional(),
+  SigningAlgorithm: z.enum(["RS256", "ES384"]).optional(),
+});
+
 const CredentialProviderConfigurationSchema = z.object({
   CredentialProviderType: z.enum([
     "GATEWAY_IAM_ROLE",
@@ -90,11 +95,13 @@ const CredentialProviderConfigurationSchema = z.object({
     "API_KEY",
     "CALLER_IAM_CREDENTIALS",
     "JWT_PASSTHROUGH",
+    "JWT_SVID",
   ]),
   CredentialProvider: z.object({
     OauthCredentialProvider: OAuthCredentialProviderSchema.optional(),
     ApiKeyCredentialProvider: ApiKeyCredentialProviderSchema.optional(),
     IamCredentialProvider: IamCredentialProviderSchema.optional(),
+    SvidCredentialProvider: SvidCredentialProviderSchema.optional(),
   }).optional(),
 });
 
@@ -326,12 +333,18 @@ const IamCredentialProviderStateSchema = z.object({
   Region: z.string(),
 }).partial();
 
+const SvidCredentialProviderStateSchema = z.object({
+  Audiences: z.array(z.string()),
+  SigningAlgorithm: z.string(),
+}).partial();
+
 const CredentialProviderConfigurationStateSchema = z.object({
   CredentialProviderType: z.string(),
   CredentialProvider: z.object({
     OauthCredentialProvider: OAuthCredentialProviderStateSchema,
     ApiKeyCredentialProvider: ApiKeyCredentialProviderStateSchema,
     IamCredentialProvider: IamCredentialProviderStateSchema,
+    SvidCredentialProvider: SvidCredentialProviderStateSchema,
   }).partial(),
 }).partial();
 
@@ -716,7 +729,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for BedrockAgentCore GatewayTarget. Registered at `@swamp/aws/bedrockagentcore/gateway-target`. */
 export const model = {
   type: "@swamp/aws/bedrockagentcore/gateway-target",
-  version: "2026.11.22.1",
+  version: "2026.12.10.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -830,6 +843,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.22.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
