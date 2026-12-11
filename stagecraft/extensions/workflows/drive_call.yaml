@@ -1,0 +1,153 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: 5402d71e-0d1e-4c6b-9a8e-7f3b2c1d0e02
+name: "@swamp/stagecraft/drive-call"
+description: Run the call a work item's open dispatch recorded, when that dispatch is this driverId's, record the stage's result evidence, close the dispatch, and advance on the exit that opens for the driver. Run by @swamp/stagecraft/drive after it dispatches.
+version: 1
+inputs:
+  properties:
+    workItem:
+      type: string
+      description: The work item's key
+    driverId:
+      type: string
+      description: "Who drives: one id per trigger (a schedule, a webhook), since a dispatch left open under this id is taken for dead"
+  required:
+    - workItem
+    - driverId
+jobs:
+  - name: read
+    description: Write the next record, which now names the open dispatch and its recorded call
+    steps:
+      - name: next
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: next
+  - name: call
+    description: "Run the call: a workflow or a behavior method"
+    dependsOn:
+      - job: read
+        condition:
+          type: succeeded
+    steps:
+      - name: workflow
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) || data.latest(inputs.workItem, "next").attributes.call.workflow == null }}
+        task:
+          type: workflow
+          workflowIdOrName: '${{ data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.call.workflow != null ? data.latest(inputs.workItem, "next").attributes.call.workflow : "" }}'
+          inputs: '${{ data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.call.inputs != null ? data.latest(inputs.workItem, "next").attributes.call.inputs : {} }}'
+      - name: behavior
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) || data.latest(inputs.workItem, "next").attributes.call.behavior == null }}
+        task:
+          type: model_method
+          modelIdOrName: '${{ data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.call.behavior != null ? data.latest(inputs.workItem, "next").attributes.call.behavior : "" }}'
+          methodName: '${{ data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.call.method != null ? data.latest(inputs.workItem, "next").attributes.call.method : "none" }}'
+          inputs: '${{ data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.call.inputs != null ? data.latest(inputs.workItem, "next").attributes.call.inputs : {} }}'
+  - name: succeeded
+    description: Record that the call succeeded
+    dependsOn:
+      - job: call
+        condition:
+          type: succeeded
+    steps:
+      - name: record
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) || data.latest(inputs.workItem, "next").attributes.resultEvidence == null }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: record_evidence
+          inputs:
+            name: ${{ data.latest(inputs.workItem, "next").attributes.resultEvidence }}
+            payload:
+              status: succeeded
+              runId: ${{ run.id }}
+            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+      - name: close
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: record_outcome
+          inputs:
+            dispatchId: '${{ data.latest(inputs.workItem, "next").attributes.openDispatch != null ? data.latest(inputs.workItem, "next").attributes.openDispatch.id : 0 }}'
+            outcome: succeeded
+        dependsOn:
+          - step: record
+            condition:
+              type: or
+              conditions:
+                - type: succeeded
+                - type: skipped
+        allowFailure: true
+  - name: failed
+    description: Record that the call failed
+    dependsOn:
+      - job: call
+        condition:
+          type: failed
+    steps:
+      - name: record
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) || data.latest(inputs.workItem, "next").attributes.resultEvidence == null }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: record_evidence
+          inputs:
+            name: ${{ data.latest(inputs.workItem, "next").attributes.resultEvidence }}
+            payload:
+              status: failed
+              runId: ${{ run.id }}
+            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+      - name: close
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: record_outcome
+          inputs:
+            dispatchId: '${{ data.latest(inputs.workItem, "next").attributes.openDispatch != null ? data.latest(inputs.workItem, "next").attributes.openDispatch.id : 0 }}'
+            outcome: failed
+        dependsOn:
+          - step: record
+            condition:
+              type: or
+              conditions:
+                - type: succeeded
+                - type: skipped
+        allowFailure: true
+  - name: move
+    description: Read the next step again and advance when it is the driver's exit
+    dependsOn:
+      - job: succeeded
+        condition:
+          type: always
+      - job: failed
+        condition:
+          type: always
+    steps:
+      - name: next
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: next
+      - name: advance
+        guard: ${{ data.latest(inputs.workItem, "next").attributes.kind != "advance" }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: advance
+          inputs:
+            transition: ${{ data.latest(inputs.workItem, "next").attributes.transition }}
+            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+        dependsOn:
+          - step: next
+            condition:
+              type: succeeded

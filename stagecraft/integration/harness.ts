@@ -268,7 +268,9 @@ async function openRepo(dir: string): Promise<SwampRepo> {
     return result;
   };
 
-  await swamp(["init", "--tool", "none"]);
+  // swamp 20261211 made v3 the default for a new repository; the suite is
+  // written against v2, and a test that needs v3 sets it up itself.
+  await swamp(["init", "--tool", "none", "--format", "2"]);
   await swamp(["extension", "source", "add", EXTENSION_ROOT]);
 
   const factoryFile = (name: string) => `models/${FACTORY_TYPE}/${name}.yaml`;

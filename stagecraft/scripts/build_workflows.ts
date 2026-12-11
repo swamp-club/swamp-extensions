@@ -912,6 +912,301 @@ export function runOnEnterWorkflowText(): string {
   return HEADER + stringify(runOnEnterWorkflow(), { lineWidth: 0 });
 }
 
+/** The drive workflows (swamp-club #5402): wake one work item and take its
+ * next step when the step is the driver's, by the work item's next record.
+ * drive-call is its own workflow because swamp reads a step's methodName
+ * when its workflow starts: nested, drive-call starts after drive has
+ * dispatched, so a behavior stage's method is known by then. */
+export const DRIVE_FILE = "drive.yaml";
+export const DRIVE_CALL_FILE = "drive_call.yaml";
+
+const NEXT = 'data.latest(inputs.workItem, "next").attributes';
+/** The expect triple, from the next record. */
+const EXPECTED = {
+  expectedStage: `\${{ ${NEXT}.expected.expectedStage }}`,
+  expectedCycle: `\${{ ${NEXT}.expected.expectedCycle }}`,
+  expectedEra: `\${{ ${NEXT}.expected.expectedEra }}`,
+};
+/** The next record says a call is this driver's to make now: dispatch on a
+ * workflow or behavior stage, or finish the dispatch this driver left open
+ * (one driver per driverId, so an open one of its own is dead). */
+const OWN_OPEN = `${NEXT}.kind == "finish-dispatch" && ` +
+  `${NEXT}.openDispatch != null && ` +
+  `${NEXT}.openDispatch.driverId == inputs.driverId`;
+const CALL_DUE = `${NEXT}.call != null && ` +
+  `(${NEXT}.kind == "dispatch" || (${OWN_OPEN}))`;
+/** The call the open dispatch recorded is this driver's to run. */
+const RUN_DUE = `${NEXT}.call != null && ${OWN_OPEN}`;
+/** A field of the record's call, or `orElse` with no call, so a step a
+ * guard skips never fails on a missing call. */
+const callField = (field: string, orElse: string) =>
+  `\${{ ${NEXT}.call != null && ${NEXT}.call.${field} != null ? ` +
+  `${NEXT}.call.${field} : ${orElse} }}`;
+/** The open dispatch's id, or 0 with none. */
+const OPEN_ID = `\${{ ${NEXT}.openDispatch != null ? ` +
+  `${NEXT}.openDispatch.id : 0 }}`;
+
+const workItemStep = (
+  name: string,
+  methodName: string,
+  inputs?: Record<string, unknown>,
+  guard?: string,
+) => ({
+  name,
+  ...(guard !== undefined ? { guard: `\${{ ${guard} }}` } : {}),
+  task: {
+    type: "model_method",
+    modelIdOrName: "${{ inputs.workItem }}",
+    methodName,
+    ...(inputs !== undefined ? { inputs } : {}),
+  },
+});
+
+const DRIVE_INPUTS = {
+  properties: {
+    workItem: { type: "string", description: "The work item's key" },
+    driverId: {
+      type: "string",
+      description: "Who drives: one id per trigger (a schedule, a webhook), " +
+        "since a dispatch left open under this id is taken for dead",
+    },
+  },
+  required: ["workItem", "driverId"],
+};
+
+export function driveWorkflow(): Record<string, unknown> {
+  return {
+    id: "5402d71e-0d1e-4c6b-9a8e-7f3b2c1d0e01",
+    name: "@swamp/stagecraft/drive",
+    description:
+      "Wake one work item and take its next step when the step is the " +
+      "driver's, by its next record: advance on the exit no person must " +
+      "decide, dispatch and run a workflow or behavior stage's call (again, " +
+      "superseding, when this driverId's own dispatch was left open), record " +
+      "its result evidence, and run a finished stage's onEnter call. A " +
+      "person's step, a hold, an agent's stage or another driver's open " +
+      "dispatch writes nothing. Safe to repeat.",
+    version: 1,
+    inputs: DRIVE_INPUTS,
+    jobs: [
+      {
+        name: "read",
+        description: "Write the next record, when it changed",
+        steps: [workItemStep("next", "next")],
+      },
+      {
+        name: "wake",
+        description: "Take the driver's step the next record names",
+        dependsOn: [{ job: "read", condition: { type: "succeeded" } }],
+        steps: [
+          workItemStep(
+            "advance",
+            "advance",
+            { transition: `\${{ ${NEXT}.transition }}`, ...EXPECTED },
+            `${NEXT}.kind != "advance"`,
+          ),
+          workItemStep(
+            "dispatch",
+            "dispatch",
+            {
+              driverId: "${{ inputs.driverId }}",
+              exclusive: "true",
+              ...EXPECTED,
+            },
+            `!(${NEXT}.call != null && ${NEXT}.kind == "dispatch")`,
+          ),
+          workItemStep(
+            "supersede",
+            "dispatch",
+            {
+              driverId: "${{ inputs.driverId }}",
+              // Not exclusive: another driver's dispatch open beside it
+              // would refuse it on every fire. Two drives of one driverId
+              // cannot both supersede: the second names a closed dispatch.
+              supersedes: OPEN_ID,
+              ...EXPECTED,
+            },
+            `!(${RUN_DUE})`,
+          ),
+          {
+            name: "on-enter",
+            guard: `\${{ ${NEXT}.kind != "on-enter" }}`,
+            task: {
+              type: "workflow",
+              workflowIdOrName: "@swamp/stagecraft/run-on-enter",
+              inputs: { workItem: "${{ inputs.workItem }}" },
+            },
+          },
+        ],
+      },
+      {
+        name: "call",
+        description: "Run the call, record its result evidence, and advance " +
+          "on the exit it opens for the driver",
+        dependsOn: [{ job: "wake", condition: { type: "succeeded" } }],
+        steps: [{
+          name: "call",
+          guard: `\${{ !(${CALL_DUE}) }}`,
+          // A failed call is recorded by drive-call and shows on its run;
+          // this run fails only when its own writes do.
+          allowFailure: true,
+          task: {
+            type: "workflow",
+            workflowIdOrName: "@swamp/stagecraft/drive-call",
+            inputs: {
+              workItem: "${{ inputs.workItem }}",
+              driverId: "${{ inputs.driverId }}",
+            },
+          },
+        }],
+      },
+      {
+        name: "settle",
+        description: "Write the next record again, so it says where the " +
+          "work item stands once this run's writes are in; nothing is " +
+          "written when it did not move",
+        dependsOn: [
+          { job: "wake", condition: { type: "always" } },
+          { job: "call", condition: { type: "always" } },
+        ],
+        steps: [workItemStep("next", "next")],
+      },
+    ],
+  };
+}
+
+export function driveCallWorkflow(): Record<string, unknown> {
+  const record = (status: "succeeded" | "failed") => [
+    workItemStep(
+      "record",
+      "record_evidence",
+      {
+        name: `\${{ ${NEXT}.resultEvidence }}`,
+        // The run that ran the call: the call's own run for a behavior, the
+        // nested workflow's parent for a workflow (swamp-club #5721).
+        payload: { status, runId: "${{ run.id }}" },
+        // No dispatchId: a product write takes one only with usage, and
+        // closes the stage's one open dispatch, this one, by itself.
+        ...EXPECTED,
+      },
+      `!(${RUN_DUE}) || ${NEXT}.resultEvidence == null`,
+    ),
+    {
+      // Closes the dispatch when the record left it open (the stage owes
+      // more than the result, or names no result evidence); refused, and
+      // let be, when the record closed it. Never after a refused record:
+      // the dispatch stays open, so the next wake supersedes it and the
+      // interruption cap parks a record that keeps failing.
+      ...workItemStep(
+        "close",
+        "record_outcome",
+        {
+          dispatchId: OPEN_ID,
+          outcome: status,
+        },
+        `!(${RUN_DUE})`,
+      ),
+      dependsOn: [{
+        step: "record",
+        condition: {
+          type: "or",
+          conditions: [{ type: "succeeded" }, { type: "skipped" }],
+        },
+      }],
+      allowFailure: true,
+    },
+  ];
+  return {
+    id: "5402d71e-0d1e-4c6b-9a8e-7f3b2c1d0e02",
+    name: "@swamp/stagecraft/drive-call",
+    description:
+      "Run the call a work item's open dispatch recorded, when that dispatch " +
+      "is this driverId's, record the stage's result evidence, close the " +
+      "dispatch, and advance on the exit that opens for the driver. Run by " +
+      "@swamp/stagecraft/drive after it dispatches.",
+    version: 1,
+    inputs: DRIVE_INPUTS,
+    jobs: [
+      {
+        name: "read",
+        description: "Write the next record, which now names the open " +
+          "dispatch and its recorded call",
+        steps: [workItemStep("next", "next")],
+      },
+      {
+        name: "call",
+        description: "Run the call: a workflow or a behavior method",
+        dependsOn: [{ job: "read", condition: { type: "succeeded" } }],
+        steps: [
+          {
+            name: "workflow",
+            guard: `\${{ !(${RUN_DUE}) || ${NEXT}.call.workflow == null }}`,
+            task: {
+              type: "workflow",
+              workflowIdOrName: callField("workflow", '""'),
+              inputs: callField("inputs", "{}"),
+            },
+          },
+          {
+            name: "behavior",
+            guard: `\${{ !(${RUN_DUE}) || ${NEXT}.call.behavior == null }}`,
+            task: {
+              type: "model_method",
+              modelIdOrName: callField("behavior", '""'),
+              // Read when this workflow starts, from the next record drive
+              // wrote before it dispatched: the stage's method, which the
+              // definition names literally.
+              methodName: callField("method", '"none"'),
+              inputs: callField("inputs", "{}"),
+            },
+          },
+        ],
+      },
+      {
+        name: "succeeded",
+        description: "Record that the call succeeded",
+        dependsOn: [{ job: "call", condition: { type: "succeeded" } }],
+        steps: record("succeeded"),
+      },
+      {
+        name: "failed",
+        description: "Record that the call failed",
+        dependsOn: [{ job: "call", condition: { type: "failed" } }],
+        steps: record("failed"),
+      },
+      {
+        name: "move",
+        description: "Read the next step again and advance when it is the " +
+          "driver's exit",
+        dependsOn: [
+          { job: "succeeded", condition: { type: "always" } },
+          { job: "failed", condition: { type: "always" } },
+        ],
+        steps: [
+          workItemStep("next", "next", undefined, `!(${RUN_DUE})`),
+          {
+            ...workItemStep(
+              "advance",
+              "advance",
+              { transition: `\${{ ${NEXT}.transition }}`, ...EXPECTED },
+              `${NEXT}.kind != "advance"`,
+            ),
+            dependsOn: [{ step: "next", condition: { type: "succeeded" } }],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+export function driveWorkflowText(): string {
+  return HEADER + stringify(driveWorkflow(), { lineWidth: 0 });
+}
+
+export function driveCallWorkflowText(): string {
+  return HEADER + stringify(driveCallWorkflow(), { lineWidth: 0 });
+}
+
 const HEADER =
   "# Written by scripts/build_workflows.ts: change it there, then\n" +
   "# run deno task build:workflows.\n";
@@ -954,5 +1249,13 @@ if (import.meta.main) {
   await Deno.writeTextFile(
     new URL(REPIN_FILE, WORKFLOWS_DIR),
     repinWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(DRIVE_FILE, WORKFLOWS_DIR),
+    driveWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(DRIVE_CALL_FILE, WORKFLOWS_DIR),
+    driveCallWorkflowText(),
   );
 }

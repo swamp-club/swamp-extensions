@@ -24,6 +24,12 @@ import { stubIncludes } from "../_lib/engine/includes.ts";
 import { SNAPSHOT_SPEC, SnapshotSchema } from "../_lib/engine/snapshot.ts";
 import { SavedScenariosSchema } from "../_lib/engine/scenario.ts";
 import {
+  DRIVER_TURN_SPEC,
+  type DriverTurnContext,
+  driverTurnMethod,
+  DriverTurnSchema,
+} from "../_lib/engine/driver_turn.ts";
+import {
   WAITING_SPEC,
   type WaitingContext,
   WaitingListSchema,
@@ -122,7 +128,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.12.10.4",
+  version: "2026.12.11.1",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -200,8 +206,25 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },
+    {
+      toVersion: "2026.12.11.1",
+      description: "The driver_turn method and its record (#5402); the " +
+        "definition is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
   ],
   resources: {
+    [DRIVER_TURN_SPEC]: {
+      description:
+        "What the driver_turn method last read: every work item of the " +
+        "factory whose next step is the driver's, as of asOf, and since " +
+        "when. Not current past recheckBy, when a cooldown lifts.",
+      schema: DriverTurnSchema,
+      lifetime: "infinite" as const,
+      // A copy of a moment; nobody needs its history.
+      garbageCollection: 5,
+    },
     [WAITING_SPEC]: {
       description:
         "What the waiting method last read: every work item of the factory " +
@@ -274,6 +297,27 @@ export const model = {
       }),
       execute: (args: { includeHeld?: boolean }, context: WaitingContext) =>
         waitingMethod(context, systemEnv, args),
+    },
+    driver_turn: {
+      description:
+        "List every work item of this factory whose next step is the " +
+        "driver's (advance, dispatch, finish an open dispatch, fix a packet, " +
+        "run a finished stage's onEnter call), since when, and whether the " +
+        "drive workflow acts on it, written as the driver-turn record a " +
+        "sweep workflow reads. Work items a person holds are left out and " +
+        "counted",
+      // A read: it takes no lock on the factory, runs no work-item method,
+      // and writes only its own record.
+      kind: "read" as const,
+      arguments: z.object({
+        driverId: z.string().min(1).optional().describe(
+          "The sweep's own driverId: a dispatch it left open (a run that " +
+            "died) is listed as drivable, since drive supersedes only its " +
+            "own",
+        ),
+      }),
+      execute: (args: { driverId?: string }, context: DriverTurnContext) =>
+        driverTurnMethod(context, systemEnv, args),
     },
     stale_pins: {
       description:

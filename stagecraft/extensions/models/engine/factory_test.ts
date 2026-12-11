@@ -31,6 +31,11 @@ import {
   recordStore,
 } from "../_lib/engine/studio_work_items_testing.ts";
 import {
+  DRIVER_TURN_NAME,
+  DRIVER_TURN_SPEC,
+  DriverTurnSchema,
+} from "../_lib/engine/driver_turn.ts";
+import {
   WAITING_NAME,
   WAITING_SPEC,
   WaitingListSchema,
@@ -537,6 +542,7 @@ Deno.test("factory: validate refuses a factory with no definition yet, saying wh
 
 Deno.test("factory: has no init or new_key method; the skill writes the definition in, and claim names work items", () => {
   assertEquals(Object.keys(factory.methods).sort(), [
+    "driver_turn",
     "snapshot",
     "stale_pins",
     "validate",
@@ -588,6 +594,207 @@ Deno.test("factory: waiting writes one waiting record, the Board's list, and log
   assertMatch(summary, /exit ship -> done: approval ok/);
   assertEquals(factory.methods.waiting.kind, "read");
   assert(WAITING_SPEC in factory.resources);
+});
+
+Deno.test("factory: driver_turn lists the work items whose next step is the driver's, since when, and writes only its own record (#5402)", async () => {
+  const store = recordStore();
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    stages: [
+      {
+        id: "build",
+        initial: true,
+        work: {
+          mode: "workflow",
+          workflow: { name: "build-it" },
+          resultEvidence: "build-run",
+        },
+        transitions: [{
+          name: "built",
+          to: "review",
+          gates: [{
+            type: "evidence-recorded",
+            config: { name: "build-run" },
+          }],
+        }],
+      },
+      {
+        id: "review",
+        transitions: [{
+          name: "ship",
+          to: "done",
+          gates: [{ type: "human-approval", config: { id: "ok" } }],
+        }],
+      },
+      { id: "done", terminal: true },
+    ],
+  };
+  // team-1 owes its build: a dispatch the drive workflow makes. team-2
+  // has recorded it: an advance. team-3 waits on a person, which is not
+  // the driver's turn.
+  await definitionItem(
+    definition,
+    {
+      scenario: "fresh",
+      steps: [{ expect: { stage: "build" } }],
+    },
+    "team-1",
+    store,
+  );
+  await definitionItem(
+    definition,
+    {
+      scenario: "built",
+      steps: [
+        {
+          record: { evidence: "build-run" },
+          payload: { status: "succeeded", runId: "r1" },
+        },
+        { expect: { stage: "build" } },
+      ],
+    },
+    "team-2",
+    store,
+  );
+  await definitionItem(
+    definition,
+    {
+      scenario: "review",
+      steps: [
+        {
+          record: { evidence: "build-run" },
+          payload: { status: "succeeded", runId: "r1" },
+        },
+        { move: "built" },
+        { expect: { stage: "review" } },
+      ],
+    },
+    "team-3",
+    store,
+  );
+  const swamp = fakeSwamp();
+  const context = { ...swamp.context("team"), queryData: store.query };
+  const written = store.records.length;
+  const out = await factory.methods.driver_turn.execute({}, context);
+  assertEquals(out.dataHandles, [{ name: DRIVER_TURN_NAME, version: 1 }]);
+  assertEquals(store.records.length, written);
+  const record = DriverTurnSchema.parse(
+    swamp.resources.get("team")?.get(DRIVER_TURN_NAME)?.[0],
+  );
+  assertEquals(
+    record.items.map((i) => [i.key, i.kind, i.drivable, i.transition]),
+    [
+      ["team-1", "dispatch", true, null],
+      ["team-2", "advance", true, "built"],
+    ],
+  );
+  assertEquals(record.items[0].mode, "workflow");
+  assert(record.items[1].since !== "");
+  assertEquals(record.heldHidden, 0);
+  assertEquals(record.problems, []);
+  const summary = String(swamp.logs.at(-1)?.props?.summary);
+  assertMatch(summary, /^factory 'team': 2 work items waiting on a driver/);
+  assertMatch(summary, /team-2: stage 'build', advance since/);
+  assertEquals(factory.methods.driver_turn.kind, "read");
+  assert(DRIVER_TURN_SPEC in factory.resources);
+});
+
+Deno.test("factory: driver_turn lists an open dispatch as drivable only for the driverId that left it, and one unreadable finished item never stops the list (#5402)", async () => {
+  const store = recordStore();
+  const definition = {
+    schemaVersion: DEFINITION_SCHEMA_VERSION,
+    stages: [
+      {
+        id: "build",
+        initial: true,
+        work: {
+          mode: "workflow",
+          workflow: { name: "build-it" },
+          resultEvidence: "build-run",
+        },
+        transitions: [
+          {
+            name: "built",
+            to: "done",
+            gates: [{
+              type: "evidence-recorded",
+              config: { name: "build-run" },
+            }],
+          },
+          { name: "drop", to: "dropped", manual: true },
+        ],
+      },
+      { id: "done", terminal: true },
+      {
+        id: "dropped",
+        terminal: true,
+        onEnter: { workflow: { name: "tidy" } },
+      },
+    ],
+  };
+  // A dispatch the sweep left open: scenarios do not dispatch, so it is
+  // written into the stored run as dispatch writes it.
+  const open = await definitionItem(
+    definition,
+    {
+      scenario: "open",
+      steps: [{ expect: { stage: "build" } }],
+    },
+    "team-1",
+    store,
+  );
+  store.put(open.key, "run", {
+    ...open.run,
+    dispatches: [{
+      id: 1,
+      era: open.run.era,
+      stage: "build",
+      cycle: 1,
+      at: "2026-12-11T10:00:00.000Z",
+      actor: open.run.journal[0].actor,
+      mode: "workflow",
+      inputs: {},
+      workflow: "build-it",
+      driverId: "sweep",
+    }],
+  } as unknown as Record<string, unknown>);
+  const dropped = await definitionItem(
+    definition,
+    {
+      scenario: "dropped",
+      steps: [{ move: "drop" }, { expect: { stage: "dropped" } }],
+    },
+    "team-2",
+    store,
+  );
+  const read = async (driverId?: string) => {
+    const swamp = fakeSwamp();
+    await factory.methods.driver_turn.execute(
+      driverId === undefined ? {} : { driverId },
+      { ...swamp.context("team"), queryData: store.query },
+    );
+    return DriverTurnSchema.parse(
+      swamp.resources.get("team")?.get(DRIVER_TURN_NAME)?.[0],
+    );
+  };
+  const drivable = (list: { items: { key: string; drivable: boolean }[] }) =>
+    list.items.map((i) => [i.key, i.drivable]);
+  assertEquals(drivable(await read("sweep")), [["team-1", true], [
+    "team-2",
+    true,
+  ]]);
+  assertEquals(drivable(await read("webhook")), [["team-1", false], [
+    "team-2",
+    true,
+  ]]);
+  assertEquals(drivable(await read()), [["team-1", false], ["team-2", true]]);
+
+  // A finished work item whose records cannot be read is a problem, not a
+  // failed list.
+  store.put(dropped.key, "run", { ...dropped.run, products: "broken" });
+  const list = await read("sweep");
+  assertEquals(list.items.map((i) => i.key), ["team-1"]);
+  assertEquals(list.problems.map((p) => p.key), ["team-2"]);
 });
 
 Deno.test("factory: waiting refuses, saying why, when swamp gives no data query", async () => {

@@ -32,6 +32,7 @@ import {
 
 import { parseExample } from "../../extensions/models/_lib/engine/fake_swamp.ts";
 import {
+  driveWorkflow,
   KINDS,
   rebindWorkflow,
   runOnEnterWorkflow,
@@ -53,7 +54,12 @@ const SHIPPED_WORKFLOWS: {
       required: i.default === undefined,
     })),
   })),
-  ...[rebindWorkflow(), startFromTicketWorkflow(), runOnEnterWorkflow()].map(
+  ...[
+    rebindWorkflow(),
+    startFromTicketWorkflow(),
+    runOnEnterWorkflow(),
+    driveWorkflow(),
+  ].map(
     (raw) => {
       const doc = raw as {
         name: string;

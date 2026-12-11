@@ -270,6 +270,15 @@ times, or dispatched to agents too often in one pass, stops the work item until
 a person grants an **override** to go round again. Overrides, like approvals,
 are written in the journal with who granted them.
 
+Work can also move with nobody in a session. A swamp workflow on your serve,
+run on a schedule or from a webhook, wakes each work item with the shipped
+`@swamp/stagecraft/drive` workflow: it takes the steps no person needs to
+decide (advancing, running a workflow or behavior stage and recording how it
+went) and stops at every human gate, as an agent would. The factory's
+`driver_turn` lists the work items waiting on a driver, and a sweep that finds
+nothing to do writes nothing. See "Driving work items unattended" in
+[REFERENCE.md](REFERENCE.md#driving-work-items-unattended).
+
 See the skill's [driving reference](.claude/skills/stagecraft/references/driving.md),
 and its [human stops](.claude/skills/stagecraft/references/driving.md#human-stops)
 in particular.

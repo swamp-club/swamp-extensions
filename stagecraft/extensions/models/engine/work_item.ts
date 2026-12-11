@@ -32,10 +32,12 @@ import {
   ARTIFACT_SPEC,
   CHECKPOINT_SPEC,
   EVIDENCE_SPEC,
+  NEXT_SPEC,
   ON_ENTER_CALL_SPEC,
   RUN_SPEC,
 } from "../_lib/engine/run_store.ts";
 import { DISPATCH_OUTCOMES } from "../_lib/engine/journal.ts";
+import { NextStepSchema } from "../_lib/engine/next_step.ts";
 import {
   ActorInputs,
   advanceMethod,
@@ -48,6 +50,7 @@ import {
   holdMethod,
   type MethodContextLike,
   METRICS_SPEC,
+  nextMethod,
   openDispatchesMethod,
   type OutputDetail,
   OutputInputs,
@@ -124,6 +127,11 @@ const dispatchArguments = z.object({
     "An open dispatch of this stage and cycle that this one replaces, " +
       "closing it as interrupted",
   ),
+  exclusive: z.stringbool().optional().describe(
+    "Refuse, writing nothing, when another dispatch of this stage and " +
+      "cycle is open (the one supersedes names aside): two drivers woken " +
+      "at once dispatch the work once",
+  ),
   ...ExpectedInputs,
   ...ActorInputs,
   ...OutputInputs,
@@ -145,7 +153,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.10.4",
+  version: "2026.12.11.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -253,6 +261,14 @@ export const model = {
         "event (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Add next, which writes the work item's next step as " +
+        "data, the record status's and stage's next: line is rendered " +
+        "from, and dispatch's optional exclusive (no change to existing " +
+        "arguments)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   // A string literal, for the same reason as the type; the report's test
   // checks it names the report.
@@ -314,6 +330,17 @@ export const model = {
         inputs: z.record(z.string(), z.unknown()),
         problem: z.string(),
       }),
+      lifetime: "infinite" as const,
+      display: false,
+      garbageCollection: 5,
+    },
+    [NEXT_SPEC]: {
+      description:
+        "The work item's next step as data, which the next method writes " +
+        "when it changed: its kind, the exit to advance on, the call a " +
+        "workflow or behavior stage runs, the open dispatch, the expect " +
+        "triple and every decision open to a person, with the next: line.",
+      schema: NextStepSchema,
       lifetime: "infinite" as const,
       display: false,
       garbageCollection: 5,
@@ -531,6 +558,18 @@ export const model = {
         },
         context: MethodContextLike,
       ) => recordCheckpointMethod(context, args, writeEnv),
+    },
+    next: {
+      description:
+        "Write the work item's next step as data, by the rule its next: " +
+        "line is rendered from, when it changed since the last next " +
+        "record: what a workflow driving it unattended branches on",
+      // A read: no lock and no run-record write. It writes only its own
+      // record, and only when the answer changed.
+      kind: "read" as const,
+      arguments: z.object({}),
+      execute: (_args: Record<string, never>, context: MethodContextLike) =>
+        nextMethod(context, systemEnv),
     },
     open_dispatches: {
       description:

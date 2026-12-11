@@ -254,7 +254,7 @@ function declinedAwaitingRework(
 }
 
 /** When a cooldown gate lifts, or null when it has nothing to count from. */
-function cooldownEnd(
+export function cooldownEnd(
   gate: Extract<GateSpec, { type: "cooldown" }>,
   run: RunRecord,
 ): number | null {

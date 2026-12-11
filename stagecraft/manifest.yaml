@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/stagecraft"
-version: "2026.12.10.4"
+version: "2026.12.11.1"
 license: "AGPL-3.0-or-later"
 description: |
   stagecraft builds factories. A factory describes your process as a set of
@@ -70,6 +70,10 @@ description: |
   `@swamp/stagecraft/repin` moves every work item of a factory pinned to an
   older definition onto its current one, where each stands, on a person's word
   (`dryRun=true` shows what each would change first).
+  `@swamp/stagecraft/drive` wakes one work item and takes its next step when
+  the step is the driver's, and writes nothing when it is a person's: run from
+  a schedule on swamp serve over the factory's `driver_turn` list, it drives
+  work items with no session (`drive-call` is its second half).
 
   ## Your own tracker
 
@@ -111,6 +115,8 @@ workflows:
   - start_from_ticket.yaml
   - run_on_enter.yaml
   - repin.yaml
+  - drive.yaml
+  - drive_call.yaml
 
 additionalFiles:
   - LICENSE.txt

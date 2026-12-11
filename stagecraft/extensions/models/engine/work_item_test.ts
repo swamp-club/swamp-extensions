@@ -3496,3 +3496,81 @@ Deno.test("hold: the expectation is all three or none, and a finished work item 
     "only an active work item",
   );
 });
+
+// --- the next step as data (swamp-club #5402) ----------------------------------
+
+Deno.test("next: writes the next record, the data the next: line is rendered from, and writes nothing again until it changes", async () => {
+  const swamp = await started();
+  await call(swamp, "next");
+  const records = () => swamp.resources.get(ITEM)?.get("next") ?? [];
+  assertEquals(records().length, 1);
+  const first = records()[0] as { kind: string; text: string };
+  assertEquals(first.kind, "dispatch");
+  assertEquals(swamp.logs.at(-1)?.props?.written, true);
+  // status --json carries the same record, and its short next: line is it.
+  const view = await describeStatus(swamp.context(ITEM), systemEnv);
+  assertEquals(view.next, first);
+
+  const writes = swamp.versionsWritten(ITEM);
+  await call(swamp, "next");
+  assertEquals(records().length, 1);
+  assertEquals(swamp.versionsWritten(ITEM), writes);
+  assertEquals(swamp.logs.at(-1)?.props?.written, false);
+  assert(
+    String(swamp.logs.at(-1)?.props?.summary).includes(
+      "unchanged since the last next record",
+    ),
+  );
+
+  await call(swamp, "dispatch", { driverId: "w1", ...await expected(swamp) });
+  await call(swamp, "next");
+  assertEquals(records().length, 2);
+  const second = records()[1] as {
+    kind: string;
+    openDispatch: { id: number; driverId: string };
+  };
+  assertEquals(second.kind, "finish-dispatch");
+  assertEquals(second.openDispatch.id, 1);
+  assertEquals(second.openDispatch.driverId, "w1");
+  assertEquals(model.methods.next.kind, "read");
+});
+
+Deno.test("next: stage --json carries the record beside its next: line", async () => {
+  const swamp = await started();
+  await call(swamp, "stage");
+  const read = swamp.logs.at(-1)?.props?.stage as {
+    next: string;
+    nextStep: { kind: string; text: string };
+  };
+  assertEquals(read.nextStep.kind, "dispatch");
+  assertEquals(read.nextStep.text, read.next);
+});
+
+Deno.test("dispatch exclusive: refused, writing nothing, while another dispatch of the stage is open; the one it supersedes aside", async () => {
+  const swamp = await started();
+  await call(swamp, "dispatch", { driverId: "w1", ...await expected(swamp) });
+  const writes = swamp.versionsWritten(ITEM);
+  await assertRejects(
+    async () =>
+      await call(swamp, "dispatch", {
+        driverId: "w2",
+        exclusive: "true",
+        ...await expected(swamp),
+      }),
+    Error,
+    "exclusive: dispatch 1 of stage 'plan' is open (driver 'w1'); nothing " +
+      "was dispatched",
+  );
+  assertEquals(swamp.versionsWritten(ITEM), writes);
+  await call(swamp, "dispatch", {
+    driverId: "w1",
+    supersedes: "1",
+    exclusive: "true",
+    ...await expected(swamp),
+  });
+  const run = await runOf(swamp);
+  assertEquals(run.dispatches.map((d) => d.outcome?.value ?? "open"), [
+    "interrupted",
+    "open",
+  ]);
+});

@@ -31,6 +31,7 @@ import {
 } from "./payload_schema.ts";
 import { currentCycle, type RunRecord } from "./run_record.ts";
 import { type OutlineNode, schemaOutline } from "./schema_outline.ts";
+import type { NextStep } from "./next_step.ts";
 import type { IncludeSource } from "./includes.ts";
 import {
   onEnterStatusLine,
@@ -170,6 +171,9 @@ export interface StageRead {
   products: StageProduct[];
   exits: StageExit[];
   next: string;
+  /** The next step as data, the record next: is rendered from
+   * (swamp-club #5402). */
+  nextStep: NextStep;
 }
 
 /** Who records a product of this stage. */
@@ -366,7 +370,7 @@ export function stageRead(
   definition: FactoryDefinition,
   status: RunStatus,
   readiness: TransitionReadiness[],
-  next: string,
+  next: NextStep,
   sources: readonly IncludeSource[] = [],
 ): StageRead {
   const base = {
@@ -382,7 +386,8 @@ export function stageRead(
     parkedOn: status.parkedOn,
     hold: status.hold,
     onEnter: status.onEnter,
-    next,
+    next: next.text,
+    nextStep: next,
   };
   const stage = findStage(definition, run.stage);
   const packet = status.dispatch;

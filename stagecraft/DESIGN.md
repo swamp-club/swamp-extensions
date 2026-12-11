@@ -3831,6 +3831,51 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-12-11: the next step as data, a shipped drive workflow, and the driver's turn (swamp-club #5402)
+
+**Decided.** A swamp workflow on serve can drive work items with no session,
+and stagecraft gives it what it could not get before: the propulsion rule's
+answer as data. Seth, 2026-12-11: the three pieces in one change; the drive
+workflow ships with stagecraft, as run-on-enter does; no lease or heartbeat;
+no driver built into serve.
+
+- **One rule, rendered.** The rule moved to `next_step.ts`, which returns a
+  record (`kind`, the exit, the call, the open dispatch, the expect triple, the
+  person's decisions); the `next:` line is rendered from it, so the line and
+  the data cannot disagree, and the record carries no meaning the line does
+  not. `fix-dispatch` is the one kind beyond the issue's list: it is the
+  existing "fix what dispatch not ready names" branch.
+- **Written by a read, when it changes.** `next` is a read (no lock, no run
+  record) that writes the `next` record only when the answer differs from the
+  latest one. Not on every write: a cooldown can lift with nothing written, so
+  a record written by writes goes stale, and every write would pay for it
+  under the lock. Not by `status`, which stays a pure read. Measured: a read
+  writing a work item's record works on a local v3 datastore while a workflow
+  is its writer.
+- **The driver's turn is a sibling of waiting**, not part of it: `waiting`
+  means a person, and the Board shares its code and its record's shape.
+- **drive and drive-call.** swamp reads a model step's `methodName` when its
+  workflow starts (measured on swamp 20261211); nested, drive-call starts
+  after drive has dispatched, so a behavior stage's method is known and its
+  call runs as a top-level step, on v2 and v3 alike, with no in-process
+  `runModel` bound. drive nests drive-call with `allowFailure` (which makes its
+  job count as succeeded, measured), so a failed call shows on the drive-call
+  run while drive fails only when its own writes are refused. Text in a call's
+  inputs that holds `${{` from run data is passed literally (measured), so no
+  refusal is needed.
+- **Ownership without a lease.** serve runs a schedule once at a time, so an
+  open dispatch under a driver's own id is dead; drive supersedes it, and the
+  interruption cap parks a restart loop. One driverId per trigger. Two drives
+  woken at once both read `dispatch`, and stagecraft allows parallel dispatches,
+  so `dispatch` takes `exclusive=true`: refused under the lock while another
+  dispatch of the stage is open.
+- **runId.** The result evidence's `runId` is drive-call's run: the call's own
+  for a behavior, the starting run for a workflow, since a parent workflow
+  cannot read a nested run's id yet (swamp-club #5721).
+
+Not done: dispatch (subagent) and interactive stages in drive (an agent's); a
+driver built into serve; a lease or heartbeat.
+
 ### 2026-12-08: a terminal stage's onEnter call runs after the write that enters it (swamp-club #5095)
 
 **Decided.** A terminal stage may declare `onEnter`, a swamp workflow or

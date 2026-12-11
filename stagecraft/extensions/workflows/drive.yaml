@@ -1,0 +1,106 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: 5402d71e-0d1e-4c6b-9a8e-7f3b2c1d0e01
+name: "@swamp/stagecraft/drive"
+description: "Wake one work item and take its next step when the step is the driver's, by its next record: advance on the exit no person must decide, dispatch and run a workflow or behavior stage's call (again, superseding, when this driverId's own dispatch was left open), record its result evidence, and run a finished stage's onEnter call. A person's step, a hold, an agent's stage or another driver's open dispatch writes nothing. Safe to repeat."
+version: 1
+inputs:
+  properties:
+    workItem:
+      type: string
+      description: The work item's key
+    driverId:
+      type: string
+      description: "Who drives: one id per trigger (a schedule, a webhook), since a dispatch left open under this id is taken for dead"
+  required:
+    - workItem
+    - driverId
+jobs:
+  - name: read
+    description: Write the next record, when it changed
+    steps:
+      - name: next
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: next
+  - name: wake
+    description: Take the driver's step the next record names
+    dependsOn:
+      - job: read
+        condition:
+          type: succeeded
+    steps:
+      - name: advance
+        guard: ${{ data.latest(inputs.workItem, "next").attributes.kind != "advance" }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: advance
+          inputs:
+            transition: ${{ data.latest(inputs.workItem, "next").attributes.transition }}
+            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+      - name: dispatch
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "dispatch") }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: dispatch
+          inputs:
+            driverId: ${{ inputs.driverId }}
+            exclusive: "true"
+            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+      - name: supersede
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) }}
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: dispatch
+          inputs:
+            driverId: ${{ inputs.driverId }}
+            supersedes: '${{ data.latest(inputs.workItem, "next").attributes.openDispatch != null ? data.latest(inputs.workItem, "next").attributes.openDispatch.id : 0 }}'
+            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+      - name: on-enter
+        guard: ${{ data.latest(inputs.workItem, "next").attributes.kind != "on-enter" }}
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/run-on-enter"
+          inputs:
+            workItem: ${{ inputs.workItem }}
+  - name: call
+    description: Run the call, record its result evidence, and advance on the exit it opens for the driver
+    dependsOn:
+      - job: wake
+        condition:
+          type: succeeded
+    steps:
+      - name: call
+        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && (data.latest(inputs.workItem, "next").attributes.kind == "dispatch" || (data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId))) }}
+        allowFailure: true
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/drive-call"
+          inputs:
+            workItem: ${{ inputs.workItem }}
+            driverId: ${{ inputs.driverId }}
+  - name: settle
+    description: Write the next record again, so it says where the work item stands once this run's writes are in; nothing is written when it did not move
+    dependsOn:
+      - job: wake
+        condition:
+          type: always
+      - job: call
+        condition:
+          type: always
+    steps:
+      - name: next
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.workItem }}
+          methodName: next

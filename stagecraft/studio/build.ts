@@ -103,6 +103,7 @@ export const ENGINE_INPUTS = [
   "journal.ts",
   "metrics.ts",
   "metrics_schema.ts",
+  "next_step.ts",
   "not_found.ts",
   "on_enter_action.ts",
   "payload_schema.ts",

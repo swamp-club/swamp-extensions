@@ -24,13 +24,7 @@ import {
   type SubagentPrompt,
   subagentPromptBlock,
 } from "./dispatch.ts";
-import {
-  cycleLimitLine,
-  failureLine,
-  type GateNeed,
-  makeGateEvaluator,
-  type TransitionReadiness,
-} from "./gates.ts";
+import { makeGateEvaluator, type TransitionReadiness } from "./gates.ts";
 import { runScenario, SavedScenariosSchema } from "./scenario.ts";
 import {
   CURSOR_SPEC,
@@ -124,9 +118,18 @@ import {
 } from "./status_view.ts";
 import { stageRead, stageText } from "./stage_view.ts";
 import {
+  needsOf,
+  needsText,
+  nextOfRun,
+  type NextStep,
+  type NextView,
+  splitExits,
+} from "./next_step.ts";
+import {
   committingStore,
   contextStore,
   loadRun,
+  NEXT_SPEC,
   ON_ENTER_CALL_SPEC,
   type ProductUsage,
   recordProduct,
@@ -1700,19 +1703,17 @@ async function statusFrom(
   readiness: TransitionReadiness[],
   drift = false,
 ) {
-  const byName = new Map(readiness.map((t) => [t.name, t]));
+  const split = splitExits(view, readiness);
   return {
-    ...view,
-    exits: view.exits.map((e) => ({
-      ...e,
-      ...failuresSplit(byName.get(e.name)),
-    })),
+    ...split,
     tracker: await trackerLag(ctx, run),
     includes: await includeDrift(
       (ctx as { repoDir?: unknown }).repoDir,
       pinned,
     ),
     definitionDrift: drift ? await definitionDrift(ctx, run, pinned) : null,
+    /** The next step as data (swamp-club #5402): what the next: line says. */
+    next: nextFor(run, pinned, split),
   };
 }
 
@@ -1814,57 +1815,6 @@ function describeSource(source: IncludeSource): string {
   return `stage '${source.stage}' ${
     source.skill === undefined ? source.field : `skills[${source.skill}]`
   }`;
-}
-
-/**
- * An exit's failures split for a write's short status: the plain ones (a
- * product not recorded, an approval waited on) as what they wait on, and
- * every other failure as its line, built from the failing gates and the
- * cycle limit themselves, as status prints them.
- */
-function failuresSplit(t: TransitionReadiness | undefined): {
-  needs: GateNeed[];
-  reasons: string[];
-  escape: boolean;
-  cycleLimited: boolean;
-  approvals: string[];
-  onlyApprovals: boolean;
-} {
-  if (t === undefined) {
-    return {
-      needs: [],
-      reasons: [],
-      escape: false,
-      cycleLimited: false,
-      approvals: [],
-      onlyApprovals: false,
-    };
-  }
-  const failing = t.gates.filter((g) => !g.pass);
-  const limitLine = cycleLimitLine(t);
-  type Gate = (typeof failing)[number];
-  const isApproval = (g: Gate): g is Gate & { gateId: string } =>
-    g.type === "human-approval" && g.conditionError !== true &&
-    g.gateId !== undefined;
-  return {
-    // Every approval a person still has to give, plain or not (a decline,
-    // one of several approvals, an approval gone stale), and whether those
-    // are all that keeps the exit closed: only then can a person open it.
-    approvals: failing.filter(isApproval).map((g) => g.gateId),
-    onlyApprovals: failing.length > 0 && failing.every(isApproval) &&
-      limitLine === undefined,
-    needs: failing.flatMap((g) => g.needs !== undefined ? [g.needs] : []),
-    reasons: [
-      ...new Set(
-        failing.flatMap((g) => g.needs === undefined ? [failureLine(g)] : []),
-      ),
-      ...(limitLine !== undefined ? [limitLine] : []),
-    ],
-    // A global escape (abandon) is open from every stage; its approval
-    // waits on every stage, so it is not what the stage needs.
-    escape: t.global,
-    cycleLimited: limitLine !== undefined,
-  };
 }
 
 type StatusView = Awaited<ReturnType<typeof statusView>>;
@@ -2024,7 +1974,7 @@ function statusLines(
     }
   }
   if (short) {
-    lines.push(`  next: ${nextStep(view, needsOf(view, true))}`);
+    lines.push(`  next: ${view.next.text}`);
     lines.push(
       "  every reason: run status, or pass --input detail=full to a write",
     );
@@ -2032,165 +1982,10 @@ function statusLines(
   return lines;
 }
 
-/**
- * Every plain need of the stage's exits that are not ready, each named once.
- * A global escape's (abandon's) are left out: its exit line still shows it
- * and its human gate. Actionable is what the next step may act on: a cycle-
- * limited exit opens only on a person's override, whatever is recorded, and
- * an approval opens nothing while its exit fails on another reason too.
- */
-function needsOf(view: StatusView, actionable: boolean): GateNeed[] {
-  const seen = new Set<string>();
-  const out: GateNeed[] = [];
-  for (const e of view.exits) {
-    if (e.ready || e.escape) continue;
-    if (actionable && e.cycleLimited) continue;
-    for (const need of e.needs) {
-      // The next step takes approvals from the exits themselves.
-      if (actionable && need.kind === "approval") continue;
-      const id = `${need.kind}:${need.name}`;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      out.push(need);
-    }
-  }
-  return out;
-}
-
-function needsText(needs: GateNeed[]): string {
-  return (["artifact", "evidence", "approval"] as const).flatMap((kind) => {
-    const names = needs.filter((n) => n.kind === kind).map((n) => n.name);
-    return names.length > 0 ? [`${kind} ${names.join(", ")}`] : [];
-  }).join("; ");
-}
-
-/**
- * The step the status points to, by the skill's rule 5, in two parts that
- * never hide each other: the driver's own step, if there is one, then every
- * decision open to a person. The driver's step is to advance on the one ready
- * exit that is neither manual, global nor human-gated, with no human-gated
- * exit ready; failing that, the stage's owed work: dispatch it, finish the
- * open dispatch, or fix a packet that cannot be built. A person's decisions
- * are every other ready exit (manual and global ones tagged), an approval
- * that is all that keeps its exit closed, the evidence a person records, a
- * cycle override and a dispatch override. With neither, it names what the
- * exits wait on. It never makes a person's decision the driver's.
- */
-function nextStep(view: StatusView, needs: GateNeed[]): string {
-  if (view.status !== "active") {
-    return view.onEnter?.due === true
-      ? `the work item is ${view.status}, and its onEnter call has not ` +
-        "succeeded; run run_on_enter"
-      : `the work item is ${view.status}; run summary`;
-  }
-  // A hold is a person's stop: nothing moves until someone releases it, so a
-  // driver treats the work item as settled (swamp-club #5564).
-  if (view.hold !== null) {
-    return `the work item is held by ${view.hold.by}: leave it; a person ` +
-      "runs release to go on";
-  }
-  const ready = view.exits.filter((e) => e.ready);
-  const human = ready.filter((e) => e.humanGates.length > 0);
-  // A global exit (abandon, abort) leaves the factory's path from any stage:
-  // like a manual one it is the person's, even with no gate on it.
-  const safe = ready.filter((e) =>
-    !e.manual && !e.escape && e.humanGates.length === 0
-  );
-  const others = ready.filter((e) =>
-    (e.manual || e.escape) && e.humanGates.length === 0
-  );
-  const exitName = (e: (typeof ready)[number]) =>
-    `exit ${e.name}${e.manual ? " (manual)" : e.escape ? " (global)" : ""}`;
-
-  const workProducts = new Set(
-    (view.dispatch?.products ?? []).map((p) => `${p.kind}:${p.name}`),
-  );
-  const owed = needs.filter((n) =>
-    n.kind !== "approval" && workProducts.has(`${n.kind}:${n.name}`)
-  );
-  // The engine's own answer, which counts the interruption cap too.
-  const capped = view.awaitingDispatchOverride ||
-    (view.dispatchCap !== null && !view.dispatchCap.allowed);
-
-  // The driver's step. With exits of its own to choose between, or one
-  // beside a human-gated exit, the choice is the person's and there is none.
-  let driver: string | undefined;
-  const choice = safe.length > 1 || (safe.length > 0 && human.length > 0);
-  if (safe.length === 1 && human.length === 0) {
-    driver = `advance --input transition=${safe[0].name}`;
-  } else if (!choice && owed.length > 0 && !view.awaitingDispatchOverride) {
-    // Only work still owed makes a packet that cannot be built the step: a
-    // stage whose work is done waits on its person, not on a dispatch.
-    if (view.dispatch !== null && !view.dispatch.ready) {
-      driver = "fix what dispatch not ready names, then dispatch";
-    } else if (view.openDispatches.length > 0) {
-      const open = view.openDispatches[view.openDispatches.length - 1].id;
-      driver = `finish open dispatch ${open} and record ${
-        owed.map((n) => `${n.kind} ${n.name}`).join(", ")
-      }, or close it with record_outcome if abandoned`;
-    } else if (!capped) {
-      driver = "dispatch";
-    }
-  }
-
-  // Every decision open to a person, each named once.
-  const approvals = [
-    ...new Set(
-      view.exits.flatMap((e) =>
-        !e.ready && !e.escape && e.onlyApprovals ? e.approvals : []
-      ),
-    ),
-  ];
-  const byPerson = needs.filter((n) =>
-    n.kind === "evidence" && view.personRecords.includes(n.name)
-  );
-  const cycleOverrides = [
-    ...new Set(
-      view.exits.flatMap((e) =>
-        !e.ready && !e.escape && e.cycleLimited ? [`'${e.to}'`] : []
-      ),
-    ),
-  ];
-  const person = [
-    ...human.map(exitName),
-    ...(choice ? safe.map(exitName) : []),
-    ...approvals.map((id) => `approval ${id}`),
-    ...byPerson.map((n) => `evidence ${n.name}`),
-    ...others.map(exitName),
-    ...(cycleOverrides.length > 0
-      ? [`a cycle override for ${cycleOverrides.join(", ")}`]
-      : []),
-    ...(capped && driver === undefined
-      ? [
-        view.openDispatches.length > 0
-          ? "a dispatch override (the dispatch cap is reached; an " +
-            "abandoned open dispatch frees its slot when closed with " +
-            "record_outcome outcome=interrupted)"
-          : "a dispatch override (the dispatch cap is reached)",
-      ]
-      : []),
-  ];
-
-  const decides = person.length > 0
-    ? `a person decides: ${person.join(", ")}`
-    : undefined;
-  if (driver !== undefined) {
-    return decides !== undefined ? `${driver}; or ${decides}` : driver;
-  }
-  // With no exit of the stage's own ready, needs neither the work nor a
-  // person records here (another stage's product, evidence the packet does
-  // not list) are named: the exit lines say only "not ready".
-  const ownReady = safe.length > 0 || human.length > 0;
-  const rest = ownReady
-    ? []
-    : needs.filter((n) =>
-      n.kind !== "approval" && !owed.includes(n) && !byPerson.includes(n)
-    );
-  if (rest.length > 0) {
-    const waits = `no exit is ready: it waits on ${needsText(rest)}`;
-    return decides !== undefined ? `${waits}; or ${decides}` : waits;
-  }
-  return decides ?? "no exit is ready: act on the reasons above";
+/** The next step as data, from the rule (next_step.ts), with the stage's
+ * resultEvidence and an open dispatch's recorded call filled in. */
+function nextFor(run: RunRecord, pinned: Pinned, view: NextView): NextStep {
+  return nextOfRun(run, pinned.definition, view);
 }
 
 export async function status(
@@ -2225,7 +2020,7 @@ export async function stage(
     pinned.definition,
     view,
     readiness,
-    nextStep(status, needsOf(status, true)),
+    status.next,
     pinned.sources,
   );
   ctx.logger.info("{summary}", {
@@ -2531,6 +2326,7 @@ export async function dispatch(
     resultDir?: string;
     driverId?: string;
     supersedes?: number;
+    exclusive?: boolean;
     onBehalfOf?: string;
     detail?: OutputDetail;
   },
@@ -2605,6 +2401,26 @@ export async function dispatch(
       if (drifted !== null) {
         refusedAtCap = false;
         return { ok: false, reason: drifted };
+      }
+      // Judged under the lock, so of two drivers that read "dispatch" at
+      // once only the first records one (swamp-club #5402).
+      if (args.exclusive === true) {
+        const others = openDispatches(current).filter((d) =>
+          d.id !== args.supersedes
+        );
+        if (others.length > 0) {
+          refusedAtCap = false;
+          return {
+            ok: false,
+            reason: `exclusive: dispatch ${
+              others.map((d) => d.id).join(", ")
+            } of stage '${current.stage}' is open${
+              others[0].driverId != null
+                ? ` (driver '${others[0].driverId}')`
+                : ""
+            }; nothing was dispatched`,
+          };
+        }
       }
       refusedAtCap = wouldRefuseAtCap(
         current,
@@ -3378,6 +3194,48 @@ export async function runOnEnterMethod(
     args.detail,
   );
   return { dataHandles: lastOfEach(handles) };
+}
+
+/**
+ * next: the work item's next step as data (swamp-club #5402), by the rule the
+ * next: line is rendered from, written as its next record only when it
+ * differs from the latest one, so a driver that wakes on a schedule writes
+ * nothing while nothing changes. A read: it takes no lock and writes no run
+ * record; the run record stays the authority, and every write a driver makes
+ * from this record passes its expect triple.
+ */
+export async function nextMethod(
+  ctx: MethodContextLike,
+  env: Env,
+): Promise<MethodOutput> {
+  const { store, run, pinned } = await open(ctx, env);
+  const { view, readiness } = await runStatus(run, pinned, store, env);
+  // The rule only: status's tracker and include reads are not needed here.
+  const next = nextOfRun(run, pinned.definition, splitExits(view, readiness));
+  const latest = await ctx.readResource?.(NEXT_SPEC).catch(() => null) ??
+    null;
+  const handles: unknown[] = [];
+  const changed = latest === null ||
+    canonicalJson(jsonSafe(latest)) !== canonicalJson(jsonSafe(next));
+  if (changed) {
+    if (ctx.writeResource === undefined) {
+      throw new Error("this method context cannot write the next record");
+    }
+    handles.push(
+      await ctx.writeResource(
+        NEXT_SPEC,
+        NEXT_SPEC,
+        next as unknown as Record<string, unknown>,
+      ),
+    );
+  }
+  ctx.logger.info("{summary}", {
+    summary: `${run.key}: ${next.kind}\n  next: ${next.text}` +
+      (changed ? "" : "\n  (unchanged since the last next record)"),
+    next,
+    written: changed,
+  });
+  return { dataHandles: handles };
 }
 
 export async function resetMethod(

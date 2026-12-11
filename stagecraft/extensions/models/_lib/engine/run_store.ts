@@ -61,6 +61,10 @@ export const CHECKPOINT_SPEC = "checkpoint";
  * name. */
 export const ON_ENTER_CALL_SPEC = "on-enter-call";
 
+/** The work item's next step as data, which the next method writes when it
+ * changed (swamp-club #5402). Spec and record share the name. */
+export const NEXT_SPEC = "next";
+
 /** What a payload record holds: a product, or a dispatch's checkpoint
  * (named d<dispatchId>, see checkpointName). */
 export type PayloadKind = ProductKind | "checkpoint";

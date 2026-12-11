@@ -22,6 +22,7 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - [Linear](#linear)
 - [Publishing after each write](#publishing-after-each-write)
 - [When a work item finishes: onEnter](#when-a-work-item-finishes-onenter)
+- [Driving work items unattended](#driving-work-items-unattended)
 - [Start from a ticket](#start-from-a-ticket)
 - [Tracker workflows](#tracker-workflows)
 - [Moving work to another tracker](#moving-work-to-another-tracker)
@@ -32,8 +33,9 @@ it works this way is in [DESIGN.md](DESIGN.md).
 
 - **factory**: a model of type `@swamp/stagecraft/factory`, created once and
   named, for example `team`. You run `validate` on it, start work items on it,
-  ask it with `waiting` which of them wait on a person, and with `stale_pins`
-  which of them are pinned to an older definition than its current one.
+  ask it with `waiting` which of them wait on a person, with `driver_turn`
+  which of them wait on a driver, and with `stale_pins` which of them are
+  pinned to an older definition than its current one.
 - **factory definition**: the YAML document of a factory's stages, work,
   transitions and gates. It lives in the factory's own model definition,
   `models/@swamp/stagecraft/factory/<factory>.yaml`, under
@@ -787,6 +789,69 @@ its stage's onEnter call has not succeeded, its `onEnter:` line and `next`
 naming `run_on_enter`. The view is
 logged beside the text, under `stage`, for `--json`.
 
+### The next step as data
+
+The `next:` line is the propulsion rule's answer: the driver's own step, if
+there is one, then every decision open to a person. The same answer is data, so
+a workflow can branch on it without naming a factory's stages or transitions:
+the `next:` line is rendered from it, so the two never disagree, and it says
+nothing the line does not. `status --json` carries it as `next`, and `stage
+--json` as `nextStep`; both still write nothing. The `next` method writes it as
+the work item's `next` record:
+
+```bash
+swamp behavior run @swamp/stagecraft/work-item next team-1 --json
+```
+
+`next` is a read: it takes no lock and writes no run record, and it writes the
+`next` record only when the answer differs from the latest one, so a driver
+woken every minute writes nothing while nothing changes. A workflow step reads
+it with `data.latest("team-1", "next").attributes`:
+
+```json
+{
+  "workItem": "team-1",
+  "status": "active",
+  "stage": "build",
+  "cycle": 1,
+  "expected": { "expectedStage": "build", "expectedCycle": 1, "expectedEra": "e-1" },
+  "kind": "dispatch",
+  "transition": null,
+  "mode": "workflow",
+  "call": { "workflow": "build-it", "behavior": null, "method": null, "inputs": { "ref": "abc1234" } },
+  "resultEvidence": "build-run",
+  "openDispatch": null,
+  "owed": [],
+  "person": [{ "kind": "exit", "name": "abandon", "manual": true, "global": false }],
+  "waitsOn": [],
+  "hold": null,
+  "problems": [],
+  "text": "dispatch; or a person decides: exit abandon (manual)"
+}
+```
+
+| `kind`            | The step                                                                                         | Whose    |
+| ----------------- | ------------------------------------------------------------------------------------------------ | -------- |
+| `advance`         | Advance on `transition`: the one ready exit that is neither manual, global nor human-gated       | driver   |
+| `dispatch`        | Dispatch the stage's owed work; `call` is the call a workflow or behavior stage would send       | driver   |
+| `finish-dispatch` | Finish `openDispatch`, recording what `owed` names; `call` is the call that dispatch recorded    | driver   |
+| `fix-dispatch`    | The packet cannot be built: `problems` says why                                                  | driver   |
+| `on-enter`        | A finished work item's onEnter call has not succeeded: run `run_on_enter`                        | driver   |
+| `person`          | Only a person can go on: `person` lists every decision                                           | a person |
+| `wait`            | No exit is ready and nobody can act now: `waitsOn` names what the exits wait on                  | nobody   |
+| `held`            | A person holds the work item: `hold` says who, since when and why                                | a person |
+| `terminal`        | The work item has finished                                                                       | nobody   |
+
+`person` is filled beside a driver's kind too: the decisions a person may take
+instead. Each is `{ "kind": "exit", "name", "manual", "global" }`, or
+`approval`, `evidence` or `cycle-override` (named by the stage at its limit)
+with a `name`, or `dispatch-override` named `dispatches` or `interruptions`
+after the cap the park is at. `call` is null unless the stage is a workflow or
+behavior stage and the step is `dispatch` or `finish-dispatch`;
+`resultEvidence` is the stage's, or null. The record is a copy as of when it
+was written: the run record stays the authority, and every write made from it
+passes its `expected` triple, so a stale copy can only make a write refused.
+
 ### Dispatches, outcomes and checkpoints
 
 A dispatch is open until it has an outcome, set once. A product write closes
@@ -803,6 +868,7 @@ at the cap, `status` and `stage` say how to close one nobody will finish:
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dispatch` `driverId=<id>`                 | Records who is doing the work (the actor is empty on remote workers). Optional.                                                                                               |
 | `dispatch` `supersedes=<dispatch id>`      | Replaces an open dispatch of this stage and cycle, closing it as `interrupted`. Closed even when this dispatch is then refused at a cap.                                      |
+| `dispatch` `exclusive=true`                | Refused, writing nothing, while another dispatch of this stage and cycle is open (the one `supersedes` names aside). Judged under the work item's lock, so of two drivers that read `dispatch` at once only one records it. |
 | `record_outcome` `dispatchId` `outcome`    | `succeeded`, `failed` or `interrupted` (optional `reason`), named by id like `record_usage`. Interrupted ones count against `maxInterruptionsPerCycle`, not the dispatch cap, so closing an abandoned one frees its slot and lifts a park at the cap. Refused once the dispatch has an outcome. |
 | `record_checkpoint` `dispatchId` `payload` | Saves a JSON object for an open dispatch, as often as the work likes. Only the latest dispatch of its stage and cycle takes one. Keep it small: point at large state.         |
 | `open_dispatches` `driverId`               | A read, no lock: the open dispatches of the current stage and cycle, optionally one driver's.                                                                                 |
@@ -1034,6 +1100,61 @@ only the factory's `waiting` record (five versions are kept). It is a read, so
 it takes no lock: work items are written as usual while it runs. It works
 against a remote serve too, with `--server <url>`, reading the serve's work
 items with your login and writing the record there.
+
+### What is waiting on a driver
+
+`driver_turn` is the other half of `waiting`: the work items of a factory whose
+next step is the driver's (`advance`, `dispatch`, `finish-dispatch`,
+`fix-dispatch` or `on-enter`, by the rule above), so a sweep finds the work no
+driver has picked up:
+
+```bash
+swamp behavior run team driver_turn --input driverId=sweep-team --json
+```
+
+It writes the factory's `driver-turn` record (five versions kept), as `waiting`
+writes `waiting`, and like it is a read with no lock, two data queries for the
+run records and their pinned definitions, and a batch of payload reads for the
+products the gates judge:
+
+```json
+{
+  "factory": "team",
+  "asOf": "2026-12-11T10:00:00.000Z",
+  "recheckBy": null,
+  "items": [
+    {
+      "key": "team-7",
+      "title": "Add a board view",
+      "stage": "build",
+      "cycle": 1,
+      "kind": "dispatch",
+      "mode": "workflow",
+      "transition": null,
+      "openDispatch": null,
+      "drivable": true,
+      "since": "2026-12-11T09:58:12.000Z",
+      "next": "dispatch"
+    }
+  ],
+  "heldHidden": 0,
+  "problems": []
+}
+```
+
+`since` is when the step became the driver's: the open dispatch's start for
+`finish-dispatch`; otherwise the work item's last change in its current era, or
+a cooldown's lift after it on the exit to advance on. `drivable` says whether
+the shipped drive workflow, run with the `driverId` given, takes the step: an
+advance, a finished stage's onEnter call, a workflow or behavior stage's
+dispatch, or a dispatch that driverId left open (drive supersedes only its
+own). Without `driverId`, a `finish-dispatch` is never `drivable`. An interactive or
+dispatch stage's work is an agent's, and a packet that cannot be built is a
+person's or the definition's to fix, so those are listed with `drivable:
+false`. A held work item is left out and counted in `heldHidden`. `recheckBy`
+is the next cooldown lift on an active work item's exits: the list can change
+then with nothing written. A step that is a person's is never listed here; it
+is `waiting`'s.
 
 ## Moving work items onto an edited definition
 
@@ -2469,6 +2590,92 @@ The serve and every enrolled worker must run a stagecraft that knows the
 `respect-dependencies.yaml` among the examples, with its
 `workflows/clear-dependents.yaml`, for a factory that releases the tickets an
 ended one blocks.
+
+## Driving work items unattended
+
+A swamp workflow on swamp serve drives work items with no session: serve wakes
+it on a schedule (it never runs a schedule twice at once, and claims each fire
+once across instances) or on a signed webhook, and stagecraft's repeat-safe
+writes, its dispatch caps and its human gates keep it in bounds. The shipped
+`@swamp/stagecraft/drive` workflow is the wake-one-work-item call:
+
+```bash
+swamp workflow run @swamp/stagecraft/drive --input workItem=team-7 \
+  --input driverId=sweep-team
+```
+
+It runs `next`, then by the record's `kind`:
+
+- **advance**: advances on `transition`, passing the record's `expected` triple.
+- **dispatch**, on a workflow or behavior stage: dispatches with `driverId` and
+  `exclusive=true`, then runs `@swamp/stagecraft/drive-call`.
+- **finish-dispatch**, when the open dispatch's `driverId` is its own: one
+  driverId runs once at a time, so its open dispatch is one a run left behind
+  when it died. It dispatches again with `supersedes=<id>`, which closes the dead
+  one as `interrupted` (counted against `maxInterruptionsPerCycle`, so a restart
+  loop parks), then runs drive-call.
+- **on-enter**: runs `@swamp/stagecraft/run-on-enter`.
+- Anything else writes nothing: a person's step, `wait`, a held or finished work
+  item, a packet that cannot be built, an interactive or dispatch stage's
+  dispatch (an agent's), and another driver's open dispatch.
+
+drive-call runs the call the open dispatch recorded, as a top-level step of its
+own run: a workflow stage's workflow with its inputs, or a behavior stage's
+method on its behavior. It is a workflow of its own because swamp reads a
+step's method name when its workflow starts, and drive-call starts after drive
+has dispatched. Then it records the stage's `resultEvidence` with the built-in
+outcome contract's fields, `status` (`succeeded` or `failed`, by whether the
+call's step succeeded) and `runId`, closes the dispatch with `record_outcome`
+when that record left it open, runs `next` again, and advances when the answer
+is the driver's `advance`. `runId` is drive-call's own run: the call's run for
+a behavior, and the run that started a workflow, whose nested run id a parent
+workflow cannot read yet. A stage whose `resultEvidence`
+declares its own schema must accept those two fields. A failed call is recorded,
+and the exits decide what comes next; drive itself fails only when one of its
+own writes is refused. Finally drive runs `next` once more, so the record says
+where the work item stands. At most one dispatch per run: a sweep takes the
+next stage on its next fire.
+
+Woken again with nothing changed, drive writes nothing to the work item, the
+`next` record included. Run it from a schedule over `driver_turn`, as the
+skill's example `workflows/sweep.yaml` does:
+
+```yaml
+trigger:
+  schedule: "0 * * * * *"
+jobs:
+  - name: list
+    steps:
+      - name: list
+        task:
+          type: model_method
+          modelIdOrName: team
+          methodName: driver_turn
+          inputs: { driverId: sweep-team }
+  - name: drive
+    dependsOn: [{ job: list, condition: { type: succeeded } }]
+    steps:
+      - name: drive
+        forEach:
+          item: it
+          in: ${{ data.latest("team", "driver-turn").attributes.items.filter(i, i.drivable) }}
+        allowFailure: true
+        task:
+          type: workflow
+          workflowIdOrName: "@swamp/stagecraft/drive"
+          inputs: { workItem: "${{ self.it.key }}", driverId: sweep-team }
+```
+
+or from a webhook that names the work item, such as CI finishing. Give each
+trigger its own `driverId`: drive takes an open dispatch under its own id for
+dead, so two triggers sharing one could supersede each other's live work. Two
+drives woken at once on one work item dispatch once; the other is refused
+(`exclusive: dispatch <id> ... is open`) and writes nothing. It works on v2
+and v3 datastores, and as a local `swamp workflow run` as well as on serve: on
+a local v3 datastore the workflow is the one writer, and every call runs as one
+of its steps. Dispatch (subagent) and interactive stages are an agent's: drive
+leaves them to one, and a behavior stage that calls `@swamp/agent-runner` is
+how a factory runs agent work with no session.
 
 ## Start from a ticket
 

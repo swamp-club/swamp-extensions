@@ -31,7 +31,8 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 18. [When something fails](#when-something-fails)
 19. [When the factory definition changes](#when-the-factory-definition-changes)
 20. [Included files on workers](#included-files-on-workers)
-21. [Resuming](#resuming)
+21. [Unattended drivers](#unattended-drivers)
+22. [Resuming](#resuming)
 
 ## The two model types
 
@@ -1509,6 +1510,46 @@ pins the latest snapshot taken for the factory's current definition, marked
 unverified: its output, `status` and the studio say so, and `status` in the
 repository names a file that has changed since. A snapshot taken for an older
 definition, or none, is refused: run `validate` where the repository is.
+
+## Unattended drivers
+
+When the person wants work items to move with nobody in a session (a nightly
+build, CI that finishes on its own), set up a swamp workflow on their serve
+instead of driving each item yourself. The parts are shipped:
+
+- `next` writes the work item's next step as data: the record the `next:` line
+  is rendered from, with its `kind` (advance, dispatch, finish-dispatch,
+  fix-dispatch, on-enter, person, wait, held, terminal), the exit, the call and
+  the person's open decisions. It writes only when the answer changed.
+- `driver_turn` on the factory lists the work items whose next step is the
+  driver's, since when, and whether the drive workflow run with that `driverId`
+  takes it (`drivable`).
+- `@swamp/stagecraft/drive` wakes one work item and takes its step when it is
+  the driver's: it advances, dispatches and runs a workflow or behavior stage's
+  call and records its result evidence, supersedes a dispatch its own driverId
+  left open, and runs a finished stage's onEnter call. Anything a person or an
+  agent must do, it leaves. Woken again with nothing changed, it writes nothing.
+
+```sh
+swamp behavior run @swamp/stagecraft/work-item next <key>
+swamp behavior run <factory> driver_turn --input driverId=<driver>
+swamp workflow run @swamp/stagecraft/drive --input workItem=<key> \
+  --input driverId=<driver>
+```
+
+To set one up, copy
+[examples/workflows/sweep.yaml](examples/workflows/sweep.yaml) into the
+repository's `workflows/` as `workflow-sweep-<factory>.yaml`, put the factory's
+name where `team` is, choose the schedule with the person, and run it on
+`swamp serve`. A webhook that wakes one work item (CI finishing) calls drive
+with that work item and a driverId of its own: one driverId per trigger, since
+drive takes an open dispatch under its own id for dead.
+
+What stays the person's: every human gate, every manual or global exit, a choice
+between exits, a cap's override, a hold. Unattended driving changes who takes
+the driver's steps, never whose decisions they are. An interactive or dispatch
+stage still needs an agent; for agent work with no session, the factory uses a
+behavior stage that calls `@swamp/agent-runner`.
 
 ## Resuming
 

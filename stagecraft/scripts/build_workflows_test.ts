@@ -19,7 +19,14 @@ import { model as builtin } from "../extensions/models/tracker/builtin.ts";
 import { model as publisher } from "../extensions/models/tracker/publisher.ts";
 import { model as workItem } from "../extensions/models/engine/work_item.ts";
 import { model as factory } from "../extensions/models/engine/factory.ts";
+import { NextStepSchema } from "../extensions/models/_lib/engine/next_step.ts";
 import {
+  DRIVE_CALL_FILE,
+  DRIVE_FILE,
+  driveCallWorkflow,
+  driveCallWorkflowText,
+  driveWorkflow,
+  driveWorkflowText,
   KINDS,
   nameOf,
   PUBLISH_FILE,
@@ -74,6 +81,55 @@ Deno.test("workflows: each shipped workflow is what build_workflows writes", asy
     repinWorkflowText(),
     `${REPIN_FILE} is stale: run deno task build:workflows`,
   );
+  assertEquals(
+    await Deno.readTextFile(new URL(DRIVE_FILE, WORKFLOWS_DIR)),
+    driveWorkflowText(),
+    `${DRIVE_FILE} is stale: run deno task build:workflows`,
+  );
+  assertEquals(
+    await Deno.readTextFile(new URL(DRIVE_CALL_FILE, WORKFLOWS_DIR)),
+    driveCallWorkflowText(),
+    `${DRIVE_CALL_FILE} is stale: run deno task build:workflows`,
+  );
+});
+
+Deno.test("workflows: drive and drive-call pass work-item methods only arguments they take, and read only fields the next record has (#5402)", () => {
+  type Step = {
+    task: {
+      type: string;
+      modelIdOrName?: string;
+      methodName?: string;
+      inputs?: Record<string, unknown> | string;
+    };
+  };
+  const fields = new Set<string>();
+  for (
+    const [doc, text] of [
+      [driveWorkflow(), driveWorkflowText()],
+      [driveCallWorkflow(), driveCallWorkflowText()],
+    ] as const
+  ) {
+    for (const m of text.matchAll(/"next"\)\.attributes\.(\w+)/g)) {
+      fields.add(m[1]);
+    }
+    const jobs = (doc as { jobs: { steps: Step[] }[] }).jobs;
+    for (const step of jobs.flatMap((j) => j.steps)) {
+      if (step.task.modelIdOrName !== "${{ inputs.workItem }}") continue;
+      const name = step.task.methodName as keyof typeof workItem.methods;
+      const method = workItem.methods[name];
+      assertEquals(method !== undefined, true, String(name));
+      const shape = method.arguments.shape as Record<string, unknown>;
+      const inputs = step.task.inputs;
+      if (typeof inputs !== "object") continue;
+      for (const key of Object.keys(inputs)) {
+        assertEquals(key in shape, true, `${String(name)}: ${key}`);
+      }
+    }
+  }
+  for (const field of fields) {
+    assertEquals(field in NextStepSchema.shape, true, field);
+  }
+  assertEquals(fields.size > 5, true);
 });
 
 Deno.test("workflows: repin passes repin and stale_pins only arguments they take, and one refusal does not stop the rest", () => {
