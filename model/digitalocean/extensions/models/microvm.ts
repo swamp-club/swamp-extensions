@@ -45,6 +45,12 @@ const GlobalArgsSchema = z.object({
   ),
   tags: z.array(z.string()).describe("Tags to apply to the MicroVM.")
     .optional(),
+  auto_pause: z.object({
+    enabled: z.boolean().optional(),
+    idle_timeout: z.string().optional(),
+  }).describe(
+    "Automatic pause settings. A MicroVM always pauses after it is idle for `idle_timeout`. Sending `enabled` set to `false` is rejected.",
+  ).optional(),
   source: z.object({
     oci_ref: z.string().optional(),
     registry_credential: z.object({
@@ -107,12 +113,6 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   ingress: z.boolean().describe(
     "Whether to create the MicroVM with a default public URL. Defaults to `true`. Set to `false` to create the MicroVM without one; URLs can be added later with POST `/v2/microvms/{microvm_id}/urls`.",
-  ).optional(),
-  auto_pause: z.object({
-    enabled: z.boolean().optional(),
-    idle_timeout: z.string().optional(),
-  }).describe(
-    "Automatic pause settings. A MicroVM always pauses after it is idle for `idle_timeout`. Sending `enabled` set to `false` is rejected.",
   ).optional(),
   auto_resume: z.boolean().describe(
     "Whether an HTTP request, command, or console session resumes the MicroVM when it is paused. Set to `false` to require a manual resume.",
@@ -197,6 +197,10 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   name: z.string().regex(new RegExp("^[a-z0-9-]{1,63}$")).optional(),
   tags: z.array(z.string()).optional(),
+  auto_pause: z.object({
+    enabled: z.boolean().optional(),
+    idle_timeout: z.string().optional(),
+  }).optional(),
   source: z.object({
     oci_ref: z.string().optional(),
     registry_credential: z.object({
@@ -244,10 +248,6 @@ const InputsSchema = z.object({
   }).optional(),
   project_id: z.string().optional(),
   ingress: z.boolean().optional(),
-  auto_pause: z.object({
-    enabled: z.boolean().optional(),
-    idle_timeout: z.string().optional(),
-  }).optional(),
   auto_resume: z.boolean().optional(),
   http_port: z.number().int().optional(),
   http_protocol: z.enum(["http", "http2"]).optional(),
@@ -261,7 +261,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.12.07.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -295,6 +295,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.07.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -421,6 +426,7 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g.name !== undefined) body.name = g.name;
         if (g.tags !== undefined) body.tags = g.tags;
+        if (g.auto_pause !== undefined) body.auto_pause = g.auto_pause;
         const result = await update(
           "/v2/microvms",
           storedId,

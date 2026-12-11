@@ -63,6 +63,17 @@ const GlobalArgsSchema = z.object({
   ingress_ports: z.array(z.number().int().min(1024).max(65535)).describe(
     "Optional. Guest ports the sandbox may publish as preview URLs (see `GET /v2/sandboxes/{sandbox_id}/ingress`). Empty or omitted takes the default preview ports (8642, 8080, 9090, 8000, 9000); a non-empty list replaces them. At most 5, each 1024–65535, no duplicates. Ports the platform uses inside the sandbox (4317, 4318, 8443, 9100, 9101, 9119, 18000, 49983, 50051) are refused. Fixed for the life of the sandbox. The `openhands` template publishes none.",
   ).optional(),
+  mounts: z.array(z.object({
+    path: z.string().optional(),
+    bucket: z.string().optional(),
+    endpoint: z.string().optional(),
+    access_key: z.string().meta({ sensitive: true }).optional(),
+    secret_key: z.string().optional(),
+    prefix: z.string().optional(),
+    read_only: z.boolean().optional(),
+  })).describe(
+    "Optional Spaces/S3 FUSE mounts attached after the sandbox boots and before create returns. Cap 8. Cannot be combined with `restore_from_snapshot_id`. When network/deny-all egress is set, mount endpoint hosts are unioned into the allowlist.",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -74,6 +85,9 @@ const ResourceSchema = z.object({
   state: z.string().optional(),
   size_slug: z.string().optional(),
   created_at: z.string().optional(),
+  workspace_id: z.string().optional(),
+  restored_from_snapshot_id: z.string().optional(),
+  ingress_ports: z.array(z.number()).optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
@@ -93,13 +107,22 @@ const InputsSchema = z.object({
   }).optional(),
   workspace_id: z.string().optional(),
   ingress_ports: z.array(z.number().int().min(1024).max(65535)).optional(),
+  mounts: z.array(z.object({
+    path: z.string().optional(),
+    bucket: z.string().optional(),
+    endpoint: z.string().optional(),
+    access_key: z.string().meta({ sensitive: true }).optional(),
+    secret_key: z.string().optional(),
+    prefix: z.string().optional(),
+    read_only: z.boolean().optional(),
+  })).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.12.08.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.12.03.1",
@@ -114,6 +137,11 @@ export const model = {
     {
       toVersion: "2026.12.08.1",
       description: "Added: ingress_ports",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: mounts",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -158,6 +186,7 @@ export const model = {
         if (g.network !== undefined) body.network = g.network;
         if (g.workspace_id !== undefined) body.workspace_id = g.workspace_id;
         if (g.ingress_ports !== undefined) body.ingress_ports = g.ingress_ports;
+        if (g.mounts !== undefined) body.mounts = g.mounts;
         const result = await create(
           "/v2/sandboxes",
           body,

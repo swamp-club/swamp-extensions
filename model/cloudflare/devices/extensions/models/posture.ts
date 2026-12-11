@@ -78,6 +78,10 @@ const GlobalArgsSchema = z.object({
       trust_stores: z.array(z.enum(["system", "user"])).optional(),
     }).optional(),
     subject_alternative_names: z.array(z.string()).optional(),
+    system_extensions: z.array(z.object({
+      bundle_id: z.string().min(1).max(255),
+      team_id: z.string().regex(new RegExp("^[A-Z0-9]{10}$")),
+    })).optional(),
     update_window_days: z.number().optional(),
     compliance_status: z.enum([
       "compliant",
@@ -199,6 +203,10 @@ const ResourceSchema = z.object({
       trust_stores: z.array(z.string()).optional(),
     }).optional(),
     subject_alternative_names: z.array(z.string()).optional(),
+    system_extensions: z.array(z.object({
+      bundle_id: z.string().optional(),
+      team_id: z.string().optional(),
+    })).optional(),
     update_window_days: z.number().optional(),
     compliance_status: z.string().optional(),
     connection_id: z.string().optional(),
@@ -269,6 +277,10 @@ const InputsSchema = z.object({
       trust_stores: z.array(z.enum(["system", "user"])).optional(),
     }).optional(),
     subject_alternative_names: z.array(z.string()).optional(),
+    system_extensions: z.array(z.object({
+      bundle_id: z.string().min(1).max(255),
+      team_id: z.string().regex(new RegExp("^[A-Z0-9]{10}$")),
+    })).optional(),
     update_window_days: z.number().optional(),
     compliance_status: z.enum([
       "compliant",
@@ -354,7 +366,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Posture. Registered at `@swamp/cloudflare/devices/posture`. */
 export const model = {
   type: "@swamp/cloudflare/devices/posture",
-  version: "2026.11.12.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -423,6 +435,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

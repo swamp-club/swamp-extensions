@@ -277,6 +277,9 @@ const GlobalArgsSchema = z.object({
       secretManagerStoredClientKey: z.string().describe(
         "Optional. Input only. A reference to a Secret Manager resource name storing the PEM-encoded private key associated with the Client Certificate. If this field is used then the 'client_certificate' and the 'ca_certificate' fields are mandatory. Mutually exclusive with the `client_key` field.",
       ).optional(),
+      serverCertificateHostname: z.string().describe(
+        "Optional. The hostname mentioned in the Subject or SAN extension of the server certificate. If not provided, the server certificate is verified against the configured host address. For multi-host or SRV clusters, this single value applies to all discovered members, which must present a shared or wildcard SAN.",
+      ).optional(),
     }).describe("Optional. SSL configuration for the MongoDB connection.")
       .optional(),
     standardConnectionFormat: z.object({
@@ -688,6 +691,7 @@ const StateSchema = z.object({
       clientKey: z.string(),
       clientKeySet: z.boolean(),
       secretManagerStoredClientKey: z.string(),
+      serverCertificateHostname: z.string(),
     }).partial(),
     standardConnectionFormat: z.object({
       directConnection: z.boolean(),
@@ -948,6 +952,9 @@ const InputsSchema = z.object({
       ).optional(),
       secretManagerStoredClientKey: z.string().describe(
         "Optional. Input only. A reference to a Secret Manager resource name storing the PEM-encoded private key associated with the Client Certificate. If this field is used then the 'client_certificate' and the 'ca_certificate' fields are mandatory. Mutually exclusive with the `client_key` field.",
+      ).optional(),
+      serverCertificateHostname: z.string().describe(
+        "Optional. The hostname mentioned in the Subject or SAN extension of the server certificate. If not provided, the server certificate is verified against the configured host address. For multi-host or SRV clusters, this single value applies to all discovered members, which must present a shared or wildcard SAN.",
       ).optional(),
     }).describe("Optional. SSL configuration for the MongoDB connection.")
       .optional(),
@@ -1339,7 +1346,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Datastream ConnectionProfiles. Registered at `@swamp/gcp/datastream/connectionprofiles`. */
 export const model = {
   type: "@swamp/gcp/datastream/connectionprofiles",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1511,6 +1518,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

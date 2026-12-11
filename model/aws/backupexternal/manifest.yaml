@@ -1,0 +1,23 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/aws/backupexternal"
+version: "2026.12.11.1"
+license: "AGPL-3.0-or-later"
+description: "AWS BACKUPEXTERNAL infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - aws
+  - backupexternal
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: appliance, appliance_node, resource_provider, resource_target
+models:
+  - appliance.ts
+  - appliance_node.ts
+  - resource_provider.ts
+  - resource_target.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -542,7 +542,9 @@ const GlobalArgsSchema = z.object({
         .optional(),
       version: z.string().describe("Version of Policy Controller installed.")
         .optional(),
-    }).describe("Policycontroller-specific FeatureSpec.").optional(),
+    }).describe(
+      "Deprecated: Use Kubernetes ValidatingAdmissionPolicies, Pod Security Admission, or self-managed OPA Gatekeeper instead. Policy Controller reaches end of support on December 31, 2027. For migration steps, see https://cloud.google.com/kubernetes-engine/docs/deprecations/policy-controller. Policycontroller-specific FeatureSpec.",
+    ).optional(),
     rbacrolebindingactuation: z.object({}).describe(
       "Rbacrolebindingactuation-specific FeatureSpec.",
     ).optional(),
@@ -1409,7 +1411,9 @@ const InputsSchema = z.object({
         .optional(),
       version: z.string().describe("Version of Policy Controller installed.")
         .optional(),
-    }).describe("Policycontroller-specific FeatureSpec.").optional(),
+    }).describe(
+      "Deprecated: Use Kubernetes ValidatingAdmissionPolicies, Pod Security Admission, or self-managed OPA Gatekeeper instead. Policy Controller reaches end of support on December 31, 2027. For migration steps, see https://cloud.google.com/kubernetes-engine/docs/deprecations/policy-controller. Policycontroller-specific FeatureSpec.",
+    ).optional(),
     rbacrolebindingactuation: z.object({}).describe(
       "Rbacrolebindingactuation-specific FeatureSpec.",
     ).optional(),
@@ -1495,7 +1499,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud GKE Hub Memberships.Features. Registered at `@swamp/gcp/gkehub/memberships-features`. */
 export const model = {
   type: "@swamp/gcp/gkehub/memberships-features",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1707,6 +1711,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

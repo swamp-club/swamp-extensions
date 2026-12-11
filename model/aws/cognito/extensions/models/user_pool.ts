@@ -117,6 +117,12 @@ const AdvancedSecurityAdditionalFlowsSchema = z.object({
   CustomAuthMode: z.string().optional(),
 });
 
+const AcrLevelConfigSchema = z.object({
+  AcrValue: z.string().min(1).max(64).regex(
+    new RegExp("^[\\x21\\x23-\\x5B\\x5D-\\x7E]+$"),
+  ),
+});
+
 const PasswordPolicyStateSchema = z.object({
   MinimumLength: z.number(),
   RequireLowercase: z.boolean(),
@@ -194,6 +200,10 @@ const SchemaAttributeStateSchema = z.object({
 
 const AdvancedSecurityAdditionalFlowsStateSchema = z.object({
   CustomAuthMode: z.string(),
+}).partial();
+
+const AcrLevelConfigStateSchema = z.object({
+  AcrValue: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -317,6 +327,12 @@ const GlobalArgsSchema = z.object({
   IssuerConfiguration: z.object({
     Type: z.enum(["ORIGINAL", "UPDATED"]).optional(),
   }).optional(),
+  AcrConfiguration: z.object({
+    Level1: AcrLevelConfigSchema.optional(),
+    Level2: AcrLevelConfigSchema.optional(),
+    Level3: AcrLevelConfigSchema.optional(),
+    Level4: AcrLevelConfigSchema.optional(),
+  }).optional(),
 });
 
 const StateSchema = z.object({
@@ -420,6 +436,12 @@ const StateSchema = z.object({
   UserPoolTier: z.string().optional(),
   IssuerConfiguration: z.object({
     Type: z.string(),
+  }).partial().optional(),
+  AcrConfiguration: z.object({
+    Level1: AcrLevelConfigStateSchema,
+    Level2: AcrLevelConfigStateSchema,
+    Level3: AcrLevelConfigStateSchema,
+    Level4: AcrLevelConfigStateSchema,
   }).partial().optional(),
 }).passthrough();
 
@@ -536,6 +558,12 @@ const InputsSchema = z.object({
   IssuerConfiguration: z.object({
     Type: z.enum(["ORIGINAL", "UPDATED"]).optional(),
   }).optional(),
+  AcrConfiguration: z.object({
+    Level1: AcrLevelConfigSchema.optional(),
+    Level2: AcrLevelConfigSchema.optional(),
+    Level3: AcrLevelConfigSchema.optional(),
+    Level4: AcrLevelConfigSchema.optional(),
+  }).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -557,7 +585,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Cognito UserPool. Registered at `@swamp/aws/cognito/user-pool`. */
 export const model = {
   type: "@swamp/aws/cognito/user-pool",
-  version: "2026.11.19.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -647,6 +675,11 @@ export const model = {
     {
       toVersion: "2026.11.19.1",
       description: "Added: DcrConfiguration",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: AcrConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

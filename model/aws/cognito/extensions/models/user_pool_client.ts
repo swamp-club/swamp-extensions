@@ -90,6 +90,9 @@ const GlobalArgsSchema = z.object({
   PreventUserExistenceErrors: z.string().optional(),
   EnableTokenRevocation: z.boolean().optional(),
   EnablePropagateAdditionalUserContextData: z.boolean().optional(),
+  PublishSecretsInAWSSecretsManager: z.boolean().describe(
+    "When true, Amazon Cognito also stores the app client's secret in an AWS Secrets Manager secret, rotates it, and returns ClientSecretArn instead of ClientSecret. Requires a client secret (GenerateSecret). Setting it to false, or removing it from a template where it was true, deletes the Secrets Manager secret immediately, with no recovery window.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -129,8 +132,10 @@ const StateSchema = z.object({
   PreventUserExistenceErrors: z.string().optional(),
   EnableTokenRevocation: z.boolean().optional(),
   EnablePropagateAdditionalUserContextData: z.boolean().optional(),
+  PublishSecretsInAWSSecretsManager: z.boolean().optional(),
   Name: z.string().optional(),
   ClientSecret: z.string().optional(),
+  ClientSecretArn: z.string().optional(),
   ClientId: z.string(),
 }).passthrough();
 
@@ -178,6 +183,9 @@ const InputsSchema = z.object({
   PreventUserExistenceErrors: z.string().optional(),
   EnableTokenRevocation: z.boolean().optional(),
   EnablePropagateAdditionalUserContextData: z.boolean().optional(),
+  PublishSecretsInAWSSecretsManager: z.boolean().describe(
+    "When true, Amazon Cognito also stores the app client's secret in an AWS Secrets Manager secret, rotates it, and returns ClientSecretArn instead of ClientSecret. Requires a client secret (GenerateSecret). Setting it to false, or removing it from a template where it was true, deletes the Secrets Manager secret immediately, with no recovery window.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -199,7 +207,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Cognito UserPoolClient. Registered at `@swamp/aws/cognito/user-pool-client`. */
 export const model = {
   type: "@swamp/aws/cognito/user-pool-client",
-  version: "2026.11.08.2",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -269,6 +277,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: PublishSecretsInAWSSecretsManager",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

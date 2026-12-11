@@ -543,7 +543,9 @@ const GlobalArgsSchema = z.object({
         .optional(),
       version: z.string().describe("Version of Policy Controller installed.")
         .optional(),
-    }).describe("Policy Controller spec.").optional(),
+    }).describe(
+      "Deprecated: Use Kubernetes ValidatingAdmissionPolicies, Pod Security Admission, or self-managed OPA Gatekeeper instead. Policy Controller reaches end of support on December 31, 2027. For migration steps, see https://cloud.google.com/kubernetes-engine/docs/deprecations/policy-controller. Policy Controller spec.",
+    ).optional(),
   }).describe(
     "Optional. Feature configuration applicable to all memberships of the fleet.",
   ).optional(),
@@ -797,7 +799,9 @@ const GlobalArgsSchema = z.object({
           .optional(),
         version: z.string().describe("Version of Policy Controller installed.")
           .optional(),
-      }).describe("Policy Controller spec.").optional(),
+      }).describe(
+        "Deprecated: Use Kubernetes ValidatingAdmissionPolicies, Pod Security Admission, or self-managed OPA Gatekeeper instead. Policy Controller reaches end of support on December 31, 2027. For migration steps, see https://cloud.google.com/kubernetes-engine/docs/deprecations/policy-controller. Policy Controller spec.",
+      ).optional(),
     }),
   ).describe(
     "Optional. Membership-specific configuration for this Feature. If this Feature does not support any per-Membership configuration, this field may be unused. The keys indicate which Membership the configuration is for, in the form: `projects/{p}/locations/{l}/memberships/{m}` Where {p} is the project, {l} is a valid location and {m} is a valid Membership in this project at that location. {p} WILL match the Feature's project. {p} will always be returned as the project number, but the project ID is also accepted during input. If the same Membership is specified in the map twice (using the project ID form, and the project number form), exactly ONE of the entries will be saved, with no guarantees as to which. For this reason, it is recommended the same format be used for all entries when mutating a Feature.",
@@ -1554,7 +1558,9 @@ const InputsSchema = z.object({
         .optional(),
       version: z.string().describe("Version of Policy Controller installed.")
         .optional(),
-    }).describe("Policy Controller spec.").optional(),
+    }).describe(
+      "Deprecated: Use Kubernetes ValidatingAdmissionPolicies, Pod Security Admission, or self-managed OPA Gatekeeper instead. Policy Controller reaches end of support on December 31, 2027. For migration steps, see https://cloud.google.com/kubernetes-engine/docs/deprecations/policy-controller. Policy Controller spec.",
+    ).optional(),
   }).describe(
     "Optional. Feature configuration applicable to all memberships of the fleet.",
   ).optional(),
@@ -1808,7 +1814,9 @@ const InputsSchema = z.object({
           .optional(),
         version: z.string().describe("Version of Policy Controller installed.")
           .optional(),
-      }).describe("Policy Controller spec.").optional(),
+      }).describe(
+        "Deprecated: Use Kubernetes ValidatingAdmissionPolicies, Pod Security Admission, or self-managed OPA Gatekeeper instead. Policy Controller reaches end of support on December 31, 2027. For migration steps, see https://cloud.google.com/kubernetes-engine/docs/deprecations/policy-controller. Policy Controller spec.",
+      ).optional(),
     }),
   ).describe(
     "Optional. Membership-specific configuration for this Feature. If this Feature does not support any per-Membership configuration, this field may be unused. The keys indicate which Membership the configuration is for, in the form: `projects/{p}/locations/{l}/memberships/{m}` Where {p} is the project, {l} is a valid location and {m} is a valid Membership in this project at that location. {p} WILL match the Feature's project. {p} will always be returned as the project number, but the project ID is also accepted during input. If the same Membership is specified in the map twice (using the project ID form, and the project number form), exactly ONE of the entries will be saved, with no guarantees as to which. For this reason, it is recommended the same format be used for all entries when mutating a Feature.",
@@ -1945,7 +1953,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud GKE Hub Features. Registered at `@swamp/gcp/gkehub/features`. */
 export const model = {
   type: "@swamp/gcp/gkehub/features",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.07.25.1",
@@ -2121,6 +2129,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

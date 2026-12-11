@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/cognito"
-version: "2026.12.06.1"
+version: "2026.12.11.1"
 license: "AGPL-3.0-or-later"
 description: "AWS COGNITO infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: user_pool_identity_provider
+  - Updated: user_pool, user_pool_client
 models:
   - cimdpolicy.ts
   - identity_pool.ts

@@ -39,10 +39,12 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const ExternalUrlConfigSchema = z.object({
-  AccessUrl: z.string().min(1).max(1000).regex(new RegExp("^\\w+\\:\\/\\/.*$")),
+  AccessUrl: z.string().min(1).max(1000).regex(new RegExp("^\\w+\\:\\/\\/.*$"))
+    .describe("The URL to access the application."),
   ApprovedOrigins: z.array(
     z.string().min(1).max(1000).regex(new RegExp("^\\w+\\:\\/\\/.*$")),
-  ).optional(),
+  ).describe("Additional URLs to allow list if different than the access URL.")
+    .optional(),
 });
 
 const TagSchema = z.object({
@@ -55,7 +57,9 @@ const TagSchema = z.object({
 });
 
 const ContactHandlingSchema = z.object({
-  Scope: z.enum(["CROSS_CONTACTS", "PER_CONTACT"]).optional(),
+  Scope: z.enum(["CROSS_CONTACTS", "PER_CONTACT"]).describe(
+    "Indicates whether the application refreshes for each contact or refreshes only with each new browser session.",
+  ).optional(),
 });
 
 const ExternalUrlConfigStateSchema = z.object({
@@ -95,41 +99,58 @@ const GlobalArgsSchema = z.object({
     new RegExp("^[a-zA-Z0-9/\\._\\-]+$"),
   ).describe("The namespace of the application.").optional(),
   Description: z.string().min(1).max(1000).describe(
-    "The application description.",
+    "The description of the application.",
   ).optional(),
   ApplicationSourceConfig: z.object({
-    ExternalUrlConfig: ExternalUrlConfigSchema.optional(),
-  }).describe("Application source config").optional(),
+    ExternalUrlConfig: ExternalUrlConfigSchema.describe(
+      "The external URL source for the application.",
+    ).optional(),
+  }).describe(
+    "The configuration for where the application should be loaded from.",
+  ).optional(),
   Permissions: z.array(
     z.string().min(1).max(255).regex(new RegExp("^[a-zA-Z0-9\\/\\._\\-\\*]+$")),
   ).describe(
     "The configuration of events or requests that the application has access to.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
-    "The tags (keys and values) associated with the application.",
+    "The tags used to organize, track, or control access for this resource.",
   ).optional(),
-  IsService: z.boolean().describe("Indicates if the application is a service")
-    .optional(),
+  IsService: z.boolean().describe(
+    "Indicates whether the application is a service.",
+  ).optional(),
   ApplicationType: z.enum(["STANDARD", "SERVICE", "MCP_SERVER", "A2A_SERVER"])
-    .describe("The type of application").optional(),
+    .describe("The type of application.").optional(),
   InitializationTimeout: z.number().int().describe(
-    "The initialization timeout in milliseconds. Required when IsService is true.",
+    "The maximum time in milliseconds allowed to establish a connection with the workspace. Required when IsService is true.",
   ).optional(),
   ApplicationConfig: z.object({
-    ContactHandling: ContactHandlingSchema.optional(),
+    ContactHandling: ContactHandlingSchema.describe(
+      "The contact handling configuration for the application.",
+    ).optional(),
   }).describe(
-    "The application configuration. Cannot be used when IsService is true.",
+    "The configuration settings for the application. Can't be used when IsService is true.",
   ).optional(),
   IframeConfig: z.object({
-    Allow: z.array(z.string()).optional(),
-    Sandbox: z.array(z.string()).optional(),
-  }).describe("The iframe configuration").optional(),
+    Allow: z.array(z.string()).describe(
+      "The list of features that are allowed in the iframe.",
+    ).optional(),
+    Sandbox: z.array(z.string()).describe(
+      "The list of sandbox attributes for the iframe.",
+    ).optional(),
+  }).describe("The iframe configuration for the application.").optional(),
   AuthConfig: z.object({
-    AuthType: z.enum(["API_KEY", "CONNECT_JWT"]),
-    CredentialProviderIdentifier: z.string().min(1).max(2048).optional(),
-    AudienceOverride: z.string().min(1).max(255).optional(),
+    AuthType: z.enum(["API_KEY", "CONNECT_JWT"]).describe(
+      "The type of authentication that Connect Customer uses to call the external application endpoint. Required for A2A_SERVER applications. API_KEY uses the AWS Secrets Manager secret in CredentialProviderIdentifier. CONNECT_JWT issues a short-lived, signed JSON Web Token (JWT) and doesn't need a stored credential.",
+    ),
+    CredentialProviderIdentifier: z.string().min(1).max(2048).describe(
+      "The ARN of the AWS Secrets Manager secret that stores the credentials. The secret must be accessible to Connect Customer. Required when AuthType is API_KEY. Don't specify it when AuthType is CONNECT_JWT.",
+    ).optional(),
+    AudienceOverride: z.string().min(1).max(255).describe(
+      "The value that Connect Customer uses as the audience (aud) claim of the JSON Web Token (JWT) that it issues. You can specify it only when AuthType is CONNECT_JWT. If you don't specify it, the audience is the AccessUrl of the application. The value can't contain connect.amazonaws.com.",
+    ).optional(),
   }).describe(
-    "The authentication configuration. Required when ApplicationType is A2A_SERVER.",
+    "The authentication settings that Connect Customer uses to call the external application endpoint. Required when ApplicationType is A2A_SERVER.",
   ).optional(),
 });
 
@@ -178,41 +199,58 @@ const InputsSchema = z.object({
     new RegExp("^[a-zA-Z0-9/\\._\\-]+$"),
   ).describe("The namespace of the application.").optional(),
   Description: z.string().min(1).max(1000).describe(
-    "The application description.",
+    "The description of the application.",
   ).optional(),
   ApplicationSourceConfig: z.object({
-    ExternalUrlConfig: ExternalUrlConfigSchema.optional(),
-  }).describe("Application source config").optional(),
+    ExternalUrlConfig: ExternalUrlConfigSchema.describe(
+      "The external URL source for the application.",
+    ).optional(),
+  }).describe(
+    "The configuration for where the application should be loaded from.",
+  ).optional(),
   Permissions: z.array(
     z.string().min(1).max(255).regex(new RegExp("^[a-zA-Z0-9\\/\\._\\-\\*]+$")),
   ).describe(
     "The configuration of events or requests that the application has access to.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
-    "The tags (keys and values) associated with the application.",
+    "The tags used to organize, track, or control access for this resource.",
   ).optional(),
-  IsService: z.boolean().describe("Indicates if the application is a service")
-    .optional(),
+  IsService: z.boolean().describe(
+    "Indicates whether the application is a service.",
+  ).optional(),
   ApplicationType: z.enum(["STANDARD", "SERVICE", "MCP_SERVER", "A2A_SERVER"])
-    .describe("The type of application").optional(),
+    .describe("The type of application.").optional(),
   InitializationTimeout: z.number().int().describe(
-    "The initialization timeout in milliseconds. Required when IsService is true.",
+    "The maximum time in milliseconds allowed to establish a connection with the workspace. Required when IsService is true.",
   ).optional(),
   ApplicationConfig: z.object({
-    ContactHandling: ContactHandlingSchema.optional(),
+    ContactHandling: ContactHandlingSchema.describe(
+      "The contact handling configuration for the application.",
+    ).optional(),
   }).describe(
-    "The application configuration. Cannot be used when IsService is true.",
+    "The configuration settings for the application. Can't be used when IsService is true.",
   ).optional(),
   IframeConfig: z.object({
-    Allow: z.array(z.string()).optional(),
-    Sandbox: z.array(z.string()).optional(),
-  }).describe("The iframe configuration").optional(),
+    Allow: z.array(z.string()).describe(
+      "The list of features that are allowed in the iframe.",
+    ).optional(),
+    Sandbox: z.array(z.string()).describe(
+      "The list of sandbox attributes for the iframe.",
+    ).optional(),
+  }).describe("The iframe configuration for the application.").optional(),
   AuthConfig: z.object({
-    AuthType: z.enum(["API_KEY", "CONNECT_JWT"]).optional(),
-    CredentialProviderIdentifier: z.string().min(1).max(2048).optional(),
-    AudienceOverride: z.string().min(1).max(255).optional(),
+    AuthType: z.enum(["API_KEY", "CONNECT_JWT"]).describe(
+      "The type of authentication that Connect Customer uses to call the external application endpoint. Required for A2A_SERVER applications. API_KEY uses the AWS Secrets Manager secret in CredentialProviderIdentifier. CONNECT_JWT issues a short-lived, signed JSON Web Token (JWT) and doesn't need a stored credential.",
+    ).optional(),
+    CredentialProviderIdentifier: z.string().min(1).max(2048).describe(
+      "The ARN of the AWS Secrets Manager secret that stores the credentials. The secret must be accessible to Connect Customer. Required when AuthType is API_KEY. Don't specify it when AuthType is CONNECT_JWT.",
+    ).optional(),
+    AudienceOverride: z.string().min(1).max(255).describe(
+      "The value that Connect Customer uses as the audience (aud) claim of the JSON Web Token (JWT) that it issues. You can specify it only when AuthType is CONNECT_JWT. If you don't specify it, the audience is the AccessUrl of the application. The value can't contain connect.amazonaws.com.",
+    ).optional(),
   }).describe(
-    "The authentication configuration. Required when ApplicationType is A2A_SERVER.",
+    "The authentication settings that Connect Customer uses to call the external application endpoint. Required when ApplicationType is A2A_SERVER.",
   ).optional(),
 });
 
@@ -235,7 +273,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AppIntegrations Application. Registered at `@swamp/aws/appintegrations/application`. */
 export const model = {
   type: "@swamp/aws/appintegrations/application",
-  version: "2026.11.18.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -315,6 +353,11 @@ export const model = {
     {
       toVersion: "2026.11.18.1",
       description: "Added: AuthConfig",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

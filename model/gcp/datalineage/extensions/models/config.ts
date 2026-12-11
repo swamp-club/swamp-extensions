@@ -101,6 +101,7 @@ const GlobalArgsSchema = z.object({
           "DATAPROC",
           "LOOKER_CORE",
           "MANAGED_AIRFLOW",
+          "LOOKER_ORIGINAL",
         ]).describe(
           "Required. Integration to which the rule applies. This field can be used to specify the integration against which the ingestion rule should be applied.",
         ).optional(),
@@ -161,6 +162,7 @@ const InputsSchema = z.object({
           "DATAPROC",
           "LOOKER_CORE",
           "MANAGED_AIRFLOW",
+          "LOOKER_ORIGINAL",
         ]).describe(
           "Required. Integration to which the rule applies. This field can be used to specify the integration against which the ingestion rule should be applied.",
         ).optional(),
@@ -209,7 +211,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Data Lineage Config. Registered at `@swamp/gcp/datalineage/config`. */
 export const model = {
   type: "@swamp/gcp/datalineage/config",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -368,6 +370,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

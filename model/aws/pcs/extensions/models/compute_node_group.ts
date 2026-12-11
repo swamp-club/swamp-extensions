@@ -47,6 +47,30 @@ const SlurmCustomSettingSchema = z.object({
   ),
 });
 
+const HealthMonitoringSchema = z.object({
+  RepairAction: z.enum(["AUTO", "REPLACE", "ISOLATE", "NONE"]).describe(
+    "The action AWS PCS takes on an instance that fails health monitoring.",
+  ).optional(),
+  Mode: z.enum(["NONE", "STANDARD"]).describe(
+    "Whether health monitoring is turned on (STANDARD) or off (NONE).",
+  ),
+});
+
+const DeepHealthCheckOnStartSchema = z.object({
+  RepairAction: z.enum(["AUTO", "REPLACE", "ISOLATE", "NONE"]).describe(
+    "The action AWS PCS takes on an instance that fails the deep health check.",
+  ).optional(),
+  Profile: z.enum(["NONE", "QUICK", "MEDIUM", "LONG"]).describe(
+    "The depth of the deep health check (NONE, QUICK, MEDIUM or LONG).",
+  ),
+});
+
+const DeepHealthChecksSchema = z.object({
+  OnStart: DeepHealthCheckOnStartSchema.describe(
+    "The deep health check that runs when an instance starts.",
+  ),
+});
+
 const ScriptSourceSchema = z.object({
   Checksum: z.string().min(64).max(64).regex(new RegExp("^[a-fA-F0-9]{64}$"))
     .describe(
@@ -101,6 +125,20 @@ const ErrorInfoStateSchema = z.object({
 const SlurmCustomSettingStateSchema = z.object({
   ParameterValue: z.string(),
   ParameterName: z.string(),
+}).partial();
+
+const HealthMonitoringStateSchema = z.object({
+  RepairAction: z.string(),
+  Mode: z.string(),
+}).partial();
+
+const DeepHealthCheckOnStartStateSchema = z.object({
+  RepairAction: z.string(),
+  Profile: z.string(),
+}).partial();
+
+const DeepHealthChecksStateSchema = z.object({
+  OnStart: DeepHealthCheckOnStartStateSchema,
 }).partial();
 
 const ScriptSourceStateSchema = z.object({
@@ -179,6 +217,16 @@ const GlobalArgsSchema = z.object({
   SubnetIds: z.array(z.string()).describe(
     "The list of subnet IDs where instances are provisioned by the compute node group. The subnets must be in the same VPC as the cluster.",
   ).optional(),
+  InstanceHealthChecks: z.object({
+    HealthMonitoring: HealthMonitoringSchema.describe(
+      "Continuous health monitoring of running instances.",
+    ).optional(),
+    DeepHealthChecks: DeepHealthChecksSchema.describe(
+      "Deep health checks that run at defined points in an instance's lifecycle.",
+    ).optional(),
+  }).describe(
+    "Health checks that AWS PCS runs on the compute node group's instances.",
+  ).optional(),
   Name: z.string().describe("The name that identifies the compute node group.")
     .optional(),
   NodeLifecycleActions: z.object({
@@ -253,6 +301,10 @@ const StateSchema = z.object({
   LaunchTemplateMode: z.string().optional(),
   SecurityGroupIds: z.array(z.string()).optional(),
   SubnetIds: z.array(z.string()).optional(),
+  InstanceHealthChecks: z.object({
+    HealthMonitoring: HealthMonitoringStateSchema,
+    DeepHealthChecks: DeepHealthChecksStateSchema,
+  }).partial().optional(),
   Name: z.string().optional(),
   NodeLifecycleActions: z.object({
     ScriptCachingPolicy: z.string(),
@@ -319,6 +371,16 @@ const InputsSchema = z.object({
   ).optional(),
   SubnetIds: z.array(z.string()).describe(
     "The list of subnet IDs where instances are provisioned by the compute node group. The subnets must be in the same VPC as the cluster.",
+  ).optional(),
+  InstanceHealthChecks: z.object({
+    HealthMonitoring: HealthMonitoringSchema.describe(
+      "Continuous health monitoring of running instances.",
+    ).optional(),
+    DeepHealthChecks: DeepHealthChecksSchema.describe(
+      "Deep health checks that run at defined points in an instance's lifecycle.",
+    ).optional(),
+  }).describe(
+    "Health checks that AWS PCS runs on the compute node group's instances.",
   ).optional(),
   Name: z.string().describe("The name that identifies the compute node group.")
     .optional(),
@@ -397,7 +459,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for PCS ComputeNodeGroup. Registered at `@swamp/aws/pcs/compute-node-group`. */
 export const model = {
   type: "@swamp/aws/pcs/compute-node-group",
-  version: "2026.11.10.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -507,6 +569,11 @@ export const model = {
     {
       toVersion: "2026.11.10.1",
       description: "Added: SshKeyName, LaunchTemplateMode, SecurityGroupIds",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: InstanceHealthChecks",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

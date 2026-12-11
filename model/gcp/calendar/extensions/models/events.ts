@@ -701,7 +701,7 @@ const GlobalArgsSchema = z.object({
     "Deprecated. Please use sendUpdates instead. Whether to send notifications about the creation of the new event. Note that some emails might still be sent even if you set the value to false. The default is false.",
   ).optional(),
   sendUpdates: z.string().describe(
-    "Whether to send notifications about the creation of the new event. Note that some emails might still be sent. The default is false.",
+    "Guests who should receive notifications about the creation of the new event. The default is externalOnly.",
   ).optional(),
   supportsAttachments: z.string().describe(
     "Whether API client performing operation supports event attachments. Optional. The default is False.",
@@ -1315,7 +1315,7 @@ const InputsSchema = z.object({
     "Deprecated. Please use sendUpdates instead. Whether to send notifications about the creation of the new event. Note that some emails might still be sent even if you set the value to false. The default is false.",
   ).optional(),
   sendUpdates: z.string().describe(
-    "Whether to send notifications about the creation of the new event. Note that some emails might still be sent. The default is false.",
+    "Guests who should receive notifications about the creation of the new event. The default is externalOnly.",
   ).optional(),
   supportsAttachments: z.string().describe(
     "Whether API client performing operation supports event attachments. Optional. The default is False.",
@@ -1351,7 +1351,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Calendar Events. Registered at `@swamp/gcp/calendar/events`. */
 export const model = {
   type: "@swamp/gcp/calendar/events",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1525,6 +1525,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

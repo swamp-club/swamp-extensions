@@ -38,28 +38,70 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const TagSchema = z.object({
+  Key: z.string().min(1).max(128).describe(
+    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+  Value: z.string().min(1).max(256).describe(
+    "The value for the tag. You can specify a value that is 1 to 256 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+});
+
 const MetricGroupSchema = z.object({
   MetricGroup: z.enum(["STATEMENT_STATISTICS"]).describe(
     "The name of the metric group. Valid values: STATEMENT_STATISTICS.",
   ),
 });
 
-const TagSchema = z.object({
-  Value: z.string().min(1).max(256).describe(
-    "The value for the tag. You can specify a value that is 1 to 256 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+const TimespecSchema = z.object({
+  Seconds: z.number().int().min(0).max(253402300799).describe(
+    "Whole seconds since 1970-01-01T00:00:00Z.",
   ),
-  Key: z.string().min(1).max(128).describe(
-    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  Nanoseconds: z.number().int().min(0).max(999999999).describe(
+    "Nanoseconds added to Seconds, from 0 to 999999999. Defaults to 0.",
+  ).optional(),
+});
+
+const PointInTimeTargetSchema = z.object({
+  Timestamp: z.string().describe(
+    "An instant in RFC 3339 format, for example 2026-06-13T18:30:00Z. Fractional seconds are kept to the millisecond.",
+  ).optional(),
+  Timespec: TimespecSchema.describe(
+    "An instant as seconds and nanoseconds since 1970-01-01T00:00:00Z.",
+  ).optional(),
+});
+
+const PointInTimeSourceSchema = z.object({
+  SourceClusterIdentifier: z.string().describe(
+    "The ID or ARN of the source cluster, in the same account and Region. A deleted cluster that is still inside its recovery window can be a source.",
+  ),
+  Target: PointInTimeTargetSchema.describe(
+    "The point in the source cluster's history to restore. Specify exactly one of Timestamp or Timespec.",
   ),
 });
+
+const TagStateSchema = z.object({
+  Key: z.string(),
+  Value: z.string(),
+}).partial();
 
 const MetricGroupStateSchema = z.object({
   MetricGroup: z.string(),
 }).partial();
 
-const TagStateSchema = z.object({
-  Value: z.string(),
-  Key: z.string(),
+const TimespecStateSchema = z.object({
+  Seconds: z.number(),
+  Nanoseconds: z.number(),
+}).partial();
+
+const PointInTimeTargetStateSchema = z.object({
+  Timestamp: z.string(),
+  Timespec: TimespecStateSchema,
+}).partial();
+
+const PointInTimeSourceStateSchema = z.object({
+  SourceClusterIdentifier: z.string(),
+  Target: PointInTimeTargetStateSchema,
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -78,63 +120,77 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  EncryptionDetails: z.object({
-    EncryptionType: z.string().describe(
-      "The type of encryption that protects data in the cluster.",
+  DeletionProtectionEnabled: z.boolean().describe(
+    "Whether deletion protection is enabled in this cluster.",
+  ).optional(),
+  Tags: z.array(TagSchema).optional(),
+  MultiRegionProperties: z.object({
+    WitnessRegion: z.string().describe(
+      "The witness region in a multi-region cluster.",
     ).optional(),
+    Clusters: z.array(z.string()).optional(),
+  }).describe("The Multi-region properties associated to this cluster.")
+    .optional(),
+  KmsEncryptionKey: z.string().describe(
+    "The KMS key that encrypts data on the cluster.",
+  ).optional(),
+  EncryptionDetails: z.object({
     EncryptionStatus: z.string().describe(
       "The status of encryption for the cluster.",
+    ).optional(),
+    EncryptionType: z.string().describe(
+      "The type of encryption that protects data in the cluster.",
     ).optional(),
     KmsKeyArn: z.string().describe(
       "The Amazon Resource Name (ARN) of the KMS key that encrypts data in the cluster.",
     ).optional(),
   }).describe("The encryption configuration details for the cluster.")
     .optional(),
-  KmsEncryptionKey: z.string().describe(
-    "The KMS key that encrypts data on the cluster.",
-  ).optional(),
-  MultiRegionProperties: z.object({
-    Clusters: z.array(z.string()).optional(),
-    WitnessRegion: z.string().describe(
-      "The witness region in a multi-region cluster.",
-    ).optional(),
-  }).describe("The Multi-region properties associated to this cluster.")
-    .optional(),
-  MetricGroups: z.array(MetricGroupSchema).describe(
-    "The Advanced monitoring metric groups to enable on the cluster. Omit to enable none.",
-  ).optional(),
   PolicyDocument: z.string().describe(
     "The IAM policy applied to the cluster resource.",
   ).optional(),
-  DeletionProtectionEnabled: z.boolean().describe(
-    "Whether deletion protection is enabled in this cluster.",
+  MetricGroups: z.array(MetricGroupSchema).describe(
+    "The Advanced monitoring metric groups to enable on the cluster. Omit to enable none.",
   ).optional(),
-  Tags: z.array(TagSchema).optional(),
+  RecoveryPeriodInDays: z.number().int().min(0).max(35).describe(
+    "The number of days the cluster can be recovered back to, from 0 to 35. 0 turns point-in-time recovery off. If omitted on create, the service default applies; a cluster created from Source gets 0. Removing the property sets it to 0, which turns point-in-time recovery off.",
+  ).optional(),
+  Source: z.object({
+    PointInTime: PointInTimeSourceSchema.describe(
+      "Restores the cluster from a source cluster's data at a point in time.",
+    ),
+  }).describe(
+    "Creates this cluster from another cluster's data. Keep this property in the template for the life of the cluster: changing or removing it replaces the cluster with a new one, and CloudFormation deletes this cluster unless UpdateReplacePolicy is Retain.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
-  Status: z.string().optional(),
-  PolicyVersion: z.string().optional(),
-  EncryptionDetails: z.object({
-    EncryptionType: z.string(),
-    EncryptionStatus: z.string(),
-    KmsKeyArn: z.string(),
-  }).partial().optional(),
-  KmsEncryptionKey: z.string().optional(),
-  MultiRegionProperties: z.object({
-    Clusters: z.array(z.string()),
-    WitnessRegion: z.string(),
-  }).partial().optional(),
-  ResourceArn: z.string().optional(),
-  Identifier: z.string(),
-  VpcEndpointServiceName: z.string().optional(),
-  VpcEndpoint: z.string().optional(),
-  Endpoint: z.string().optional(),
-  MetricGroups: z.array(MetricGroupStateSchema).optional(),
-  CreationTime: z.string().optional(),
-  PolicyDocument: z.string().optional(),
   DeletionProtectionEnabled: z.boolean().optional(),
   Tags: z.array(TagStateSchema).optional(),
+  ResourceArn: z.string().optional(),
+  Identifier: z.string(),
+  CreationTime: z.string().optional(),
+  Status: z.string().optional(),
+  VpcEndpointServiceName: z.string().optional(),
+  MultiRegionProperties: z.object({
+    WitnessRegion: z.string(),
+    Clusters: z.array(z.string()),
+  }).partial().optional(),
+  KmsEncryptionKey: z.string().optional(),
+  EncryptionDetails: z.object({
+    EncryptionStatus: z.string(),
+    EncryptionType: z.string(),
+    KmsKeyArn: z.string(),
+  }).partial().optional(),
+  Endpoint: z.string().optional(),
+  VpcEndpoint: z.string().optional(),
+  PolicyVersion: z.string().optional(),
+  PolicyDocument: z.string().optional(),
+  MetricGroups: z.array(MetricGroupStateSchema).optional(),
+  RecoveryPeriodInDays: z.number().optional(),
+  Source: z.object({
+    PointInTime: PointInTimeSourceStateSchema,
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -145,38 +201,48 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  EncryptionDetails: z.object({
-    EncryptionType: z.string().describe(
-      "The type of encryption that protects data in the cluster.",
+  DeletionProtectionEnabled: z.boolean().describe(
+    "Whether deletion protection is enabled in this cluster.",
+  ).optional(),
+  Tags: z.array(TagSchema).optional(),
+  MultiRegionProperties: z.object({
+    WitnessRegion: z.string().describe(
+      "The witness region in a multi-region cluster.",
     ).optional(),
+    Clusters: z.array(z.string()).optional(),
+  }).describe("The Multi-region properties associated to this cluster.")
+    .optional(),
+  KmsEncryptionKey: z.string().describe(
+    "The KMS key that encrypts data on the cluster.",
+  ).optional(),
+  EncryptionDetails: z.object({
     EncryptionStatus: z.string().describe(
       "The status of encryption for the cluster.",
+    ).optional(),
+    EncryptionType: z.string().describe(
+      "The type of encryption that protects data in the cluster.",
     ).optional(),
     KmsKeyArn: z.string().describe(
       "The Amazon Resource Name (ARN) of the KMS key that encrypts data in the cluster.",
     ).optional(),
   }).describe("The encryption configuration details for the cluster.")
     .optional(),
-  KmsEncryptionKey: z.string().describe(
-    "The KMS key that encrypts data on the cluster.",
-  ).optional(),
-  MultiRegionProperties: z.object({
-    Clusters: z.array(z.string()).optional(),
-    WitnessRegion: z.string().describe(
-      "The witness region in a multi-region cluster.",
-    ).optional(),
-  }).describe("The Multi-region properties associated to this cluster.")
-    .optional(),
-  MetricGroups: z.array(MetricGroupSchema).describe(
-    "The Advanced monitoring metric groups to enable on the cluster. Omit to enable none.",
-  ).optional(),
   PolicyDocument: z.string().describe(
     "The IAM policy applied to the cluster resource.",
   ).optional(),
-  DeletionProtectionEnabled: z.boolean().describe(
-    "Whether deletion protection is enabled in this cluster.",
+  MetricGroups: z.array(MetricGroupSchema).describe(
+    "The Advanced monitoring metric groups to enable on the cluster. Omit to enable none.",
   ).optional(),
-  Tags: z.array(TagSchema).optional(),
+  RecoveryPeriodInDays: z.number().int().min(0).max(35).describe(
+    "The number of days the cluster can be recovered back to, from 0 to 35. 0 turns point-in-time recovery off. If omitted on create, the service default applies; a cluster created from Source gets 0. Removing the property sets it to 0, which turns point-in-time recovery off.",
+  ).optional(),
+  Source: z.object({
+    PointInTime: PointInTimeSourceSchema.describe(
+      "Restores the cluster from a source cluster's data at a point in time.",
+    ).optional(),
+  }).describe(
+    "Creates this cluster from another cluster's data. Keep this property in the template for the life of the cluster: changing or removing it replaces the cluster with a new one, and CloudFormation deletes this cluster unless UpdateReplacePolicy is Retain.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -198,7 +264,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DSQL Cluster. Registered at `@swamp/aws/dsql/cluster`. */
 export const model = {
   type: "@swamp/aws/dsql/cluster",
-  version: "2026.11.19.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -278,6 +344,11 @@ export const model = {
     {
       toVersion: "2026.11.19.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: RecoveryPeriodInDays, Source",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -387,7 +458,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          undefined,
+          ["Source"],
           credentials,
         );
         const handle = await context.writeResource(

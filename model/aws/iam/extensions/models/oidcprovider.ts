@@ -47,9 +47,23 @@ const TagSchema = z.object({
   ),
 });
 
+const ContextProviderKeyDefinitionSchema = z.object({
+  SourceKey: z.string().min(1).max(128).describe(
+    "The key in the identity provider token.",
+  ),
+  TargetKey: z.string().min(1).max(128).describe(
+    "The target context key the source key maps to.",
+  ).optional(),
+});
+
 const TagStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
+}).partial();
+
+const ContextProviderKeyDefinitionStateSchema = z.object({
+  SourceKey: z.string(),
+  TargetKey: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -74,6 +88,25 @@ const GlobalArgsSchema = z.object({
     z.string().min(40).max(40).regex(new RegExp("[0-9A-Fa-f]{40}")),
   ).optional(),
   Tags: z.array(TagSchema).optional(),
+  ContextProvider: z.object({
+    KeyDefinitionList: z.array(ContextProviderKeyDefinitionSchema).describe(
+      "The list of key definitions that map source keys from the identity provider to target context keys.",
+    ).optional(),
+    SubjectSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider token used to derive the subject.",
+    ),
+    SubjectTypeValue: z.string().min(0).max(128).describe(
+      "The static subject type value. Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.",
+    ).optional(),
+    SubjectTypeSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider token used to derive the subject type. Mutually exclusive with SubjectTypeValue.",
+    ).optional(),
+  }).describe(
+    "The context provider configuration for the OIDC provider, used to map claims from the identity provider token into trusted context.",
+  ).optional(),
+  IdentityCenterInstanceArn: z.string().min(10).max(1224).describe(
+    "The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the OIDC provider.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -82,6 +115,14 @@ const StateSchema = z.object({
   ThumbprintList: z.array(z.string()).optional(),
   Arn: z.string(),
   Tags: z.array(TagStateSchema).optional(),
+  ContextProvider: z.object({
+    KeyDefinitionList: z.array(ContextProviderKeyDefinitionStateSchema),
+    SubjectSourceKey: z.string(),
+    SubjectTypeValue: z.string(),
+    SubjectTypeSourceKey: z.string(),
+  }).partial().optional(),
+  IdentityCenterInstanceArn: z.string().optional(),
+  IdentityStoreArn: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -98,6 +139,25 @@ const InputsSchema = z.object({
     z.string().min(40).max(40).regex(new RegExp("[0-9A-Fa-f]{40}")),
   ).optional(),
   Tags: z.array(TagSchema).optional(),
+  ContextProvider: z.object({
+    KeyDefinitionList: z.array(ContextProviderKeyDefinitionSchema).describe(
+      "The list of key definitions that map source keys from the identity provider to target context keys.",
+    ).optional(),
+    SubjectSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider token used to derive the subject.",
+    ).optional(),
+    SubjectTypeValue: z.string().min(0).max(128).describe(
+      "The static subject type value. Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.",
+    ).optional(),
+    SubjectTypeSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider token used to derive the subject type. Mutually exclusive with SubjectTypeValue.",
+    ).optional(),
+  }).describe(
+    "The context provider configuration for the OIDC provider, used to map claims from the identity provider token into trusted context.",
+  ).optional(),
+  IdentityCenterInstanceArn: z.string().min(10).max(1224).describe(
+    "The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the OIDC provider.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -119,7 +179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IAM OIDCProvider. Registered at `@swamp/aws/iam/oidcprovider`. */
 export const model = {
   type: "@swamp/aws/iam/oidcprovider",
-  version: "2026.11.08.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -184,6 +244,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: ContextProvider, IdentityCenterInstanceArn",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

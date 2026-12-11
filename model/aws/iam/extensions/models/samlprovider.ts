@@ -56,6 +56,15 @@ const SAMLPrivateKeySchema = z.object({
   ),
 });
 
+const ContextProviderKeyDefinitionSchema = z.object({
+  SourceKey: z.string().min(1).max(128).describe(
+    "The source key in the identity provider assertion.",
+  ),
+  TargetKey: z.string().min(1).max(128).describe(
+    "The target key to map the source key to.",
+  ).optional(),
+});
+
 const TagStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
@@ -64,6 +73,11 @@ const TagStateSchema = z.object({
 const SAMLPrivateKeyStateSchema = z.object({
   KeyId: z.string(),
   Timestamp: z.string(),
+}).partial();
+
+const ContextProviderKeyDefinitionStateSchema = z.object({
+  SourceKey: z.string(),
+  TargetKey: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -94,6 +108,25 @@ const GlobalArgsSchema = z.object({
   RemovePrivateKey: z.string().min(22).max(64).regex(new RegExp("[A-Z0-9]+"))
     .describe("The Key ID of the private key to remove").optional(),
   PrivateKeyList: z.array(SAMLPrivateKeySchema).optional(),
+  ContextProvider: z.object({
+    SubjectSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider assertion used to derive the subject.",
+    ),
+    SubjectTypeValue: z.string().min(0).max(128).describe(
+      "The static subject type value. Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.",
+    ).optional(),
+    SubjectTypeSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider assertion used to derive the subject type. Mutually exclusive with SubjectTypeValue.",
+    ).optional(),
+    KeyDefinitionList: z.array(ContextProviderKeyDefinitionSchema).describe(
+      "A list of source-to-target key mappings, up to 10. Order is not significant.",
+    ).optional(),
+  }).describe(
+    "The context provider configuration for the SAML provider, used to map claims from the identity provider assertion into trusted context.",
+  ).optional(),
+  IdentityCenterInstanceArn: z.string().min(10).max(1224).describe(
+    "The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the SAML provider.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -106,6 +139,14 @@ const StateSchema = z.object({
   RemovePrivateKey: z.string().optional(),
   PrivateKeyList: z.array(SAMLPrivateKeyStateSchema).optional(),
   SamlProviderUUID: z.string().optional(),
+  ContextProvider: z.object({
+    SubjectSourceKey: z.string(),
+    SubjectTypeValue: z.string(),
+    SubjectTypeSourceKey: z.string(),
+    KeyDefinitionList: z.array(ContextProviderKeyDefinitionStateSchema),
+  }).partial().optional(),
+  IdentityCenterInstanceArn: z.string().optional(),
+  IdentityStoreArn: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -128,6 +169,25 @@ const InputsSchema = z.object({
   RemovePrivateKey: z.string().min(22).max(64).regex(new RegExp("[A-Z0-9]+"))
     .describe("The Key ID of the private key to remove").optional(),
   PrivateKeyList: z.array(SAMLPrivateKeySchema).optional(),
+  ContextProvider: z.object({
+    SubjectSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider assertion used to derive the subject.",
+    ).optional(),
+    SubjectTypeValue: z.string().min(0).max(128).describe(
+      "The static subject type value. Mutually exclusive with SubjectTypeSourceKey. An empty value is treated as absent.",
+    ).optional(),
+    SubjectTypeSourceKey: z.string().min(1).max(128).describe(
+      "The source key from the identity provider assertion used to derive the subject type. Mutually exclusive with SubjectTypeValue.",
+    ).optional(),
+    KeyDefinitionList: z.array(ContextProviderKeyDefinitionSchema).describe(
+      "A list of source-to-target key mappings, up to 10. Order is not significant.",
+    ).optional(),
+  }).describe(
+    "The context provider configuration for the SAML provider, used to map claims from the identity provider assertion into trusted context.",
+  ).optional(),
+  IdentityCenterInstanceArn: z.string().min(10).max(1224).describe(
+    "The Amazon Resource Name (ARN) of the IAM Identity Center instance to associate with the SAML provider.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -149,7 +209,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IAM SAMLProvider. Registered at `@swamp/aws/iam/samlprovider`. */
 export const model = {
   type: "@swamp/aws/iam/samlprovider",
-  version: "2026.11.08.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -214,6 +274,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: ContextProvider, IdentityCenterInstanceArn",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

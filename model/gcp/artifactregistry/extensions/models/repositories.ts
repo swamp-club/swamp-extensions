@@ -249,6 +249,9 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Maven repository config contains repository level configuration for the repositories of maven type.",
   ).optional(),
+  maxSizeBytes: z.string().describe(
+    "Optional. The maximum allowed size of the repository in bytes. If set to a positive value, pushes and uploads to the repository will be rejected once the repository size reaches or exceeds this limit. If `0`, no size limit is enforced. Only supported for `STANDARD_REPOSITORY`.",
+  ).optional(),
   mode: z.enum([
     "MODE_UNSPECIFIED",
     "STANDARD_REPOSITORY",
@@ -461,6 +464,7 @@ const StateSchema = z.object({
     allowSnapshotOverwrites: z.boolean(),
     versionPolicy: z.string(),
   }).partial().optional(),
+  maxSizeBytes: z.string().optional(),
   mode: z.string().optional(),
   name: z.string(),
   platformLogsConfig: z.object({
@@ -642,6 +646,9 @@ const InputsSchema = z.object({
       ).optional(),
   }).describe(
     "Maven repository config contains repository level configuration for the repositories of maven type.",
+  ).optional(),
+  maxSizeBytes: z.string().describe(
+    "Optional. The maximum allowed size of the repository in bytes. If set to a positive value, pushes and uploads to the repository will be rejected once the repository size reaches or exceeds this limit. If `0`, no size limit is enforced. Only supported for `STANDARD_REPOSITORY`.",
   ).optional(),
   mode: z.enum([
     "MODE_UNSPECIFIED",
@@ -865,7 +872,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Artifact Registry Repositories. Registered at `@swamp/gcp/artifactregistry/repositories`. */
 export const model = {
   type: "@swamp/gcp/artifactregistry/repositories",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1104,6 +1111,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: maxSizeBytes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1150,6 +1162,9 @@ export const model = {
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["mavenConfig"] !== undefined) {
           body["mavenConfig"] = g["mavenConfig"];
+        }
+        if (g["maxSizeBytes"] !== undefined) {
+          body["maxSizeBytes"] = g["maxSizeBytes"];
         }
         if (g["mode"] !== undefined) body["mode"] = g["mode"];
         if (g["name"] !== undefined) body["name"] = g["name"];
@@ -1299,6 +1314,9 @@ export const model = {
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["mavenConfig"] !== undefined) {
           body["mavenConfig"] = g["mavenConfig"];
+        }
+        if (g["maxSizeBytes"] !== undefined) {
+          body["maxSizeBytes"] = g["maxSizeBytes"];
         }
         if (g["mode"] !== undefined) body["mode"] = g["mode"];
         if (g["platformLogsConfig"] !== undefined) {

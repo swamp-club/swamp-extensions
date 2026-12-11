@@ -102,7 +102,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Hetzner Cloud floating ip. Registered at `@swamp/hetzner-cloud/floating-ips`. */
 export const model = {
   type: "@swamp/hetzner-cloud/floating-ips",
-  version: "2026.10.23.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.03.1",
@@ -191,6 +191,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -372,15 +377,16 @@ export const model = {
     },
     list: {
       description:
-        "List floating ips, optionally filtered by a Hetzner label selector or name",
+        "List floating ips, optionally filtered by a Hetzner label selector or ip, name",
       arguments: z.object({
         label_selector: z.string().describe(
           "Hetzner label selector to filter results, e.g. env=production,role!=db",
         ).optional(),
+        ip: z.string().describe("Filter results by IP address.").optional(),
         name: z.string().describe("Filter resources by their name.").optional(),
       }),
       execute: async (
-        args: { label_selector?: string; name?: string },
+        args: { label_selector?: string; ip?: string; name?: string },
         context: any,
       ) => {
         const g = context.globalArgs;
@@ -388,6 +394,7 @@ export const model = {
         if (args.label_selector !== undefined) {
           queryParams.label_selector = args.label_selector;
         }
+        if (args.ip !== undefined) queryParams.ip = args.ip;
         if (args.name !== undefined) queryParams.name = args.name;
         const items = await listAll(
           "/floating_ips",

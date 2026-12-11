@@ -163,6 +163,9 @@ const GlobalArgsSchema = z.object({
     new RegExp("^[a-z0-9_]+(?:-[a-z0-9_]+)*$"),
   ).describe("Unique identifier of the AI Gateway within the account.")
     .optional(),
+  secret_name_format: z.enum(["id", "internal_id"]).describe(
+    "The naming scheme of the Secrets Store secrets this gateway reads. `id`: names start with the gateway's `id` and `_`, for example `my-gateway_openai_default`. `internal_id`: names start with `cf-aig-`, the gateway's internal ID and `-`, for example `cf-aig-59bbdef5-49fc-4cc1-a2bc-ea6c027dc7b9-openai-default`, and a custom provider's keys are named by its `id`. Set on create only. Without it, a new gateway gets the account's default. `internal_id` is not available to every account yet.",
+  ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -254,6 +257,7 @@ const ResourceSchema = z.object({
   retry_delay: z.number().optional(),
   retry_max_attempts: z.number().optional(),
   secret_name_format: z.string().optional(),
+  secret_name_prefix: z.string().optional(),
   spend_limits: z.object({
     enabled: z.boolean().optional(),
     rules: z.array(z.object({
@@ -394,6 +398,7 @@ const InputsSchema = z.object({
   id: z.string().min(1).max(64).regex(
     new RegExp("^[a-z0-9_]+(?:-[a-z0-9_]+)*$"),
   ).optional(),
+  secret_name_format: z.enum(["id", "internal_id"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -402,7 +407,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Gateways. Registered at `@swamp/cloudflare/ai-gateway/gateways`. */
 export const model = {
   type: "@swamp/cloudflare/ai-gateway/gateways",
-  version: "2026.12.09.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -524,6 +529,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: secret_name_format",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -608,6 +618,9 @@ export const model = {
         if (g.retry_delay !== undefined) body.retry_delay = g.retry_delay;
         if (g.retry_max_attempts !== undefined) {
           body.retry_max_attempts = g.retry_max_attempts;
+        }
+        if (g.secret_name_format !== undefined) {
+          body.secret_name_format = g.secret_name_format;
         }
         if (g.spend_limits !== undefined) body.spend_limits = g.spend_limits;
         if (g.store_id !== undefined) body.store_id = g.store_id;
@@ -747,6 +760,9 @@ export const model = {
         }
         if (g.zdr !== undefined) filters.push(["zdr", String(g.zdr)]);
         if (g.id !== undefined) filters.push(["id", String(g.id)]);
+        if (g.secret_name_format !== undefined) {
+          filters.push(["secret_name_format", String(g.secret_name_format)]);
+        }
         if (filters.length === 0) {
           throw new Error(
             "At least one global argument must be set to filter by",

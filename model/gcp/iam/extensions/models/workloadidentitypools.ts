@@ -31,8 +31,6 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
-  createResource,
-  deleteResource,
   type ExplicitGcpCredentials,
   getProjectId,
   isResourceNotFoundError,
@@ -49,7 +47,7 @@ function buildResourceName(parent: string, shortName: string): string {
 const BASE_URL = "https://iam.googleapis.com/";
 
 const GET_CONFIG = {
-  "id": "iam.projects.locations.workloadIdentityPools.get",
+  "id": "iam.organizations.locations.workloadIdentityPools.get",
   "path": "v1/{+name}",
   "httpMethod": "GET",
   "parameterOrder": [
@@ -63,26 +61,8 @@ const GET_CONFIG = {
   },
 } as const;
 
-const INSERT_CONFIG = {
-  "id": "iam.projects.locations.workloadIdentityPools.create",
-  "path": "v1/{+parent}/workloadIdentityPools",
-  "httpMethod": "POST",
-  "parameterOrder": [
-    "parent",
-  ],
-  "parameters": {
-    "parent": {
-      "location": "path",
-      "required": true,
-    },
-    "workloadIdentityPoolId": {
-      "location": "query",
-    },
-  },
-} as const;
-
 const PATCH_CONFIG = {
-  "id": "iam.projects.locations.workloadIdentityPools.patch",
+  "id": "iam.organizations.locations.workloadIdentityPools.patch",
   "path": "v1/{+name}",
   "httpMethod": "PATCH",
   "parameterOrder": [
@@ -99,23 +79,8 @@ const PATCH_CONFIG = {
   },
 } as const;
 
-const DELETE_CONFIG = {
-  "id": "iam.projects.locations.workloadIdentityPools.delete",
-  "path": "v1/{+name}",
-  "httpMethod": "DELETE",
-  "parameterOrder": [
-    "name",
-  ],
-  "parameters": {
-    "name": {
-      "location": "path",
-      "required": true,
-    },
-  },
-} as const;
-
 const LIST_CONFIG = {
-  "id": "iam.projects.locations.workloadIdentityPools.list",
+  "id": "iam.organizations.locations.workloadIdentityPools.list",
   "path": "v1/{+parent}/workloadIdentityPools",
   "httpMethod": "GET",
   "parameterOrder": [
@@ -166,6 +131,9 @@ const GlobalArgsSchema = z.object({
   displayName: z.string().describe(
     "Optional. A display name for the pool. Cannot exceed 32 characters.",
   ).optional(),
+  expireTime: z.string().describe(
+    "Output only. Time after which the workload identity pool will be permanently purged and cannot be recovered.",
+  ).optional(),
   inlineCertificateIssuanceConfig: z.object({
     caPools: z.record(z.string(), z.string()).describe(
       "Optional. A required mapping of a Google Cloud region to the CA pool resource located in that region. The CA pool is used for certificate issuance, adhering to the following constraints: * Key format: A supported cloud region name equivalent to the location identifier in the corresponding map entry's value. * Value format: A valid CA pool resource path format like: \"projects/{project}/locations/{location}/caPools/{ca_pool}\" * Region Matching: Workloads are ONLY issued certificates from CA pools within the same region. Also the CA pool region (in value) must match the workload's region (key).",
@@ -228,11 +196,11 @@ const GlobalArgsSchema = z.object({
   ]).describe("Immutable. The mode the pool is operating in.").optional(),
   name: z.string().describe("Identifier. The resource name of the pool.")
     .optional(),
-  workloadIdentityPoolId: z.string().describe(
-    "Required. The ID to use for the pool, which becomes the final component of the resource name. This value should be 4-32 characters, and may contain the characters [a-z0-9-]. The prefix `gcp-` is reserved for use by Google, and may not be specified.",
+  state: z.enum(["STATE_UNSPECIFIED", "ACTIVE", "DELETED"]).describe(
+    "Output only. The state of the pool.",
   ).optional(),
-  location: z.string().describe(
-    "The location for this resource (e.g., 'us', 'us-central1', 'europe-west1')",
+  parent: z.string().describe(
+    "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
   ).optional(),
 });
 
@@ -274,6 +242,9 @@ const InputsSchema = z.object({
   displayName: z.string().describe(
     "Optional. A display name for the pool. Cannot exceed 32 characters.",
   ).optional(),
+  expireTime: z.string().describe(
+    "Output only. Time after which the workload identity pool will be permanently purged and cannot be recovered.",
+  ).optional(),
   inlineCertificateIssuanceConfig: z.object({
     caPools: z.record(z.string(), z.string()).describe(
       "Optional. A required mapping of a Google Cloud region to the CA pool resource located in that region. The CA pool is used for certificate issuance, adhering to the following constraints: * Key format: A supported cloud region name equivalent to the location identifier in the corresponding map entry's value. * Value format: A valid CA pool resource path format like: \"projects/{project}/locations/{location}/caPools/{ca_pool}\" * Region Matching: Workloads are ONLY issued certificates from CA pools within the same region. Also the CA pool region (in value) must match the workload's region (key).",
@@ -336,11 +307,11 @@ const InputsSchema = z.object({
   ]).describe("Immutable. The mode the pool is operating in.").optional(),
   name: z.string().describe("Identifier. The resource name of the pool.")
     .optional(),
-  workloadIdentityPoolId: z.string().describe(
-    "Required. The ID to use for the pool, which becomes the final component of the resource name. This value should be 4-32 characters, and may contain the characters [a-z0-9-]. The prefix `gcp-` is reserved for use by Google, and may not be specified.",
+  state: z.enum(["STATE_UNSPECIFIED", "ACTIVE", "DELETED"]).describe(
+    "Output only. The state of the pool.",
   ).optional(),
-  location: z.string().describe(
-    "The location for this resource (e.g., 'us', 'us-central1', 'europe-west1')",
+  parent: z.string().describe(
+    "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
   ).optional(),
 });
 
@@ -370,7 +341,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity and Access Management (IAM) WorkloadIdentityPools. Registered at `@swamp/gcp/iam/workloadidentitypools`. */
 export const model = {
   type: "@swamp/gcp/iam/workloadidentitypools",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -412,6 +383,19 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.11.1",
+      description:
+        "Added: expireTime, state, parent. Removed: workloadIdentityPoolId, location",
+      upgradeAttributes: (old: Record<string, unknown>) => {
+        const {
+          workloadIdentityPoolId: _workloadIdentityPoolId,
+          location: _location,
+          ...rest
+        } = old;
+        return rest;
+      },
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -425,86 +409,6 @@ export const model = {
     },
   },
   methods: {
-    create: {
-      description: "Create a workloadIdentityPools",
-      arguments: z.object({
-        waitForReady: z.boolean().describe(
-          "Wait for the resource to reach a ready state after creation (default: true)",
-        ).optional(),
-      }),
-      execute: async (args: { waitForReady?: boolean }, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        params["parent"] = `projects/${projectId}/locations/${
-          String(g["location"] ?? "")
-        }`;
-        const body: Record<string, unknown> = {};
-        if (g["description"] !== undefined) {
-          body["description"] = g["description"];
-        }
-        if (g["disabled"] !== undefined) body["disabled"] = g["disabled"];
-        if (g["displayName"] !== undefined) {
-          body["displayName"] = g["displayName"];
-        }
-        if (g["inlineCertificateIssuanceConfig"] !== undefined) {
-          body["inlineCertificateIssuanceConfig"] =
-            g["inlineCertificateIssuanceConfig"];
-        }
-        if (g["inlineTrustConfig"] !== undefined) {
-          body["inlineTrustConfig"] = g["inlineTrustConfig"];
-        }
-        if (g["mode"] !== undefined) body["mode"] = g["mode"];
-        if (g["name"] !== undefined) body["name"] = g["name"];
-        if (g["workloadIdentityPoolId"] !== undefined) {
-          params["workloadIdentityPoolId"] = String(
-            g["workloadIdentityPoolId"],
-          );
-        }
-        if (g["name"] !== undefined) {
-          params["name"] = buildResourceName(
-            `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
-            String(g["name"]),
-          );
-        }
-        const result = await createResource(
-          baseUrl,
-          INSERT_CONFIG,
-          params,
-          body,
-          GET_CONFIG,
-          (args.waitForReady ?? true)
-            ? {
-              "statusField": "state",
-              "readyValues": ["ACTIVE"],
-              "failedValues": [],
-            }
-            : undefined,
-          {
-            listConfig: LIST_CONFIG,
-            listParams: {
-              "parent": `projects/${projectId}/locations/${
-                String(g["location"] ?? "")
-              }`,
-            },
-            matchField: "displayName",
-            matchValue: String(g["displayName"] ?? ""),
-          },
-          credentials,
-        ) as StateData;
-        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
-          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource(
-          "state",
-          instanceName,
-          result,
-        );
-        return { dataHandles: [handle] };
-      },
-    },
     get: {
       description: "Get a workloadIdentityPools",
       arguments: z.object({
@@ -520,7 +424,7 @@ export const model = {
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         params["name"] = buildResourceName(
-          `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
+          String(g["parent"] ?? ""),
           args.identifier,
         );
         const result = await readResource(
@@ -583,7 +487,7 @@ export const model = {
           params["name"] = existingName;
         } else {
           params["name"] = buildResourceName(
-            `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
+            String(g["parent"] ?? ""),
             existingName ?? g["name"]?.toString() ?? "",
           );
         }
@@ -595,6 +499,7 @@ export const model = {
         if (g["displayName"] !== undefined) {
           body["displayName"] = g["displayName"];
         }
+        if (g["expireTime"] !== undefined) body["expireTime"] = g["expireTime"];
         if (g["inlineCertificateIssuanceConfig"] !== undefined) {
           body["inlineCertificateIssuanceConfig"] =
             g["inlineCertificateIssuanceConfig"];
@@ -602,6 +507,8 @@ export const model = {
         if (g["inlineTrustConfig"] !== undefined) {
           body["inlineTrustConfig"] = g["inlineTrustConfig"];
         }
+        if (g["mode"] !== undefined) body["mode"] = g["mode"];
+        if (g["state"] !== undefined) body["state"] = g["state"];
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {
           params["updateMask"] = updateMaskKeys.join(",");
@@ -634,43 +541,6 @@ export const model = {
           instanceName,
           result,
         );
-        return { dataHandles: [handle] };
-      },
-    },
-    delete: {
-      description: "Delete the workloadIdentityPools",
-      arguments: z.object({
-        identifier: z.string().describe(
-          "The name of the workloadIdentityPools",
-        ),
-      }),
-      execute: async (args: { identifier: string }, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        params["name"] = buildResourceName(
-          `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
-          args.identifier,
-        );
-        const { existed } = await deleteResource(
-          baseUrl,
-          DELETE_CONFIG,
-          params,
-          credentials,
-        );
-        const instanceName = (g.name?.toString() ?? args.identifier).replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
-        const handle = await context.writeResource("state", instanceName, {
-          identifier: args.identifier,
-          existed,
-          status: existed ? "deleted" : "not_found",
-          deletedAt: new Date().toISOString(),
-        });
         return { dataHandles: [handle] };
       },
     },
@@ -712,7 +582,7 @@ export const model = {
             const shortName = existingName ?? g["name"]?.toString();
             if (!shortName) throw new Error("No identifier found");
             params["name"] = buildResourceName(
-              `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
+              String(g["parent"] ?? ""),
               shortName,
             );
           }
@@ -760,9 +630,7 @@ export const model = {
         const credentials = _buildGcpCredentials(g);
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
-        params["parent"] = `projects/${projectId}/locations/${
-          String(g["location"] ?? "")
-        }`;
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
         }
@@ -792,361 +660,6 @@ export const model = {
           dataHandles.push(handle);
         }
         return { dataHandles, result: { count: items.length, nextPageToken } };
-      },
-    },
-    add_attestation_rule: {
-      description: "add attestation rule",
-      arguments: z.object({
-        attestationRule: z.any().optional(),
-      }),
-      execute: async (args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["resource"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        const body: Record<string, unknown> = {};
-        if (args["attestationRule"] !== undefined) {
-          body["attestationRule"] = args["attestationRule"];
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id":
-              "iam.projects.locations.workloadIdentityPools.addAttestationRule",
-            "path": "v1/{+resource}:addAttestationRule",
-            "httpMethod": "POST",
-            "parameterOrder": ["resource"],
-            "parameters": {
-              "resource": { "location": "path", "required": true },
-            },
-          },
-          params,
-          body,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
-    get_iam_policy: {
-      description: "get iam policy",
-      arguments: z.object({
-        options: z.any().optional(),
-      }),
-      execute: async (args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["resource"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        const body: Record<string, unknown> = {};
-        if (args["options"] !== undefined) body["options"] = args["options"];
-        const result = await createResource(
-          baseUrl,
-          {
-            "id": "iam.projects.locations.workloadIdentityPools.getIamPolicy",
-            "path": "v1/{+resource}:getIamPolicy",
-            "httpMethod": "POST",
-            "parameterOrder": ["resource"],
-            "parameters": {
-              "resource": { "location": "path", "required": true },
-            },
-          },
-          params,
-          body,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
-    list_attestation_rules: {
-      description: "list attestation rules",
-      arguments: z.object({
-        filter: z.any().optional(),
-        pageSize: z.any().optional(),
-        pageToken: z.any().optional(),
-      }),
-      execute: async (args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["resource"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        if (args["filter"] !== undefined) {
-          params["filter"] = String(args["filter"]);
-        }
-        if (args["pageSize"] !== undefined) {
-          params["pageSize"] = String(args["pageSize"]);
-        }
-        if (args["pageToken"] !== undefined) {
-          params["pageToken"] = String(args["pageToken"]);
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id":
-              "iam.projects.locations.workloadIdentityPools.listAttestationRules",
-            "path": "v1/{+resource}:listAttestationRules",
-            "httpMethod": "GET",
-            "parameterOrder": ["resource"],
-            "parameters": {
-              "filter": { "location": "query" },
-              "pageSize": { "location": "query" },
-              "pageToken": { "location": "query" },
-              "resource": { "location": "path", "required": true },
-            },
-          },
-          params,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
-    set_attestation_rules: {
-      description: "set attestation rules",
-      arguments: z.object({
-        attestationRules: z.any().optional(),
-      }),
-      execute: async (args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["resource"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        const body: Record<string, unknown> = {};
-        if (args["attestationRules"] !== undefined) {
-          body["attestationRules"] = args["attestationRules"];
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id":
-              "iam.projects.locations.workloadIdentityPools.setAttestationRules",
-            "path": "v1/{+resource}:setAttestationRules",
-            "httpMethod": "POST",
-            "parameterOrder": ["resource"],
-            "parameters": {
-              "resource": { "location": "path", "required": true },
-            },
-          },
-          params,
-          body,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
-    set_iam_policy: {
-      description: "set iam policy",
-      arguments: z.object({
-        policy: z.any().optional(),
-        updateMask: z.any().optional(),
-      }),
-      execute: async (args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["resource"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        const body: Record<string, unknown> = {};
-        if (args["policy"] !== undefined) body["policy"] = args["policy"];
-        if (args["updateMask"] !== undefined) {
-          body["updateMask"] = args["updateMask"];
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id": "iam.projects.locations.workloadIdentityPools.setIamPolicy",
-            "path": "v1/{+resource}:setIamPolicy",
-            "httpMethod": "POST",
-            "parameterOrder": ["resource"],
-            "parameters": {
-              "resource": { "location": "path", "required": true },
-            },
-          },
-          params,
-          body,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
-    test_iam_permissions: {
-      description: "test iam permissions",
-      arguments: z.object({
-        permissions: z.any().optional(),
-      }),
-      execute: async (args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        const content = await context.dataRepository.getContent(
-          context.modelType,
-          context.modelId,
-          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
-            /\.\./g,
-            "_",
-          ).replace(/\0/g, ""),
-        );
-        if (!content) {
-          throw new Error("No existing state found - run create or get first");
-        }
-        const existing = JSON.parse(new TextDecoder().decode(content));
-        params["resource"] = existing["name"]?.toString() ??
-          g["name"]?.toString() ?? "";
-        const body: Record<string, unknown> = {};
-        if (args["permissions"] !== undefined) {
-          body["permissions"] = args["permissions"];
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id":
-              "iam.projects.locations.workloadIdentityPools.testIamPermissions",
-            "path": "v1/{+resource}:testIamPermissions",
-            "httpMethod": "POST",
-            "parameterOrder": ["resource"],
-            "parameters": {
-              "resource": { "location": "path", "required": true },
-            },
-          },
-          params,
-          body,
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
-    undelete: {
-      description: "undelete",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        if (g["name"] !== undefined) {
-          params["name"] = buildResourceName(
-            `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
-            String(g["name"]),
-          );
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id": "iam.projects.locations.workloadIdentityPools.undelete",
-            "path": "v1/{+name}:undelete",
-            "httpMethod": "POST",
-            "parameterOrder": ["name"],
-            "parameters": { "name": { "location": "path", "required": true } },
-          },
-          params,
-          {},
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
       },
     },
   },

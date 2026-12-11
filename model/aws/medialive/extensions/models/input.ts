@@ -91,6 +91,12 @@ const MulticastSourceSchema = z.object({
   Url: z.string().describe(
     "This represents the customer's source URL where multicast stream is pulled from.",
   ),
+  SecondarySourceIp: z.string().describe(
+    "This represents the ip address of the device sending the secondary multicast stream.",
+  ).optional(),
+  SecondaryUrl: z.string().describe(
+    "This represents the customer's secondary source URL where the redundant multicast stream (SMPTE 2022-7) is pulled from.",
+  ).optional(),
 });
 
 const RouterDestinationSettingsSchema = z.object({
@@ -220,6 +226,8 @@ const MediaConnectFlowStateSchema = z.object({
 const MulticastSourceStateSchema = z.object({
   SourceIp: z.string(),
   Url: z.string(),
+  SecondarySourceIp: z.string(),
+  SecondaryUrl: z.string(),
 }).partial();
 
 const RouterDestinationSettingsStateSchema = z.object({
@@ -544,7 +552,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MediaLive Input. Registered at `@swamp/aws/medialive/input`. */
 export const model = {
   type: "@swamp/aws/medialive/input",
-  version: "2026.11.08.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.10.23.1",
@@ -553,6 +561,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -120,6 +120,8 @@ const GlobalArgsSchema = z.object({
       "Specifies whether the user is required to set a new password on next sign-in.",
     ).optional(),
     Password: z.string().describe("The user's password."),
+    MaxSigninSessionDuration: z.number().int().min(3600).max(7776000)
+      .optional(),
   }).describe(
     "Creates a password for the specified IAM user. A password allows an IAM user to access AWS services through the console. You can use the CLI, the AWS API, or the *Users* page in the IAM console to create a password for any IAM user. Use [ChangePassword](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ChangePassword.html) to update your own existing password in the *My Security Credentials* page in the console. For more information about managing passwords, see [Managing passwords](https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_ManagingLogins.html) in the *User Guide*.",
   ).optional(),
@@ -937,6 +939,7 @@ const StateSchema = z.object({
   LoginProfile: z.object({
     PasswordResetRequired: z.boolean(),
     Password: z.string(),
+    MaxSigninSessionDuration: z.number(),
   }).partial().optional(),
   Tags: z.array(TagStateSchema).optional(),
   PermissionsBoundary: z.string().optional(),
@@ -969,6 +972,8 @@ const InputsSchema = z.object({
       "Specifies whether the user is required to set a new password on next sign-in.",
     ).optional(),
     Password: z.string().describe("The user's password.").optional(),
+    MaxSigninSessionDuration: z.number().int().min(3600).max(7776000)
+      .optional(),
   }).describe(
     "Creates a password for the specified IAM user. A password allows an IAM user to access AWS services through the console. You can use the CLI, the AWS API, or the *Users* page in the IAM console to create a password for any IAM user. Use [ChangePassword](https://docs.aws.amazon.com/IAM/latest/APIReference/API_ChangePassword.html) to update your own existing password in the *My Security Credentials* page in the console. For more information about managing passwords, see [Managing passwords](https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_ManagingLogins.html) in the *User Guide*.",
   ).optional(),
@@ -999,7 +1004,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IAM User. Registered at `@swamp/aws/iam/user`. */
 export const model = {
   type: "@swamp/aws/iam/user",
-  version: "2026.11.26.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1083,6 +1088,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.26.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

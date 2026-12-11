@@ -69,39 +69,42 @@ const GlobalArgsSchema = z.object({
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
   HostedRotationLambda: z.object({
+    MasterSecretArn: z.string().describe(
+      "The ARN of the secret that contains superuser credentials, if you use the alternating users rotation strategy. CloudFormation grants the execution role for the Lambda rotation function GetSecretValue permission to the secret in this property.",
+    ).optional(),
+    RotationType: z.string().describe("The type of rotation template to use"),
+    ExcludeCharacters: z.string().describe(
+      "A string of the characters that you don't want in the password.",
+    ).optional(),
+    MasterSecretKmsKeyArn: z.string().describe(
+      "The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the alternating users strategy and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key aws/secretsmanager. CloudFormation grants the execution role for the Lambda rotation function Decrypt, DescribeKey, and GenerateDataKey permission to the key in this property.",
+    ).optional(),
+    SuperuserSecretArn: z.string().describe(
+      "The ARN of the secret that contains superuser credentials, if you use the alternating users rotation strategy. CloudFormation grants the execution role for the Lambda rotation function GetSecretValue permission to the secret in this property.",
+    ).optional(),
+    VpcSubnetIds: z.string().describe(
+      "A comma separated list of VPC subnet IDs of the target database network. The Lambda rotation function is in the same subnet group.",
+    ).optional(),
+    RoleArn: z.string().describe(
+      "The ARN of an IAM role to use as this function's execution role. If a role isn't specified, one is created for you automatically. This parameter cannot be used together with PermissionsBoundaryArn.",
+    ).optional(),
     Runtime: z.string().describe(
       "The python runtime associated with the Lambda function",
     ).optional(),
     KmsKeyArn: z.string().describe(
       "The ARN of the KMS key that Secrets Manager uses to encrypt the secret. If you don't specify this value, then Secrets Manager uses the key aws/secretsmanager. If aws/secretsmanager doesn't yet exist, then Secrets Manager creates it for you automatically the first time it encrypts the secret value.",
     ).optional(),
-    MasterSecretArn: z.string().describe(
-      "The ARN of the secret that contains superuser credentials, if you use the alternating users rotation strategy. CloudFormation grants the execution role for the Lambda rotation function GetSecretValue permission to the secret in this property.",
-    ).optional(),
     RotationLambdaName: z.string().describe(
       "The name of the Lambda rotation function.",
-    ).optional(),
-    RotationType: z.string().describe("The type of rotation template to use"),
-    ExcludeCharacters: z.string().describe(
-      "A string of the characters that you don't want in the password.",
     ).optional(),
     VpcSecurityGroupIds: z.string().describe(
       "A comma-separated list of security group IDs applied to the target database.",
     ).optional(),
-    MasterSecretKmsKeyArn: z.string().describe(
-      "The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the alternating users strategy and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key aws/secretsmanager. CloudFormation grants the execution role for the Lambda rotation function Decrypt, DescribeKey, and GenerateDataKey permission to the key in this property.",
-    ).optional(),
     PermissionsBoundaryArn: z.string().describe(
       "The ARN of an IAM managed policy to use as the permissions boundary for the execution role that CloudFormation creates for the Lambda rotation function.",
     ).optional(),
-    SuperuserSecretArn: z.string().describe(
-      "The ARN of the secret that contains superuser credentials, if you use the alternating users rotation strategy. CloudFormation grants the execution role for the Lambda rotation function GetSecretValue permission to the secret in this property.",
-    ).optional(),
     SuperuserSecretKmsKeyArn: z.string().describe(
       "The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the alternating users strategy and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key aws/secretsmanager. CloudFormation grants the execution role for the Lambda rotation function Decrypt, DescribeKey, and GenerateDataKey permission to the key in this property.",
-    ).optional(),
-    VpcSubnetIds: z.string().describe(
-      "A comma separated list of VPC subnet IDs of the target database network. The Lambda rotation function is in the same subnet group.",
     ).optional(),
   }).describe(
     "Creates a new Lambda rotation function based on one of the Secrets Manager rotation function templates. To use a rotation function that already exists, specify RotationLambdaARN instead.",
@@ -139,18 +142,19 @@ const GlobalArgsSchema = z.object({
 
 const StateSchema = z.object({
   HostedRotationLambda: z.object({
-    Runtime: z.string(),
-    KmsKeyArn: z.string(),
     MasterSecretArn: z.string(),
-    RotationLambdaName: z.string(),
     RotationType: z.string(),
     ExcludeCharacters: z.string(),
-    VpcSecurityGroupIds: z.string(),
     MasterSecretKmsKeyArn: z.string(),
-    PermissionsBoundaryArn: z.string(),
     SuperuserSecretArn: z.string(),
-    SuperuserSecretKmsKeyArn: z.string(),
     VpcSubnetIds: z.string(),
+    RoleArn: z.string(),
+    Runtime: z.string(),
+    KmsKeyArn: z.string(),
+    RotationLambdaName: z.string(),
+    VpcSecurityGroupIds: z.string(),
+    PermissionsBoundaryArn: z.string(),
+    SuperuserSecretKmsKeyArn: z.string(),
   }).partial().optional(),
   SecretId: z.string().optional(),
   ExternalSecretRotationMetadata: z.array(
@@ -176,40 +180,43 @@ const InputsSchema = z.object({
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
   HostedRotationLambda: z.object({
-    Runtime: z.string().describe(
-      "The python runtime associated with the Lambda function",
-    ).optional(),
-    KmsKeyArn: z.string().describe(
-      "The ARN of the KMS key that Secrets Manager uses to encrypt the secret. If you don't specify this value, then Secrets Manager uses the key aws/secretsmanager. If aws/secretsmanager doesn't yet exist, then Secrets Manager creates it for you automatically the first time it encrypts the secret value.",
-    ).optional(),
     MasterSecretArn: z.string().describe(
       "The ARN of the secret that contains superuser credentials, if you use the alternating users rotation strategy. CloudFormation grants the execution role for the Lambda rotation function GetSecretValue permission to the secret in this property.",
-    ).optional(),
-    RotationLambdaName: z.string().describe(
-      "The name of the Lambda rotation function.",
     ).optional(),
     RotationType: z.string().describe("The type of rotation template to use")
       .optional(),
     ExcludeCharacters: z.string().describe(
       "A string of the characters that you don't want in the password.",
     ).optional(),
-    VpcSecurityGroupIds: z.string().describe(
-      "A comma-separated list of security group IDs applied to the target database.",
-    ).optional(),
     MasterSecretKmsKeyArn: z.string().describe(
       "The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the alternating users strategy and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key aws/secretsmanager. CloudFormation grants the execution role for the Lambda rotation function Decrypt, DescribeKey, and GenerateDataKey permission to the key in this property.",
-    ).optional(),
-    PermissionsBoundaryArn: z.string().describe(
-      "The ARN of an IAM managed policy to use as the permissions boundary for the execution role that CloudFormation creates for the Lambda rotation function.",
     ).optional(),
     SuperuserSecretArn: z.string().describe(
       "The ARN of the secret that contains superuser credentials, if you use the alternating users rotation strategy. CloudFormation grants the execution role for the Lambda rotation function GetSecretValue permission to the secret in this property.",
     ).optional(),
-    SuperuserSecretKmsKeyArn: z.string().describe(
-      "The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the alternating users strategy and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key aws/secretsmanager. CloudFormation grants the execution role for the Lambda rotation function Decrypt, DescribeKey, and GenerateDataKey permission to the key in this property.",
-    ).optional(),
     VpcSubnetIds: z.string().describe(
       "A comma separated list of VPC subnet IDs of the target database network. The Lambda rotation function is in the same subnet group.",
+    ).optional(),
+    RoleArn: z.string().describe(
+      "The ARN of an IAM role to use as this function's execution role. If a role isn't specified, one is created for you automatically. This parameter cannot be used together with PermissionsBoundaryArn.",
+    ).optional(),
+    Runtime: z.string().describe(
+      "The python runtime associated with the Lambda function",
+    ).optional(),
+    KmsKeyArn: z.string().describe(
+      "The ARN of the KMS key that Secrets Manager uses to encrypt the secret. If you don't specify this value, then Secrets Manager uses the key aws/secretsmanager. If aws/secretsmanager doesn't yet exist, then Secrets Manager creates it for you automatically the first time it encrypts the secret value.",
+    ).optional(),
+    RotationLambdaName: z.string().describe(
+      "The name of the Lambda rotation function.",
+    ).optional(),
+    VpcSecurityGroupIds: z.string().describe(
+      "A comma-separated list of security group IDs applied to the target database.",
+    ).optional(),
+    PermissionsBoundaryArn: z.string().describe(
+      "The ARN of an IAM managed policy to use as the permissions boundary for the execution role that CloudFormation creates for the Lambda rotation function.",
+    ).optional(),
+    SuperuserSecretKmsKeyArn: z.string().describe(
+      "The ARN of the KMS key that Secrets Manager used to encrypt the superuser secret, if you use the alternating users strategy and the superuser secret is encrypted with a customer managed key. You don't need to specify this property if the superuser secret is encrypted using the key aws/secretsmanager. CloudFormation grants the execution role for the Lambda rotation function Decrypt, DescribeKey, and GenerateDataKey permission to the key in this property.",
     ).optional(),
   }).describe(
     "Creates a new Lambda rotation function based on one of the Secrets Manager rotation function templates. To use a rotation function that already exists, specify RotationLambdaARN instead.",
@@ -264,7 +271,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SecretsManager RotationSchedule. Registered at `@swamp/aws/secretsmanager/rotation-schedule`. */
 export const model = {
   type: "@swamp/aws/secretsmanager/rotation-schedule",
-  version: "2026.12.09.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -338,6 +345,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

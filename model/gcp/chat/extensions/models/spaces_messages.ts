@@ -680,6 +680,19 @@ const GlobalArgsSchema = z.object({
     })).describe(
       "Optional. A list of sources to be displayed under the message as footer links. These are not referenced inline. For inline references, use `citations`.",
     ).optional(),
+    steps: z.object({
+      steps: z.array(z.object({
+        description: z.string().describe(
+          "Optional. Plain-text description of the step.",
+        ).optional(),
+        title: z.string().describe("Required. Plain-text title of the step.")
+          .optional(),
+      })).describe(
+        "Required. The list of steps. A message can contain up to 1,000 steps. The combined length of the `title` and `description` of all steps can't exceed 16,000 characters. If the steps exceed this limit, Chat keeps only the most recent steps that fit within the limit and drops the older steps.",
+      ).optional(),
+    }).describe(
+      "Optional. A component that displays the steps taken by a Chat app to generate the message.",
+    ).optional(),
   }).describe(
     "Optional. Additional message components, including inline `citations` (where each citation is associated with a specific portion of the message text) and `cited_sources` (which are general references used to generate the response and are not directly linked to specific segments of the text). On input, provide `elements` when creating or updating a message. On output, both `citations` and `cited_sources` are populated when reading a message that contains them. Callers can read structured citation metadata from `elements`, while `formatted_text` also includes inline citation tags or source links depending on `markup_syntax`. These differ from `annotations`, which are output-only and offer supplementary information tied to message fragments or the entire message text.",
   ).optional(),
@@ -1184,6 +1197,14 @@ const StateSchema = z.object({
         uri: z.string(),
       }).partial(),
     ),
+    steps: z.object({
+      steps: z.array(
+        z.object({
+          description: z.string(),
+          title: z.string(),
+        }).partial(),
+      ),
+    }).partial(),
   }).partial().optional(),
   emojiReactionSummaries: z.array(
     z.object({
@@ -1862,6 +1883,19 @@ const InputsSchema = z.object({
     })).describe(
       "Optional. A list of sources to be displayed under the message as footer links. These are not referenced inline. For inline references, use `citations`.",
     ).optional(),
+    steps: z.object({
+      steps: z.array(z.object({
+        description: z.string().describe(
+          "Optional. Plain-text description of the step.",
+        ).optional(),
+        title: z.string().describe("Required. Plain-text title of the step.")
+          .optional(),
+      })).describe(
+        "Required. The list of steps. A message can contain up to 1,000 steps. The combined length of the `title` and `description` of all steps can't exceed 16,000 characters. If the steps exceed this limit, Chat keeps only the most recent steps that fit within the limit and drops the older steps.",
+      ).optional(),
+    }).describe(
+      "Optional. A component that displays the steps taken by a Chat app to generate the message.",
+    ).optional(),
   }).describe(
     "Optional. Additional message components, including inline `citations` (where each citation is associated with a specific portion of the message text) and `cited_sources` (which are general references used to generate the response and are not directly linked to specific segments of the text). On input, provide `elements` when creating or updating a message. On output, both `citations` and `cited_sources` are populated when reading a message that contains them. Callers can read structured citation metadata from `elements`, while `formatted_text` also includes inline citation tags or source links depending on `markup_syntax`. These differ from `annotations`, which are output-only and offer supplementary information tied to message fragments or the entire message text.",
   ).optional(),
@@ -2091,7 +2125,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Chat Spaces.Messages. Registered at `@swamp/gcp/chat/spaces-messages`. */
 export const model = {
   type: "@swamp/gcp/chat/spaces-messages",
-  version: "2026.12.06.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2352,6 +2386,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

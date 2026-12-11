@@ -328,6 +328,7 @@ const StateSchema = z.object({
           elements: z.object({
             citations: z.unknown(),
             citedSources: z.unknown(),
+            steps: z.unknown(),
           }).partial(),
           emojiReactionSummaries: z.array(z.unknown()),
           fallbackText: z.string(),
@@ -429,6 +430,7 @@ const StateSchema = z.object({
           elements: z.object({
             citations: z.unknown(),
             citedSources: z.unknown(),
+            steps: z.unknown(),
           }).partial(),
           emojiReactionSummaries: z.array(z.unknown()),
           fallbackText: z.string(),
@@ -530,6 +532,7 @@ const StateSchema = z.object({
           elements: z.object({
             citations: z.unknown(),
             citedSources: z.unknown(),
+            steps: z.unknown(),
           }).partial(),
           emojiReactionSummaries: z.array(z.unknown()),
           fallbackText: z.string(),
@@ -744,6 +747,9 @@ const StateSchema = z.object({
             uri: z.unknown(),
           }).partial(),
         ),
+        steps: z.object({
+          steps: z.array(z.unknown()),
+        }).partial(),
       }).partial(),
       emojiReactionSummaries: z.array(
         z.object({
@@ -1039,6 +1045,9 @@ const StateSchema = z.object({
             uri: z.unknown(),
           }).partial(),
         ),
+        steps: z.object({
+          steps: z.array(z.unknown()),
+        }).partial(),
       }).partial(),
       emojiReactionSummaries: z.array(
         z.object({
@@ -1334,6 +1343,9 @@ const StateSchema = z.object({
             uri: z.unknown(),
           }).partial(),
         ),
+        steps: z.object({
+          steps: z.array(z.unknown()),
+        }).partial(),
       }).partial(),
       emojiReactionSummaries: z.array(
         z.object({
@@ -1776,7 +1788,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Chat Spaces.SpaceEvents. Registered at `@swamp/gcp/chat/spaces-spaceevents`. */
 export const model = {
   type: "@swamp/gcp/chat/spaces-spaceevents",
-  version: "2026.12.06.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -1985,6 +1997,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

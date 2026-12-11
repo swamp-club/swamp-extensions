@@ -55,6 +55,7 @@ const HostInfoForCreateSchema = z.object({
     "i7i.metal-48xl",
     "r7i.metal-24xl",
     "r7i.metal-48xl",
+    "i7ie.metal-24xl",
   ]),
   PlacementGroupId: z.string().min(1).max(25).regex(
     new RegExp("^pg-[a-f0-9]{8}([a-f0-9]{9})?$"),
@@ -335,7 +336,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for EVS Environment. Registered at `@swamp/aws/evs/environment`. */
 export const model = {
   type: "@swamp/aws/evs/environment",
-  version: "2026.11.12.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -424,6 +425,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

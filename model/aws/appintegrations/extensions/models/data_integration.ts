@@ -68,7 +68,7 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  Description: z.string().min(1).max(1000).describe(
+  Description: z.string().min(0).max(1000).describe(
     "The data integration description.",
   ).optional(),
   Name: z.string().min(1).max(255).regex(new RegExp("^[a-zA-Z0-9/\\._\\-]+$"))
@@ -145,7 +145,7 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  Description: z.string().min(1).max(1000).describe(
+  Description: z.string().min(0).max(1000).describe(
     "The data integration description.",
   ).optional(),
   Name: z.string().min(1).max(255).regex(new RegExp("^[a-zA-Z0-9/\\._\\-]+$"))
@@ -214,7 +214,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for AppIntegrations DataIntegration. Registered at `@swamp/aws/appintegrations/data-integration`. */
 export const model = {
   type: "@swamp/aws/appintegrations/data-integration",
-  version: "2026.11.08.2",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -283,6 +283,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

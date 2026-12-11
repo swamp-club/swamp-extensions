@@ -63,6 +63,9 @@ const GlobalArgsSchema = z.object({
   }).optional(),
   ProjectIdentifier: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
     .optional(),
+  UserCreatedDesignationId: z.string().regex(
+    new RegExp("^[a-zA-Z0-9_-]{1,36}$"),
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -75,6 +78,7 @@ const StateSchema = z.object({
   MemberIdentifier: z.string(),
   MemberIdentifierType: z.string(),
   ProjectIdentifier: z.string(),
+  UserCreatedDesignationId: z.string().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -94,6 +98,9 @@ const InputsSchema = z.object({
   }).optional(),
   ProjectIdentifier: z.string().regex(new RegExp("^[a-zA-Z0-9_-]{1,36}$"))
     .optional(),
+  UserCreatedDesignationId: z.string().regex(
+    new RegExp("^[a-zA-Z0-9_-]{1,36}$"),
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -115,7 +122,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DataZone ProjectMembership. Registered at `@swamp/aws/datazone/project-membership`. */
 export const model = {
   type: "@swamp/aws/datazone/project-membership",
-  version: "2026.11.08.2",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -190,6 +197,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: UserCreatedDesignationId",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

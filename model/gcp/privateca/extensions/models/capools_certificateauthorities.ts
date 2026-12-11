@@ -407,6 +407,14 @@ const GlobalArgsSchema = z.object({
     cloudKmsKeyVersion: z.string().describe(
       "The resource name for an existing Cloud KMS CryptoKeyVersion in the format `projects/*/locations/*/keyRings/*/cryptoKeys/*/cryptoKeyVersions/*`. This option enables full flexibility in the key's capabilities and properties.",
     ).optional(),
+    protectionLevel: z.enum([
+      "PROTECTION_LEVEL_UNSPECIFIED",
+      "SOFTWARE",
+      "HSM",
+      "EXTERNAL",
+      "EXTERNAL_VPC",
+    ]).describe("Output only. The protection level of the CA's KMS key.")
+      .optional(),
   }).describe(
     "Required. Immutable. Used when issuing certificates for this CertificateAuthority. If this CertificateAuthority is a self-signed CertificateAuthority, this key is also used to sign the self-signed CA certificate. Otherwise, it is used to sign a CSR.",
   ).optional(),
@@ -665,6 +673,7 @@ const StateSchema = z.object({
   keySpec: z.object({
     algorithm: z.string(),
     cloudKmsKeyVersion: z.string(),
+    protectionLevel: z.string(),
   }).partial().optional(),
   labels: z.record(z.string(), z.unknown()).optional(),
   lifetime: z.string().optional(),
@@ -926,6 +935,14 @@ const InputsSchema = z.object({
     cloudKmsKeyVersion: z.string().describe(
       "The resource name for an existing Cloud KMS CryptoKeyVersion in the format `projects/*/locations/*/keyRings/*/cryptoKeys/*/cryptoKeyVersions/*`. This option enables full flexibility in the key's capabilities and properties.",
     ).optional(),
+    protectionLevel: z.enum([
+      "PROTECTION_LEVEL_UNSPECIFIED",
+      "SOFTWARE",
+      "HSM",
+      "EXTERNAL",
+      "EXTERNAL_VPC",
+    ]).describe("Output only. The protection level of the CA's KMS key.")
+      .optional(),
   }).describe(
     "Required. Immutable. Used when issuing certificates for this CertificateAuthority. If this CertificateAuthority is a self-signed CertificateAuthority, this key is also used to sign the self-signed CA certificate. Otherwise, it is used to sign a CSR.",
   ).optional(),
@@ -1005,7 +1022,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Certificate Authority CaPools.CertificateAuthorities. Registered at `@swamp/gcp/privateca/capools-certificateauthorities`. */
 export const model = {
   type: "@swamp/gcp/privateca/capools-certificateauthorities",
-  version: "2026.11.13.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1162,6 +1179,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
