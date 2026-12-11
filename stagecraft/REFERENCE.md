@@ -15,6 +15,7 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - [Example factory definitions](#example-factory-definitions)
 - [Saved scenarios](#saved-scenarios)
 - [Running it](#running-it)
+- [Moving work items onto an edited definition](#moving-work-items-onto-an-edited-definition)
 - [The studio](#the-studio)
 - [Summary and metrics](#summary-and-metrics)
 - [Built-in tracker](#built-in-tracker)
@@ -31,7 +32,8 @@ it works this way is in [DESIGN.md](DESIGN.md).
 
 - **factory**: a model of type `@swamp/stagecraft/factory`, created once and
   named, for example `team`. You run `validate` on it, start work items on it,
-  and ask it with `waiting` which of them wait on a person.
+  ask it with `waiting` which of them wait on a person, and with `stale_pins`
+  which of them are pinned to an older definition than its current one.
 - **factory definition**: the YAML document of a factory's stages, work,
   transitions and gates. It lives in the factory's own model definition,
   `models/@swamp/stagecraft/factory/<factory>.yaml`, under
@@ -577,8 +579,9 @@ gates that already exist:
 - **One build, several work items:** record the same image, and later the same
   deploy result, on each work item the build carries, with one approval each.
 - **Work items already waiting:** an edit reaches new work items only. One
-  pinned to the old definition reaches the new gate through `reset` with
-  `repin=true`, which starts it over.
+  pinned to the old definition reaches the new gate through `repin`, where it
+  stands, on a person's word
+  ([Moving work items onto an edited definition](#moving-work-items-onto-an-edited-definition)).
 
 ## Saved scenarios
 
@@ -690,7 +693,7 @@ prints one ready-to-send prompt per subagent instead of the rendered prompt,
 with result files under `resultDir` (a new temporary directory when omitted).
 Writes are `record_artifact`, `record_evidence`, `dispatch`, `record_usage`,
 `record_outcome`, `record_checkpoint`, `approve`, `decline`, `grant_override`,
-`advance`, `reset`, `retarget`, `rebind`, `hold` and `release`. Pass `--literal-inputs` on every write that
+`advance`, `reset`, `repin`, `retarget`, `rebind`, `hold` and `release`. Pass `--literal-inputs` on every write that
 carries text (a payload, note, reason or title): without it swamp evaluates a
 `${{ }}` in the text. A payload swamp did not store as received (it redacted a
 secret a vault expression resolved to) is refused and not recorded; its stored
@@ -701,9 +704,9 @@ text from being evaluated. Only evidence declared `recordedBy: person` takes
 `onBehalfOf`; any other product write naming a person is refused. `onBehalfOf`
 is stored trimmed and lowercased, and the summary reads entries written before
 the same way, so `Sam` and `sam` are one person. A person's decision written
-without it (`approve`, `decline`, `grant_override`, `reset`, `retarget`,
-`rebind`, `hold`, `release`, a manual or global `advance`, or evidence recorded
-by a person)
+without it (`approve`, `decline`, `grant_override`, `reset`, `repin`,
+`retarget`, `rebind`, `hold`, `release`, a manual or global `advance`, or
+evidence recorded by a person)
 succeeds, and its output adds `no onBehalfOf: the journal names only <caller>`.
 A decline's reason in `status` and `stage`, the studio's journal and tracker
 notices name the person first, with the caller's principal as `via` (see
@@ -1031,6 +1034,114 @@ only the factory's `waiting` record (five versions are kept). It is a read, so
 it takes no lock: work items are written as usual while it runs. It works
 against a remote serve too, with `--server <url>`, reading the serve's work
 items with your login and writing the record there.
+
+## Moving work items onto an edited definition
+
+A work item pins its factory's definition when it starts, so an edit to the
+factory (a gate, a cap, an exit, a prompt, an included file) reaches new work
+items only. `repin` moves one work item onto the factory's current definition
+where it stands: same era, stage and cycle, with every product, approval,
+dispatch and override it recorded kept. The new definition's gates, caps and
+exits apply from the next write. `reset` with `repin=true` is still the way to
+start a work item over on the new definition.
+
+Run it on a person's word, with `onBehalfOf`, and look first with
+`dryRun=true`, which writes nothing to the work item:
+
+```bash
+swamp behavior run team-1 repin --input dryRun=true \
+  --input expectedStage=review --input expectedCycle=2 \
+  --input expectedEra=<era> --json
+```
+
+```
+dry run: repin would move stage 'review' cycle 2 from definition sha256:3f1c9a0b2e44 to sha256:9d02be71c5aa
+  review: exit 'rework' changed: gates changed
+  exits that open: rework
+  approvals that still count: ship-approval
+```
+
+The preview names the stages added and removed; on the current stage, each
+cap, the work mode or work, each exit (added, removed, its target, manual or
+gates changed), the declared products and onEnter that differ; the exits that
+open or close with the change, and the exits only a person can open before and
+after, when those differ; the approvals given in this stage entry that a gate
+of the same id still reads, and those no gate reads any more; products recorded
+here that the stage no longer declares (kept, read by no gate); and any cap the
+entry already meets under the new definition, so its next dispatch or entry
+needs an override. Without `dryRun` the same lines print, then the repin, then the
+status under the new definition.
+
+`repin` refuses, and writes nothing, when:
+
+- the work item has finished (`reset` with `repin=true` takes it up again);
+- the current stage is not in the new definition (the refusal names the stages
+  it has), or is terminal there;
+- a dispatch of the current stage entry is still open: record its products, or
+  close it with `record_outcome`, then repin;
+- a product recorded in the current stage entry fails the new definition's
+  schema (each is named, with its errors). Products from earlier stages are not
+  checked: they cannot be recorded again where the work item stands.
+
+A held work item ([hold](#holding-a-work-item)) is repinned like any other, and
+stays held: a repin moves nothing, as a hold moves nothing, so it is not one of
+the writes a hold refuses. The preview names the hold, and `stale_pins` marks
+the item `held by <person>; a repin keeps the hold`. Release it as before for
+the work item to move on under the new rules.
+
+A dry run that would be refused prints its preview and fails the same way. On
+the definition it already follows, it says so and writes nothing; so it does
+when the pinned copy, upgraded to the current definition format, is the
+factory's definition, since a format change alone changes no rule.
+
+A repin writes the new pinned copy first and commits the run record last, under
+the new definition, so an interrupted repin leaves an unused copy, never a
+mismatch, and the exits a person holds are noted again under the new gates. Its
+journal event, `repinned`, records the copy it left (`from`: digest and pinned
+version) and the one it adopted (`to`), with who ran it and for whom. The
+summary and the studio's journal show it, and the work item's ticket gets one
+comment saying it now follows the current definition. The stage is not entered
+again: no onEnter runs, and the next publish sets the ticket status the new
+definition maps the stage to. Events still unpublished at the repin are worded
+from the new definition when they publish, as after a repinning `reset`.
+Included files' texts move with the definition, read as a repinning `reset`
+reads them (on a worker, `snapshotVersion` or the serve's refresh: see
+[Included files on workers](#included-files-on-workers)). Every runtime that
+reads the work item (a worker, the studio, a serve) must run a stagecraft that
+knows the `repinned` event, this release or later, before a repin.
+
+`status` (not a write's status after it) says when the factory's current
+definition differs from the pinned one, where the repository can be read: `the factory's definition has changed
+since this work item pinned it (now <digest>): repin adopts it where the item
+stands, on a person's word; dryRun=true first shows what changes`.
+
+### Many work items at once
+
+The factory's `stale_pins` read lists every active work item pinned to an
+older definition than its current one, where each stands, and whether `repin`
+would refuse it, from the run record alone (it opens no product payload). It
+writes the list as the factory's `stale-pins` record:
+
+```bash
+swamp behavior run team stale_pins --json
+```
+
+The shipped `@swamp/stagecraft/repin` workflow repins each work item that list
+says would move, one at a time, then runs `stale_pins` again, so the record
+names what is left and why. A work item `repin` itself refuses (a product the
+new schemas refuse) fails its step without stopping the rest. `onBehalfOf` is
+required; `dryRun=true` prints each preview and moves none, and an item that
+would be refused fails its step there too:
+
+```bash
+swamp workflow run @swamp/stagecraft/repin --input factory=team \
+  --input onBehalfOf=sam --input dryRun=true --json
+swamp workflow run @swamp/stagecraft/repin --input factory=team \
+  --input onBehalfOf=sam --json
+```
+
+`stale_pins` is a read: it takes no lock, runs no work-item method, and writes
+only the factory's `stale-pins` record (five versions are kept).
 
 ## The studio
 
@@ -1621,8 +1732,8 @@ holds, for the definition as written then (its digest), each included file's
 path, digest and text. The record is written only when the files or the
 definition differ from the latest one, by the factory's `validate`, its
 `snapshot` method (the shipped `@swamp/stagecraft/snapshot` workflow runs it)
-and every `start` or repinning `reset` in the repository. A worker's `start`
-(and a repinning `reset`):
+and every `start`, `repin` or repinning `reset` in the repository. A worker's
+`start` (and a `repin` or repinning `reset`):
 
 - with `snapshotVersion` (an integer input), pins that snapshot, verified, when
   it is the factory's latest and was taken for its current definition; an older

@@ -187,6 +187,18 @@ Deno.test("ticket view: each event a person needs gets a comment", () => {
     `**${KEY}** was reset: era \`era-1\` ended, and era \`era-2\` starts at ` +
       "**write**, on a newly pinned definition.",
   );
+  assertEquals(
+    commentFor(KEY, {
+      ...BASE,
+      stage: "review",
+      type: "repinned",
+      from: { digest: "sha256:x", version: 1 },
+      to: { digest: "sha256:y", version: 2 },
+    }, doc),
+    `**${KEY}**: user:alice moved it onto the factory's current definition ` +
+      "where it stands, at **review** (cycle 1); its gates and caps apply " +
+      "from here on.",
+  );
 });
 
 Deno.test("ticket view: entering a terminal stage is finishing, whichever it is", () => {

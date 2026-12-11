@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/stagecraft"
-version: "2026.12.10.3"
+version: "2026.12.10.4"
 license: "AGPL-3.0-or-later"
 description: |
   stagecraft builds factories. A factory describes your process as a set of
@@ -67,6 +67,9 @@ description: |
   `@swamp/stagecraft/adopt`), leaving the old ticket a note naming the new one.
   `@swamp/stagecraft/run-on-enter` runs a finished work item's onEnter call at
   top level, where the write that finished it could not.
+  `@swamp/stagecraft/repin` moves every work item of a factory pinned to an
+  older definition onto its current one, where each stands, on a person's word
+  (`dryRun=true` shows what each would change first).
 
   ## Your own tracker
 
@@ -107,6 +110,7 @@ workflows:
   - snapshot.yaml
   - start_from_ticket.yaml
   - run_on_enter.yaml
+  - repin.yaml
 
 additionalFiles:
   - LICENSE.txt

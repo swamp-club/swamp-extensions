@@ -652,6 +652,106 @@ export function rebindWorkflowText(): string {
   return HEADER + stringify(rebindWorkflow(), { lineWidth: 0 });
 }
 
+/** The repin workflow (swamp-club #5530): list the factory's work items on
+ * an older definition, repin each that would not be refused, one at a time,
+ * then list what is left. A refusal repin finds only on the run (a product
+ * the new schemas refuse) does not stop the rest. */
+export const REPIN_FILE = "repin.yaml";
+
+export function repinWorkflow(): Record<string, unknown> {
+  const record = `data.latest(inputs.factory, "stale-pins").attributes`;
+  const list = (name: string, description: string) => ({
+    name,
+    description,
+    steps: [{
+      name: "stale-pins",
+      task: {
+        type: "model_method",
+        modelIdOrName: "${{ inputs.factory }}",
+        methodName: "stale_pins",
+        inputs: {},
+      },
+    }],
+  });
+  return {
+    id: "0b7f4a52-6c1e-4f43-9a3d-5530a1e2f9c4",
+    name: "@swamp/stagecraft/repin",
+    description:
+      "Move every active work item of a factory that is pinned to an older " +
+      "definition onto its current one, where each stands (repin), on a " +
+      "person's word; dryRun=true shows what each would change and writes " +
+      "nothing. Items repin refuses are listed, not moved, and do not stop " +
+      "the rest.",
+    version: 1,
+    inputs: {
+      properties: {
+        factory: {
+          type: "string",
+          description: "The factory whose work items move",
+        },
+        onBehalfOf: {
+          type: "string",
+          description: "The person whose word moves them; recorded beside " +
+            "the platform principal, unverified",
+        },
+        dryRun: {
+          type: "string",
+          enum: ["true", "false"],
+          description: "true: show what each repin would change, and write " +
+            "nothing to the work items",
+          default: "false",
+        },
+      },
+      required: ["factory", "onBehalfOf"],
+    },
+    jobs: [
+      list(
+        "list",
+        "List the factory's work items on an older definition, and which " +
+          "repin would refuse",
+      ),
+      {
+        name: "repin",
+        description:
+          "Repin each work item that would not be refused, one at a time; " +
+          "one that is refused does not stop the rest",
+        dependsOn: [{ job: "list", condition: { type: "succeeded" } }],
+        steps: [{
+          name: "repin-${{ self.key }}",
+          forEach: { item: "key", in: `\${{ ${record}.repinnable }}` },
+          concurrency: 1,
+          allowFailure: true,
+          task: {
+            type: "model_method",
+            modelIdOrName: "${{ self.key }}",
+            methodName: "repin",
+            inputs: {
+              dryRun: "${{ inputs.dryRun }}",
+              expectedStage: `\${{ ${record}.byKey[self.key].stage }}`,
+              expectedCycle: `\${{ ${record}.byKey[self.key].cycle }}`,
+              expectedEra: `\${{ ${record}.byKey[self.key].era }}`,
+              onBehalfOf: "${{ inputs.onBehalfOf }}",
+            },
+          },
+        }],
+      },
+      {
+        ...list(
+          "remaining",
+          "List the work items still on an older definition, each with why " +
+            "repin refuses it",
+        ),
+        dependsOn: [{ job: "repin", condition: { type: "completed" } }],
+      },
+    ],
+  };
+}
+
+/** The repin workflow file's text. */
+export function repinWorkflowText(): string {
+  return HEADER + stringify(repinWorkflow(), { lineWidth: 0 });
+}
+
 /** The snapshot workflow (DESIGN.md, "Included files"): run the factory's
  * snapshot method where the repository is. A step with no placement runs on
  * the serve, so a work item started on an enrolled worker can read the
@@ -850,5 +950,9 @@ if (import.meta.main) {
   await Deno.writeTextFile(
     new URL(RUN_ON_ENTER_FILE, WORKFLOWS_DIR),
     runOnEnterWorkflowText(),
+  );
+  await Deno.writeTextFile(
+    new URL(REPIN_FILE, WORKFLOWS_DIR),
+    repinWorkflowText(),
   );
 }

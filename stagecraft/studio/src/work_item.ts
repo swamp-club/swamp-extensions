@@ -506,8 +506,8 @@ export function runAsScenario(
         rebinds++;
         break;
       default:
-        // started, reset, usage, outcome, checkpoint, awaiting, on_enter,
-        // held and released: the scenario's own start, records of
+        // started, reset, repinned, usage, outcome, checkpoint, awaiting,
+        // on_enter, held and released: the scenario's own start, records of
         // dispatches and onEnter calls it leaves out, derived from other
         // events, or a person's hold, which a scenario does not play.
         break;

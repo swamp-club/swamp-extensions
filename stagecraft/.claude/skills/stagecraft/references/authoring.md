@@ -440,11 +440,11 @@ fields" tables; the studio's Inspect panel shows the same descriptions.
    stage, field and path of one it cannot use: missing, empty, not UTF-8 text,
    over 256 KB, outside the repository (a `..` segment, an absolute path, a
    symlink out) or under `.git` or `.swamp`. A work item pins the text when it
-   starts, so editing a file reaches new work items only, or one reset with
-   `repin=true`, as editing the YAML does. A work item started on an enrolled
-   worker cannot read the repository: it reads the texts from the factory's
-   snapshot, which `validate` takes, so run `validate` after editing a file
-   ([driving.md](driving.md#included-files-on-workers)).
+   starts, so editing a file reaches new work items only, or one moved by
+   `repin` (or a reset with `repin=true`), as editing the YAML does. A work item
+   started on an enrolled worker cannot read the repository: it reads the texts
+   from the factory's snapshot, which `validate` takes, so run `validate` after
+   editing a file ([driving.md](driving.md#included-files-on-workers)).
 10. **Cleanup when work ends goes in a terminal stage's `onEnter`.** When the
     person wants something done whenever a work item ends (release the tickets
     it blocks, tell someone, close a branch), give each terminal stage that
@@ -516,17 +516,16 @@ that contains every one of those merges. The fix goes in the factory definition;
 
 One build carried by several work items is recorded on each of them, with one
 approval each. Work items already waiting at the stage keep the definition they
-pinned (see below): they reach the edited gate only through a reset with
-`repin=true`, on the person's word.
+pinned (see below): they reach the edited gate through `repin`, where they
+stand, on the person's word.
 
 ## Change an existing factory
 
 Work items already running are not affected by an edit. Each work item pinned a
 copy of the definition when it started, with the text of every file it includes,
-and works on that copy to the end. No method changes a running item's copy in
-place. Editing an included file is an edit like any other: it reaches new work
-items, and `status` on a running one says the file has changed since it pinned
-it.
+and works on that copy until a person moves it. Editing an included file is an
+edit like any other: it reaches new work items, and `status` on a running one
+says the file has changed since it pinned it.
 
 Never change `schemaVersion` by hand. A definition at an older version is
 upgraded by stagecraft itself when it is read, and `validate` writes the upgrade
@@ -538,12 +537,14 @@ into the factory's file; a newer one needs a newer @swamp/stagecraft
    scenarios for what changed, and go through State 3 and State 4 again. New
    work items start on the edited definition.
 2. **Move a running work item** to the edited definition only on the person's
-   word. `reset` with `repin=true` does it, and starts the item over at the
-   initial stage ([driving.md](driving.md#ways-back-so-nothing-wedges)).
+   word. `repin` does it where the item stands, after its `dryRun=true` preview;
+   `reset` with `repin=true` starts the item over at the initial stage
+   ([driving.md](driving.md#when-the-factory-definition-changes)).
 3. **Use a new name** (a new factory with its own definition, made through State
    2 to State 5) instead, when either is true:
-   - a running work item that may later be moved by a reset with `repin=true`
-     could not reach done on the new definition;
+   - a running work item that may later be moved by `repin` or a reset with
+     `repin=true` could not reach done on the new definition (a repin refuses an
+     item whose stage the new definition removed);
    - a stage, product or schema is renamed or removed that a tracker, a saved
      scenario or another tool depends on.
 

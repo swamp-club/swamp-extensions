@@ -135,6 +135,10 @@ export function commentFor(
         (event.repinned === undefined
           ? "."
           : ", on a newly pinned definition.");
+    case "repinned":
+      return `${item}: ${noticeActor(event.actor)} moved it onto the ` +
+        `factory's current definition where it stands, at **${event.stage}** ` +
+        `(cycle ${event.cycle}); its gates and caps apply from here on.`;
     case "outcome": {
       // A dispatch that did not succeed is news on the ticket; the reason
       // is free text, so it is left out.

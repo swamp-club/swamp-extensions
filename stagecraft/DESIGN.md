@@ -1277,7 +1277,7 @@ in `_lib/engine/run_store.ts`.
   reads the factory's definition and **pins a copy** of it with its digest.
   Every later method uses that copy, so editing the factory never changes a
   running work item. `reset` keeps the pinned copy unless `repin=true` adopts
-  the factory's current definition.
+  the factory's current definition; `repin` adopts it where the item stands.
 
 A third type, the **studio**, only reads: see "The studio server".
 
@@ -1288,6 +1288,33 @@ same payloads-first rule as products, so an interrupted repin leaves an unused
 copy, never a mismatch. Pinned copies are kept by age for ten years, not by
 count: they are small and rarely written, and retention must never collect the
 one a run reads.
+
+**Repin moves a running item in place (swamp-club #5530).** Pinning is
+deliberate: a work item's gates, caps and exits never change under it unseen.
+But on a long-running factory a rule change otherwise reaches items in flight
+only by starting each over, so `repin` adopts the factory's current definition
+at the item's stage and cycle, in the same era, keeping every entry count,
+product, approval, dispatch and override as recorded. Caps are computed when
+read, so an item already past a new, lower cap needs an override for its next
+dispatch or entry, as any other would. Approvals given in the stage entry still
+count for a gate of the same id: a person approved those products, and the new
+gate still counts approvers and checks the products are unchanged. It refuses
+what cannot be adopted safely where the item stands: a stage the new definition
+lacks or makes terminal, a finished item, an open dispatch (its work was sent
+under the old stage), and a product of the stage entry the new schema refuses;
+products of earlier stages are not checked, since they cannot be recorded again
+there. What keeps it visible: a person asks for it (`onBehalfOf`, the
+no-person line otherwise, and the skill's rule to show the `dryRun` preview
+first), the preview names every difference that matters where the item stands,
+the `repinned` journal event records both copies, the summary, the studio's
+journal and the ticket show it, and `status` and the Board say when an item's
+pin is stale. It does not enter the stage again, so no onEnter runs. A held
+work item (#5564) may be repinned and stays held: a hold refuses the writes
+that move a work item on (dispatch, advance, reset), and a repin moves nothing,
+like the gate decisions and overrides a hold lets through. Many items
+at once go through the factory's `stale_pins` read and the
+`@swamp/stagecraft/repin` workflow, one repin per item, so each keeps its own
+expectation, lock and journal entry, and one refusal never stops the rest.
 
 **The factory's schema is the definition's.** The factory type's
 `globalArguments` schema is `{ definition, tracker, scenarios }`, with
@@ -2895,8 +2922,8 @@ status alone.
 worded as entering or finishing, which entries an event becomes, and each
 segment's status key all come from the factory definition the run pins when
 `publish` runs, not the one pinned when the event happened. After a `reset` with
-`repin=true`, an event not yet published from before the reset is worded from
-the newer definition. The journal cannot say otherwise: the `started` event
+`repin=true`, or a `repin`, an event not yet published from before it is worded
+from the newer definition. The journal cannot say otherwise: the `started` event
 records no digest, and a reset records only the copy it adopts. The window is
 only the events still unpublished at the repin, so it is left as is.
 

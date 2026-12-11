@@ -95,12 +95,18 @@ import {
   recordOutcome,
   recordUsage,
   release,
+  repin,
   reset,
   retarget,
   wouldRefuseAtCap,
 } from "./run_ops.ts";
 import { computeMetrics } from "./metrics.ts";
 import { buildSummary } from "./summary.ts";
+import {
+  currentProductProblems,
+  previewLines,
+  repinPreview,
+} from "./repin_preview.ts";
 import { currentCycle, type RunRecord } from "./run_record.ts";
 import {
   coverageText,
@@ -850,7 +856,7 @@ function includeLines(status: IncludeStatus | null): string[] {
           ? "has changed since this work item pinned it"
           : `can no longer be read (${change.problem})`) +
         ` (${change.at.join(", ")}): this work item keeps its pinned text; ` +
-        "reset with repin=true to take the file",
+        "repin takes the file where the item stands",
     );
   }
   return lines;
@@ -875,8 +881,7 @@ export function includesLine(
     (origin.verified
       ? ")"
       : `; unverified: ${origin.reason}. The files may have changed since: ` +
-        "once they can be read, status says so, and reset with repin=true " +
-        "takes them)");
+        "once they can be read, status says so, and repin takes them)");
 }
 
 /**
@@ -1664,7 +1669,10 @@ export async function describeStatus(
   env: Env,
 ) {
   const { store, run, pinned } = await open(ctx, env);
-  return await statusView(ctx, store, run, pinned, env);
+  const { view, readiness } = await runStatus(run, pinned, store, env);
+  // Only status itself reads the factory to tell a stale pin: a write's
+  // status after it does not pay for that read (swamp-club #5530).
+  return await statusFrom(ctx, run, pinned, view, readiness, true);
 }
 
 /**
@@ -1690,6 +1698,7 @@ async function statusFrom(
   pinned: Pinned,
   view: RunStatus,
   readiness: TransitionReadiness[],
+  drift = false,
 ) {
   const byName = new Map(readiness.map((t) => [t.name, t]));
   return {
@@ -1703,7 +1712,51 @@ async function statusFrom(
       (ctx as { repoDir?: unknown }).repoDir,
       pinned,
     ),
+    definitionDrift: drift ? await definitionDrift(ctx, run, pinned) : null,
   };
+}
+
+/**
+ * Whether a pinned copy holds the same definition as one of `digest`: by the
+ * digest the run recorded, or by the copy as upgraded to the current
+ * schemaVersion, so a copy pinned before a format change that left the rules
+ * alone is not taken for a stale one (swamp-club #5530).
+ */
+export async function sameRules(
+  pinned: { digest: string; definition: FactoryDefinition },
+  digest: string,
+): Promise<boolean> {
+  return pinned.digest === digest ||
+    await digestOf(pinned.definition) === digest;
+}
+
+/**
+ * The factory's current definition digest when it differs from the one the
+ * run pinned, where the method runs in the repository; null when it is the
+ * same, the run has finished, or it cannot be told. Never throws: status
+ * still answers (swamp-club #5530).
+ */
+async function definitionDrift(
+  ctx: MethodContextLike,
+  run: RunRecord,
+  pinned: Pinned,
+): Promise<{ digest: string } | null> {
+  if (run.status !== "active") return null;
+  const repoDir = (ctx as { repoDir?: unknown }).repoDir;
+  if (
+    typeof repoDir !== "string" || repoDir === "" ||
+    await repoKindOf(repoDir) === "none"
+  ) {
+    return null;
+  }
+  try {
+    const loaded = await loadFactory(ctx, pinned.factory);
+    const digest = await digestOf(loaded.definition);
+    return await sameRules(pinned, digest) ? null : { digest };
+  } catch {
+    // A factory that cannot be read now is validate's news, not status's.
+    return null;
+  }
 }
 
 /** What status says of a work item's included texts: how they were read,
@@ -1893,6 +1946,14 @@ function statusLines(
   const onEnter = onEnterStatusLine(view.onEnter);
   if (onEnter !== null) lines.push(onEnter);
   lines.push(...includeLines(view.includes));
+  if (view.definitionDrift !== null) {
+    lines.push(
+      "  the factory's definition has changed since this work item pinned " +
+        `it (now ${view.definitionDrift.digest.slice(0, 19)}): repin adopts ` +
+        "it where the item stands, on a person's word; dryRun=true first " +
+        "shows what changes",
+    );
+  }
   for (const lag of [view.tracker, ...(view.tracker.previous ?? [])]) {
     if (lag.behind === null) {
       lines.push(`  tracker '${lag.instance}' lag unknown: ${lag.problem}`);
@@ -3399,6 +3460,104 @@ export async function resetMethod(
     args.detail,
   );
   return { dataHandles: handles };
+}
+
+/**
+ * Adopt the factory's current definition where the work item stands: same
+ * era, stage and cycle, with what it recorded kept (swamp-club #5530). The
+ * preview (repin_preview.ts) is printed first; dryRun stops there, writing
+ * nothing to the work item. Otherwise the new copy is pinned first and the run
+ * committed last under the new definition, so the exits a person holds are
+ * noted again under its gates, and an interrupted repin leaves an unused copy,
+ * as a repinning reset does.
+ */
+export async function repinMethod(
+  ctx: MethodContextLike,
+  args: {
+    dryRun?: boolean;
+    expectedStage: string;
+    expectedCycle: number;
+    expectedEra: string;
+    onBehalfOf?: string;
+    detail?: OutputDetail;
+    snapshotVersion?: number;
+  },
+  env: Env,
+): Promise<MethodOutput> {
+  const { store, base, handles, run, pinned } = await open(ctx, env);
+  const expected = expectedFrom(args);
+  const stale = checkExpected(run, expected);
+  if (stale !== null) throw new Error(stale);
+  const loaded = await loadFactory(ctx, pinned.factory, pinOptions(args));
+  const definition = loaded.definition;
+  const digest = await digestOf(definition);
+  const preview = await repinPreview(
+    run,
+    pinned.definition,
+    definition,
+    { digest },
+    expected,
+    store,
+    env,
+  );
+  if (await sameRules(pinned, digest)) preview.current = true;
+  const lines = previewLines(preview, args.dryRun === true);
+  const props = {
+    ...expectationProps(run),
+    repin: {
+      from: preview.from,
+      to: preview.to,
+      current: preview.current,
+      refusal: preview.refusal,
+    },
+  };
+  if (preview.current) {
+    ctx.logger.info("{summary}", { summary: lines.join("\n"), ...props });
+    return { dataHandles: [] };
+  }
+  if (preview.refusal !== null) {
+    // A dry run that would be refused fails too, after its preview, so a
+    // workflow's dry run shows the item as refused (swamp-club #5530).
+    if (args.dryRun === true) {
+      ctx.logger.info("{summary}", { summary: lines.join("\n"), ...props });
+    }
+    throw new Error(`repin refused: ${preview.refusal}`);
+  }
+  if (args.dryRun === true) {
+    ctx.logger.info("{summary}", { summary: lines.join("\n"), ...props });
+    return { dataHandles: [] };
+  }
+  const to = await pin(ctx, handles, pinned.factory, definition, loaded);
+  const commitStore = committing(ctx, base, handles, definition, env);
+  const actor = actorOf(ctx, args.onBehalfOf);
+  const result = unwrap(
+    await update(commitStore, async (latest) =>
+      repin(
+        latest,
+        definition,
+        expected,
+        actor,
+        env,
+        to,
+        (await currentProductProblems(latest, definition, store)).invalid,
+      )),
+  );
+  await logWrite(
+    ctx,
+    lines.join("\n") +
+      `\nrepinned: now on definition ${to.digest} at stage ` +
+      `'${result.run.stage}' cycle ${currentCycle(result.run)}` +
+      noPersonLine(ctx, args.onBehalfOf, "repin"),
+    expectationProps(result.run),
+    {
+      store: commitStore,
+      run: result.run,
+      pinned: { factory: pinned.factory, digest: to.digest, definition },
+    },
+    env,
+    args.detail,
+  );
+  return { dataHandles: lastOfEach(handles) };
 }
 
 export async function retargetMethod(

@@ -107,6 +107,7 @@ export const ENGINE_INPUTS = [
   "on_enter_action.ts",
   "payload_schema.ts",
   "publish_after_write.ts",
+  "repin_preview.ts",
   "repo_paths.ts",
   "run_ops.ts",
   "run_record.ts",

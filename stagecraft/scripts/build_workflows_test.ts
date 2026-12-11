@@ -18,6 +18,7 @@ import { parse } from "npm:yaml@2.8.3";
 import { model as builtin } from "../extensions/models/tracker/builtin.ts";
 import { model as publisher } from "../extensions/models/tracker/publisher.ts";
 import { model as workItem } from "../extensions/models/engine/work_item.ts";
+import { model as factory } from "../extensions/models/engine/factory.ts";
 import {
   KINDS,
   nameOf,
@@ -27,6 +28,9 @@ import {
   REBIND_FILE,
   rebindWorkflow,
   rebindWorkflowText,
+  REPIN_FILE,
+  repinWorkflow,
+  repinWorkflowText,
   SNAPSHOT_FILE,
   snapshotWorkflowText,
   START_FROM_TICKET_FILE,
@@ -65,6 +69,42 @@ Deno.test("workflows: each shipped workflow is what build_workflows writes", asy
     startFromTicketWorkflowText(),
     `${START_FROM_TICKET_FILE} is stale: run deno task build:workflows`,
   );
+  assertEquals(
+    await Deno.readTextFile(new URL(REPIN_FILE, WORKFLOWS_DIR)),
+    repinWorkflowText(),
+    `${REPIN_FILE} is stale: run deno task build:workflows`,
+  );
+});
+
+Deno.test("workflows: repin passes repin and stale_pins only arguments they take, and one refusal does not stop the rest", () => {
+  const doc = repinWorkflow() as {
+    inputs: { required: string[] };
+    jobs: {
+      name: string;
+      steps: {
+        allowFailure?: boolean;
+        forEach?: unknown;
+        task: { methodName: string; inputs: Record<string, unknown> };
+      }[];
+    }[];
+  };
+  assertEquals(doc.inputs.required.sort(), ["factory", "onBehalfOf"]);
+  const shapes: Record<string, Record<string, unknown>> = {
+    repin: workItem.methods.repin.arguments.shape,
+    stale_pins: factory.methods.stale_pins.arguments.shape,
+  };
+  for (const job of doc.jobs) {
+    for (const step of job.steps) {
+      const shape = shapes[step.task.methodName];
+      assertEquals(shape !== undefined, true, step.task.methodName);
+      for (const name of Object.keys(step.task.inputs)) {
+        assertEquals(name in shape, true, `${step.task.methodName}: ${name}`);
+      }
+    }
+  }
+  const each = doc.jobs.find((j) => j.name === "repin")?.steps[0];
+  assertEquals(each?.allowFailure, true);
+  assertEquals(each?.forEach !== undefined, true);
 });
 
 Deno.test("workflows: start-from-ticket runs claim's own jobs under its run, then starts the claimed key with arguments start takes", () => {

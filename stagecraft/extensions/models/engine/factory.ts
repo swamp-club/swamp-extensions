@@ -30,11 +30,18 @@ import {
   waitingMethod,
 } from "../_lib/engine/waiting.ts";
 import {
+  loadFactory,
   type MethodContextLike,
   PUBLISH_MODES,
   snapshotFactory,
   validateFactory,
 } from "../_lib/engine/work_item_ops.ts";
+import {
+  STALE_PINS_SPEC,
+  type StalePinsContext,
+  stalePinsMethod,
+  StalePinsSchema,
+} from "../_lib/engine/stale_pins.ts";
 
 // ---------------------------------------------------------------------------
 // The factory: a model instance whose globalArguments hold a team's factory
@@ -115,7 +122,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.12.10.1",
+  version: "2026.12.10.4",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -186,6 +193,13 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },
+    {
+      toVersion: "2026.12.10.4",
+      description: "The stale_pins method and its record (#5530); the " +
+        "definition is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
   ],
   resources: {
     [WAITING_SPEC]: {
@@ -194,6 +208,17 @@ export const model = {
         "a person must act on, as of asOf. Not current past recheckBy, when " +
         "a cooldown lifts; run waiting again for a fresh answer.",
       schema: WaitingListSchema,
+      lifetime: "infinite" as const,
+      // A copy of a moment; nobody needs its history.
+      garbageCollection: 5,
+    },
+    [STALE_PINS_SPEC]: {
+      description:
+        "What the stale_pins method last read: every active work item of " +
+        "the factory pinned to an older definition than its current one, " +
+        "where it stands, and whether repin would refuse it. The repin " +
+        "workflow reads it.",
+      schema: StalePinsSchema,
       lifetime: "infinite" as const,
       // A copy of a moment; nobody needs its history.
       garbageCollection: 5,
@@ -249,6 +274,20 @@ export const model = {
       }),
       execute: (args: { includeHeld?: boolean }, context: WaitingContext) =>
         waitingMethod(context, systemEnv, args),
+    },
+    stale_pins: {
+      description:
+        "List every active work item of this factory pinned to an older definition than its current one, where it stands and whether repin would refuse it, written as the stale-pins record the repin workflow reads",
+      // A read: it takes no lock on the factory, runs no work-item method,
+      // and writes only its own record.
+      kind: "read" as const,
+      arguments: z.object({}),
+      execute: (_args: Record<string, never>, context: StalePinsContext) =>
+        stalePinsMethod(
+          context,
+          systemEnv,
+          (ctx, name) => loadFactory(ctx, name),
+        ),
     },
   },
 };

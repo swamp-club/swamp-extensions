@@ -43,8 +43,8 @@ Placeholders are in angle brackets: `<key>`, `<factory>`, `<stage>`, `<cycle>`,
 - **`@swamp/stagecraft/work-item`**: one instance per piece of work, named by a
   key, its ticket's id (`docs-12`), that the tracker's claim gives. `start`
   reads the factory's definition and pins a copy, so editing the factory never
-  changes a running item; `reset` with `repin=true` adopts the edited
-  definition, from the initial stage
+  changes a running item; `repin` adopts the edited definition where the item
+  stands, and `reset` with `repin=true` from the initial stage
   ([When the factory definition changes](#when-the-factory-definition-changes)).
   Every other method works on that copy.
 
@@ -1422,27 +1422,45 @@ first.
 A work item runs on the copy of the definition it pinned at `start`, to the end.
 An edit to the factory, even one made while you drive, reaches only work items
 started after it: a running item's stages, gates, prompts and limits stay as
-they were, and `status` and `dispatch` go on reading its copy. No method changes
-a running item's copy in place. The studio's Board marks such an item **stale
-pin**.
+they were, and `status` and `dispatch` go on reading its copy. `status` says
+when the factory's definition has changed since the item pinned it, and the
+studio's Board marks such an item **stale pin**.
 
-The one supported way to move a running item onto the edited definition is
-`reset` with `repin=true`, on the person's word (see
-[Ways back, so nothing wedges](#ways-back-so-nothing-wedges)). It is a start
-over, not a migration: the item goes back to the initial stage in a new era, and
-its products, approvals and dispatches so far stay in the journal, where no gate
-sees them.
+Two methods move a running item onto the edited definition, each only on the
+person's word:
+
+- **`repin`** adopts it where the item stands: same stage, cycle and era, with
+  every product, approval, dispatch and override kept. The new gates, caps and
+  exits apply from the next write, so an exit can open, or close, at once. It
+  refuses when the stage is gone or now terminal, the item has finished, a
+  dispatch of the stage entry is open, or a product recorded here fails the new
+  schema; each refusal says what to do. A held item can be repinned and stays
+  held until the person releases it.
+- **`reset` with `repin=true`** starts the item over at the initial stage in a
+  new era (see [Ways back, so nothing wedges](#ways-back-so-nothing-wedges)).
+
+Always run `repin` with `dryRun=true` first and show the person its preview:
+which exits open or close, which a person holds before and after, which
+approvals still count, and any cap the item already meets. Repin only when they
+say go, naming them in `onBehalfOf`:
 
 ```sh
-swamp behavior run @swamp/stagecraft/work-item reset <key> \
-  --input confirm=reset --input repin=true --input onBehalfOf=<person> \
+swamp behavior run @swamp/stagecraft/work-item repin <key> --input dryRun=true \
+  --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
+swamp behavior run @swamp/stagecraft/work-item repin <key> --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 ```
 
+For many items, `swamp behavior run <factory> stale_pins` lists every active
+item on an older definition and whether repin would refuse it, and the
+`@swamp/stagecraft/repin` workflow (`factory`, `onBehalfOf`, `dryRun`) repins
+each that would move; run it with `dryRun=true` first too.
+
 So when the person edits a factory that has work items in flight, tell them the
 items stay on their copy, and for each one they care about, lay out the choice:
-finish on the copy it has, or reset with `repin=true` and redo the work from the
-initial stage. Never repin on your own to pick up a fix.
+finish on the copy it has, repin it where it stands, or reset with `repin=true`
+and redo the work from the initial stage. Never repin on your own to pick up a
+fix.
 
 A factory may keep a prompt or a skill in a file (`{ file: <path> }`). The work
 item pins the file's text at `start`, so editing the file is an edit like any

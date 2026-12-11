@@ -144,6 +144,10 @@ function detail(event: JournalEvent, run: RunRecord): string {
         (event.repinned !== undefined
           ? `, definition repinned (${event.repinned.digest.slice(0, 19)})`
           : "");
+    case "repinned":
+      return `repinned where it stands: definition ` +
+        `${event.from.digest.slice(0, 19)} to ${event.to.digest.slice(0, 19)}` +
+        ` (pinned copy ${event.from.version ?? "?"} to ${event.to.version})`;
     case "retargeted":
       return `retargeted from ${refsText(event.from)} to ` +
         `${refsText(event.to)}: ${event.reason}`;

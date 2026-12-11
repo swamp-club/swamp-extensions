@@ -409,6 +409,8 @@ export function journalText(e: JournalEvent): string {
     }
     case "reset":
       return "reset";
+    case "repinned":
+      return `repinned to definition ${e.to.digest.slice(0, 19)}`;
     case "dispatched":
       return `dispatch ${e.dispatchId}`;
     case "usage":

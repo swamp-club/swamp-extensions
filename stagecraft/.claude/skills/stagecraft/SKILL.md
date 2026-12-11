@@ -179,6 +179,7 @@ the short one, and a dispatch's whole packet.
 | `decline`         | `gateId`, `note`, expect                                                                           | yes              |
 | `grant_override`  | `kind=cycle` with `stage`, or `kind=dispatch`; `note`, expect                                      | yes              |
 | `reset`           | `confirm=reset`, `repin` (optional), expect                                                        | yes              |
+| `repin`           | `dryRun=true` first, then without it; expect                                                       | yes              |
 | `retarget`        | `externalRefs` (a JSON object), `reason`, expect; a finished item: first ticket                    | yes              |
 | `rebind`          | through `@swamp/stagecraft/rebind` (below)                                                         | yes              |
 | `hold`            | `reason` (one line); expect optional                                                               | yes              |
@@ -269,10 +270,11 @@ Why each limit exists, and how a person gets past it, is in DESIGN.md, "Loops
 and their controls".
 
 A work item runs on the definition it pinned at `start`. Editing the factory
-changes only work items started after the edit; no method updates a running
-item's copy in place. The only way to move one is `reset` with `repin=true`, on
-the person's word, which starts it over at the initial stage. When the person
-edits a factory with work in flight, tell them so and let them choose. See
+changes only work items started after the edit. `repin` moves a running item
+onto the current definition where it stands, keeping what it recorded; `reset`
+with `repin=true` starts it over on it. Either only on the person's word, and
+`repin` only after showing them its `dryRun=true` preview. When the person edits
+a factory with work in flight, tell them so and let them choose. See
 [references/driving.md](references/driving.md#when-the-factory-definition-changes).
 
 Nothing is ever half-written, and nothing wedges: a manual way back (such as

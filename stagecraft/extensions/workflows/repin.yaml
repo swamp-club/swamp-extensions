@@ -1,0 +1,70 @@
+# Written by scripts/build_workflows.ts: change it there, then
+# run deno task build:workflows.
+id: 0b7f4a52-6c1e-4f43-9a3d-5530a1e2f9c4
+name: "@swamp/stagecraft/repin"
+description: Move every active work item of a factory that is pinned to an older definition onto its current one, where each stands (repin), on a person's word; dryRun=true shows what each would change and writes nothing. Items repin refuses are listed, not moved, and do not stop the rest.
+version: 1
+inputs:
+  properties:
+    factory:
+      type: string
+      description: The factory whose work items move
+    onBehalfOf:
+      type: string
+      description: The person whose word moves them; recorded beside the platform principal, unverified
+    dryRun:
+      type: string
+      enum:
+        - "true"
+        - "false"
+      description: "true: show what each repin would change, and write nothing to the work items"
+      default: "false"
+  required:
+    - factory
+    - onBehalfOf
+jobs:
+  - name: list
+    description: List the factory's work items on an older definition, and which repin would refuse
+    steps:
+      - name: stale-pins
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.factory }}
+          methodName: stale_pins
+          inputs: {}
+  - name: repin
+    description: Repin each work item that would not be refused, one at a time; one that is refused does not stop the rest
+    dependsOn:
+      - job: list
+        condition:
+          type: succeeded
+    steps:
+      - name: repin-${{ self.key }}
+        forEach:
+          item: key
+          in: ${{ data.latest(inputs.factory, "stale-pins").attributes.repinnable }}
+        concurrency: 1
+        allowFailure: true
+        task:
+          type: model_method
+          modelIdOrName: ${{ self.key }}
+          methodName: repin
+          inputs:
+            dryRun: ${{ inputs.dryRun }}
+            expectedStage: ${{ data.latest(inputs.factory, "stale-pins").attributes.byKey[self.key].stage }}
+            expectedCycle: ${{ data.latest(inputs.factory, "stale-pins").attributes.byKey[self.key].cycle }}
+            expectedEra: ${{ data.latest(inputs.factory, "stale-pins").attributes.byKey[self.key].era }}
+            onBehalfOf: ${{ inputs.onBehalfOf }}
+  - name: remaining
+    description: List the work items still on an older definition, each with why repin refuses it
+    steps:
+      - name: stale-pins
+        task:
+          type: model_method
+          modelIdOrName: ${{ inputs.factory }}
+          methodName: stale_pins
+          inputs: {}
+    dependsOn:
+      - job: repin
+        condition:
+          type: completed

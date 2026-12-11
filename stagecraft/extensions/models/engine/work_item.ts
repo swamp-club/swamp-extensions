@@ -59,6 +59,7 @@ import {
   recordProductMethod,
   recordUsageMethod,
   releaseMethod,
+  repinMethod,
   resetMethod,
   retargetMethod,
   runOnEnterMethod,
@@ -144,7 +145,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.10.1",
+  version: "2026.12.10.4",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -243,6 +244,13 @@ export const model = {
       toVersion: "2026.12.10.1",
       description: "Add hold and release: a person holds a work item where " +
         "it is, journaled as held and released events (no argument change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.10.4",
+      description: "Add repin, which adopts the factory's current " +
+        "definition where the work item stands, and its repinned journal " +
+        "event (no argument change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -688,6 +696,31 @@ export const model = {
         },
         context: MethodContextLike,
       ) => resetMethod(context, args, writeEnv),
+    },
+    repin: {
+      description:
+        "Adopt the factory's current definition where the work item stands: same stage, cycle and era, nothing recorded lost; dryRun=true shows what changes and writes nothing",
+      arguments: z.object({
+        dryRun: z.stringbool().optional().describe(
+          "Show what adopting the current definition would change, and write nothing",
+        ),
+        snapshotVersion: SnapshotVersionInput,
+        ...ExpectedInputs,
+        ...ActorInputs,
+        ...OutputInputs,
+      }),
+      execute: (
+        args: {
+          dryRun?: boolean;
+          snapshotVersion?: number;
+          expectedStage: string;
+          expectedCycle: number;
+          expectedEra: string;
+          onBehalfOf?: string;
+          detail?: OutputDetail;
+        },
+        context: MethodContextLike,
+      ) => repinMethod(context, args, writeEnv),
     },
     retarget: {
       description:

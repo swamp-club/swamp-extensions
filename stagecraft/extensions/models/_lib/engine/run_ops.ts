@@ -389,6 +389,98 @@ export function release(
   };
 }
 
+/** A pinned copy of a factory definition, as a run record names it. */
+export interface PinnedRef {
+  digest: string;
+  version?: number;
+}
+
+/**
+ * Why a run cannot adopt `definition` where it stands, or null. Checked
+ * before the new copy is pinned, and again on the latest run inside the
+ * commit, so a dispatch opened in between still refuses (swamp-club #5530).
+ * `invalidProducts` are the current stage entry's recorded products that the
+ * new definition's schemas refuse, one line each (repin_preview.ts reads the
+ * payloads).
+ */
+export function repinRefusal(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  expected: Expected,
+  invalidProducts: readonly string[] = [],
+): string | null {
+  const stale = checkExpected(run, expected);
+  if (stale !== null) return stale;
+  if (run.status !== "active") {
+    return `the work item finished at stage '${run.stage}': nothing is ` +
+      "left for a new definition to change; reset with repin=true takes " +
+      "finished work up again";
+  }
+  const stage = findStage(definition, run.stage);
+  if (stage === undefined) {
+    return `the factory's current definition has no stage '${run.stage}' ` +
+      `(it has: ${definition.stages.map((s) => s.id).join(", ")}); ` +
+      "reset with repin=true starts the work item over on it instead";
+  }
+  if (stage.terminal === true) {
+    return `stage '${run.stage}' is terminal in the factory's current ` +
+      "definition, so adopting it would finish the work item without an " +
+      "advance; reset with repin=true starts it over instead";
+  }
+  const open = openDispatches(run);
+  if (open.length > 0) {
+    return `dispatch(es) ${
+      open.map((d) => d.id).join(", ")
+    } in stage '${run.stage}' cycle ${currentCycle(run)} are still open: ` +
+      "record their products, or close each with record_outcome, then repin";
+  }
+  if (invalidProducts.length > 0) {
+    return "the factory's current definition refuses product(s) recorded " +
+      `in stage '${run.stage}' cycle ${currentCycle(run)}: ` +
+      `${invalidProducts.join("; ")}. Record them again in the form it ` +
+      "asks for after a reset, or change the definition";
+  }
+  return null;
+}
+
+/**
+ * Adopt a newly pinned factory definition where the run stands: same era,
+ * stage and cycle; every entry count, product, approval, dispatch and
+ * override stays as recorded, and the new definition's gates and caps apply
+ * from the next write. Unlike reset, nothing starts over and the stage is not
+ * entered again, so no onEnter runs (swamp-club #5530).
+ */
+export function repin(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  expected: Expected,
+  actor: Actor,
+  env: Env,
+  to: { digest: string; version: number },
+  invalidProducts: readonly string[] = [],
+): OpResult<PinnedRef> {
+  const refused = repinRefusal(run, definition, expected, invalidProducts);
+  if (refused !== null) return refuse(refused);
+  if (run.definition.digest === to.digest) {
+    return refuse(
+      `the work item already follows the factory's current definition ` +
+        `(${to.digest})`,
+    );
+  }
+  const from: PinnedRef = { ...run.definition };
+  const next: RunRecord = {
+    ...run,
+    definition: { ...to },
+    journal: [...run.journal],
+  };
+  next.journal.push(journal(next, actor, env, {
+    type: "repinned",
+    from,
+    to: { ...to },
+  }));
+  return { ok: true, run: next, value: from };
+}
+
 export interface RetargetInput {
   externalRefs: Record<string, string>;
   reason: string;

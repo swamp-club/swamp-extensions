@@ -279,6 +279,20 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...EVENT_BASE,
+    type: z.literal("repinned"),
+    /** The pinned copy the run followed, and the one it adopted where it
+     * stands: era, stage and cycle unchanged (swamp-club #5530). */
+    from: z.strictObject({
+      digest: z.string().min(1),
+      version: z.number().int().positive().optional(),
+    }),
+    to: z.strictObject({
+      digest: z.string().min(1),
+      version: z.number().int().positive(),
+    }),
+  }),
+  z.strictObject({
+    ...EVENT_BASE,
     type: z.literal("retargeted"),
     /** The externalRefs before and after: retarget replaces the whole map. */
     from: z.record(z.string(), z.string()),
