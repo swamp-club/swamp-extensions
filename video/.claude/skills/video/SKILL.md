@@ -166,26 +166,90 @@ or its recording path (a chapter without one is in the first take).
 This extension doesn't publish: ops does, from its own extension. Stage the take
 instead: it goes to ops' Cloud Storage bucket as a new version, through upload
 URLs ops signs, and the ops workflow checks it, waits for approval and publishes
-it. Staging is outward-facing: run it only when the user asks, after they've
-read `youtube.txt`.
+it. Staging and publishing are outward-facing: run them only when the user asks,
+after they've read `youtube.txt`.
 
-It takes two commands. The user runs ops' upload-URL workflow
-(`@swamp/staff/youtube-upload-urls`) for the slug and puts the JSON it returns
-in a local vault themselves (`swamp vault put <vault> <key> < urls.json`, then
-deletes the file). The URLs are short-lived credentials: never ask for them in
-chat, never echo or save them, and pass them only as a vault reference:
+You drive both serves; the user does one step. `OPS` below is
+`https://ops.swamp-club.com`. The upload URLs are short-lived credentials: never
+ask for them in chat, never print, move or save them yourself. They reach the
+stage only through a local vault key.
 
-```bash
-swamp workflow run @swamp/video/video-stage --input recordingPath=<path> \
-  --input 'uploadUrls=${{ vault.get(<vault>, <key>) }}'   # slug, tags, playlistId
-```
+1. **Describe** (optional): re-run video-describe if the user wants a different
+   title or description for this version.
+2. **Clear leftovers.** `swamp vault list-keys default`: any
+   `youtube-upload-urls-*` key there is from an earlier run and has expired.
+   Offer to delete them (`swamp vault delete default <key> --force`).
+3. **Sign URLs on ops.** Tell the user the version and `expiresAt` it prints
+   (three hours):
 
-No Google credentials are needed. The slug comes from the URL set (pass `slug`
-only as a check); staging again with the same slug updates the same YouTube
-video. If it says the URLs expired or the version already exists, the user asks
-ops for new URLs. Tell the user the version and `gs://` address it prints, which
-`swamp data get video-stage <slug>` also has; that's what they hand to the ops
-workflow.
+   ```bash
+   swamp workflow run @swamp/staff/youtube-upload-urls --server OPS \
+     --input slug=<slug>
+   ```
+
+4. **The user vaults them.** Give the user this command to run with `!` (needs
+   `jq`; the `sed` skips the banner `--server` prints before the JSON, and if
+   the fetch fails nothing is stored, so stage says the key isn't found):
+
+   ```bash
+   swamp data get marketing-youtube-signer uploadUrls.<slug> --server OPS --json 2>/dev/null \
+     | sed -n '/^{/,$p' | jq -c '.content // empty' | swamp vault put default youtube-upload-urls-<slug> -y
+   ```
+
+5. **Stage.**
+
+   ```bash
+   swamp workflow run @swamp/video/video-stage --input recordingPath=<path> \
+     --input key=youtube-upload-urls-<slug> --input slug=<slug>   # tags, playlistId
+   ```
+
+   No Google credentials are needed. It prints the version and `gs://` address;
+   `swamp data query 'modelName == "video-stage" && name == "<slug>"' --select content`
+   has them too. Only once it has staged, delete the vault entry: the URLs are
+   used up. If it failed, keep the key for a re-run (see below).
+
+   ```bash
+   swamp vault delete default youtube-upload-urls-<slug> --force
+   ```
+
+6. **Publish on ops**, detached, because it waits for approval. Wait until the
+   run is `suspended`:
+
+   ```bash
+   swamp workflow run @swamp/staff/youtube-publish --server OPS --detach \
+     --input slug=<slug> --input version=<version>
+   ```
+
+7. **Show the verified plan** from
+   `swamp data get marketing-youtube verified.<slug> --server OPS`: the action
+   (first upload, update or new cut), title, privacy (a first upload is
+   private), version and manifest SHA. Approve only on an explicit yes:
+
+   ```bash
+   swamp workflow approve @swamp/staff/youtube-publish approve --run <id> \
+     --resume --server OPS
+   ```
+
+   Without `--resume` the run stays suspended until a separate `resume`.
+8. **Report** `published.<slug>` from
+   `swamp data get marketing-youtube published.<slug> --server OPS`: `url`,
+   `videoId` and `privacyStatus`.
+
+When it goes wrong:
+
+- **The URLs expired, or the version already exists:** sign new URLs (step 3);
+  vaulting them again overwrites the key.
+- **Stage failed part-way:** re-run step 5 with the same key while the URLs
+  last; only a file that already finished needs new ones. Delete the key once it
+  has staged.
+- **An ops step fails at launch or in its worker:** ops steps run on per-run
+  Cloud Run jobs. Read
+  `swamp report get @swamp/workflow-summary --workflow <name> --server OPS` and
+  pass infra errors to ops instead of retrying.
+- **Same slug:** staging again updates the same YouTube video.
+
+Staff need run and approve on `@swamp/staff/*` on ops, and data read on
+`marketing-youtube-signer` for step 4.
 
 ## Things to check before saying it's done
 

@@ -1,15 +1,19 @@
 id: 5bb14800-e9a2-47e4-b2a4-22aadcb221a4
 name: "@swamp/video/video-stage"
-description: "Stage a finished, described take for ops to publish, through the upload URLs ops signed for it: the polished video, and its captions, transcript, thumbnail and edit.txt when there are any, go to <slug>/<version>/ in the bucket, then a manifest.json with the title, description, chapters and each file's SHA-256. Every URL can only create its own object, so a version never changes. No Google credentials: pass the URL set from a local vault."
+description: "Stage a finished, described take for ops to publish, through the upload URLs ops signed for it: the polished video, and its captions, transcript, thumbnail and edit.txt when there are any, go to <slug>/<version>/ in the bucket, then a manifest.json with the title, description, chapters and each file's SHA-256. Every URL can only create its own object, so a version never changes. No Google credentials: the URL set is read from a local vault, by key."
 version: 1
 inputs:
   properties:
     recordingPath:
       type: string
       description: The recording, already through video-edit (or video-recut) and video-describe
-    uploadUrls:
+    vault:
       type: string
-      description: "The upload URL set from ops' upload-urls workflow, as JSON: ${{ vault.get(<local vault>, <key>) }}"
+      description: The local vault holding the upload URL set
+      default: default
+    key:
+      type: string
+      description: "The vault key the upload URL set from ops' upload-urls workflow was put under, e.g. youtube-upload-urls-<slug>"
     slug:
       type: string
       description: "The slug the URLs are for, as a check; empty: the URL set's"
@@ -28,7 +32,7 @@ inputs:
       default: video-stage
   required:
     - recordingPath
-    - uploadUrls
+    - key
 jobs:
   - name: stage
     description: Upload the take as a new version
@@ -42,7 +46,7 @@ jobs:
           methodName: stage
           inputs:
             recordingPath: ${{ inputs.recordingPath }}
-            uploadUrls: ${{ inputs.uploadUrls }}
+            uploadUrls: ${{ vault.get(inputs.vault, inputs.key) }}
             slug: ${{ inputs.slug }}
             render: video-render
             describe: video-describe

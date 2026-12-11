@@ -359,26 +359,39 @@ Upgrading from 2026.12.03.1 or earlier: `@swamp/video/youtube` and the
 delete <name>`) and the refresh token it left in your vault; a `video-stage`
 instance keeps working, its old Google credential settings dropped.
 
+Upgrading from 2026.12.04.1 or earlier: `video-stage` no longer takes
+`uploadUrls`. A `vault.get` passed through `--input` is never evaluated, so
+the documented form could not work. Put the URL set in a local vault and pass
+its `key` (and `vault`) instead.
+
 ### Staging a take
 
-After `video-describe`, it takes two commands:
+After `video-describe`, sign, copy and stage:
 
 1. Run ops' upload-URL workflow (`@swamp/staff/youtube-upload-urls`, with the
-   slug) on ops. It picks the next version and returns a JSON URL set. Put it
-   in a local vault through stdin (keeping it out of the process list), then
-   delete any copy you saved to a file:
+   slug) on ops. It picks the next version and keeps a JSON URL set in ops'
+   data. Copy it into a local vault through a pipe, so it is never printed or
+   written to a file (needs `jq`; the `sed` skips the banner `--server`
+   prints before the JSON):
 
    ```bash
-   swamp vault put <local vault> video-upload-urls --yes < urls.json
-   rm urls.json
+   swamp data get marketing-youtube-signer uploadUrls.<slug> \
+     --server https://ops.swamp-club.com --json 2>/dev/null \
+     | sed -n '/^{/,$p' | jq -c '.content // empty' \
+     | swamp vault put default youtube-upload-urls-<slug> -y
    ```
 
-2. Stage, reading the URL set from the vault:
+2. Stage, naming the vault key (and `vault`, when it isn't `default`):
 
    ```bash
    swamp workflow run @swamp/video/video-stage --input recordingPath=<path> \
-     --input 'uploadUrls=${{ vault.get(<local vault>, video-upload-urls) }}'
+     --input key=youtube-upload-urls-<slug>
    ```
+
+   The workflow reads the URL set from the vault itself. Once it has staged,
+   the URLs are used up: delete the entry (`swamp vault delete default
+   youtube-upload-urls-<slug> --force`). Signing again for the same slug
+   overwrites it.
 
 The URLs expire (three hours by default): past that, ask ops for new ones.
 Once an upload has started it finishes even if its URL expires meanwhile.
@@ -401,9 +414,10 @@ It writes `gs://<bucket>/<slug>/<version>/`:
 | `edit.txt`        | the cut as an editable transcript (when there is one)           |
 | `manifest.json`   | title, description, chapters, tags, playlist, each file's SHA-256 and size; written last |
 
-Inputs: `recordingPath`, `uploadUrls` (the URL set as JSON: the bare record,
-or `swamp data get --json` output), `slug` (a check: left empty, the URL
-set's), `tags`, `playlistId`, `stage` (instance, default `video-stage`).
+Inputs: `recordingPath`, `key` (the vault key holding the URL set, as the
+bare record or `swamp data get --json` output), `vault` (default `default`),
+`slug` (a check: left empty, the URL set's), `tags`, `playlistId`, `stage`
+(instance, default `video-stage`).
 
 - **The slug is the video.** Every version of one slug is the same YouTube
   video: stage again with the same slug and ops updates that video.
