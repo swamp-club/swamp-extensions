@@ -316,6 +316,50 @@ Deno.test("runner: subprocess env forwards the Windows profile variables", () =>
   }
 });
 
+Deno.test("runner: subprocess env forwards the CLI config directories when set", () => {
+  const names = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+  const originals = new Map(names.map((n) => [n, Deno.env.get(n)]));
+  try {
+    for (const name of names) {
+      Deno.env.set(name, `/tmp/config-of-${name}`);
+    }
+    for (const readOnly of [true, false]) {
+      const env = buildSubprocessEnv("ANTHROPIC_API_KEY", undefined, readOnly);
+      for (const name of names) {
+        assertEquals(env[name], `/tmp/config-of-${name}`);
+      }
+    }
+  } finally {
+    for (const [name, value] of originals) {
+      if (value !== undefined) {
+        Deno.env.set(name, value);
+      } else {
+        Deno.env.delete(name);
+      }
+    }
+  }
+});
+
+Deno.test("runner: subprocess env leaves the CLI config directories out when unset", () => {
+  const names = ["CLAUDE_CONFIG_DIR", "CODEX_HOME"];
+  const originals = new Map(names.map((n) => [n, Deno.env.get(n)]));
+  try {
+    for (const name of names) {
+      Deno.env.delete(name);
+    }
+    const env = buildSubprocessEnv("ANTHROPIC_API_KEY", undefined, false);
+    for (const name of names) {
+      assertEquals(name in env, false);
+    }
+  } finally {
+    for (const [name, value] of originals) {
+      if (value !== undefined) {
+        Deno.env.set(name, value);
+      }
+    }
+  }
+});
+
 // ---------------------------------------------------------------------------
 // Run order
 // ---------------------------------------------------------------------------

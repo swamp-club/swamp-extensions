@@ -228,6 +228,11 @@ const FORWARDED_ENV_VARS = [
   "XDG_CACHE_HOME",
   "NO_COLOR",
   "FORCE_COLOR",
+  // Point the CLI at a configuration directory other than its default
+  // (~/.claude, ~/.codex): settings, stored login, and session transcripts.
+  // Like every name here, forwarded only when set.
+  "CLAUDE_CONFIG_DIR",
+  "CODEX_HOME",
   // Windows: processes need these to start and to find the user's profile
   // (the Claude CLI's stored login lives under USERPROFILE / APPDATA). They
   // are unset on Unix, so the loop below skips them there.

@@ -24,7 +24,7 @@ import type { AgentRunnerContext } from "./_lib/types.ts";
 /** Agent runner model — providers, review profiles, and execution methods. */
 export const model = {
   type: "@swamp/agent-runner",
-  version: "2026.11.11.1",
+  version: "2026.12.11.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -69,6 +69,12 @@ export const model = {
       toVersion: "2026.11.11.1",
       description:
         "Add optional outputSchema (claude --json-schema, codex --output-schema) and persistSession (false: claude --no-session-persistence) to run (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description:
+        "Forward CLAUDE_CONFIG_DIR and CODEX_HOME to the agent when set, so a run uses that configuration directory (settings, stored login, transcripts) instead of the default (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

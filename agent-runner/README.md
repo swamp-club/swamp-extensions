@@ -67,9 +67,12 @@ swamp model create @swamp/agent-runner reviewer \
 Under `auth=cli` no API key is resolved and the provider's key variable
 (`ANTHROPIC_API_KEY` or `CODEX_API_KEY`) is left out of the agent's environment
 entirely, since any set key takes precedence over the stored login. The agent
-must run as the same user that logged in. Codex reads its login from `~/.codex`;
-a custom `CODEX_HOME` is not passed to the agent. `auth=cli` cannot be combined
-with `apiKey` or `apiKeyEnvVar`. Use API keys for CI.
+must run as the same user that logged in. Claude reads its login from
+`~/.claude` and Codex from `~/.codex`. When `CLAUDE_CONFIG_DIR` or `CODEX_HOME`
+is set where swamp runs, it is passed to the agent, which then uses that
+directory instead: its settings and the login stored for it. A run started from
+a shell or session that sets one of them inherits it. `auth=cli` cannot be
+combined with `apiKey` or `apiKeyEnvVar`. Use API keys for CI.
 
 For Codex, `auth=cli` is also how a custom model provider authenticates with its
 own token command; see [Custom model provider](#custom-model-provider).
@@ -236,11 +239,12 @@ so `resumeSessionId` with codex fails before anything runs.
 
 `run` takes an optional `outputSchema`, a JSON Schema the agent's final answer
 must match. claude gets it as `--json-schema` and codex as `--output-schema`
-(through a temporary file removed after the run), and `runResult.output` is
-then the answer as JSON text. `persistSession: false` adds claude's
+(through a temporary file removed after the run), and `runResult.output` is then
+the answer as JSON text. `persistSession: false` adds claude's
 `--no-session-persistence`, so the run leaves no transcript in
-`~/.claude/projects`; codex already runs with `--ephemeral`, so it keeps none
-either way.
+`~/.claude/projects` (or `projects` under `CLAUDE_CONFIG_DIR` when that is set,
+which is also where `resumeSessionId` finds a session); codex already runs with
+`--ephemeral`, so it keeps none either way.
 
 ```bash
 swamp model method run reader run \
