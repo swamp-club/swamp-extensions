@@ -1615,6 +1615,9 @@ Manage system users — create, modify, or remove.
 | `shell`           | string   | —       | no       | Login shell                                                            |
 | `system`          | boolean  | —       | no       | Create as system user                                                  |
 | `managehome`      | boolean  | `false` | no       | Manage home directory (create/remove)                                  |
+| `linger`          | boolean  | —       | no       | systemd linger: the user's `systemd --user` services start at boot     |
+| `subuid`          | object   | —       | no       | `{ start, count }`: the user's one range in `/etc/subuid`              |
+| `subgid`          | object   | —       | no       | `{ start, count }`: the user's one range in `/etc/subgid`              |
 | _(SSH fields)_    |          |         |          | See [SSH connection](#ssh-connection)                                  |
 | _(become fields)_ |          |         |          | See [Privilege escalation](#privilege-escalation-become)               |
 
@@ -1627,20 +1630,63 @@ Manage system users — create, modify, or remove.
 
 ### Output — `state`
 
-| Field            | Type     | Description                                          |
-| ---------------- | -------- | ---------------------------------------------------- |
-| `username`       | string   | Username                                             |
-| `ensure`         | string   | Desired state                                        |
-| `status`         | enum     | `compliant`, `non_compliant`, `applied`, or `failed` |
-| `current.exists` | boolean  | Whether the user exists                              |
-| `current.uid`    | number?  | Current UID                                          |
-| `current.gid`    | number?  | Current primary GID                                  |
-| `current.groups` | string[] | Current supplementary groups                         |
-| `current.home`   | string?  | Current home directory                               |
-| `current.shell`  | string?  | Current login shell                                  |
-| `changes`        | string[] | List of changes detected or applied                  |
-| `error`          | string?  | Error message if status is `failed`                  |
-| `timestamp`      | string   | ISO 8601 timestamp                                   |
+| Field            | Type      | Description                                              |
+| ---------------- | --------- | -------------------------------------------------------- |
+| `username`       | string    | Username                                                 |
+| `ensure`         | string    | Desired state                                            |
+| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`     |
+| `current.exists` | boolean   | Whether the user exists                                  |
+| `current.uid`    | number?   | Current UID                                              |
+| `current.gid`    | number?   | Current primary GID                                      |
+| `current.groups` | string[]  | Current supplementary groups                             |
+| `current.home`   | string?   | Current home directory                                   |
+| `current.shell`  | string?   | Current login shell                                      |
+| `current.linger` | boolean?  | Whether linger is enabled; `null` when not managed       |
+| `current.subuid` | object[]? | The user's `/etc/subuid` ranges; `null` when not managed |
+| `current.subgid` | object[]? | The user's `/etc/subgid` ranges; `null` when not managed |
+| `changes`        | string[]  | List of changes detected or applied                      |
+| `error`          | string?   | Error message if status is `failed`                      |
+| `timestamp`      | string    | ISO 8601 timestamp                                       |
+
+### Linger and subordinate ids
+
+`linger`, `subuid` and `subgid` prepare a user for rootless containers (for
+example Podman quadlets that must start at boot with no login session). Left
+unset, they are not managed and not read.
+
+- **`linger`** is read from `/var/lib/systemd/linger/<username>`. `apply` runs
+  `loginctl enable-linger` or `loginctl disable-linger`, so the host needs
+  systemd-logind. Disabling linger stops the user's `systemd --user` services
+  when the user has no session open.
+- **`subuid` / `subgid`** take `{ start, count }`, which is the range `start` to
+  `start + count - 1` and must end at or below 4294967294. The user must hold
+  exactly this one range, once. When it does not, `apply` removes every other
+  range the user holds (`usermod --del-subuids` / `--del-subgids`), including
+  the one `useradd` allocates on its own for a new user, then adds the declared
+  one if it is missing (`--add-subuids` / `--add-subgids`), creating
+  `/etc/subuid` or `/etc/subgid` first if the file is missing. A declared range
+  held once is kept while other ranges are removed; one held on several lines is
+  removed and added back once. When removing an overlapping range makes
+  `usermod` split or trim the declared one, `apply` removes the pieces and adds
+  the declared range back whole. The user holds no range between those two
+  steps, so if that add fails the run fails and the user is left with no range
+  until the next successful `apply`. Lines with a count of 0 are ignored. This
+  needs shadow-utils 4.2 or later.
+- Lines keyed by the user's numeric UID count as the user's ranges, but
+  `usermod` only removes lines keyed by name. A UID-keyed line holding the
+  declared range is kept; any other range `apply` cannot remove, or any other
+  drift left after `apply`, fails the run instead of reporting `applied`.
+- `usermod` refuses to remove a range while the user has running processes, so
+  `apply` sets the ranges before it enables linger (which starts the user's
+  `systemd --user` manager), and fails without enabling linger when the ranges
+  could not be set. Changing the range of a user whose services are already
+  running fails with `usermod`'s "currently used by process" error; stop them
+  (for example with `linger: false`) first.
+- Ranges are not checked for overlap with other users' ranges.
+- With `ensure: absent`, `userdel` removes the user's ranges. When `linger` is
+  set (to either value) and enabled, `apply` disables it and stops the user's
+  `user@<uid>.service` before `userdel`, so `userdel` does not find the user
+  busy and a later user of the same name does not inherit linger.
 
 ### Example
 
@@ -1653,6 +1699,23 @@ globalArguments:
   shell: /bin/bash
   groups: [sudo, docker]
   managehome: true
+  nodeHost: "192.0.2.50"
+  nodeUser: root
+  become: true
+```
+
+A rootless Podman service user whose quadlet units start at boot:
+
+```yaml
+type: "@swamp/cfgmgmt/user"
+name: podman-svc
+globalArguments:
+  username: podman-svc
+  ensure: present
+  managehome: true
+  linger: true
+  subuid: { start: 589824, count: 65536 }
+  subgid: { start: 589824, count: 65536 }
   nodeHost: "192.0.2.50"
   nodeUser: root
   become: true

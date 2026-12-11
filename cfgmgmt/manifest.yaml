@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cfgmgmt"
-version: "2026.11.29.1"
+version: "2026.12.11.1"
 license: "AGPL-3.0-or-later"
 description: |
   SSH-based configuration management for Linux, with package and command
@@ -32,7 +32,7 @@ description: |
   - **@swamp/cfgmgmt/dnf_repository** — Manage dnf/yum repository files
   - **@swamp/cfgmgmt/hostname** — Set system hostname
   - **@swamp/cfgmgmt/timezone** — Set system timezone
-  - **@swamp/cfgmgmt/user** — Manage system users
+  - **@swamp/cfgmgmt/user** — Manage system users, including systemd linger and subuid/subgid ranges
   - **@swamp/cfgmgmt/group** — Manage system groups
   - **@swamp/cfgmgmt/authorized_key** — Manage SSH authorized keys
   - **@swamp/cfgmgmt/host_entry** — Manage /etc/hosts entries

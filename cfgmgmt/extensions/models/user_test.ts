@@ -187,3 +187,380 @@ Deno.test("user apply: removes an existing user whatever its name", async () => 
     assertEquals(cmds.some((c) => c.startsWith("userdel")), true);
   });
 });
+
+// --- linger (swamp-club #5518) and subuid/subgid (swamp-club #5517) ---
+
+const LINGER = "/var/lib/systemd/linger/alice";
+const SUBUID = "cat /etc/subuid";
+const SUBGID = "cat /etc/subgid";
+const ABSENT = "NOTFOUND\n";
+const PRESENT = "regular empty file\n";
+
+/** Answers successive matching commands with each output in turn; the last one sticks. */
+function seq(match: string, outputs: string[]) {
+  return outputs.map((stdout, i) => ({
+    match,
+    stdout,
+    once: i < outputs.length - 1,
+  }));
+}
+
+function ran(cmds: string[], prefix: string) {
+  return cmds.filter((c) => c.startsWith(prefix));
+}
+
+Deno.test("user: unset linger, subuid and subgid run no new commands", async () => {
+  await withFakeSsh(RULES, async (fake) => {
+    const ctx = fakeContext(args({ shell: "/bin/bash" }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = await fake.commands();
+    assertEquals(
+      cmds.filter((c) =>
+        c.includes("linger") || c.includes("/etc/sub") || c.includes("subuid")
+      ),
+      [],
+    );
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(
+      [current.linger, current.subuid, current.subgid],
+      [null, null, null],
+    );
+  });
+});
+
+Deno.test("user check: linger declared but not enabled is non_compliant", async () => {
+  await withFakeSsh([...RULES, { match: LINGER, stdout: ABSENT }], async () => {
+    const ctx = fakeContext(args({ linger: true }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "non_compliant");
+    assertEquals(ctx.writes[0].data.changes, ["linger: false -> true"]);
+  });
+});
+
+Deno.test("user apply: enables linger", async () => {
+  await withFakeSsh(
+    [...RULES, ...seq(LINGER, [ABSENT, ABSENT, PRESENT])],
+    async (fake) => {
+      const ctx = fakeContext(args({ linger: true }));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ran(await fake.commands(), "loginctl"), [
+        "loginctl enable-linger 'alice'",
+      ]);
+      assertEquals(ctx.writes[0].data.status, "applied");
+    },
+  );
+});
+
+Deno.test("user apply: enabled linger is compliant and runs no loginctl", async () => {
+  await withFakeSsh(
+    [...RULES, { match: LINGER, stdout: PRESENT }],
+    async (fake) => {
+      const ctx = fakeContext(args({ linger: true }));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ctx.writes[0].data.status, "compliant");
+      assertEquals(ran(await fake.commands(), "loginctl"), []);
+    },
+  );
+});
+
+Deno.test("user apply: linger false disables an enabled linger", async () => {
+  await withFakeSsh(
+    [...RULES, ...seq(LINGER, [PRESENT, PRESENT, ABSENT])],
+    async (fake) => {
+      const ctx = fakeContext(args({ linger: false }));
+      await model.methods.apply.execute({}, ctx);
+      assertEquals(ran(await fake.commands(), "loginctl"), [
+        "loginctl disable-linger 'alice'",
+      ]);
+    },
+  );
+});
+
+Deno.test("user check: a linger probe that prints nothing fails instead of reading as enabled", async () => {
+  await withFakeSsh([...RULES, { match: LINGER, stdout: "" }], async () => {
+    const ctx = fakeContext(args({ linger: true }));
+    await assertRejects(
+      () => model.methods.check.execute({}, ctx),
+      Error,
+      "printed nothing",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+  });
+});
+
+Deno.test("user check: a failing linger probe records failed", async () => {
+  await withFakeSsh(
+    [...RULES, { match: LINGER, exitCode: 1, stdout: "Permission denied\n" }],
+    async () => {
+      const ctx = fakeContext(args({ linger: true }));
+      await assertRejects(() => model.methods.check.execute({}, ctx));
+      assertEquals(ctx.writes[0].data.status, "failed");
+    },
+  );
+});
+
+Deno.test("user apply: a new user gets its subuid range, then linger, after useradd", async () => {
+  await withFakeSsh([
+    ...seq("getent passwd", [
+      ABSENT,
+      "alice:x:1000:1000::/home/alice:/bin/sh\n",
+    ]),
+    { match: "id -gn", stdout: "alice\n" },
+    { match: "id -nG", stdout: "alice\n" },
+    ...seq(LINGER, [ABSENT, PRESENT]),
+    // useradd allocated a range from SUB_UID_MIN on its own.
+    ...seq(SUBUID, ["alice:100000:65536\n", "", "", "alice:589824:65536\n"]),
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ linger: true, subuid: { start: 589824, count: 65536 } }),
+    );
+    await model.methods.apply.execute({}, ctx);
+    const cmds = (await fake.commands()).filter((c) =>
+      c.startsWith("useradd") || c.startsWith("loginctl") ||
+      c.startsWith("usermod")
+    );
+    assertEquals(cmds, [
+      "useradd 'alice'",
+      "usermod --del-subuids 100000-165535 'alice'",
+      "usermod --add-subuids 589824-655359 'alice'",
+      // Last: enabling linger starts the user's systemd manager, and usermod
+      // will not delete ranges of a user with running processes.
+      "loginctl enable-linger 'alice'",
+    ]);
+    assertEquals(ctx.writes[0].data.changes, [
+      "create user",
+      "subuid: set 589824:65536",
+      "linger: enable",
+    ]);
+    assertEquals(ctx.writes[0].data.status, "applied");
+  });
+});
+
+Deno.test("user check: matching subuid and subgid ranges are compliant", async () => {
+  await withFakeSsh([
+    ...RULES,
+    { match: SUBUID, stdout: "bob:100000:65536\nalice:589824:65536\n" },
+    // shadow-utils also accepts a line keyed by the numeric UID.
+    { match: SUBGID, stdout: "1000:589824:65536\n" },
+  ], async () => {
+    const range = { start: 589824, count: 65536 };
+    const ctx = fakeContext(args({ subuid: range, subgid: range }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+    const current = ctx.writes[0].data.current as Record<string, unknown>;
+    assertEquals(current.subuid, [range]);
+    assertEquals(current.subgid, [range]);
+  });
+});
+
+Deno.test("user check: a missing /etc/subuid reads as no ranges", async () => {
+  await withFakeSsh([...RULES, { match: SUBUID, stdout: "" }], async () => {
+    const ctx = fakeContext(args({ subuid: { start: 589824, count: 65536 } }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, ["subuid: [] -> [589824:65536]"]);
+  });
+});
+
+Deno.test("user apply: adds a missing subgid range", async () => {
+  await withFakeSsh([
+    ...RULES,
+    ...seq(SUBGID, ["", "", "", "", "alice:589824:65536\n"]),
+  ], async (fake) => {
+    const ctx = fakeContext(args({ subgid: { start: 589824, count: 65536 } }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(usermods(await fake.commands()), [
+      "usermod --add-subgids 589824-655359 'alice'",
+    ]);
+  });
+});
+
+Deno.test("user apply: replaces a different subuid range", async () => {
+  await withFakeSsh([
+    ...RULES,
+    ...seq(SUBUID, [
+      "alice:100000:65536\n",
+      "alice:100000:65536\n",
+      "",
+      "",
+      "alice:589824:65536\n",
+    ]),
+  ], async (fake) => {
+    const ctx = fakeContext(args({ subuid: { start: 589824, count: 65536 } }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.changes, [
+      "subuid: [100000:65536] -> [589824:65536]",
+    ]);
+    assertEquals(usermods(await fake.commands()), [
+      "usermod --del-subuids 100000-165535 'alice'",
+      "usermod --add-subuids 589824-655359 'alice'",
+    ]);
+  });
+});
+
+Deno.test("user apply: repairs the declared range usermod split around a deleted overlapping one", async () => {
+  const both = "alice:589824:65536\nalice:600000:10\n";
+  // What shadow-utils 4.17 leaves after --del-subuids 600000-600009.
+  const split = "alice:589824:10176\nalice:600010:55350\n";
+  await withFakeSsh([
+    ...RULES,
+    ...seq(SUBUID, [both, both, split, "", "alice:589824:65536\n"]),
+  ], async (fake) => {
+    const ctx = fakeContext(args({ subuid: { start: 589824, count: 65536 } }));
+    await model.methods.apply.execute({}, ctx);
+    // The declared range is not deleted up front when held once, so a failed
+    // add cannot leave alice with no range.
+    assertEquals(usermods(await fake.commands()), [
+      "usermod --del-subuids 600000-600009 'alice'",
+      "usermod --del-subuids 589824-599999 'alice'",
+      "usermod --del-subuids 600010-655359 'alice'",
+      "usermod --add-subuids 589824-655359 'alice'",
+    ]);
+    assertEquals(ctx.writes[0].data.status, "applied");
+  });
+});
+
+Deno.test("user apply: unrepaired sub-ids fail before linger is enabled", async () => {
+  await withFakeSsh([
+    ...RULES,
+    { match: LINGER, stdout: ABSENT },
+    { match: SUBUID, stdout: "1000:100000:65536\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(
+      args({ linger: true, subuid: { start: 589824, count: 65536 } }),
+    );
+    await assertRejects(
+      () => model.methods.apply.execute({}, ctx),
+      Error,
+      "still differs after apply: subuid",
+    );
+    assertEquals(ran(await fake.commands(), "loginctl"), []);
+  });
+});
+
+Deno.test("user apply: a range usermod cannot remove records failed", async () => {
+  // A UID-keyed line that usermod --del-subuids leaves in place.
+  await withFakeSsh(
+    [...RULES, { match: SUBUID, stdout: "1000:100000:65536\n" }],
+    async () => {
+      const ctx = fakeContext(
+        args({ subuid: { start: 589824, count: 65536 } }),
+      );
+      await assertRejects(
+        () => model.methods.apply.execute({}, ctx),
+        Error,
+        "still differs after apply",
+      );
+      assertEquals(ctx.writes[0].data.status, "failed");
+    },
+  );
+});
+
+Deno.test("user apply: removing a user disables its linger before userdel", async () => {
+  await withFakeSsh(
+    [...RULES, { match: LINGER, stdout: PRESENT }],
+    async (fake) => {
+      const ctx = fakeContext(args({ ensure: "absent", linger: false }));
+      await model.methods.apply.execute({}, ctx);
+      const cmds = (await fake.commands()).filter((c) =>
+        c.startsWith("loginctl") || c.startsWith("systemctl") ||
+        c.startsWith("userdel")
+      );
+      assertEquals(cmds, [
+        "loginctl disable-linger 'alice'",
+        // disable-linger returns before the user manager has stopped.
+        "systemctl stop user@1000.service",
+        "userdel  'alice'",
+      ]);
+      assertEquals(ctx.writes[0].data.changes, [
+        "linger: true -> false",
+        "remove user",
+      ]);
+    },
+  );
+});
+
+Deno.test("user: subuid and subgid ranges are bounded", () => {
+  const bad = [
+    { start: 0, count: 0 },
+    { start: -1, count: 10 },
+    { start: 1.5, count: 10 },
+    { start: 4294967290, count: 10 },
+  ];
+  for (const range of bad) {
+    const parsed = model.globalArguments.safeParse({
+      nodeHost: "web-1",
+      username: "alice",
+      ensure: "present",
+      subuid: range,
+    });
+    assertEquals(parsed.success, false, JSON.stringify(range));
+  }
+  const ok = model.globalArguments.safeParse({
+    nodeHost: "web-1",
+    username: "alice",
+    ensure: "present",
+    subuid: { start: 4294901759, count: 65536 },
+  });
+  assertEquals(ok.success, true);
+});
+
+Deno.test("user apply: a duplicated declared range is collapsed to one line", async () => {
+  const dup = "alice:589824:65536\nalice:589824:65536\n";
+  await withFakeSsh([
+    ...RULES,
+    ...seq(SUBUID, [dup, dup, "", "", "alice:589824:65536\n"]),
+  ], async (fake) => {
+    const ctx = fakeContext(args({ subuid: { start: 589824, count: 65536 } }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(usermods(await fake.commands()), [
+      "usermod --del-subuids 589824-655359 'alice'",
+      "usermod --add-subuids 589824-655359 'alice'",
+    ]);
+    assertEquals(ctx.writes[0].data.status, "applied");
+  });
+});
+
+Deno.test("user apply: the declared range kept on a UID-keyed line converges", async () => {
+  // usermod removes the name-keyed copy and leaves the UID-keyed one.
+  const dup = "alice:589824:65536\n1000:589824:65536\n";
+  await withFakeSsh([
+    ...RULES,
+    ...seq(SUBUID, [dup, dup, "1000:589824:65536\n"]),
+  ], async (fake) => {
+    const ctx = fakeContext(args({ subuid: { start: 589824, count: 65536 } }));
+    await model.methods.apply.execute({}, ctx);
+    assertEquals(usermods(await fake.commands()), [
+      "usermod --del-subuids 589824-655359 'alice'",
+    ]);
+    assertEquals(ctx.writes[0].data.status, "applied");
+  });
+});
+
+Deno.test("user apply: creates a missing /etc/subgid before adding to it", async () => {
+  await withFakeSsh([
+    ...RULES,
+    ...seq(SUBGID, ["", "", "", "", "alice:589824:65536\n"]),
+  ], async (fake) => {
+    const ctx = fakeContext(args({ subgid: { start: 589824, count: 65536 } }));
+    await model.methods.apply.execute({}, ctx);
+    const cmds = (await fake.commands()).filter((c) =>
+      c.includes("/etc/subgid") && !c.startsWith("if ") ||
+      c.startsWith("usermod")
+    );
+    assertEquals(cmds, [
+      "test -e /etc/subgid || install -m 0644 /dev/null /etc/subgid",
+      "usermod --add-subgids 589824-655359 'alice'",
+    ]);
+  });
+});
+
+Deno.test("user check: a zero-count line is ignored", async () => {
+  await withFakeSsh([
+    ...RULES,
+    { match: SUBUID, stdout: "alice:100000:0\nalice:589824:65536\n" },
+  ], async () => {
+    const ctx = fakeContext(args({ subuid: { start: 589824, count: 65536 } }));
+    await model.methods.check.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "compliant");
+  });
+});

@@ -699,7 +699,7 @@ function upgradeCommand(
  */
 export const model = {
   type: "@swamp/cfgmgmt/docker_container",
-  version: "2026.11.29.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -753,6 +753,11 @@ export const model = {
       description:
         "Add optional init and extraArgs (extra docker create flags); command also accepts a list, and a string command is split into words; command and network changes are now detected and recreate the container. A command string the new rules refuse keeps its old single argument as a one-element list, and an empty one is dropped",
       upgradeAttributes: upgradeCommand,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
   globalArguments: GlobalArgsSchema,

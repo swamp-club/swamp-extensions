@@ -28,8 +28,21 @@ import {
 import { assertCreatableName } from "./_lib/names.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
-import { execChecked, getentProbe } from "./_lib/checks.ts";
+import { execChecked, getentProbe, statProbe } from "./_lib/checks.ts";
 import type { SshConn } from "./_lib/ssh.ts";
+
+/** Highest usable id: uid_t is 32 bits and (uid_t)-1 means "no id". */
+const MAX_SUBID = 4294967294;
+
+const SubIdRangeSchema = z.object({
+  start: z.number().int().min(0).describe("First subordinate id"),
+  count: z.number().int().min(1).describe("Number of ids in the range"),
+}).refine((r) => r.start + r.count - 1 <= MAX_SUBID, {
+  message: `the range must end at or below ${MAX_SUBID}`,
+});
+
+type SubIdRange = z.infer<typeof SubIdRangeSchema>;
+type SubIdKind = "subuid" | "subgid";
 
 const GlobalArgsSchema = z.object({
   username: z.string().describe("Username to manage"),
@@ -46,6 +59,15 @@ const GlobalArgsSchema = z.object({
   system: z.boolean().optional().describe("Create as system user"),
   managehome: z.boolean().default(false).describe(
     "Manage home directory (create with useradd -m, remove with userdel -r)",
+  ),
+  linger: z.boolean().optional().describe(
+    "systemd linger (loginctl enable-linger): the user's systemd --user services start at boot without a login",
+  ),
+  subuid: SubIdRangeSchema.optional().describe(
+    "The user's one subordinate UID range in /etc/subuid; any other range the user holds is removed",
+  ),
+  subgid: SubIdRangeSchema.optional().describe(
+    "The user's one subordinate GID range in /etc/subgid; any other range the user holds is removed",
   ),
   nodeHost: z.string().describe("Hostname or IP of the remote node"),
   nodeUser: z.string().default("root").describe("SSH username"),
@@ -87,6 +109,17 @@ const StateSchema = z.object({
     groups: z.array(z.string()).describe("Current supplementary groups"),
     home: z.string().nullable().describe("Current home directory"),
     shell: z.string().nullable().describe("Current login shell"),
+    linger: z.boolean().nullable().optional().describe(
+      "Whether linger is enabled (null when linger is not managed)",
+    ),
+    subuid: z.array(z.object({ start: z.number(), count: z.number() }))
+      .nullable().optional().describe(
+        "The user's /etc/subuid ranges (null when subuid is not managed)",
+      ),
+    subgid: z.array(z.object({ start: z.number(), count: z.number() }))
+      .nullable().optional().describe(
+        "The user's /etc/subgid ranges (null when subgid is not managed)",
+      ),
   }).describe("Current user state on the remote node"),
   changes: z.array(z.string()).describe("List of changes detected or applied"),
   error: z.string().nullable().describe("Error message if status is failed"),
@@ -121,16 +154,7 @@ async function gather(client: SshConn, username: string, g: GlobalArgs) {
     `getent passwd ${username}`,
   );
   const line = pw.stdout.trim();
-  if (line === "NOTFOUND" || !line) {
-    return {
-      exists: false,
-      uid: null,
-      gid: null,
-      groups: [] as string[],
-      home: null,
-      shell: null,
-    };
-  }
+  if (line === "NOTFOUND" || !line) return emptyCurrent();
   const parts = line.split(":");
   const uid = parseInt(parts[2], 10);
   const gid = parseInt(parts[3], 10);
@@ -153,7 +177,136 @@ async function gather(client: SshConn, username: string, g: GlobalArgs) {
     name && name !== primaryGroupName
   );
 
-  return { exists: true, uid, gid, groups: groupList.sort(), home, shell };
+  // Linger, and the sub-id ranges for a user that should stay, are probed
+  // only when declared, so definitions that leave them unset run no new
+  // commands.
+  const linger = g.linger === undefined
+    ? null
+    : await probeLinger(client, username, g);
+  const present = g.ensure === "present";
+  const subuid = present && g.subuid !== undefined
+    ? await readSubIds(client, "subuid", username, uid, g)
+    : null;
+  const subgid = present && g.subgid !== undefined
+    ? await readSubIds(client, "subgid", username, uid, g)
+    : null;
+
+  return {
+    exists: true,
+    uid,
+    gid,
+    groups: groupList.sort(),
+    home,
+    shell,
+    linger,
+    subuid,
+    subgid,
+  };
+}
+
+function lingerPath(username: string): string {
+  return `/var/lib/systemd/linger/${username}`;
+}
+
+/** Whether systemd-logind has a linger file for the user. */
+async function probeLinger(
+  client: SshConn,
+  username: string,
+  g: GlobalArgs,
+): Promise<boolean> {
+  const path = lingerPath(username);
+  const r = await execChecked(
+    client,
+    statProbe(path, "%F"),
+    sudoOpts(g),
+    `stat ${path}`,
+  );
+  const out = r.stdout.trim();
+  if (out === "NOTFOUND") return false;
+  // stat prints the file type on success; nothing at all means the probe did
+  // not run as expected, which must not read as "linger enabled".
+  if (!out) throw new Error(`stat ${path} printed nothing`);
+  return true;
+}
+
+/**
+ * The user's ranges in /etc/subuid or /etc/subgid, sorted by start. Lines are
+ * keyed by user name or numeric UID; shadow-utils accepts both. A missing
+ * file reads as no ranges; any other read failure fails the run.
+ */
+async function readSubIds(
+  client: SshConn,
+  kind: SubIdKind,
+  username: string,
+  uid: number,
+  g: GlobalArgs,
+): Promise<SubIdRange[]> {
+  const path = `/etc/${kind}`;
+  const r = await execChecked(
+    client,
+    `if [ -e ${path} ]; then cat ${path}; fi`,
+    sudoOpts(g),
+    `read ${path}`,
+  );
+  return parseSubIds(r.stdout, username, uid);
+}
+
+/** Parses owner:start:count lines, keeping the ones owned by the user. */
+function parseSubIds(
+  text: string,
+  username: string,
+  uid: number,
+): SubIdRange[] {
+  const ranges: SubIdRange[] = [];
+  for (const raw of text.split("\n")) {
+    const parts = raw.trim().split(":");
+    if (parts.length !== 3) continue;
+    const [owner, start, count] = parts;
+    if (owner !== username && owner !== String(uid)) continue;
+    if (!/^\d+$/.test(start) || !/^\d+$/.test(count)) continue;
+    // A zero-count range holds no ids, and as FIRST-LAST it would be inverted.
+    if (Number(count) === 0) continue;
+    ranges.push({ start: Number(start), count: Number(count) });
+  }
+  return ranges.sort((a, b) => a.start - b.start);
+}
+
+function fmtRange(r: SubIdRange): string {
+  return `${r.start}:${r.count}`;
+}
+
+/** The FIRST-LAST form usermod's --add-subuids and --del-subuids take. */
+function usermodRange(r: SubIdRange): string {
+  return `${r.start}-${r.start + r.count - 1}`;
+}
+
+function sameRange(a: SubIdRange, b: SubIdRange): boolean {
+  return a.start === b.start && a.count === b.count;
+}
+
+/** True when the user holds exactly the declared range and nothing else. */
+function subIdsMatch(have: SubIdRange[] | null | undefined, want: SubIdRange) {
+  return have?.length === 1 && sameRange(have[0], want);
+}
+
+/** Drift in the fields managed after useradd/usermod: linger and sub-ids. */
+function detectExtraChanges(g: GlobalArgs, current: Current): string[] {
+  // In the order apply makes them: ranges first, then linger.
+  const changes: string[] = [];
+  for (const kind of ["subuid", "subgid"] as const) {
+    const want = g[kind];
+    if (want === undefined) continue;
+    const have = current[kind] ?? [];
+    if (!subIdsMatch(have, want)) {
+      changes.push(
+        `${kind}: [${have.map(fmtRange).join(",")}] -> [${fmtRange(want)}]`,
+      );
+    }
+  }
+  if (g.linger !== undefined && current.linger !== g.linger) {
+    changes.push(`linger: ${current.linger ?? false} -> ${g.linger}`);
+  }
+  return changes;
 }
 
 function detectChanges(g: GlobalArgs, current: Current) {
@@ -161,6 +314,13 @@ function detectChanges(g: GlobalArgs, current: Current) {
   if (g.ensure === "present") {
     if (!current.exists) {
       changes.push("create user");
+      for (const kind of ["subuid", "subgid"] as const) {
+        const want = g[kind];
+        if (want !== undefined) {
+          changes.push(`${kind}: set ${fmtRange(want)}`);
+        }
+      }
+      if (g.linger) changes.push("linger: enable");
     } else {
       if (g.uid !== undefined && current.uid !== g.uid) {
         changes.push(`uid: ${current.uid} -> ${g.uid}`);
@@ -183,22 +343,130 @@ function detectChanges(g: GlobalArgs, current: Current) {
           );
         }
       }
+      changes.push(...detectExtraChanges(g, current));
     }
-  } else {
-    if (current.exists) changes.push("remove user");
+  } else if (current.exists) {
+    // userdel removes the sub-id ranges but leaves the linger file, which a
+    // later user of the same name would inherit.
+    if (current.linger) changes.push("linger: true -> false");
+    changes.push("remove user");
   }
   return changes;
 }
 
-function emptyCurrent() {
+function emptyCurrent(): Current {
   return {
     exists: false,
     uid: null,
     gid: null,
-    groups: [] as string[],
+    groups: [],
     home: null,
     shell: null,
+    linger: null,
+    subuid: null,
+    subgid: null,
   };
+}
+
+/** Deletes each distinct range from the user's /etc/subuid or /etc/subgid. */
+async function delSubIds(
+  client: SshConn,
+  g: GlobalArgs,
+  kind: SubIdKind,
+  ranges: SubIdRange[],
+) {
+  const distinct = ranges.filter((r, i) =>
+    ranges.findIndex((o) => sameRange(o, r)) === i
+  );
+  for (const r of distinct) {
+    await execChecked(
+      client,
+      `usermod --del-${kind}s ${usermodRange(r)} ${shellEscape(g.username)}`,
+      sudoOpts(g),
+      `usermod --del-${kind}s`,
+    );
+  }
+}
+
+/**
+ * Brings the sub-id ranges and then linger to the declared state, after
+ * useradd/usermod so a new user exists (and against a fresh read, since
+ * useradd may itself have allocated sub-id ranges).
+ */
+async function reconcileExtras(client: SshConn, g: GlobalArgs) {
+  const so = sudoOpts(g);
+  const now = await gather(client, g.username, g);
+  for (const kind of ["subuid", "subgid"] as const) {
+    const want = g[kind];
+    if (want === undefined || now.uid === null) continue;
+    const have = now[kind] ?? [];
+    if (subIdsMatch(have, want)) continue;
+    // Remove the other ranges, and the declared one only when it is held more
+    // than once (usermod deletes every copy, so it is added back below). A
+    // declared range held once is kept, so with no overlap a failed add
+    // cannot leave the user with no range at all.
+    const copies = have.filter((r) => sameRange(r, want)).length;
+    await delSubIds(
+      client,
+      g,
+      kind,
+      have.filter((r) => !sameRange(r, want) || copies > 1),
+    );
+    let left = await readSubIds(client, kind, g.username, now.uid, g);
+    if (!subIdsMatch(left, want)) {
+      // Deleting a range that overlaps the declared one makes usermod split
+      // or trim the declared one (589824:65536 less 600000:10 leaves
+      // 589824:10176 and 600010:55350). Remove what is left over and add the
+      // declared range back whole; until that add succeeds the user holds no
+      // range, which a failed add leaves behind (the run then fails).
+      await delSubIds(
+        client,
+        g,
+        kind,
+        left.filter((r) => !sameRange(r, want)),
+      );
+      left = await readSubIds(client, kind, g.username, now.uid, g);
+    }
+    if (!left.some((r) => sameRange(r, want))) {
+      // usermod refuses --add-subuids when the file does not exist.
+      const path = `/etc/${kind}`;
+      await execChecked(
+        client,
+        `test -e ${path} || install -m 0644 /dev/null ${path}`,
+        so,
+        `create ${path}`,
+      );
+      await execChecked(
+        client,
+        `usermod --add-${kind}s ${usermodRange(want)} ${
+          shellEscape(g.username)
+        }`,
+        so,
+        `usermod --add-${kind}s`,
+      );
+      left = await readSubIds(client, kind, g.username, now.uid, g);
+    }
+    // Stop before linger: enabling it would start the user's processes and
+    // leave the next apply unable to repair the ranges.
+    if (!subIdsMatch(left, want)) {
+      throw new Error(
+        `user ${g.username} still differs after apply: ${kind}: [${
+          left.map(fmtRange).join(",")
+        }] -> [${fmtRange(want)}]`,
+      );
+    }
+  }
+  // Linger last: enabling it starts the user's systemd manager, and usermod
+  // refuses --del-subuids/--del-subgids while the user has processes.
+  if (g.linger !== undefined && now.linger !== g.linger) {
+    const verb = g.linger ? "enable-linger" : "disable-linger";
+    await execChecked(
+      client,
+      `loginctl ${verb} ${shellEscape(g.username)}`,
+      so,
+      `loginctl ${verb}`,
+    );
+  }
 }
 
 /**
@@ -208,7 +476,7 @@ function emptyCurrent() {
  */
 export const model = {
   type: "@swamp/cfgmgmt/user",
-  version: "2026.11.29.1",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -261,6 +529,12 @@ export const model = {
     {
       toVersion: "2026.11.29.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description:
+        "Add optional linger, subuid and subgid; existing attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -381,6 +655,24 @@ export const model = {
           const so = sudoOpts(g);
 
           if (g.ensure === "absent") {
+            if (current.linger) {
+              // loginctl resolves the name, so this must run before userdel.
+              await execChecked(
+                client,
+                `loginctl disable-linger ${shellEscape(g.username)}`,
+                so,
+                "loginctl disable-linger",
+              );
+              // disable-linger returns before logind stops the user's
+              // systemd manager, and userdel refuses a user with running
+              // processes; systemctl stop waits for the manager to exit.
+              await execChecked(
+                client,
+                `systemctl stop user@${current.uid}.service`,
+                so,
+                "systemctl stop user manager",
+              );
+            }
             const flags = g.managehome ? "-r" : "";
             const result = await execSudo(
               client,
@@ -445,7 +737,19 @@ export const model = {
             }
           }
 
+          if (g.ensure === "present") await reconcileExtras(client, g);
+
           const updated = await gather(client, g.username, g);
+          if (g.ensure === "present") {
+            const left = detectExtraChanges(g, updated);
+            if (left.length > 0) {
+              throw new Error(
+                `user ${g.username} still differs after apply: ${
+                  left.join("; ")
+                }`,
+              );
+            }
+          }
           const handle = await context.writeResource("state", g.nodeHost, {
             username: g.username,
             ensure: g.ensure,
