@@ -172,7 +172,8 @@ after they've read `youtube.txt`.
 You drive both serves; the user does one step. `OPS` below is
 `https://ops.swamp-club.com`. The upload URLs are short-lived credentials: never
 ask for them in chat, never print, move or save them yourself. They reach the
-stage only through a local vault key.
+stage only through a local vault key, or read by stage itself from ops
+(`video-ship`, below).
 
 1. **Describe** (optional): re-run video-describe if the user wants a different
    title or description for this version.
@@ -250,6 +251,36 @@ When it goes wrong:
 
 Staff need run and approve on `@swamp/staff/*` on ops, and data read on
 `marketing-youtube-signer` for step 4.
+
+### Without the hand step: video-ship
+
+When the user wants it unattended (a scheduled or gated workflow), or asks to
+skip the vault copy, run `video-ship` instead of steps 3 to 6. It signs on ops,
+stages with the URL set read from ops in memory, starts the publish detached and
+returns once the ops run is `suspended` at its approval. Then continue at step
+7, with the run id from `swamp data get video-ops <slug>`:
+
+```bash
+swamp workflow run @swamp/video/video-ship --input recordingPath=<path> \
+  --input slug=<slug>   # tags, playlistId; edit="" for an adopted video
+```
+
+## A video rendered elsewhere
+
+When the video wasn't made here (another renderer wrote the mp4, captions,
+thumbnail and description), adopt it instead of running video-edit and
+video-describe, then stage it by the same path with `edit=""`:
+
+```bash
+swamp model @swamp/video/render method run adopt video-render \
+  --input recordingPath=<mp4> --input srt=<srt> --input thumbnail=<jpg>
+swamp model @swamp/video/describe method run adopt video-describe \
+  --input recordingPath=<mp4> --input youtubeTxt=<youtube.txt> --input render=video-render
+```
+
+describe `adopt` also takes `title` and `description` (and `chapters` for a
+description without chapter lines). It refuses chapter lines YouTube would
+ignore and names them: fix those lines with the user rather than dropping them.
 
 ## Things to check before saying it's done
 

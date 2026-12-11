@@ -15,7 +15,15 @@
 
 import { assert, assertEquals, assertRejects } from "jsr:@std/assert@1.0.19";
 import { model as stageModel, StagedSchema } from "./stage.ts";
-import { FakeSwamp } from "./_lib/testing.ts";
+import {
+  fakeExec,
+  FakeSwamp,
+  probeJson,
+  resetCommandExecutor,
+  text,
+} from "./_lib/testing.ts";
+import { model as renderModel } from "./render.ts";
+import { model as describeModel } from "./describe.ts";
 import { FakeGcs } from "./_lib/gcs/fake.ts";
 import {
   resetUploadChunkSize,
@@ -122,6 +130,8 @@ async function stage(
   return await stageModel.methods.stage.execute({
     recordingPath: env.rec,
     uploadUrls: JSON.stringify(urls),
+    fetchFrom: "",
+    signer: "marketing-youtube-signer",
     slug: "",
     render: "video-render",
     describe: "video-describe",
@@ -335,4 +345,175 @@ Deno.test("stage: the upgrade drops the old Google credentials from a definition
     }),
     { other: 1 },
   );
+});
+
+const OPS = "https://ops.example.test";
+
+async function stageFetching(
+  env: Env,
+  over: Partial<StageInput> = {},
+) {
+  return await stageModel.methods.stage.execute({
+    recordingPath: env.rec,
+    uploadUrls: "",
+    fetchFrom: OPS,
+    signer: "marketing-youtube-signer",
+    slug: "demo",
+    render: "video-render",
+    describe: "video-describe",
+    edit: "video-edit",
+    tags: [],
+    playlistId: "",
+    ...over,
+  }, env.swamp.context("video-stage", { swamp: "swamp" }, env.dir));
+}
+
+Deno.test("stage fetchFrom: reads the URL set from ops through swamp, and keeps it out of logs and the record", async () => {
+  await withEnv(async (env) => {
+    const urls = urlsFor(env);
+    const calls = fakeExec({
+      swamp: () => ({
+        stdout: text(
+          JSON.stringify({ name: "uploadUrls.demo", content: urls }, null, 2),
+        ),
+        stderr: "     Remote   https://ops.example.test\n",
+      }),
+    });
+    try {
+      await stageFetching(env);
+    } finally {
+      resetCommandExecutor();
+    }
+    assertEquals(calls.length, 1);
+    assertEquals(calls[0].args, [
+      "data",
+      "get",
+      "marketing-youtube-signer",
+      "uploadUrls.demo",
+      "--server",
+      OPS,
+      "--json",
+      "--no-color",
+    ]);
+    assertEquals(manifestOf(env).version, V);
+    const secret = urls.files.map((f) => f.url);
+    const logged = env.swamp.logs.map((l) => l.msg).join("\n");
+    const record = JSON.stringify(env.swamp.latest("video-stage", "demo"));
+    for (const u of secret) {
+      assert(!logged.includes(u));
+      assert(!record.includes(u));
+    }
+  });
+});
+
+Deno.test("stage fetchFrom: needs a slug, refuses both sources, and a failure carries no URL", async () => {
+  await withEnv(async (env) => {
+    await assertRejects(
+      () => stageFetching(env, { slug: "" }),
+      Error,
+      "fetchFrom needs slug",
+    );
+    await assertRejects(
+      () => stageFetching(env, { uploadUrls: JSON.stringify(urlsFor(env)) }),
+      Error,
+      "either uploadUrls or fetchFrom",
+    );
+    await assertRejects(
+      () => stageFetching(env, { fetchFrom: "" }),
+      Error,
+      "either uploadUrls or fetchFrom",
+    );
+    const urls = urlsFor(env);
+    fakeExec({
+      swamp: () => ({
+        exitCode: 1,
+        stderr: `error: no data at ${urls.files[0].url}\n`,
+      }),
+    });
+    try {
+      const e = await assertRejects(() => stageFetching(env), Error);
+      assert(!e.message.includes(urls.files[0].url));
+      assert(e.message.includes("<url>"), e.message);
+      assert(e.message.includes("exit 1"));
+      // output that isn't JSON is withheld, not quoted
+      fakeExec({
+        swamp: () => ({ stdout: text(`oops ${urls.files[0].url}`) }),
+      });
+      const e2 = await assertRejects(() => stageFetching(env), Error);
+      assert(!e2.message.includes(urls.files[0].url));
+      assert(e2.message.includes("output withheld"));
+      // a record that isn't a URL set
+      fakeExec({
+        swamp: () => ({ stdout: text(JSON.stringify({ content: { a: 1 } })) }),
+      });
+      await assertRejects(
+        () => stageFetching(env),
+        Error,
+        "isn't an upload URL set",
+      );
+    } finally {
+      resetCommandExecutor();
+    }
+    assertEquals(env.gcs.names(BUCKET), []);
+  });
+});
+
+Deno.test("stage: the signer name can't be a flag", () => {
+  assert(
+    !stageModel.methods.stage.arguments.safeParse({
+      recordingPath: "x.mp4",
+      fetchFrom: "https://ops.example.test",
+      slug: "demo",
+      signer: "--server=https://elsewhere.test",
+    }).success,
+  );
+});
+
+Deno.test("stage: an empty edit instance stages without edit.txt", async () => {
+  await withEnv(async (env) => {
+    await stage(env, { edit: "" });
+    assert(!manifestOf(env).files.some((f) => f.role === "edit"));
+    assert(!env.swamp.logs.some((l) => l.msg.includes("edit.txt")));
+  });
+});
+
+Deno.test("stage: a video rendered elsewhere, adopted by render and describe, stages", async () => {
+  await withEnv(async (env) => {
+    const mp4 = `${env.dir}/Weekly Show.mp4`;
+    await Deno.writeFile(mp4, bytes(300 * KIB, 3));
+    await Deno.writeTextFile(
+      `${env.dir}/weekly.txt`,
+      "Weekly #1\n\nNews.\n\n0:00 Intro\n1:00 News\n2:00 Outro\n",
+    );
+    fakeExec({ ffprobe: () => ({ stdout: probeJson(200) }) });
+    try {
+      await renderModel.methods.adopt.execute(
+        { recordingPath: mp4, srt: "", thumbnail: "" },
+        env.swamp.context("video-render", {}, env.dir),
+      );
+    } finally {
+      resetCommandExecutor();
+    }
+    await describeModel.methods.adopt.execute({
+      recordingPath: mp4,
+      youtubeTxt: "weekly.txt",
+      title: "",
+      description: "",
+      chapters: [],
+      render: "video-render",
+    }, env.swamp.context("video-describe", {}, env.dir));
+    await stage(env, { recordingPath: mp4, edit: "" }, urlsFor(env, "weekly"));
+    const m = manifestOf(env, "weekly");
+    assertEquals(m.title, "Weekly #1");
+    assertEquals(m.chapters, [
+      { at: 0, title: "Intro" },
+      { at: 60, title: "News" },
+      { at: 120, title: "Outro" },
+    ]);
+    assertEquals(m.files.map((f) => f.role), ["video"]);
+    assertEquals(
+      m.files[0].sha256,
+      sha256Hex(await Deno.readFile(mp4)),
+    );
+  });
 });

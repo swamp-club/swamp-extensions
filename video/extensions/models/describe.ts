@@ -37,6 +37,7 @@ import { outputStarts, remapper, type Span } from "./_lib/edit_list.ts";
 import { ensureWorkDir, joinedTake, type Take, takeOf } from "./_lib/media.ts";
 import { parseTime } from "./edit.ts";
 import { PresenterSchema } from "./presenter.ts";
+import { checkMetadata } from "./_lib/youtube/metadata.ts";
 
 const ChapterSchema = z.object({
   start: z.union([z.number(), z.string()]).describe(
@@ -278,6 +279,153 @@ function placeOf(
   return place;
 }
 
+const AdoptArgs = z.object({
+  recordingPath: z.string().describe(
+    "The video rendered elsewhere, as given to render's adopt",
+  ),
+  youtubeTxt: z.string().default("").describe(
+    "A file in describe's format: the title, a blank line, then the description with its chapter lines. Or pass title and description",
+  ),
+  title: z.string().default(""),
+  description: z.string().default(""),
+  chapters: z.array(
+    z.object({
+      start: z.union([z.number(), z.string()]).describe(
+        "Where the chapter starts in the finished video: seconds or m:ss",
+      ),
+      title: z.string(),
+    }),
+  ).default([]).describe(
+    "Chapters to add to a description that has no chapter lines",
+  ),
+  render: z.string().optional().describe(
+    "The @swamp/video/render instance holding the adopted video, for its length",
+  ),
+});
+
+const CHAPTER_LINE = /^((?:\d+:)?\d{1,2}:\d{2})\s+(\S.*)$/;
+
+/**
+ * A description's chapter lines: the first run of two or more consecutive
+ * `m:ss Title` lines. A single timestamped line is prose, not chapters.
+ */
+export function chapterLines(
+  description: string,
+): { at: number; title: string }[] {
+  const lines = description.split("\n");
+  let run: { at: number; title: string }[] = [];
+  for (const line of [...lines, ""]) {
+    const m = CHAPTER_LINE.exec(line.trim());
+    if (m) {
+      run.push({ at: parseTime(m[1]), title: m[2].trim() });
+      continue;
+    }
+    if (run.length >= 2) return run;
+    run = [];
+  }
+  return [];
+}
+
+/** The title and description from describe's youtube.txt format. */
+export function parseYoutubeTxt(text: string): {
+  title: string;
+  description: string;
+} {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const title = lines[0].trim();
+  let rest = lines.slice(1);
+  if (rest[0]?.trim() === "") rest = rest.slice(1);
+  return { title, description: rest.join("\n").trimEnd() };
+}
+
+/**
+ * Record the title, description and chapters of a video described elsewhere,
+ * under describe's limits and YouTube's chapter rules. The chapters are
+ * already where they play in the finished video: nothing is remapped.
+ */
+async function adopt(args: z.infer<typeof AdoptArgs>, ctx: VideoContext) {
+  const take = takeOf(resolvePath(ctx, args.recordingPath));
+  const direct = args.title !== "" || args.description !== "";
+  if ((args.youtubeTxt !== "") === direct) {
+    throw new Error(
+      "pass either youtubeTxt or title and description, not both or neither",
+    );
+  }
+  const txtPath = args.youtubeTxt ? resolvePath(ctx, args.youtubeTxt) : "";
+  let { title, description } = txtPath
+    ? parseYoutubeTxt(await Deno.readTextFile(txtPath))
+    : { title: args.title, description: args.description };
+  const listed = chapterLines(description);
+  if (args.chapters.length) {
+    if (listed.length) {
+      throw new Error(
+        "the description already has chapter lines: drop the chapters argument or those lines",
+      );
+    }
+    description = descriptionText(
+      description,
+      args.chapters.map((c) => ({ at: parseTime(c.start), title: c.title })),
+      undefined,
+      [],
+    );
+  }
+  checkMetadata(title, description, [], "", "");
+  const chapters = chapterLines(description);
+  if (chapters.length) {
+    const video = args.render
+      ? await readTakeData(ctx, args.render, "video", take)
+      : undefined;
+    const known = video?.durationSeconds as number | undefined;
+    if (known === undefined) {
+      ctx.logger.warn(
+        `no video length for ${take.name}` +
+          (args.render ? ` on ${args.render}` : " (pass render)") +
+          `: the last chapter isn't checked against the end`,
+      );
+    }
+    const duration = known ?? Infinity;
+    const fitted = fitChapters(
+      chapters.map((c) => ({ start: c.at, title: c.title })),
+      (c) => c.start,
+      duration,
+    );
+    const same = fitted.included &&
+      fitted.chapters.length === chapters.length &&
+      fitted.chapters.every((c, i) =>
+        c.at === chapters[i].at && c.title === chapters[i].title
+      );
+    if (!same) {
+      const kept = new Set(fitted.chapters.map((c) => `${c.at} ${c.title}`));
+      const dropped = chapters.filter((c) => !kept.has(`${c.at} ${c.title}`))
+        .map((c) => `${chapterTime(c.at)} ${c.title}`);
+      throw new Error(
+        `the chapters break YouTube's rules (three or more, the first at 0:00, ` +
+          `in order, each 10s or longer, the last ending 10s or more before the end)` +
+          (dropped.length ? `: ${dropped.join("; ")}` : "") +
+          `; fix the chapter lines`,
+      );
+    }
+  }
+  let path = txtPath;
+  if (!path) {
+    await ensureWorkDir(take);
+    path = `${take.workDir}/youtube.txt`;
+    await Deno.writeTextFile(path, `${title}\n\n${description}\n`);
+  }
+  const handle = await ctx.writeResource("youtube", take.name, {
+    recording: take.recording,
+    take: take.name,
+    title,
+    description,
+    chapters: chapters.map((c) => ({ start: c.at, at: c.at, title: c.title })),
+    chaptersIncluded: chapters.length > 0,
+    path,
+    writtenAt: new Date().toISOString(),
+  });
+  ctx.logger.info(`adopted the title and description of ${take.name}`);
+  return { dataHandles: [handle] };
+}
+
 export const model = {
   type: "@swamp/video/describe",
   version: "2026.11.12.1",
@@ -304,6 +452,12 @@ export const model = {
     },
   },
   methods: {
+    adopt: {
+      description:
+        "Record a title, description and chapters written elsewhere (or a youtube.txt) for a video adopted by render, under describe's checks",
+      arguments: AdoptArgs,
+      execute: adopt,
+    },
     describe: {
       description:
         "Write the YouTube title, description and chapters (mapped through the edit list)",

@@ -20,7 +20,13 @@ import {
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
 import { model as render } from "./render.ts";
-import { fitChapters, model as describe } from "./describe.ts";
+import {
+  chapterLines,
+  fitChapters,
+  model as describe,
+  parseYoutubeTxt,
+} from "./describe.ts";
+import { FakeSwamp } from "./_lib/testing.ts";
 import { model as media } from "./media.ts";
 import { model as presenter } from "./presenter.ts";
 import { joinedTake, takeOf } from "./_lib/media.ts";
@@ -503,4 +509,210 @@ Deno.test("fitChapters: orders chapters by where they land, not by raw start", (
     ["last", 70],
   ]);
   assert(included);
+});
+
+const ADOPT_TXT = `Swamp Weekly #12
+
+This week: workflows, vaults and a new video extension.
+
+0:00 Intro
+1:05 Workflows
+4:30 Vaults
+9:10 Wrap-up
+
+#swamp`;
+
+async function adoptEnv(): Promise<{ dir: string; swamp: FakeSwamp }> {
+  const dir = await Deno.makeTempDir();
+  await Deno.writeFile(`${dir}/weekly.mp4`, new Uint8Array(8));
+  await Deno.writeTextFile(`${dir}/youtube.txt`, ADOPT_TXT + "\n");
+  return { dir, swamp: new FakeSwamp() };
+}
+
+function adoptArgs(over: Record<string, unknown> = {}) {
+  return {
+    recordingPath: "weekly.mp4",
+    youtubeTxt: "",
+    title: "",
+    description: "",
+    chapters: [],
+    ...over,
+  } as Parameters<typeof describe.methods.adopt.execute>[0];
+}
+
+Deno.test("describe adopt: a youtube.txt is recorded as is, chapters from its lines", async () => {
+  const { dir, swamp } = await adoptEnv();
+  try {
+    await describe.methods.adopt.execute(
+      adoptArgs({ youtubeTxt: "youtube.txt" }),
+      swamp.context("video-describe", {}, dir),
+    );
+    const y = swamp.latest("video-describe", "weekly")!;
+    assert(
+      swamp.logs.some((l) =>
+        l.level === "warn" && l.msg.includes("no video length for weekly")
+      ),
+    );
+    assertEquals(y.title, "Swamp Weekly #12");
+    assertEquals(y.description, ADOPT_TXT.split("\n").slice(2).join("\n"));
+    assertEquals(y.path, `${dir}/youtube.txt`);
+    assertEquals(y.chaptersIncluded, true);
+    assertEquals(
+      (y.chapters as { at: number; title: string }[]).map((
+        c,
+      ) => [c.at, c.title]),
+      [[0, "Intro"], [65, "Workflows"], [270, "Vaults"], [550, "Wrap-up"]],
+    );
+    // a youtube.txt is used where it is: no work dir appears
+    await assertRejects(
+      () => Deno.stat(`${dir}/weekly.video`),
+      Deno.errors.NotFound,
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("describe adopt: title and description, chapters appended, youtube.txt written", async () => {
+  const { dir, swamp } = await adoptEnv();
+  try {
+    await describe.methods.adopt.execute(
+      adoptArgs({
+        title: "Weekly",
+        description: "No chapters here.",
+        chapters: [
+          { start: 0, title: "Intro" },
+          { start: "0:30", title: "Middle" },
+          { start: 75, title: "End" },
+        ],
+      }),
+      swamp.context("video-describe", {}, dir),
+    );
+    const y = swamp.latest("video-describe", "weekly")!;
+    assertEquals(
+      y.description,
+      "No chapters here.\n\n0:00 Intro\n0:30 Middle\n1:15 End",
+    );
+    assertEquals(y.path, `${dir}/weekly.video/youtube.txt`);
+    assertEquals(
+      await Deno.readTextFile(`${dir}/weekly.video/youtube.txt`),
+      `Weekly\n\n${y.description}\n`,
+    );
+    // no chapters at all is fine too
+    await describe.methods.adopt.execute(
+      adoptArgs({ title: "Weekly", description: "Just words, 1:05 in prose." }),
+      swamp.context("video-describe", {}, dir),
+    );
+    const plain = swamp.latest("video-describe", "weekly")!;
+    assertEquals(plain.chapters, []);
+    assertEquals(plain.chaptersIncluded, false);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("describe adopt: refuses both forms, chapters on top of chapter lines, and broken limits", async () => {
+  const { dir, swamp } = await adoptEnv();
+  const ctx = swamp.context("video-describe", {}, dir);
+  try {
+    await assertRejects(
+      () => describe.methods.adopt.execute(adoptArgs(), ctx),
+      Error,
+      "either youtubeTxt or title and description",
+    );
+    await assertRejects(
+      () =>
+        describe.methods.adopt.execute(
+          adoptArgs({ youtubeTxt: "youtube.txt", title: "x" }),
+          ctx,
+        ),
+      Error,
+      "either youtubeTxt",
+    );
+    await assertRejects(
+      () =>
+        describe.methods.adopt.execute(
+          adoptArgs({
+            youtubeTxt: "youtube.txt",
+            chapters: [{ start: 0, title: "a" }],
+          }),
+          ctx,
+        ),
+      Error,
+      "already has chapter lines",
+    );
+    await assertRejects(
+      () =>
+        describe.methods.adopt.execute(
+          adoptArgs({ title: "a <b>", description: "x" }),
+          ctx,
+        ),
+      Error,
+      "can't contain < or >",
+    );
+    assertEquals(swamp.latest("video-describe", "weekly"), undefined);
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("describe adopt: chapters YouTube would drop are refused, naming them", async () => {
+  const { dir, swamp } = await adoptEnv();
+  const ctx = swamp.context("video-describe", {}, dir);
+  const run = (description: string) =>
+    describe.methods.adopt.execute(adoptArgs({ title: "t", description }), ctx);
+  try {
+    // not at 0:00
+    await assertRejects(
+      () => run("0:05 a\n1:00 b\n2:00 c"),
+      Error,
+      "0:05 a",
+    );
+    // under 10 seconds
+    await assertRejects(
+      () => run("0:00 a\n0:05 b\n2:00 c\n3:00 d"),
+      Error,
+      "0:05 b",
+    );
+    // fewer than three
+    await assertRejects(() => run("0:00 a\n1:00 b"), Error, "three or more");
+    // out of order
+    await assertRejects(
+      () => run("0:00 a\n2:00 b\n1:00 c"),
+      Error,
+      "YouTube's rules",
+    );
+    // the last within 10s of the end, known from the adopted render
+    await swamp.context("video-render").writeResource("video", "weekly", {
+      recording: `${dir}/weekly.mp4`,
+      durationSeconds: 125,
+    });
+    await assertRejects(
+      () =>
+        describe.methods.adopt.execute(
+          adoptArgs({
+            title: "t",
+            description: "0:00 a\n1:00 b\n2:00 c",
+            render: "video-render",
+          }),
+          ctx,
+        ),
+      Error,
+      "2:00 c",
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("describe adopt: chapter lines and youtube.txt parsing", () => {
+  assertEquals(chapterLines("intro 1:05 prose\n\n0:00 A\n1:00:05 B\nend"), [
+    { at: 0, title: "A" },
+    { at: 3605, title: "B" },
+  ]);
+  assertEquals(chapterLines("1:05 one line only"), []);
+  assertEquals(parseYoutubeTxt("T\r\n\r\nline1\r\nline2\r\n"), {
+    title: "T",
+    description: "line1\nline2",
+  });
 });

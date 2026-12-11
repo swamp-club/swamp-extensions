@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/video"
-version: "2026.12.11.1"
+version: "2026.12.11.2"
 license: "AGPL-3.0-or-later"
 visibility: private
 description: |
@@ -14,7 +14,9 @@ description: |
   before the title card and music. Several takes can be joined into one
   video, and the music bed can run under the whole of it. When it's done,
   stage it in Cloud Storage as a new, immutable version, through upload
-  URLs ops signs, for ops to check, approve and publish to YouTube.
+  URLs ops signs, for ops to check, approve and publish to YouTube. A
+  video rendered elsewhere can be adopted and staged the same way, and
+  sign, stage and publish can run unattended up to ops' approval.
 
   ## Behaviors
 
@@ -24,13 +26,16 @@ description: |
     credential detection, storyboard
   - `@swamp/video/edit`: the edit list; `build`, `cut`, `keep`, `speed`,
     `cold-open`, `export` and `import` of edit.txt
-  - `@swamp/video/render`: the finished video, thumbnail and captions
+  - `@swamp/video/render`: the finished video, thumbnail and captions;
+    `adopt` records a video rendered elsewhere
   - `@swamp/video/describe`: YouTube title, description and chapters,
-    for one take or a joined video
+    for one take or a joined video; `adopt` records ones written elsewhere
   - `@swamp/video/stage`: `stage` a described take through ops' signed
     upload URLs as `<slug>/<version>/` (video, captions, transcript,
     thumbnail, edit.txt) with a manifest, create-only; no Google
-    credentials
+    credentials; the URL set from a vault key or read from ops itself
+  - `@swamp/video/ops`: `sign` upload URLs on ops and `publish` (start
+    ops' publish workflow, detached, and wait for its approval)
   - `@swamp/video/presenter`, `@swamp/video/media`: per-person details and
     render settings, kept in your repo
 
@@ -39,7 +44,8 @@ description: |
   `@swamp/video/video-edit` (first cut of any recording),
   `@swamp/video/video-recut` (re-render after edits, or join takes),
   `@swamp/video/video-describe` and `@swamp/video/video-stage` (stage for
-  ops to publish).
+  ops to publish), `@swamp/video/video-ship` (sign, stage and start
+  publishing, unattended up to ops' approval).
 
   Needs ffmpeg, ffprobe, tesseract, chromium (simple title cards), and uv
   (faster-whisper) or whisper-cli.
@@ -57,12 +63,14 @@ models:
   - presenter.ts
   - media.ts
   - stage.ts
+  - ops.ts
 
 workflows:
   - video_edit.yaml
   - video_recut.yaml
   - video_describe.yaml
   - video_stage.yaml
+  - video_ship.yaml
 
 additionalFiles:
   - LICENSE.txt

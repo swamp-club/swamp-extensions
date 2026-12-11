@@ -1,0 +1,96 @@
+id: 70692b79-48ca-4a2e-bac1-01ff521da0e7
+name: "@swamp/video/video-ship"
+description: "Sign, stage and start publishing a finished, described take with no hand step: sign upload URLs on ops for the slug, stage the take through them (read from ops in memory, never stored), then start ops' publish workflow and wait until it stops for its approval. A person approves on ops. Works for takes made here and for videos adopted with render's and describe's adopt."
+version: 1
+inputs:
+  properties:
+    recordingPath:
+      type: string
+      description: The take, rendered (or adopted) and described
+    slug:
+      type: string
+      description: "The video's slug ([a-z0-9-]): every version of a slug is the same YouTube video"
+    tags:
+      type: array
+      items:
+        type: string
+      default: []
+    playlistId:
+      type: string
+      default: ""
+    server:
+      type: string
+      description: The ops serve
+      default: https://ops.swamp-club.com
+    edit:
+      type: string
+      description: "The @swamp/video/edit instance whose edit.txt goes up; empty: none (a video adopted from elsewhere)"
+      default: video-edit
+    render:
+      type: string
+      default: video-render
+    describe:
+      type: string
+      default: video-describe
+    stage:
+      type: string
+      description: The @swamp/video/stage instance
+      default: video-stage
+    ops:
+      type: string
+      description: The @swamp/video/ops instance
+      default: video-ops
+  required:
+    - recordingPath
+    - slug
+jobs:
+  - name: ship
+    description: Sign on ops, stage, then start publishing and wait for the approval
+    steps:
+      - name: sign
+        description: Ops picks the next version and keeps the URL set on ops
+        task:
+          type: behavior
+          behaviorType: "@swamp/video/ops"
+          behaviorName: ${{ inputs.ops }}
+          methodName: sign
+          globalArgs:
+            server: ${{ inputs.server }}
+          inputs:
+            slug: ${{ inputs.slug }}
+      - name: stage
+        description: The URL set is read from ops in memory; video first, manifest.json last
+        dependsOn:
+          - step: sign
+            condition:
+              type: succeeded
+        task:
+          type: behavior
+          behaviorType: "@swamp/video/stage"
+          behaviorName: ${{ inputs.stage }}
+          methodName: stage
+          inputs:
+            recordingPath: ${{ inputs.recordingPath }}
+            fetchFrom: ${{ inputs.server }}
+            slug: ${{ inputs.slug }}
+            render: ${{ inputs.render }}
+            describe: ${{ inputs.describe }}
+            edit: ${{ inputs.edit }}
+            tags: ${{ inputs.tags }}
+            playlistId: ${{ inputs.playlistId }}
+      - name: publish
+        description: Ops' publish workflow, detached, for the staged version; waits until it stops at its approval
+        dependsOn:
+          - step: stage
+            condition:
+              type: succeeded
+        task:
+          type: behavior
+          behaviorType: "@swamp/video/ops"
+          behaviorName: ${{ inputs.ops }}
+          methodName: publish
+          globalArgs:
+            server: ${{ inputs.server }}
+          inputs:
+            slug: ${{ inputs.slug }}
+            stage: ${{ inputs.stage }}

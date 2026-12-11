@@ -87,6 +87,7 @@ silence, which would break fast-forward detection. It remains available with
 | `@swamp/video/video-recut`     | read `edit.txt` back, render again; `takes` joins several    |
 | `@swamp/video/video-describe`  | YouTube title, description and chapters                      |
 | `@swamp/video/video-stage`     | stage a take for ops to publish, through URLs ops signs      |
+| `@swamp/video/video-ship`      | sign on ops, stage, start publishing; stops at ops' approval |
 
 They use fixed instances (`video-transcript`, `video-screen`, `video-edit`,
 `video-render`, `video-describe`), created on first run; each take's data is
@@ -419,6 +420,13 @@ bare record or `swamp data get --json` output), `vault` (default `default`),
 `slug` (a check: left empty, the URL set's), `tags`, `playlistId`, `stage`
 (instance, default `video-stage`).
 
+The `stage` method can also read the URL set from ops itself: pass
+`fetchFrom` (ops' address) and `slug` instead of `uploadUrls`. It calls
+`swamp data get marketing-youtube-signer uploadUrls.<slug> --server <fetchFrom>`
+with your stored login (`signer` names another instance), holds the set in
+memory only, and never logs or records it, so there is no vault entry to
+clean up. `video-ship` below stages that way.
+
 - **The slug is the video.** Every version of one slug is the same YouTube
   video: stage again with the same slug and ops updates that video.
 - **Versions are dated.** Ops picks them when it signs: `2026.12.03.1`, then
@@ -434,6 +442,69 @@ bare record or `swamp data get --json` output), `vault` (default `default`),
 
 `swamp data get video-stage <slug>` has the latest version staged, its
 `gs://` address and its `manifestSha256`.
+
+### Videos rendered elsewhere
+
+A video made by another renderer (HyperFrames, say) can be staged without
+going through transcript, edit and render: record it with `adopt`, then stage
+it by the same path.
+
+```bash
+swamp model @swamp/video/render method run adopt video-render \
+  --input recordingPath=shows/weekly-12.mp4 \
+  --input srt=shows/weekly-12.srt --input thumbnail=shows/weekly-12.jpg
+swamp model @swamp/video/describe method run adopt video-describe \
+  --input recordingPath=shows/weekly-12.mp4 \
+  --input youtubeTxt=shows/weekly-12.youtube.txt --input render=video-render
+```
+
+- **render `adopt`** records the mp4 as the take's video (its length from
+  ffprobe), with its captions and thumbnail when given. It writes nothing
+  next to the video. A thumbnail over 2 MB, or a file named but missing, is
+  refused.
+- **describe `adopt`** takes a `youtubeTxt` in describe's format (the title,
+  a blank line, then the description), or `title` and `description`. Chapters
+  come from the description's chapter lines (`0:00 Intro`, one per line),
+  already at their place in the finished video; `chapters` adds them to a
+  description that has none. Describe's limits apply, and chapters that break
+  YouTube's rules (three or more, the first at 0:00, in order, 10 seconds or
+  longer, the last 10 seconds or more before the end) are refused, naming
+  them, rather than dropped: they would still be in the description. With
+  `title` and `description` it writes `<video>.video/youtube.txt`.
+
+Stage with `edit=""` when there is no `video-edit` instance; there is no
+transcript to upload either, so the version holds the video, captions,
+thumbnail and manifest.
+
+### Unattended: sign, stage, publish
+
+`video-ship` runs the whole hand-off with no hand copy, for a scheduled or
+gated workflow:
+
+```bash
+swamp workflow run @swamp/video/video-ship \
+  --input recordingPath=shows/weekly-12.mp4 --input slug=swamp-weekly-12 \
+  --input edit=""
+```
+
+1. **sign** (`@swamp/video/ops`): runs `@swamp/staff/youtube-upload-urls` on
+   ops for the slug and records the version and `expiresAt` it signed (never
+   a URL) as `signed`.
+2. **stage**: `fetchFrom` ops, as above.
+3. **publish** (`@swamp/video/ops`): starts `@swamp/staff/youtube-publish`
+   on ops, detached, for the version just staged, and reads its status every
+   10 seconds until it is `suspended` at its approval (30 minutes at most).
+   The run id is in `swamp data get video-ops <slug>` (`publishRun`).
+
+Then a person approves on ops, as in the skill's flow. Each call is swamp's
+own command with `--server`, so it uses the stored login of whoever, or
+whichever serve, runs the workflow: that login needs run on
+`@swamp/staff/*` and data read on `marketing-youtube-signer`. The ops address
+is the `server` input; `video-ops` has `server` and `swamp` (the binary,
+default the one running) as global arguments.
+
+If someone else signs the same slug between sign and stage, stage uploads
+under the newer version, and publish follows what was staged.
 
 ### The staged contract
 
@@ -465,9 +536,10 @@ together.
 | `@swamp/video/transcript`  | `transcribe`, `import` (a demo-polish transcript.json) | `transcript` per take |
 | `@swamp/video/screen`      | `analyze`                                   | `screen` per take         |
 | `@swamp/video/edit`        | `build`, `cut`, `keep`, `speed`, `cold-open`, `export`, `import` | `editList` per take |
-| `@swamp/video/render`      | `render`                                    | `video` per take          |
-| `@swamp/video/describe`    | `describe`                                  | `youtube` per take        |
+| `@swamp/video/render`      | `render`, `adopt` (a video rendered elsewhere) | `video` per take       |
+| `@swamp/video/describe`    | `describe`, `adopt` (a title and description written elsewhere) | `youtube` per take |
 | `@swamp/video/stage`       | `stage`                                     | `staged` per slug         |
+| `@swamp/video/ops`         | `sign`, `publish` (calls to ops, from your side) | `signed`, `publishRun` per slug |
 | `@swamp/video/presenter`   | `show`                                      | `presenter`               |
 | `@swamp/video/media`       | `show`                                      | `settings`                |
 

@@ -26,6 +26,7 @@
 
 import { z } from "zod";
 import {
+  checkSameRecording,
   readLatest,
   readTakeData,
   requireTakeData,
@@ -61,6 +62,7 @@ import {
 } from "./_lib/media.ts";
 import type { Redaction } from "./_lib/screen.ts";
 import { joinSrt } from "./_lib/srt.ts";
+import { THUMBNAIL_MAX_BYTES } from "./_lib/youtube/metadata.ts";
 import { MediaSettingsSchema } from "./media.ts";
 import { ScreenSchema } from "./screen.ts";
 
@@ -224,7 +226,76 @@ export const VideoSchema = z.object({
   encoder: z.string(),
   redactions: z.number(),
   renderedAt: z.string(),
+  /** Set when the video was rendered elsewhere and recorded with adopt. */
+  adoptedAt: z.string().optional(),
 });
+
+const AdoptArgs = z.object({
+  recordingPath: z.string().describe(
+    "The finished video, rendered elsewhere (an mp4). Stage it by the same path",
+  ),
+  srt: z.string().default("").describe("Its captions file, if any"),
+  thumbnail: z.string().default("").describe(
+    "Its thumbnail, if any (at most 2 MB)",
+  ),
+});
+
+async function fileOrThrow(path: string, what: string): Promise<void> {
+  let ok = false;
+  try {
+    ok = (await Deno.stat(path)).isFile;
+  } catch (e) {
+    if (!(e instanceof Deno.errors.NotFound)) throw e;
+  }
+  if (!ok) throw new Error(`${what} ${path} is not a file`);
+}
+
+/**
+ * Record a video rendered elsewhere as this take's `video`, so describe and
+ * stage find it as if render had made it. Nothing is written beside it.
+ */
+async function adopt(args: z.infer<typeof AdoptArgs>, ctx: VideoContext) {
+  const g = GlobalArgs.parse(ctx.globalArgs);
+  const take = takeOf(resolvePath(ctx, args.recordingPath));
+  await fileOrThrow(take.recording, "the video");
+  const srt = args.srt ? resolvePath(ctx, args.srt) : "";
+  if (srt) await fileOrThrow(srt, "the captions file");
+  const thumbnail = args.thumbnail ? resolvePath(ctx, args.thumbnail) : "";
+  if (thumbnail) {
+    await fileOrThrow(thumbnail, "the thumbnail");
+    if ((await Deno.stat(thumbnail)).size > THUMBNAIL_MAX_BYTES) {
+      throw new Error(`${thumbnail} is over YouTube's 2 MB thumbnail limit`);
+    }
+  }
+  // A pipeline take of the same name, from another recording, is refused
+  // rather than replaced.
+  const existing = await ctx.readResource(take.name);
+  if (existing) checkSameRecording(existing, take, "this render instance");
+  const durationSeconds = await probeSeconds(
+    g.ffprobe,
+    take.recording,
+    ctx.signal,
+  );
+  const now = new Date().toISOString();
+  const handle = await ctx.writeResource("video", take.name, {
+    recording: take.recording,
+    take: take.name,
+    polished: take.recording,
+    srt,
+    thumbnail,
+    durationSeconds,
+    introSeconds: 0,
+    cardsMode: "adopted",
+    encoder: "",
+    redactions: 0,
+    renderedAt: now,
+    adoptedAt: now,
+  });
+  ctx.logger.info(
+    `adopted ${take.recording} as take ${take.name} (${durationSeconds}s)`,
+  );
+  return { dataHandles: [handle] };
+}
 
 export const model = {
   type: "@swamp/video/render",
@@ -253,6 +324,12 @@ export const model = {
     },
   },
   methods: {
+    adopt: {
+      description:
+        "Record a video rendered elsewhere (its mp4, and captions and thumbnail if any) as the take's video, for describe and stage",
+      arguments: AdoptArgs,
+      execute: adopt,
+    },
     render: {
       description:
         "Render the edit list: cards, music, captions, pixelation, loudness, thumbnail",

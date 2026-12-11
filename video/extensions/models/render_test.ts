@@ -34,7 +34,15 @@ import {
   SPEECH,
   teardown,
 } from "./_lib/scenario.ts";
-import { argAfter, pcm, probeJson, text } from "./_lib/testing.ts";
+import {
+  argAfter,
+  fakeExec,
+  FakeSwamp,
+  pcm,
+  probeJson,
+  resetCommandExecutor,
+  text,
+} from "./_lib/testing.ts";
 
 Deno.test("render: simple card, pixelation, clock, two-pass loudness, captions", async () => {
   const env = await setup();
@@ -977,5 +985,130 @@ Deno.test("render: a bed shorter than the video is probed and looped through a c
     assertStringIncludes(graph, "aloop=loop=-1:size=");
   } finally {
     await teardown(env);
+  }
+});
+
+async function adoptDir(): Promise<string> {
+  const dir = await Deno.makeTempDir();
+  await Deno.writeFile(`${dir}/Weekly Show.mp4`, new Uint8Array(64));
+  await Deno.writeTextFile(
+    `${dir}/show.srt`,
+    "1\n00:00:00,000 --> 00:00:01,000\nhi\n",
+  );
+  await Deno.writeFile(`${dir}/thumb.jpg`, new Uint8Array(32));
+  return dir;
+}
+
+Deno.test("render adopt: records a video rendered elsewhere without touching it", async () => {
+  const dir = await adoptDir();
+  const calls = fakeExec({ ffprobe: () => ({ stdout: probeJson(312.5) }) });
+  try {
+    const swamp = new FakeSwamp();
+    await render.methods.adopt.execute(
+      {
+        recordingPath: "Weekly Show.mp4",
+        srt: `${dir}/show.srt`,
+        thumbnail: `${dir}/thumb.jpg`,
+      },
+      swamp.context("video-render", {}, dir),
+    );
+    const v = swamp.latest("video-render", "weekly-show")!;
+    assertEquals(v.polished, `${dir}/Weekly Show.mp4`);
+    assertEquals(v.recording, `${dir}/Weekly Show.mp4`);
+    assertEquals(v.srt, `${dir}/show.srt`);
+    assertEquals(v.thumbnail, `${dir}/thumb.jpg`);
+    assertEquals(v.durationSeconds, 312.5);
+    assertEquals(v.introSeconds, 0);
+    assertEquals(v.cardsMode, "adopted");
+    assert(typeof v.adoptedAt === "string");
+    assertEquals(calls.length, 1);
+    assertEquals(calls[0].args.at(-1), `${dir}/Weekly Show.mp4`);
+    // nothing written beside the video
+    const names = [];
+    for await (const e of Deno.readDir(dir)) names.push(e.name);
+    assertEquals(names.sort(), ["Weekly Show.mp4", "show.srt", "thumb.jpg"]);
+  } finally {
+    resetCommandExecutor();
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("render adopt: captions and thumbnail are optional; missing ones named are refused", async () => {
+  const dir = await adoptDir();
+  fakeExec({ ffprobe: () => ({ stdout: probeJson(60) }) });
+  try {
+    const swamp = new FakeSwamp();
+    const ctx = swamp.context("video-render", {}, dir);
+    await render.methods.adopt.execute(
+      { recordingPath: "Weekly Show.mp4", srt: "", thumbnail: "" },
+      ctx,
+    );
+    const v = swamp.latest("video-render", "weekly-show")!;
+    assertEquals(v.srt, "");
+    assertEquals(v.thumbnail, "");
+    await assertRejects(
+      () =>
+        render.methods.adopt.execute(
+          { recordingPath: "nope.mp4", srt: "", thumbnail: "" },
+          ctx,
+        ),
+      Error,
+      "the video",
+    );
+    await assertRejects(
+      () =>
+        render.methods.adopt.execute(
+          { recordingPath: "Weekly Show.mp4", srt: "gone.srt", thumbnail: "" },
+          ctx,
+        ),
+      Error,
+      "the captions file",
+    );
+    await assertRejects(
+      () =>
+        render.methods.adopt.execute(
+          { recordingPath: "Weekly Show.mp4", srt: "", thumbnail: "gone.jpg" },
+          ctx,
+        ),
+      Error,
+      "the thumbnail",
+    );
+  } finally {
+    resetCommandExecutor();
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("render adopt: an oversize thumbnail and a same-name take from another recording are refused", async () => {
+  const dir = await adoptDir();
+  fakeExec({ ffprobe: () => ({ stdout: probeJson(60) }) });
+  try {
+    await Deno.writeFile(`${dir}/big.jpg`, new Uint8Array(2 * 1024 * 1024 + 1));
+    const swamp = new FakeSwamp();
+    const ctx = swamp.context("video-render", {}, dir);
+    await assertRejects(
+      () =>
+        render.methods.adopt.execute(
+          { recordingPath: "Weekly Show.mp4", srt: "", thumbnail: "big.jpg" },
+          ctx,
+        ),
+      Error,
+      "2 MB",
+    );
+    await ctx.writeResource("video", "weekly-show", {
+      recording: `${dir}/other/Weekly Show.mkv`,
+    });
+    await assertRejects(
+      () =>
+        render.methods.adopt.execute(
+          { recordingPath: "Weekly Show.mp4", srt: "", thumbnail: "" },
+          ctx,
+        ),
+      Error,
+      "rename one of them",
+    );
+  } finally {
+    resetCommandExecutor();
+    await Deno.remove(dir, { recursive: true });
   }
 });

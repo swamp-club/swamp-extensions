@@ -35,6 +35,7 @@ import {
 } from "./_lib/context.ts";
 import { takeOf } from "./_lib/media.ts";
 import { ObjectExistsError, uploadSigned } from "./_lib/gcs/signed_upload.ts";
+import { swampBinary, swampJson } from "./_lib/swamp_cli.ts";
 import { checkMetadata, THUMBNAIL_MAX_BYTES } from "./_lib/youtube/metadata.ts";
 import {
   checkManifest,
@@ -54,11 +55,20 @@ import {
 
 const StageArgs = z.object({
   recordingPath: z.string(),
-  uploadUrls: z.string().min(1).meta({ sensitive: true }).describe(
-    "The upload URL set ops signed, as JSON: ${{ vault.get(<local vault>, <key>) }}. The bare record or swamp data get --json output",
+  uploadUrls: z.string().default("").meta({ sensitive: true }).describe(
+    "The upload URL set ops signed, as JSON: ${{ vault.get(<local vault>, <key>) }}. The bare record or swamp data get --json output. Or pass fetchFrom",
+  ),
+  fetchFrom: z.string().default("").describe(
+    "Read the URL set from ops itself instead, e.g. https://ops.swamp-club.com, with the stored login; it is held in memory only. Needs slug",
+  ),
+  signer: z.string().regex(
+    /^[A-Za-z0-9][A-Za-z0-9._-]*$/,
+    "must be a swamp instance name",
+  ).default("marketing-youtube-signer").describe(
+    "fetchFrom: the ops instance whose uploadUrls.<slug> holds the URL set",
   ),
   slug: z.string().default("").describe(
-    "The slug the URLs are for, as a check ([a-z0-9-]). Empty: the URL set's",
+    "The slug the URLs are for, as a check ([a-z0-9-]). Empty: the URL set's. Required with fetchFrom",
   ),
   render: z.string().default("video-render").describe(
     "The @swamp/video/render instance with the take's video",
@@ -67,7 +77,7 @@ const StageArgs = z.object({
     "The @swamp/video/describe instance with the take's title and description",
   ),
   edit: z.string().default("video-edit").describe(
-    "The @swamp/video/edit instance whose edit.txt goes up with the video",
+    "The @swamp/video/edit instance whose edit.txt goes up with the video; empty: none",
   ),
   tags: z.array(z.string()).default([]),
   playlistId: z.string().default(""),
@@ -101,8 +111,44 @@ async function isFile(path: string): Promise<boolean> {
   }
 }
 
+const GlobalArgs = z.object({
+  swamp: z.string().default("").describe(
+    "fetchFrom: the swamp binary to call (empty: the one running this method)",
+  ),
+});
+
+/**
+ * The URL set, passed in or read from ops. Read from ops it is only ever in
+ * this function's locals and the parsed result: never logged or recorded.
+ */
+async function uploadUrlsText(
+  args: z.infer<typeof StageArgs>,
+  ctx: VideoContext,
+): Promise<string> {
+  if ((args.uploadUrls !== "") === (args.fetchFrom !== "")) {
+    throw new Error(
+      "pass either uploadUrls or fetchFrom, not both or neither",
+    );
+  }
+  if (args.uploadUrls) return args.uploadUrls;
+  if (!args.slug) {
+    throw new Error("fetchFrom needs slug: the URL set is read by slug");
+  }
+  const slug = checkSlug(args.slug);
+  const g = GlobalArgs.parse(ctx.globalArgs);
+  ctx.logger.info(`reading the upload URLs for ${slug} from ${args.fetchFrom}`);
+  const record = await swampJson({
+    swamp: swampBinary(g.swamp),
+    server: args.fetchFrom,
+    args: ["data", "get", args.signer, `uploadUrls.${slug}`],
+    what: `reading ${args.signer} uploadUrls.${slug}`,
+    signal: ctx.signal,
+  });
+  return JSON.stringify(record);
+}
+
 async function stage(args: z.infer<typeof StageArgs>, ctx: VideoContext) {
-  const urls = parseUploadUrls(args.uploadUrls);
+  const urls = parseUploadUrls(await uploadUrlsText(args, ctx));
   if (args.slug && checkSlug(args.slug) !== urls.slug) {
     throw new Error(
       `the upload URLs are for ${urls.slug}, not ${args.slug}: ask ops for URLs for ${args.slug}`,
@@ -158,12 +204,14 @@ async function stage(args: z.infer<typeof StageArgs>, ctx: VideoContext) {
       `${local.thumbnail} is over YouTube's 2 MB thumbnail limit`,
     );
   }
-  const editList = await readTakeData(ctx, args.edit, "editList", take);
-  await optional(
-    "edit",
-    String(editList?.editFile ?? `${take.workDir}/edit.txt`),
-    "edit.txt",
-  );
+  if (args.edit) {
+    const editList = await readTakeData(ctx, args.edit, "editList", take);
+    await optional(
+      "edit",
+      String(editList?.editFile ?? `${take.workDir}/edit.txt`),
+      "edit.txt",
+    );
+  }
 
   const files: StagedFile[] = [];
   for (const role of FILE_ROLES) {
@@ -246,7 +294,7 @@ async function stage(args: z.infer<typeof StageArgs>, ctx: VideoContext) {
 export const model = {
   type: "@swamp/video/stage",
   version: "2026.12.03.2",
-  globalArguments: z.object({}),
+  globalArguments: GlobalArgs,
   upgrades: [
     {
       toVersion: "2026.12.03.2",
