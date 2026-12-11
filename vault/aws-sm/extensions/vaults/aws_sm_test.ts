@@ -656,8 +656,7 @@ Deno.test({
 // --- Error-wrapping behavioural tests ---
 
 Deno.test({
-  name:
-    "aws-sm vault: get on ExpiredTokenException → 'Vault session expired:' prefix",
+  name: "aws-sm vault: get on ExpiredTokenException → token-expired prefix",
   sanitizeResources: false,
   fn: async () => {
     await withMockAws(async () => {
@@ -666,8 +665,8 @@ Deno.test({
       assert(err instanceof AwsSmOperationError);
       assertEquals(err.name, "ExpiredTokenException");
       assert(
-        err.message.startsWith("Vault session expired:"),
-        `expected "Vault session expired:" prefix, got: ${err.message}`,
+        err.message.startsWith("Vault temporary AWS credentials expired:"),
+        `expected the token-expired prefix, got: ${err.message}`,
       );
     }, {
       GetSecretValue: {
@@ -717,7 +716,9 @@ Deno.test({
       const err = await assertRejects(() => provider.list());
       assert(err instanceof AwsSmOperationError);
       assertEquals(err.name, "ExpiredTokenException");
-      assert(err.message.startsWith("Vault session expired:"));
+      assert(
+        err.message.startsWith("Vault temporary AWS credentials expired:"),
+      );
     }, {
       ListSecrets: {
         status: 400,
@@ -740,7 +741,9 @@ Deno.test({
       const err = await assertRejects(() => provider.put("k", "v"));
       assert(err instanceof AwsSmOperationError);
       assertEquals(err.name, "ExpiredTokenException");
-      assert(err.message.startsWith("Vault session expired:"));
+      assert(
+        err.message.startsWith("Vault temporary AWS credentials expired:"),
+      );
     }, {
       PutSecretValue: {
         status: 400,
@@ -1239,8 +1242,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "aws-sm vault: DescribeSecret credential error → 'Vault session expired:' prefix",
+  name: "aws-sm vault: DescribeSecret credential error → token-expired prefix",
   sanitizeResources: false,
   fn: async () => {
     await withMockAws(async () => {
@@ -1252,8 +1254,8 @@ Deno.test({
       assert(err instanceof AwsSmOperationError);
       assertEquals(err.name, "ExpiredTokenException");
       assert(
-        err.message.startsWith("Vault session expired:"),
-        `expected "Vault session expired:" prefix, got: ${err.message}`,
+        err.message.startsWith("Vault temporary AWS credentials expired:"),
+        `expected the token-expired prefix, got: ${err.message}`,
       );
     }, {
       DescribeSecret: {
@@ -1557,8 +1559,7 @@ Deno.test({
 });
 
 Deno.test({
-  name:
-    "aws-sm vault: delete on ExpiredTokenException → 'Vault session expired:' prefix",
+  name: "aws-sm vault: delete on ExpiredTokenException → token-expired prefix",
   sanitizeResources: false,
   fn: async () => {
     await withMockAws(async () => {
@@ -1568,8 +1569,8 @@ Deno.test({
       assert(err instanceof AwsSmOperationError);
       assertEquals(err.name, "ExpiredTokenException");
       assert(
-        err.message.startsWith("Vault session expired:"),
-        `expected "Vault session expired:" prefix, got: ${err.message}`,
+        err.message.startsWith("Vault temporary AWS credentials expired:"),
+        `expected the token-expired prefix, got: ${err.message}`,
       );
     }, {
       DeleteSecret: {

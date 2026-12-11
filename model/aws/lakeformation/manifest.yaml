@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/lakeformation"
-version: "2026.12.08.1"
+version: "2026.12.11.1"
 license: "AGPL-3.0-or-later"
 description: "AWS LAKEFORMATION infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -10,8 +10,6 @@ labels:
   - lakeformation
   - cloud
   - infrastructure
-releaseNotes: |
-  - Added: data_lake_settings
 models:
   - data_cells_filter.ts
   - data_lake_settings.ts

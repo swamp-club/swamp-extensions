@@ -42,7 +42,7 @@ import type {
   V3ReplicaTarget,
   WritableDatastoreControlPlaneStore,
 } from "./_lib/interfaces.ts";
-import { S3Client } from "./_lib/s3_client.ts";
+import { S3Client, type S3ClientConfig } from "./_lib/s3_client.ts";
 import { S3Lock } from "./_lib/s3_lock.ts";
 import { S3DatastoreVerifier } from "./_lib/s3_verifier.ts";
 import { S3CacheSyncService } from "./_lib/s3_cache_sync.ts";
@@ -105,6 +105,17 @@ const s3ConfigSchema = z.object({
       "Per-request timeout in milliseconds. Default: 30000. " +
         "Override with SWAMP_S3_REQUEST_TIMEOUT_MS env var.",
     ),
+  credentialTimeoutMs: z.number().int().min(1000).max(60_000).optional()
+    .describe(
+      "Timeout in milliseconds for each attempt to fetch credentials from " +
+        "the instance or container metadata service. Default: 2000. " +
+        "Override with SWAMP_S3_CREDENTIAL_TIMEOUT_MS env var.",
+    ),
+  credentialMaxRetries: z.number().int().min(0).max(10).optional()
+    .describe(
+      "Retries for a failed metadata-service credential fetch. Default: 2. " +
+        "Override with SWAMP_S3_CREDENTIAL_MAX_RETRIES env var.",
+    ),
 });
 
 // ---------------------------------------------------------------------------
@@ -166,6 +177,8 @@ interface S3DatastoreProviderConfig {
   pullConcurrency?: number;
   pushConcurrency?: number;
   requestTimeoutMs?: number;
+  credentialTimeoutMs?: number;
+  credentialMaxRetries?: number;
 }
 
 class S3DatastoreProviderImpl implements DatastoreProvider {
@@ -182,14 +195,7 @@ class S3DatastoreProviderImpl implements DatastoreProvider {
     this.config = config;
   }
 
-  private s3ClientConfig(): {
-    bucket: string;
-    prefix?: string;
-    region?: string;
-    endpoint?: string;
-    forcePathStyle?: boolean;
-    defaultRequestTimeoutMs?: number;
-  } {
+  private s3ClientConfig(): S3ClientConfig {
     return {
       bucket: this.config.bucket,
       prefix: this.config.prefix,
@@ -197,6 +203,8 @@ class S3DatastoreProviderImpl implements DatastoreProvider {
       endpoint: this.config.endpoint,
       forcePathStyle: this.config.forcePathStyle,
       defaultRequestTimeoutMs: this.config.requestTimeoutMs,
+      credentialTimeoutMs: this.config.credentialTimeoutMs,
+      credentialMaxRetries: this.config.credentialMaxRetries,
     };
   }
 
@@ -206,7 +214,7 @@ class S3DatastoreProviderImpl implements DatastoreProvider {
   }
 
   createVerifier(): DatastoreVerifier {
-    return new S3DatastoreVerifier(this.config);
+    return new S3DatastoreVerifier(this.s3ClientConfig());
   }
 
   createSyncService(

@@ -22,19 +22,39 @@ import {
   wrapAwsSmError,
 } from "./aws_sm_errors.ts";
 
+// The SSO provider's own wording, from @aws-sdk/credential-provider-sso
+// 3.973.30. Only this kind of message earns the aws sso login hint.
+const SSO_EXPIRED =
+  "The SSO session associated with this profile has expired. To refresh this SSO session run aws sso login with the corresponding profile.";
+
 // --- classifyAwsCredentialError ---
 
-Deno.test("classifyAwsCredentialError: CredentialsProviderError → session-expired", () => {
+Deno.test("classifyAwsCredentialError: CredentialsProviderError → credentials-unavailable", () => {
   assertEquals(
-    classifyAwsCredentialError("CredentialsProviderError", undefined),
+    classifyAwsCredentialError(
+      "CredentialsProviderError",
+      undefined,
+      "Could not load credentials from any providers",
+    ),
+    "credentials-unavailable",
+  );
+});
+
+Deno.test("classifyAwsCredentialError: SSO session expiry → session-expired", () => {
+  assertEquals(
+    classifyAwsCredentialError(
+      "CredentialsProviderError",
+      undefined,
+      SSO_EXPIRED,
+    ),
     "session-expired",
   );
 });
 
-Deno.test("classifyAwsCredentialError: ExpiredTokenException → session-expired", () => {
+Deno.test("classifyAwsCredentialError: ExpiredTokenException → token-expired", () => {
   assertEquals(
     classifyAwsCredentialError("ExpiredTokenException", undefined),
-    "session-expired",
+    "token-expired",
   );
 });
 
@@ -205,7 +225,7 @@ function withoutAwsProfile<T>(fn: () => T): T {
 // (probe 2026-05-06): a pre-flight credential resolution failure
 // surfaces as `name === "CredentialsProviderError"` directly on the
 // outer error, no cause chain.
-Deno.test("wrapAwsSmError: direct CredentialsProviderError → 'Vault session expired:' prefix", () => {
+Deno.test("wrapAwsSmError: direct CredentialsProviderError → credentials-unavailable prefix", () => {
   withoutAwsProfile(() => {
     const original = new Error("Could not load credentials from any providers");
     original.name = "CredentialsProviderError";
@@ -214,8 +234,8 @@ Deno.test("wrapAwsSmError: direct CredentialsProviderError → 'Vault session ex
 
     assert(wrapped instanceof AwsSmOperationError);
     assert(
-      wrapped.message.startsWith("Vault session expired:"),
-      `expected prefix "Vault session expired:", got: ${wrapped.message}`,
+      wrapped.message.startsWith("Vault could not load AWS credentials"),
+      `expected the credentials-unavailable prefix, got: ${wrapped.message}`,
     );
     assertEquals(wrapped.cause, original);
     assertEquals(wrapped.name, "CredentialsProviderError");
@@ -225,10 +245,13 @@ Deno.test("wrapAwsSmError: direct CredentialsProviderError → 'Vault session ex
 
 // Defensive coverage for minified SDK builds and the older #226
 // stack-trace pattern: outer error with cause.name ===
-// "_CredentialsProviderError".
+// "_CredentialsProviderError". The SSO wording is only on the cause, so this
+// also proves the classifier reads the cause's message.
 Deno.test("wrapAwsSmError: cause-chain _CredentialsProviderError → 'Vault session expired:' prefix", () => {
   withoutAwsProfile(() => {
-    const inner = new Error("Token is expired");
+    const inner = new Error(
+      "Token is expired. To refresh this SSO session run 'aws sso login' with the corresponding profile.",
+    );
     inner.name = "_CredentialsProviderError";
     const outer = new Error("aggregated") as Error & { cause?: unknown };
     outer.cause = inner;
@@ -284,7 +307,7 @@ Deno.test("wrapAwsSmError: reads AWS_PROFILE and embeds it in the hint", () => {
   const prev = Deno.env.get("AWS_PROFILE");
   Deno.env.set("AWS_PROFILE", "demo");
   try {
-    const original = new Error("Could not load credentials from any providers");
+    const original = new Error(SSO_EXPIRED);
     original.name = "CredentialsProviderError";
 
     const wrapped = wrapAwsSmError("GetSecretValue", original);
@@ -312,7 +335,7 @@ Deno.test("wrapAwsSmError: configured profile beats a conflicting AWS_PROFILE", 
   const prev = Deno.env.get("AWS_PROFILE");
   Deno.env.set("AWS_PROFILE", "env-profile");
   try {
-    const original = new Error("Could not load credentials from any providers");
+    const original = new Error(SSO_EXPIRED);
     original.name = "CredentialsProviderError";
 
     const wrapped = wrapAwsSmError(
@@ -341,7 +364,7 @@ Deno.test("wrapAwsSmError: falls back to AWS_PROFILE when no profile is configur
   const prev = Deno.env.get("AWS_PROFILE");
   Deno.env.set("AWS_PROFILE", "env-profile");
   try {
-    const original = new Error("Could not load credentials from any providers");
+    const original = new Error(SSO_EXPIRED);
     original.name = "CredentialsProviderError";
 
     const wrapped = wrapAwsSmError("GetSecretValue", original);
@@ -356,10 +379,9 @@ Deno.test("wrapAwsSmError: falls back to AWS_PROFILE when no profile is configur
   }
 });
 
-// A profile that cannot be resolved is reported as such, NOT as an expired SSO
-// session. This is the misdiagnosis #2099 introduces if left unhandled: the
-// shared classifier maps CredentialsProviderError to 'session-expired', which
-// would advise refreshing an SSO session for a profile that does not exist.
+// A profile that cannot be resolved is reported as such. The shared classifier
+// calls it credentials-unavailable, which is accurate but generic; a vault
+// pinned to a profile can say which source failed.
 // The message text is the SDK's own, verified against
 // @aws-sdk/credential-providers@3.1177.0.
 Deno.test("wrapAwsSmError: unresolvable profile reports profile-not-found", () => {
@@ -387,8 +409,8 @@ Deno.test("wrapAwsSmError: unresolvable profile reports profile-not-found", () =
 // The other direction: a credential error that is NOT about profile resolution
 // must still fall through to the shared classification. Guards against the
 // narrow pattern widening into a catch-all that swallows real SSO expiry.
-Deno.test("wrapAwsSmError: non-matching credential error still classifies as session-expired", () => {
-  const original = new Error("Could not load credentials from any providers");
+Deno.test("wrapAwsSmError: non-matching SSO expiry still classifies as session-expired", () => {
+  const original = new Error(SSO_EXPIRED);
   original.name = "CredentialsProviderError";
 
   const wrapped = wrapAwsSmError("GetSecretValue", original, "some-profile");
@@ -424,4 +446,53 @@ Deno.test("wrapAwsSmError: profile-not-found hint requires a configured profile"
     if (prev !== undefined) Deno.env.set("AWS_PROFILE", prev);
     else Deno.env.delete("AWS_PROFILE");
   }
+});
+
+// An instance-profile host whose IMDS fetch failed sees the default chain's
+// generic error. That is not an SSO problem and must not be reported as one
+// (swamp-club #5727).
+Deno.test("wrapAwsSmError: credential chain failure gets no SSO advice", () => {
+  const prev = Deno.env.get("AWS_PROFILE");
+  Deno.env.delete("AWS_PROFILE");
+  try {
+    const original = new Error("Could not load credentials from any providers");
+    original.name = "CredentialsProviderError";
+
+    const wrapped = wrapAwsSmError("GetSecretValue", original);
+
+    assert(
+      wrapped.message.startsWith(
+        "Vault could not load AWS credentials from the credential chain",
+      ),
+      `expected the credentials-unavailable hint, got: ${wrapped.message}`,
+    );
+    assert(
+      wrapped.message.includes("Could not load credentials from any providers"),
+      `expected the SDK reason to be kept, got: ${wrapped.message}`,
+    );
+    assert(
+      !/sso login|session expired/i.test(wrapped.message),
+      `expected no SSO advice, got: ${wrapped.message}`,
+    );
+  } finally {
+    if (prev !== undefined) Deno.env.set("AWS_PROFILE", prev);
+    else Deno.env.delete("AWS_PROFILE");
+  }
+});
+
+// The same cause chain without SSO wording is a generic credential failure.
+Deno.test("wrapAwsSmError: cause-chain non-SSO _CredentialsProviderError → credentials-unavailable", () => {
+  withoutAwsProfile(() => {
+    const inner = new Error("Could not load credentials from any providers");
+    inner.name = "_CredentialsProviderError";
+    const outer = new Error("aggregated") as Error & { cause?: unknown };
+    outer.cause = inner;
+
+    const wrapped = wrapAwsSmError("GetSecretValue", outer);
+
+    assert(
+      wrapped.message.startsWith("Vault could not load AWS credentials"),
+      `expected the credentials-unavailable prefix, got: ${wrapped.message}`,
+    );
+  });
 });

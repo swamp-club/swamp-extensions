@@ -24,6 +24,37 @@ in config. Provide them via one of:
 - AWS profile: `~/.aws/credentials`
 - IAM role attached to the instance, task, or pod
 
+The datastore resolves credentials once per process and shares them across every
+S3 client it opens, so the credential source is asked again only when the
+credentials are close to expiry. On an EC2 instance profile that keeps the
+instance metadata service (IMDS) from being queried once per lock, sync and
+store, which IMDS throttles when several runs share a host. When S3 rejects
+the credentials (an unknown or rotated key, a bad signature, or expired
+temporary credentials), the datastore loads them again, re-reading
+`~/.aws/config` and `~/.aws/credentials`, and replays the request once if they
+changed. Rotated keys therefore take effect without a restart. A HEAD request
+gets a bare 403 with no error code, which a permission denial also produces,
+so it does not trigger that reload: a process that only checks existence picks
+up rotated keys after its next read or write.
+
+Each attempt to fetch credentials from IMDS or a container metadata endpoint
+times out after `credentialTimeoutMs` (1000–60000 ms, default 2000) and is
+retried `credentialMaxRetries` times (0–10, default 2). The
+`SWAMP_S3_CREDENTIAL_TIMEOUT_MS` and `SWAMP_S3_CREDENTIAL_MAX_RETRIES`
+environment variables override them. When credentials still cannot be loaded,
+the S3 operation itself is retried with backoff, up to 4 attempts within one
+`requestTimeoutMs` or 10 seconds, whichever is shorter. That applies to every
+operation, lock acquisition included, because a request whose credentials did
+not load was never sent. One credential fetch is not cut short by that limit,
+so keep `credentialTimeoutMs × (credentialMaxRetries + 1)` well below it. The
+credentials check before a sync waits for that limit plus one
+`credentialTimeoutMs`, and at least 3 seconds, so a slow metadata service is
+given the same tolerance there.
+
+A credential error names its cause. `aws sso login` is suggested only when the
+SDK reports an expired or invalid SSO session; any other failure to load
+credentials says so and keeps the SDK's reason.
+
 The calling principal needs these S3 actions on the target bucket and objects:
 
 - `s3:GetObject` (authorizes GetObject, HeadObject)

@@ -24,6 +24,7 @@
 import {
   classifyAwsCredentialError,
   deriveAwsErrorCode,
+  deriveAwsErrorMessage,
   formatAwsCredentialHint,
 } from "./_lib/aws_credentials.ts";
 
@@ -31,6 +32,7 @@ export {
   type AwsCredentialErrorKind,
   classifyAwsCredentialError,
   deriveAwsErrorCode,
+  deriveAwsErrorMessage,
   formatAwsCredentialHint,
 } from "./_lib/aws_credentials.ts";
 
@@ -91,15 +93,10 @@ const PROFILE_NOT_FOUND_RE =
  * Hint for the failure mode the `profile` config option introduces: the profile
  * itself is missing or unresolvable.
  *
- * Without this, such failures are reported as an expired SSO session.
- * `classifyAwsCredentialError` maps `CredentialsProviderError` to
- * `session-expired`, so a typo'd or absent profile produces "your AWS profile's
- * SSO session is no longer valid. Run 'aws sso login --profile X'" — advice for
- * a profile that may not exist and may never have been SSO-based. The
- * classifier lives in the generated `_lib/aws_credentials.ts` (canonical source
- * `codegen/shared/awsCredentials.ts`, shared with datastore/s3), so the
- * disambiguation is done here at the vault boundary instead of widening this
- * change into codegen.
+ * `classifyAwsCredentialError` reports such a failure as
+ * `credentials-unavailable`, whose hint is accurate but generic: it lists every
+ * source in the credential chain. A vault pinned to a profile knows which
+ * source failed, so it names the profile and how to list the ones available.
  */
 function formatProfileNotFoundHint(
   profile: string | undefined,
@@ -144,7 +141,11 @@ export function wrapAwsSmError(
   const requestId = e.$metadata?.requestId;
   const code = deriveAwsErrorCode(e);
 
-  const credentialKind = classifyAwsCredentialError(code, status);
+  const credentialKind = classifyAwsCredentialError(
+    code,
+    status,
+    deriveAwsErrorMessage(e),
+  );
   // A configured profile wins over AWS_PROFILE: the vault is pinned to it, so
   // any remediation command must name it and not whatever the shell exports.
   const hintProfile = profile ?? Deno.env.get("AWS_PROFILE");

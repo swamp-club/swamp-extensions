@@ -32,15 +32,33 @@ export function generateAwsCredentialSource(opts: {
   // and interpolation markers, following the libGenerator.ts convention.
   return `${header}${exp}type AwsCredentialErrorKind =
   | "session-expired"
+  | "credentials-unavailable"
+  | "token-expired"
   | "credentials-rejected"
   | "other";
+
+// The SDK's own wording for an expired or invalid SSO session, from
+// @aws-sdk/credential-provider-sso and @aws-sdk/token-providers. Only these
+// mean that 'aws sso login' will help. Every other credential-provider
+// failure (instance or container metadata, environment, web identity, or the
+// default chain's "Could not load credentials from any providers") must not
+// be reported as an SSO problem.
+const SSO_SESSION_MESSAGE_RE =
+  /To refresh this SSO session run|SSO session associated with this profile (has expired|is invalid)/i;
 
 ${exp}function classifyAwsCredentialError(
   code: string | undefined,
   status: number | undefined,
+  message?: string,
 ): AwsCredentialErrorKind {
-  if (code === "CredentialsProviderError" || code === "ExpiredTokenException") {
-    return "session-expired";
+  if (code === "TokenProviderError") return "session-expired";
+  if (code === "CredentialsProviderError" || code === "ProviderError") {
+    return message !== undefined && SSO_SESSION_MESSAGE_RE.test(message)
+      ? "session-expired"
+      : "credentials-unavailable";
+  }
+  if (code === "ExpiredToken" || code === "ExpiredTokenException") {
+    return "token-expired";
   }
   if (
     code === "InvalidAccessKeyId" ||
@@ -65,6 +83,19 @@ ${exp}function deriveAwsErrorCode(e: {
   return undefined;
 }
 
+// The text the classifier reads: the error's own message, plus its cause's
+// when deriveAwsErrorCode took the code from the cause, so an SSO expiry
+// wrapped by the SDK is still recognised.
+${exp}function deriveAwsErrorMessage(e: {
+  message?: string;
+  cause?: unknown;
+}): string {
+  const own = e.message ?? "";
+  return e.cause instanceof Error && e.cause.message
+    ? own + " " + e.cause.message
+    : own;
+}
+
 ${exp}function formatAwsCredentialHint(
   kind: AwsCredentialErrorKind,
   awsProfile: string | undefined,
@@ -79,6 +110,25 @@ ${exp}function formatAwsCredentialHint(
       " session expired: your AWS profile's SSO session is no longer valid. Run '" +
       cmd +
       "' to refresh, then retry."
+    );
+  }
+  if (kind === "credentials-unavailable") {
+    return (
+      context +
+      " could not load AWS credentials from the credential chain " +
+      "(environment, shared config or SSO profile, web identity, container " +
+      "or instance metadata); the SDK's reason follows."
+    );
+  }
+  if (kind === "token-expired") {
+    const source = awsProfile
+      ? "profile '" + awsProfile + "'"
+      : "the source that issued them";
+    return (
+      context +
+      " temporary AWS credentials expired: refresh " +
+      source +
+      ", then retry."
     );
   }
   if (kind === "credentials-rejected") {

@@ -75,13 +75,14 @@ const GlobalArgsSchema = z.object({
     "A description of the integration.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
-    "A list of tags. For more information, see [Tagging Amazon RDS Resources](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Tagging.html) in the *Amazon RDS User Guide.*.",
+    "An optional array of key-value pairs to apply to this integration.",
   ).optional(),
   DataFilter: z.string().min(1).max(25600).regex(
     new RegExp('[a-zA-Z0-9_ "\\\\\\-$,*.:?+\\/]*'),
   ).describe(
     "Data filters for the integration. These filters determine which tables from the source database are sent to the target Amazon Redshift data warehouse.",
   ).optional(),
+  DataRules: z.string().min(1).max(2097152).optional(),
   SourceArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the database to use as the source for replication.",
   ).optional(),
@@ -104,11 +105,18 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
   DataFilter: z.string().optional(),
+  DataRules: z.string().optional(),
   SourceArn: z.string().optional(),
   TargetArn: z.string().optional(),
   IntegrationArn: z.string(),
   KMSKeyId: z.string().optional(),
   AdditionalEncryptionContext: z.record(z.string(), z.unknown()).optional(),
+  Statistics: z.object({
+    ReplicationLagMilliseconds: z.number(),
+    TablesReplicating: z.number(),
+    TablesErrored: z.number(),
+    TablesDropped: z.number(),
+  }).partial().optional(),
   CreateTime: z.string().optional(),
 }).passthrough();
 
@@ -127,13 +135,14 @@ const InputsSchema = z.object({
     "A description of the integration.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
-    "A list of tags. For more information, see [Tagging Amazon RDS Resources](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Tagging.html) in the *Amazon RDS User Guide.*.",
+    "An optional array of key-value pairs to apply to this integration.",
   ).optional(),
   DataFilter: z.string().min(1).max(25600).regex(
     new RegExp('[a-zA-Z0-9_ "\\\\\\-$,*.:?+\\/]*'),
   ).describe(
     "Data filters for the integration. These filters determine which tables from the source database are sent to the target Amazon Redshift data warehouse.",
   ).optional(),
+  DataRules: z.string().min(1).max(2097152).optional(),
   SourceArn: z.string().describe(
     "The Amazon Resource Name (ARN) of the database to use as the source for replication.",
   ).optional(),
@@ -170,7 +179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RDS Integration. Registered at `@swamp/aws/rds/integration`. */
 export const model = {
   type: "@swamp/aws/rds/integration",
-  version: "2026.11.08.2",
+  version: "2026.12.11.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -240,6 +249,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.11.1",
+      description: "Added: DataRules",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -22,11 +22,13 @@ import {
 import {
   classifyAwsCredentialError,
   deriveAwsErrorCode,
+  deriveAwsErrorMessage,
   formatAwsCredentialHint,
   IfMatchUnsupportedError,
   isIfMatchUnsupported,
   PREFLIGHT_TIMEOUT_MS,
   PROBE_PREFIX,
+  resetSharedCredentialProvidersForTests,
   S3Client,
   s3NotFoundKind,
   S3OperationError,
@@ -493,17 +495,65 @@ Deno.test({
 // --- Issue #226: SSO/credential errors get a swamp-flavoured hint ---------
 // Pure-helper unit tests (no SDK, no mock server, no env).
 
-Deno.test("classifyAwsCredentialError: CredentialsProviderError → session-expired", () => {
+// What an EC2 instance-profile host sees when IMDS is slow or throttled: the
+// default chain swallows the IMDS error and throws this. It is not an SSO
+// problem (swamp-club #5727).
+Deno.test("classifyAwsCredentialError: chain failure → credentials-unavailable", () => {
   assertEquals(
-    classifyAwsCredentialError("CredentialsProviderError", undefined),
+    classifyAwsCredentialError(
+      "CredentialsProviderError",
+      undefined,
+      "Could not load credentials from any providers",
+    ),
+    "credentials-unavailable",
+  );
+});
+
+Deno.test("classifyAwsCredentialError: SSO session expiry → session-expired", () => {
+  assertEquals(
+    classifyAwsCredentialError(
+      "CredentialsProviderError",
+      undefined,
+      "The SSO session associated with this profile has expired. To refresh this SSO session run aws sso login with the corresponding profile.",
+    ),
     "session-expired",
   );
 });
 
-Deno.test("classifyAwsCredentialError: ExpiredTokenException → session-expired", () => {
+Deno.test("classifyAwsCredentialError: expired temporary credentials → token-expired", () => {
+  assertEquals(
+    classifyAwsCredentialError("ExpiredToken", 400),
+    "token-expired",
+  );
   assertEquals(
     classifyAwsCredentialError("ExpiredTokenException", undefined),
-    "session-expired",
+    "token-expired",
+  );
+});
+
+// Malformed shapes the SDK can produce: an empty message, and the code only
+// on an underscore-named cause. Neither may throw or fall back to SSO advice.
+Deno.test("wrapError inputs: malformed credential errors → credentials-unavailable", () => {
+  const empty = new Error("");
+  empty.name = "CredentialsProviderError";
+  assertEquals(
+    classifyAwsCredentialError(
+      deriveAwsErrorCode(empty),
+      undefined,
+      deriveAwsErrorMessage(empty),
+    ),
+    "credentials-unavailable",
+  );
+  const inner = new Error("Could not load credentials from any providers");
+  inner.name = "_CredentialsProviderError";
+  const outer = new Error("UnknownError", { cause: inner });
+  assertEquals(
+    classifyAwsCredentialError(
+      deriveAwsErrorCode(outer),
+      undefined,
+      deriveAwsErrorMessage(outer),
+    ),
+    "credentials-unavailable",
   );
 });
 
@@ -851,15 +901,18 @@ Deno.test("deriveAwsErrorCode: returns undefined when no signal anywhere", () =>
   assertEquals(deriveAwsErrorCode({ name: "Error" }), undefined);
 });
 
-// Composition: cause-chain CredentialsProviderError flows through to the
-// classifier via deriveAwsErrorCode → classifyAwsCredentialError → "session-expired".
+// Composition: a cause-chain SSO expiry flows through to the classifier via
+// deriveAwsErrorCode and deriveAwsErrorMessage → "session-expired".
 Deno.test("composition: cause-chain _CredentialsProviderError classifies as session-expired", () => {
-  const inner = new Error("Token is expired");
+  const inner = new Error(
+    "Token is expired. To refresh this SSO session run 'aws sso login' with the corresponding profile.",
+  );
   inner.name = "_CredentialsProviderError";
-  const code = deriveAwsErrorCode({ name: "Error", cause: inner });
+  const outer = { name: "Error", message: "aggregated", cause: inner };
+  const code = deriveAwsErrorCode(outer);
   assertEquals(code, "CredentialsProviderError");
   assertEquals(
-    classifyAwsCredentialError(code, undefined),
+    classifyAwsCredentialError(code, undefined, deriveAwsErrorMessage(outer)),
     "session-expired",
   );
 });
@@ -871,7 +924,8 @@ Deno.test("composition: cause-chain _CredentialsProviderError classifies as sess
 // AWS_PROFILE at a profile that doesn't exist, unsetting all env-var keys,
 // and disabling IMDS so the chain exhausts quickly. The first SDK call
 // then surfaces CredentialsProviderError, which wrapError must classify as
-// session-expired and prepend the swamp-flavoured hint.
+// credentials-unavailable: a missing profile is not an expired SSO session
+// (swamp-club #5727), so the hint must not send the user to aws sso login.
 
 Deno.test({
   sanitizeResources: false,
@@ -879,7 +933,7 @@ Deno.test({
   // pending IO ops on the failed IMDS lookup despite AWS_EC2_METADATA_DISABLED.
   sanitizeOps: false,
   name:
-    "Issue #226: client-side CredentialsProviderError surfaces session-expired hint",
+    "Issue #226: client-side CredentialsProviderError surfaces credentials-unavailable hint",
   fn: async () => {
     const priorAccessKey = Deno.env.get("AWS_ACCESS_KEY_ID");
     const priorSecret = Deno.env.get("AWS_SECRET_ACCESS_KEY");
@@ -898,6 +952,9 @@ Deno.test({
     const emptyFile = await Deno.makeTempFile({ prefix: "swamp-empty-" });
     Deno.env.set("AWS_CONFIG_FILE", emptyFile);
     Deno.env.set("AWS_SHARED_CREDENTIALS_FILE", emptyFile);
+    // The credential provider is shared per process; drop any that an
+    // earlier test resolved under different env.
+    resetSharedCredentialProvidersForTests();
 
     try {
       const client = new S3Client({
@@ -916,18 +973,14 @@ Deno.test({
       );
       const err = caught as S3OperationError;
       assert(
-        err.message.startsWith("Datastore session expired"),
-        `expected session-expired hint to lead message, got: ${err.message}`,
-      );
-      assert(
-        err.message.includes("aws sso login"),
-        `expected aws sso login remediation, got: ${err.message}`,
-      );
-      assert(
-        err.message.includes(
-          `--profile "swamp-issue-226-nonexistent-profile"`,
+        err.message.startsWith(
+          "Datastore could not load AWS credentials from the credential chain",
         ),
-        `expected double-quoted --profile flag with the configured profile, got: ${err.message}`,
+        `expected credentials-unavailable hint to lead message, got: ${err.message}`,
+      );
+      assert(
+        !/sso login|session expired/i.test(err.message),
+        `expected no SSO remediation, got: ${err.message}`,
       );
       // .name preserved so existing `error.name === "CredentialsProviderError"`
       // checks at call sites keep working.
@@ -937,6 +990,7 @@ Deno.test({
         `expected name to reflect underlying SDK error, got: ${err.name}`,
       );
     } finally {
+      resetSharedCredentialProvidersForTests();
       await Deno.remove(emptyFile).catch(() => {});
       if (priorAccessKey) Deno.env.set("AWS_ACCESS_KEY_ID", priorAccessKey);
       if (priorSecret) Deno.env.set("AWS_SECRET_ACCESS_KEY", priorSecret);

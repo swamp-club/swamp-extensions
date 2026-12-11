@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/s3-datastore"
-version: "2026.12.09.2"
+version: "2026.12.11.1"
 license: "AGPL-3.0-or-later"
 description: |
   Store data in an Amazon S3 bucket with local cache synchronization.
@@ -17,6 +17,10 @@ description: |
   global-lock critical section, SHA-256 content hashing, per-path dirty
   tracking, namespace-scoped sync for multi-repo shared datastores,
   configurable transfer concurrency, configurable per-request timeout,
+  one credential provider shared per process with configurable
+  metadata-service timeout and retries, bounded retry of S3 operations
+  whose credentials could not be loaded, and one refresh-and-replay when
+  S3 rejects credentials so rotated keys apply without a restart,
   managed config refresh for pulling config partitions from the datastore,
   a single-file remote read that writes nothing to the local cache, and a
   create-only repair that uploads cache files the datastore never received.

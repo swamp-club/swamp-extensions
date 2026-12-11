@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { generateAwsLibFile } from "./libGenerator.ts";
 import { findBareSpecifiers } from "../shared/importSpecifiers.ts";
 
@@ -300,4 +300,14 @@ Deno.test("isCreateOnlyPath: compares RFC 6901 escaped segments as-is", async ()
   } finally {
     await cleanup();
   }
+});
+
+Deno.test("generateAwsLibFile - credential classifier is given the error message", () => {
+  // Without the message the classifier cannot tell an expired SSO session
+  // from any other credential-provider failure (swamp-club #5727).
+  const lib = generateAwsLibFile();
+  assert(
+    /classifyAwsCredentialError\(\s*code,\s*sdkErr\.\$metadata\?\.httpStatusCode,\s*deriveAwsErrorMessage\(sdkErr\),\s*\)/
+      .test(lib),
+  );
 });

@@ -177,7 +177,11 @@ async function withRetry<T>(
           Code?: string;
         };
         const code = deriveAwsErrorCode(sdkErr);
-        const kind = classifyAwsCredentialError(code, sdkErr.$metadata?.httpStatusCode);
+        const kind = classifyAwsCredentialError(
+          code,
+          sdkErr.$metadata?.httpStatusCode,
+          deriveAwsErrorMessage(sdkErr),
+        );
         if (kind !== "other") {
           const hint = formatAwsCredentialHint(kind, Deno.env.get("AWS_PROFILE"), "Model");
           if (hint) {

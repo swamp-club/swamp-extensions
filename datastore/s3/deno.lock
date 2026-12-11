@@ -10,6 +10,7 @@
     "jsr:@std/path@^1.1.5": "1.1.6",
     "jsr:@swamp-club/swamp-testing@0.20261208.83": "0.20261208.83",
     "npm:@aws-sdk/client-s3@3.1177.0": "3.1177.0",
+    "npm:@aws-sdk/credential-provider-node@3.972.99": "3.972.99",
     "npm:@marcbachmann/cel-js@7.6.1": "7.6.1",
     "npm:@opentelemetry/api@1.9.0": "1.9.0",
     "npm:zod@4.6.7": "4.6.7",

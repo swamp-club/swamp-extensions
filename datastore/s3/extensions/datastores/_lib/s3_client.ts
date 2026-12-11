@@ -39,6 +39,7 @@ import {
   type PutObjectCommandOutput,
   S3Client as AwsS3Client,
 } from "npm:@aws-sdk/client-s3@3.1177.0";
+import { defaultProvider } from "npm:@aws-sdk/credential-provider-node@3.972.99";
 import { Readable } from "node:stream";
 import { SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
 import { Attr, getTracer } from "./tracing.ts";
@@ -60,9 +61,263 @@ export interface S3ClientConfig {
    * indefinitely on network stalls.
    */
   defaultRequestTimeoutMs?: number;
+  /**
+   * Timeout in milliseconds for each attempt to fetch credentials from the
+   * instance or container metadata service. Defaults to 2s; the SDK's own
+   * default is 1s. `SWAMP_S3_CREDENTIAL_TIMEOUT_MS` overrides it.
+   */
+  credentialTimeoutMs?: number;
+  /**
+   * How many times a failed metadata-service credential fetch is retried.
+   * Defaults to 2; the SDK's own default is 0.
+   * `SWAMP_S3_CREDENTIAL_MAX_RETRIES` overrides it.
+   */
+  credentialMaxRetries?: number;
 }
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+export const DEFAULT_CREDENTIAL_TIMEOUT_MS = 2_000;
+export const DEFAULT_CREDENTIAL_MAX_RETRIES = 2;
+
+/** Attempts `S3Client.run` makes when credentials cannot be loaded. */
+const CREDENTIAL_RETRY_MAX_ATTEMPTS = 4;
+const CREDENTIAL_RETRY_BASE_DELAY_MS = 250;
+/**
+ * The most time `S3Client.run` spends retrying credential loads, when the
+ * request timeout is longer. On a host with no credentials at all and a
+ * metadata endpoint that never answers, each load waits out every IMDS
+ * timeout; this keeps such a misconfiguration from stalling each operation
+ * for a whole request timeout.
+ */
+const CREDENTIAL_RETRY_BUDGET_MS = 10_000;
+/**
+ * The shortest gap between two forced credential refreshes of one shared
+ * provider. A rejection that persists (a revoked key, a bad secret) would
+ * otherwise re-run the whole chain, IMDS included, on every operation.
+ */
+const FORCED_REFRESH_INTERVAL_MS = 10_000;
+
+type CredentialProvider = ReturnType<typeof defaultProvider>;
+
+/**
+ * One credential provider per process for each distinct chain shape, shared
+ * by every S3Client (swamp-club #5729).
+ *
+ * The datastore makes an S3Client for each lock, sync service, store and
+ * verifier, and each AWS SDK client otherwise builds its own default chain
+ * with its own cache. On an EC2 instance profile that sent IMDS a token PUT
+ * and two GETs per client, and with several concurrent runs IMDS throttled
+ * them. `defaultProvider` is memoized: concurrent callers share one in-flight
+ * resolution, IMDS is asked again only near expiry, a failed resolution is
+ * not cached, and a failed refresh near expiry keeps the old credentials.
+ *
+ * Every request asks the shared provider (it is marked memoized, so the SDK
+ * client does not cache its answer again), and the provider answers from its
+ * own cache. That lets `S3Client.run` force one refresh when S3 rejects the
+ * credentials, so rotated static keys and a changed profile are picked up
+ * without restarting a long-running process.
+ *
+ * The key holds only the non-secret options that shape the chain, never
+ * credential values. Entries are never pruned: a process sees one entry per
+ * region, profile and credential-file combination it uses, which is a small
+ * set in practice.
+ */
+const sharedCredentialProviders = new Map<string, CredentialProvider>();
+
+export function sharedCredentialProvider(opts: {
+  region?: string;
+  timeoutMs: number;
+  maxRetries: number;
+}): CredentialProvider {
+  // AWS_PROFILE and the shared file paths select which credentials the chain
+  // loads, so a process that changes them gets a provider of its own. Like
+  // the rest of the key they are not secret.
+  const key = [
+    opts.region ?? "",
+    opts.timeoutMs,
+    opts.maxRetries,
+    readEnv("AWS_PROFILE") ?? "",
+    readEnv("AWS_CONFIG_FILE") ?? "",
+    readEnv("AWS_SHARED_CREDENTIALS_FILE") ?? "",
+  ].join("|");
+  let provider = sharedCredentialProviders.get(key);
+  if (!provider) {
+    const chain = defaultProvider({
+      timeout: opts.timeoutMs,
+      maxRetries: opts.maxRetries,
+      // Re-read ~/.aws/config and ~/.aws/credentials whenever the chain runs
+      // (first use, near expiry, or a forced refresh), so rotated keys in
+      // those files are picked up. The SDK otherwise caches them for the
+      // life of the process.
+      ignoreCache: true,
+      // Providers that call STS (web identity, assume-role profiles) take
+      // their region from here when a refresh is forced outside a request.
+      ...(opts.region ? { parentClientConfig: { region: opts.region } } : {}),
+    });
+    provider = Object.assign(
+      (options?: Parameters<CredentialProvider>[0]) => chain(options),
+      { memoized: true },
+    );
+    sharedCredentialProviders.set(key, provider);
+  }
+  return provider;
+}
+
+/**
+ * Forgets every shared credential provider. Tests only: a provider caches
+ * static environment credentials for the life of the process, and tests
+ * change the environment between cases.
+ */
+export function resetSharedCredentialProvidersForTests(): void {
+  sharedCredentialProviders.clear();
+}
+
+/** Reads an env var, or undefined when it is unset or unreadable. */
+function readEnv(name: string): string | undefined {
+  try {
+    return Deno.env.get(name);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Forced-refresh bookkeeping for one shared provider. */
+interface RefreshState {
+  lastForcedAt: number;
+  inFlight?: Promise<void>;
+}
+
+const refreshStates = new WeakMap<CredentialProvider, RefreshState>();
+
+function refreshStateOf(provider: CredentialProvider): RefreshState {
+  let state = refreshStates.get(provider);
+  if (!state) {
+    state = { lastForcedAt: Number.NEGATIVE_INFINITY };
+    refreshStates.set(provider, state);
+  }
+  return state;
+}
+
+type CredentialIdentity = { accessKeyId: string; sessionToken?: string };
+
+/**
+ * The credentials each command's last attempt was signed with, keyed by the
+ * command. A rejected attempt compares the provider's current answer
+ * with these, so it replays whenever the credentials have changed since it
+ * was signed, whether a concurrent operation forced a refresh or the
+ * provider renewed them near expiry.
+ */
+const signedIdentities = new WeakMap<object, CredentialIdentity>();
+
+/**
+ * The credentials `command`'s last attempt was signed with, if the capture
+ * middleware saw them.
+ *
+ * Exported for unit tests; not part of the public extension API. The capture
+ * reads SDK-internal context fields, and a test asserting it still finds them
+ * is what keeps an SDK upgrade from silently switching refresh-and-replay off.
+ */
+export function signedIdentityForTests(
+  command: object,
+): CredentialIdentity | undefined {
+  return signedIdentities.get(command);
+}
+
+/**
+ * Records the identity the SDK resolved for a request. Exported for unit
+ * tests; not part of the public extension API. It is on the context
+ * from the serialize step on, so this reads it before the request is signed.
+ */
+export function installSignedIdentityCapture(client: AwsS3Client): void {
+  client.middlewareStack.add(
+    (next, context) => (args) => {
+      // Smithy keeps the resolved auth scheme, and the command being sent,
+      // under its own context key. The middleware's args carry a copy of the
+      // input, so the command object is the key.
+      const smithy = (context as {
+        __smithy_context?: {
+          commandInstance?: unknown;
+          selectedHttpAuthScheme?: { identity?: unknown };
+        };
+      }).__smithy_context;
+      const identity = smithy?.selectedHttpAuthScheme?.identity as
+        | CredentialIdentity
+        | undefined;
+      const command = smithy?.commandInstance;
+      if (identity?.accessKeyId && command && typeof command === "object") {
+        signedIdentities.set(command, identity);
+      }
+      return next(args);
+    },
+    { step: "finalizeRequest", name: "swampSignedIdentityCapture" },
+  );
+}
+
+/** The jittered backoff before credential-load attempt `attempt + 1`. */
+function credentialRetryDelay(attempt: number): number {
+  const raw = CREDENTIAL_RETRY_BASE_DELAY_MS * 2 ** (attempt - 1);
+  return Math.floor(raw * (0.75 + Math.random() * 0.5));
+}
+
+/** True when two credential answers are the same credentials. */
+function sameCredentials(
+  a: { accessKeyId: string; sessionToken?: string } | undefined,
+  b: { accessKeyId: string; sessionToken?: string } | undefined,
+): boolean {
+  return a?.accessKeyId === b?.accessKeyId &&
+    a?.sessionToken === b?.sessionToken;
+}
+
+/** Reads an integer env override, ignoring it when absent or out of range. */
+function parseEnvInt(
+  name: string,
+  min: number,
+  max: number,
+): number | undefined {
+  try {
+    const v = Deno.env.get(name);
+    if (!v) return undefined;
+    const n = Number(v);
+    if (!Number.isInteger(n) || n < min || n > max) return undefined;
+    return n;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The metadata-service credential options a client uses: the env override
+ * when it is set and in range, then the config, then the default.
+ */
+export function resolveCredentialOptions(
+  config: Pick<S3ClientConfig, "credentialTimeoutMs" | "credentialMaxRetries">,
+): { timeoutMs: number; maxRetries: number } {
+  return {
+    timeoutMs: parseEnvInt("SWAMP_S3_CREDENTIAL_TIMEOUT_MS", 1000, 60_000) ??
+      config.credentialTimeoutMs ?? DEFAULT_CREDENTIAL_TIMEOUT_MS,
+    maxRetries: parseEnvInt("SWAMP_S3_CREDENTIAL_MAX_RETRIES", 0, 10) ??
+      config.credentialMaxRetries ?? DEFAULT_CREDENTIAL_MAX_RETRIES,
+  };
+}
+
+/** Resolves after `ms`, or rejects with the signal's reason when it aborts. */
+function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", onAbort, { once: true });
+  });
+}
 
 /**
  * The slowest link a size-scaled upload is given time for: swamp's own floor
@@ -241,13 +496,16 @@ type ConditionalPutResult =
 import {
   classifyAwsCredentialError,
   deriveAwsErrorCode,
+  deriveAwsErrorMessage,
   formatAwsCredentialHint,
+  PREFLIGHT_TIMEOUT_MS,
   preflightCredentials as runPreflightCredentials,
 } from "./aws_credentials.ts";
 export {
   type AwsCredentialErrorKind,
   classifyAwsCredentialError,
   deriveAwsErrorCode,
+  deriveAwsErrorMessage,
   formatAwsCredentialHint,
   PREFLIGHT_TIMEOUT_MS,
 } from "./aws_credentials.ts";
@@ -366,14 +624,29 @@ export class S3Client {
   /** How `putObjectIfMatch` sends ETags; see its doc comment. */
   private ifMatchForm: "quoted" | "unquoted" | "unsupported" = "quoted";
   private ifMatchProbe: Promise<"unquoted" | "unsupported"> | undefined;
+  /** The process-wide credential provider this client signs with. */
+  private readonly credentials: CredentialProvider;
+  /** How long `preflightCredentials` waits for credentials to load. */
+  private readonly preflightTimeoutMs: number;
 
   constructor(config: S3ClientConfig) {
     const envTimeout = S3Client.parseEnvTimeout();
     this.defaultRequestTimeoutMs = envTimeout ??
       config.defaultRequestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
 
+    const credentialOptions = resolveCredentialOptions(config);
+    this.credentials = sharedCredentialProvider({
+      region: config.region,
+      ...credentialOptions,
+    });
+    this.preflightTimeoutMs = Math.max(
+      PREFLIGHT_TIMEOUT_MS,
+      Math.min(this.defaultRequestTimeoutMs, CREDENTIAL_RETRY_BUDGET_MS) +
+        credentialOptions.timeoutMs,
+    );
     this.client = new AwsS3Client({
       region: config.region,
+      credentials: this.credentials,
       // Retries live at the cache-sync layer (see s3_cache_sync.ts) where
       // backoff, jitter, and error classification are deterministic and
       // observable. SDK-level retries would obscure that and also fight
@@ -397,6 +670,7 @@ export class S3Client {
         : {}),
     });
     installErrorBodyCapture(this.client);
+    installSignedIdentityCapture(this.client);
     this.bucket = config.bucket;
     this.prefix = config.prefix ?? "";
   }
@@ -507,6 +781,26 @@ export class S3Client {
           ? { requestTimeout: requestTimeoutMs }
           : {}),
       };
+      // Credentials that cannot be loaded are retried here, where every
+      // operation passes (swamp-club #5729). It is safe for every command,
+      // conditional writes included: the credential load fails before the
+      // request is signed, so nothing reached S3 and the body was never read.
+      // Replaying the same command is therefore exact, and bodies are not
+      // cloned. Retrying stops after CREDENTIAL_RETRY_MAX_ATTEMPTS, when the
+      // caller's signal aborts, or when the next backoff would end past the
+      // budget (one request timeout, at most CREDENTIAL_RETRY_BUDGET_MS) since
+      // the first attempt. The budget decides whether another attempt starts;
+      // it does not cut short a credential load already under way, which can
+      // overrun it by one load.
+      //
+      // Credentials that S3 rejects get one forced refresh: if the provider
+      // then answers with different credentials (rotated keys, a changed
+      // profile, renewed temporary credentials), the command is replayed once.
+      // That is safe for the same reason: S3 refused the request at
+      // authentication, before acting on it.
+      const credentialDeadline = Date.now() +
+        Math.min(requestTimeoutMs, CREDENTIAL_RETRY_BUDGET_MS);
+      let refreshedRejected = false;
       try {
         let result:
           | HeadBucketCommandOutput
@@ -517,20 +811,49 @@ export class S3Client {
           | DeleteObjectCommandOutput
           | ListObjectsV2CommandOutput;
 
-        if (cmd instanceof HeadBucketCommand) {
-          result = await this.client.send(cmd, opts);
-        } else if (cmd instanceof HeadObjectCommand) {
-          result = await this.client.send(cmd, opts);
-        } else if (cmd instanceof GetObjectCommand) {
-          result = await this.client.send(cmd, opts);
-        } else if (cmd instanceof PutObjectCommand) {
-          result = await this.client.send(cmd, opts);
-        } else if (cmd instanceof CopyObjectCommand) {
-          result = await this.client.send(cmd, opts);
-        } else if (cmd instanceof DeleteObjectCommand) {
-          result = await this.client.send(cmd, opts);
-        } else {
-          result = await this.client.send(cmd, opts);
+        for (let attempt = 1;; attempt++) {
+          try {
+            signedIdentities.delete(cmd);
+            result = await this.send(cmd, opts);
+            break;
+          } catch (err) {
+            const rejection = refreshedRejected
+              ? undefined
+              : S3Client.credentialRejection(err);
+            if (rejection) {
+              refreshedRejected = true;
+              if (
+                !signal?.aborted &&
+                await this.refreshRejectedCredentials(
+                  signedIdentities.get(cmd),
+                  rejection === "definite",
+                  credentialDeadline,
+                  signal,
+                )
+              ) {
+                span.addEvent("credential refresh", {
+                  "error.message": err instanceof Error
+                    ? err.message
+                    : String(err),
+                });
+                continue;
+              }
+              throw err;
+            }
+            if (
+              attempt >= CREDENTIAL_RETRY_MAX_ATTEMPTS ||
+              !S3Client.isCredentialLoadFailure(err)
+            ) {
+              throw err;
+            }
+            const delay = credentialRetryDelay(attempt);
+            if (Date.now() + delay >= credentialDeadline) throw err;
+            span.addEvent("credential retry", {
+              "retry.attempt": attempt,
+              "error.message": err instanceof Error ? err.message : String(err),
+            });
+            await abortableDelay(delay, signal);
+          }
         }
 
         const meta = (result as {
@@ -561,6 +884,178 @@ export class S3Client {
     });
   }
 
+  /** One SDK send, narrowed per command type for the client's overloads. */
+  private send(
+    cmd:
+      | HeadBucketCommand
+      | HeadObjectCommand
+      | GetObjectCommand
+      | PutObjectCommand
+      | CopyObjectCommand
+      | DeleteObjectCommand
+      | ListObjectsV2Command,
+    opts: { abortSignal?: AbortSignal; requestTimeout?: number },
+  ): Promise<
+    | HeadBucketCommandOutput
+    | HeadObjectCommandOutput
+    | GetObjectCommandOutput
+    | PutObjectCommandOutput
+    | CopyObjectCommandOutput
+    | DeleteObjectCommandOutput
+    | ListObjectsV2CommandOutput
+  > {
+    if (cmd instanceof HeadBucketCommand) {
+      return this.client.send(cmd, opts);
+    } else if (cmd instanceof HeadObjectCommand) {
+      return this.client.send(cmd, opts);
+    } else if (cmd instanceof GetObjectCommand) {
+      return this.client.send(cmd, opts);
+    } else if (cmd instanceof PutObjectCommand) {
+      return this.client.send(cmd, opts);
+    } else if (cmd instanceof CopyObjectCommand) {
+      return this.client.send(cmd, opts);
+    } else if (cmd instanceof DeleteObjectCommand) {
+      return this.client.send(cmd, opts);
+    } else {
+      return this.client.send(cmd, opts);
+    }
+  }
+
+  /**
+   * True when the SDK could not load credentials, so the request was never
+   * sent. Such an error carries no HTTP status.
+   */
+  private static isCredentialLoadFailure(err: unknown): boolean {
+    if (!(err instanceof Error)) return false;
+    const e = err as Error & { $metadata?: { httpStatusCode?: number } };
+    if (e.$metadata?.httpStatusCode != null) return false;
+    return classifyAwsCredentialError(
+      deriveAwsErrorCode(e),
+      undefined,
+      deriveAwsErrorMessage(e),
+    ) === "credentials-unavailable";
+  }
+
+  /**
+   * Whether S3 refused the request's credentials themselves, as opposed to
+   * what they are allowed to do. "definite": an unknown or rotated key, a bad
+   * signature, or expired temporary credentials. "possible": a 403 without a
+   * readable error code, which is what a HEAD always returns (it has no body)
+   * and which a rejected key and a permission denial (a missing key without
+   * s3:ListBucket, say) both produce, whatever the command. AccessDenied is a
+   * permission answer and is neither.
+   */
+  private static credentialRejection(
+    err: unknown,
+  ): "definite" | "possible" | undefined {
+    if (!(err instanceof Error)) return undefined;
+    const e = err as Error & { $metadata?: { httpStatusCode?: number } };
+    const status = e.$metadata?.httpStatusCode;
+    if (status == null) return undefined;
+    const code = deriveAwsErrorCode(e);
+    if (code === "AccessDenied") return undefined;
+    if (
+      status === 403 &&
+      (code === undefined || code === "Forbidden" || code === "Unknown")
+    ) {
+      return "possible";
+    }
+    const kind = classifyAwsCredentialError(
+      code,
+      status,
+      deriveAwsErrorMessage(e),
+    );
+    return kind === "credentials-rejected" || kind === "token-expired"
+      ? "definite"
+      : undefined;
+  }
+
+  /**
+   * Loads credentials through the shared provider with the retry policy of
+   * `run`, so the preflight tolerates a slow or briefly failing metadata
+   * service as an S3 operation would. The final failure is wrapped like any
+   * S3 error, credential hint included.
+   */
+  private async loadCredentials(signal?: AbortSignal): Promise<void> {
+    const deadline = Date.now() +
+      Math.min(this.defaultRequestTimeoutMs, CREDENTIAL_RETRY_BUDGET_MS);
+    for (let attempt = 1;; attempt++) {
+      try {
+        await this.credentials();
+        return;
+      } catch (err) {
+        const delay = credentialRetryDelay(attempt);
+        if (
+          attempt >= CREDENTIAL_RETRY_MAX_ATTEMPTS ||
+          !S3Client.isCredentialLoadFailure(err) ||
+          Date.now() + delay >= deadline
+        ) {
+          throw this.wrapError("preflightCredentials", err);
+        }
+        await abortableDelay(delay, signal);
+      }
+    }
+  }
+
+  /**
+   * After S3 rejected the credentials `signedWith`: true when the shared
+   * provider now answers with different credentials, so a replay can
+   * succeed. When it still answers with the rejected ones and `mayForce`
+   * (the rejection was definite), this forces one refresh, coalesced with
+   * any already running and at most once per FORCED_REFRESH_INTERVAL_MS per
+   * provider. A possible rejection only compares, which costs no request.
+   *
+   * The wait for a forced refresh ends at `deadline` (the operation's
+   * credential retry budget) or when `signal` aborts, whichever is first; the
+   * refresh itself carries on for whoever needs it next, and this attempt is
+   * not replayed.
+   */
+  private async refreshRejectedCredentials(
+    signedWith: CredentialIdentity | undefined,
+    mayForce: boolean,
+    deadline: number,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    if (!signedWith) return false;
+    const changed = async () => {
+      try {
+        return !sameCredentials(await this.credentials(), signedWith);
+      } catch {
+        return false;
+      }
+    };
+    if (await changed()) return true;
+    if (!mayForce) return false;
+    const state = refreshStateOf(this.credentials);
+    if (!state.inFlight) {
+      if (Date.now() - state.lastForcedAt < FORCED_REFRESH_INTERVAL_MS) {
+        return false;
+      }
+      state.lastForcedAt = Date.now();
+      state.inFlight = this.credentials({ forceRefresh: true })
+        // A failed chain keeps the old credentials, and the caller's error.
+        .then(() => {}, () => {})
+        .finally(() => {
+          state.inFlight = undefined;
+        });
+    }
+    const waited = new AbortController();
+    const stopWaiting = () => waited.abort();
+    signal?.addEventListener("abort", stopWaiting, { once: true });
+    try {
+      const finished = await Promise.race([
+        state.inFlight.then(() => true),
+        abortableDelay(Math.max(0, deadline - Date.now()), waited.signal)
+          .then(() => false, () => false),
+      ]);
+      if (!finished) return false;
+    } finally {
+      signal?.removeEventListener("abort", stopWaiting);
+      waited.abort();
+    }
+    return await changed();
+  }
+
   private wrapError(
     op: string,
     err: unknown,
@@ -578,7 +1073,11 @@ export class S3Client {
     const code = deriveAwsErrorCode(e);
     const preview = e.$response?.__errorBodyPreview;
 
-    const credentialKind = classifyAwsCredentialError(code, status);
+    const credentialKind = classifyAwsCredentialError(
+      code,
+      status,
+      deriveAwsErrorMessage(e),
+    );
     const credentialHint = formatAwsCredentialHint(
       credentialKind,
       Deno.env.get("AWS_PROFILE"),
@@ -639,6 +1138,25 @@ export class S3Client {
       "S3 preflightCredentials",
       async (span) => {
         try {
+          // Two phases. Loading credentials gets the tolerance this client is
+          // configured with (the retry budget plus one more metadata
+          // timeout), so a slow metadata service is not cut off at 3s. The
+          // bucket probe then runs on cached credentials and keeps the fixed
+          // limit, so a stalled endpoint is still caught quickly.
+          // When the phase times out, stop its retry loop rather than leave
+          // it asking the provider in the background.
+          const loading = new AbortController();
+          const stopLoading = () => loading.abort();
+          signal?.addEventListener("abort", stopLoading, { once: true });
+          try {
+            await runPreflightCredentials(
+              () => this.loadCredentials(loading.signal),
+              this.preflightTimeoutMs,
+            );
+          } finally {
+            signal?.removeEventListener("abort", stopLoading);
+            loading.abort();
+          }
           await runPreflightCredentials(() => this.headBucket(signal));
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
