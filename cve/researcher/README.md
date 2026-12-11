@@ -99,6 +99,12 @@ swamp workflow run @swamp/cve/researcher
 
 ### GitHub Action
 
+swamp needs a swamp-club account to run. In CI, create a collective token and
+store it and the signin token issued with it as the `SWAMP_API_KEY` and
+`SWAMP_SIGNIN_TOKEN` repository secrets (see
+[the account requirement](https://swamp-club.com/manual/reference/swamp-account-requirement)).
+The repository must already hold the swamp repo set up under [Setup](#setup).
+
 ```yaml
 name: CVE Research
 on:
@@ -117,9 +123,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install swamp
-        run: curl -fsSL https://get.swamp.dev | sh
+        env:
+          SWAMP_NONINTERACTIVE: "1"
+        run: |
+          curl -fsSL https://swamp-club.com/install.sh | sh
+          echo "$HOME/bin" >> "$GITHUB_PATH"
       - name: Run CVE research
         env:
+          SWAMP_API_KEY: ${{ secrets.SWAMP_API_KEY }}
+          SWAMP_SIGNIN_TOKEN: ${{ secrets.SWAMP_SIGNIN_TOKEN }}
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
         run: |
@@ -127,10 +139,16 @@ jobs:
             --input '{"lookbackDays": ${{ inputs.lookbackDays || 1 }}}' \
             --json
       - name: Write report to job summary
+        env:
+          SWAMP_API_KEY: ${{ secrets.SWAMP_API_KEY }}
+          SWAMP_SIGNIN_TOKEN: ${{ secrets.SWAMP_SIGNIN_TOKEN }}
         run: |
           swamp data get cve-watcher report-swamp-cve-researcher-report --json \
             | jq -r '.content' >> "$GITHUB_STEP_SUMMARY"
 ```
+
+To pin a swamp release for reproducible runs, install with
+`curl -fsSL https://swamp-club.com/install.sh | sh -s -- -V <version>`.
 
 ## Inputs
 
