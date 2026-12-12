@@ -155,6 +155,24 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   connection: z.object({
+    alloydb: z.object({
+      alloydbIam: z.object({}).describe(
+        "Built-in IAM authentication (must be configured in AlloyDB).",
+      ).optional(),
+      clusterName: z.string().describe(
+        "Optional. Immutable. The AlloyDB cluster for which the connection is defined. Only one connection per cluster is allowed. This can only be set at creation time, and cannot be updated. The primary instance of the cluster will be connected to unless a preferred instance is specified. It is an error to use a cluster_name from a different project or region than the one that holds the connection. For example, a Connection resource for AlloyDB cluster_name `projects/project-id/locations/us-central1/clusters/cluster-id` must be created under the parent `projects/project-id/locations/us-central1`",
+      ).optional(),
+      preferredInstance: z.string().describe(
+        'Optional. The preferred instance to connect to. If not specified, the primary instance of the cluster is used. For an instance "projects/project-id/locations/us-central1/clusters/cluster-id/instances/instance-id", this field is "instance-id".',
+      ).optional(),
+      usernamePassword: z.object({
+        passwordSecretVersionName: z.string().describe(
+          "Required. The name of the Secret Manager resource that stores the password, in the form `projects/project-id/secrets/secret-name/versions/version`.",
+        ).optional(),
+        username: z.string().describe("Required. The username.").optional(),
+      }).describe("A username and password stored in Secret Manager.")
+        .optional(),
+    }).describe("Connect to an AlloyDB cluster.").optional(),
     cloudSql: z.object({
       cloudSqlIam: z.object({}).describe(
         "Built-in IAM authentication (must be configured in Cloud SQL).",
@@ -225,6 +243,15 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  alloydb: z.object({
+    alloydbIam: z.object({}).partial(),
+    clusterName: z.string(),
+    preferredInstance: z.string(),
+    usernamePassword: z.object({
+      passwordSecretVersionName: z.string(),
+      username: z.string(),
+    }).partial(),
+  }).partial().optional(),
   cloudSql: z.object({
     cloudSqlIam: z.object({}).partial(),
     connectionName: z.string(),
@@ -261,6 +288,24 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   connection: z.object({
+    alloydb: z.object({
+      alloydbIam: z.object({}).describe(
+        "Built-in IAM authentication (must be configured in AlloyDB).",
+      ).optional(),
+      clusterName: z.string().describe(
+        "Optional. Immutable. The AlloyDB cluster for which the connection is defined. Only one connection per cluster is allowed. This can only be set at creation time, and cannot be updated. The primary instance of the cluster will be connected to unless a preferred instance is specified. It is an error to use a cluster_name from a different project or region than the one that holds the connection. For example, a Connection resource for AlloyDB cluster_name `projects/project-id/locations/us-central1/clusters/cluster-id` must be created under the parent `projects/project-id/locations/us-central1`",
+      ).optional(),
+      preferredInstance: z.string().describe(
+        'Optional. The preferred instance to connect to. If not specified, the primary instance of the cluster is used. For an instance "projects/project-id/locations/us-central1/clusters/cluster-id/instances/instance-id", this field is "instance-id".',
+      ).optional(),
+      usernamePassword: z.object({
+        passwordSecretVersionName: z.string().describe(
+          "Required. The name of the Secret Manager resource that stores the password, in the form `projects/project-id/secrets/secret-name/versions/version`.",
+        ).optional(),
+        username: z.string().describe("Required. The username.").optional(),
+      }).describe("A username and password stored in Secret Manager.")
+        .optional(),
+    }).describe("Connect to an AlloyDB cluster.").optional(),
     cloudSql: z.object({
       cloudSqlIam: z.object({}).describe(
         "Built-in IAM authentication (must be configured in Cloud SQL).",
@@ -356,7 +401,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Sensitive Data Protection (DLP) Connections. Registered at `@swamp/gcp/dlp/connections`. */
 export const model = {
   type: "@swamp/gcp/dlp/connections",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -505,6 +550,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

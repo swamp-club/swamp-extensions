@@ -164,6 +164,13 @@ const GlobalArgsSchema = z.object({
     "The description of this run, only applicable to on-demand backups.",
   ).optional(),
   diskEncryptionConfiguration: z.object({
+    autoReencryptConfig: z.object({
+      resources: z.array(z.enum(["RESOURCE_UNSPECIFIED", "INSTANCE"])).describe(
+        "Optional. The resources to re-encrypt automatically when the key rotates. An empty list disables automatic re-encryption. Duplicates are rejected. Order is not significant.",
+      ).optional(),
+    }).describe(
+      "Optional. Automatic CMEK re-encryption configuration. If not set on create, the server applies the default (`[INSTANCE]` for CMEK instances). If not set on update, the current value is kept. Set it with an empty `resources` list to opt out.",
+    ).optional(),
     cmekSourceLogEncryptionEnforced: z.boolean().describe(
       "Optional. Whether to enforce CMEK log encryption at source. When enforced, transaction logs are encrypted prior to being uploaded to Cloud Storage. If not enforced, then CMEK logs are encrypted by the Cloud Storage service.",
     ).optional(),
@@ -238,6 +245,9 @@ const StateSchema = z.object({
   databaseVersion: z.string().optional(),
   description: z.string().optional(),
   diskEncryptionConfiguration: z.object({
+    autoReencryptConfig: z.object({
+      resources: z.array(z.string()),
+    }).partial(),
     cmekSourceLogEncryptionEnforced: z.boolean(),
     confidentialMode: z.boolean(),
     kind: z.string(),
@@ -283,6 +293,13 @@ const InputsSchema = z.object({
     "The description of this run, only applicable to on-demand backups.",
   ).optional(),
   diskEncryptionConfiguration: z.object({
+    autoReencryptConfig: z.object({
+      resources: z.array(z.enum(["RESOURCE_UNSPECIFIED", "INSTANCE"])).describe(
+        "Optional. The resources to re-encrypt automatically when the key rotates. An empty list disables automatic re-encryption. Duplicates are rejected. Order is not significant.",
+      ).optional(),
+    }).describe(
+      "Optional. Automatic CMEK re-encryption configuration. If not set on create, the server applies the default (`[INSTANCE]` for CMEK instances). If not set on update, the current value is kept. Set it with an empty `resources` list to opt out.",
+    ).optional(),
     cmekSourceLogEncryptionEnforced: z.boolean().describe(
       "Optional. Whether to enforce CMEK log encryption at source. When enforced, transaction logs are encrypted prior to being uploaded to Cloud Storage. If not enforced, then CMEK logs are encrypted by the Cloud Storage service.",
     ).optional(),
@@ -378,7 +395,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud SQL Admin BackupRuns. Registered at `@swamp/gcp/sqladmin/backupruns`. */
 export const model = {
   type: "@swamp/gcp/sqladmin/backupruns",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -537,6 +554,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

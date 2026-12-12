@@ -4128,6 +4128,7 @@ const GlobalArgsSchema = z.object({
         "LIMBS_SWELLING",
         "FACE_SWELLING",
         "NASAL_CONGESTION",
+        "PAINFUL_SEX",
       ]),
     ).describe("Required. List of symptoms experienced.").optional(),
   }).describe(
@@ -9738,6 +9739,7 @@ const InputsSchema = z.object({
         "LIMBS_SWELLING",
         "FACE_SWELLING",
         "NASAL_CONGESTION",
+        "PAINFUL_SEX",
       ]),
     ).describe("Required. List of symptoms experienced.").optional(),
   }).describe(
@@ -9970,7 +9972,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Health Users.DataTypes.DataPoints. Registered at `@swamp/gcp/health/users-datatypes-datapoints`. */
 export const model = {
   type: "@swamp/gcp/health/users-datatypes-datapoints",
-  version: "2026.12.05.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -10207,6 +10209,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

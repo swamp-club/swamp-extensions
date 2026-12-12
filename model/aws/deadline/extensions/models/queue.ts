@@ -38,6 +38,20 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const RegionalJobAttachmentSettingSchema = z.object({
+  Region: z.string().min(1).max(64),
+  S3BucketName: z.string().min(3).max(63).regex(
+    new RegExp(
+      "(?!^(\\d+\\.)+\\d+$)(^(([a-z0-9]|[a-z0-9][a-z0-9\\-]*[a-z0-9])\\.)*([a-z0-9]|[a-z0-9][a-z0-9\\-]*[a-z0-9])$)",
+    ),
+  ),
+  RootPrefix: z.string().min(1).max(63),
+});
+
+const MultiRegionJobAttachmentSettingsSchema = z.object({
+  Regions: z.array(RegionalJobAttachmentSettingSchema),
+});
+
 const PosixUserSchema = z.object({
   User: z.string().min(0).max(31).regex(
     new RegExp("^(?:[a-z][a-z0-9-]{0,30})?$"),
@@ -66,6 +80,16 @@ const TagSchema = z.object({
     "The value for the tag. You can specify a value that is 1 to 255 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
   ),
 });
+
+const RegionalJobAttachmentSettingStateSchema = z.object({
+  Region: z.string(),
+  S3BucketName: z.string(),
+  RootPrefix: z.string(),
+}).partial();
+
+const MultiRegionJobAttachmentSettingsStateSchema = z.object({
+  Regions: z.array(RegionalJobAttachmentSettingStateSchema),
+}).partial();
 
 const PosixUserStateSchema = z.object({
   User: z.string(),
@@ -116,6 +140,7 @@ const GlobalArgsSchema = z.object({
       ),
     ),
     RootPrefix: z.string().min(1).max(63),
+    MultiRegionSettings: MultiRegionJobAttachmentSettingsSchema.optional(),
   }).optional(),
   JobRunAsUser: z.object({
     Posix: PosixUserSchema.optional(),
@@ -145,6 +170,7 @@ const StateSchema = z.object({
   JobAttachmentSettings: z.object({
     S3BucketName: z.string(),
     RootPrefix: z.string(),
+    MultiRegionSettings: MultiRegionJobAttachmentSettingsStateSchema,
   }).partial().optional(),
   JobRunAsUser: z.object({
     Posix: PosixUserStateSchema,
@@ -185,6 +211,7 @@ const InputsSchema = z.object({
       ),
     ).optional(),
     RootPrefix: z.string().min(1).max(63).optional(),
+    MultiRegionSettings: MultiRegionJobAttachmentSettingsSchema.optional(),
   }).optional(),
   JobRunAsUser: z.object({
     Posix: PosixUserSchema.optional(),
@@ -224,7 +251,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Deadline Queue. Registered at `@swamp/aws/deadline/queue`. */
 export const model = {
   type: "@swamp/aws/deadline/queue",
-  version: "2026.11.08.2",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -303,6 +330,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

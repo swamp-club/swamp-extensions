@@ -90,7 +90,9 @@ const GlobalArgsSchema = z.object({
 
 const StateSchema = z.object({
   backupId: z.string().optional(),
+  captureMode: z.string().optional(),
   endTime: z.string().optional(),
+  maxCaptureDuration: z.string().optional(),
   replayInstance: z.string().optional(),
   retentionDays: z.number().optional(),
   sourceInstance: z.string().optional(),
@@ -140,7 +142,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud SQL Admin WorkloadCaptures. Registered at `@swamp/gcp/sqladmin/workloadcaptures`. */
 export const model = {
   type: "@swamp/gcp/sqladmin/workloadcaptures",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.10.06.1",
@@ -179,6 +181,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

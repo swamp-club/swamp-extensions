@@ -39,7 +39,7 @@ import {
   listResources,
   readResource,
 } from "./_lib/gcp.ts";
-import { downloadMedia, uploadMedia } from "./_lib/gcpMedia.ts";
+import { downloadMedia } from "./_lib/gcpMedia.ts";
 
 const BASE_URL = "https://aiplatform.googleapis.com/";
 
@@ -52,6 +52,26 @@ const GET_CONFIG = {
   ],
   "parameters": {
     "name": {
+      "location": "path",
+      "required": true,
+    },
+  },
+} as const;
+
+const INSERT_CONFIG = {
+  "id": "aiplatform.projects.locations.publishers.files.create",
+  "path": "v1/{+parent}/publishers/{publishersId}/files",
+  "httpMethod": "POST",
+  "parameterOrder": [
+    "parent",
+    "publishersId",
+  ],
+  "parameters": {
+    "parent": {
+      "location": "path",
+      "required": true,
+    },
+    "publishersId": {
       "location": "path",
       "required": true,
     },
@@ -187,7 +207,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform Publishers.Files. Registered at `@swamp/gcp/aiplatform/publishers-files`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/publishers-files",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.11.07.1",
@@ -196,6 +216,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -221,6 +246,44 @@ export const model = {
     },
   },
   methods: {
+    create: {
+      description: "Create a files",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
+        if (g["publishersId"] !== undefined) {
+          params["publishersId"] = String(g["publishersId"]);
+        }
+        const body: Record<string, unknown> = {};
+        if (g["name"] !== undefined) params["name"] = String(g["name"]);
+        const result = await createResource(
+          baseUrl,
+          INSERT_CONFIG,
+          params,
+          body,
+          GET_CONFIG,
+          undefined,
+          undefined,
+          credentials,
+        ) as StateData;
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
     get: {
       description: "Get a files",
       arguments: z.object({
@@ -430,42 +493,6 @@ export const model = {
         return { result };
       },
     },
-    upload: {
-      description: "upload",
-      arguments: z.object({}),
-      execute: async (_args: Record<string, unknown>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
-        if (g["publishersId"] !== undefined) {
-          params["publishersId"] = String(g["publishersId"]);
-        }
-        const result = await createResource(
-          baseUrl,
-          {
-            "id": "aiplatform.projects.locations.publishers.files.upload",
-            "path": "v1/{+parent}/publishers/{publishersId}/files",
-            "httpMethod": "POST",
-            "parameterOrder": ["parent", "publishersId"],
-            "parameters": {
-              "parent": { "location": "path", "required": true },
-              "publishersId": { "location": "path", "required": true },
-            },
-          },
-          params,
-          {},
-          undefined,
-          undefined,
-          undefined,
-          credentials,
-        );
-        return { result };
-      },
-    },
     download_media: {
       description:
         "download the media of aiplatform.projects.locations.publishers.files.download into a file",
@@ -522,66 +549,6 @@ export const model = {
           contentType,
         }).writeStream(stream);
         return { dataHandles: [handle] };
-      },
-    },
-    upload_media: {
-      description:
-        "upload a local file as the media of aiplatform.projects.locations.publishers.files.upload",
-      arguments: z.object({
-        sourcePath: z.string().min(1).describe(
-          "Path to the local file to upload. It is streamed, never read into memory whole.",
-        ),
-        contentType: z.string().optional().describe(
-          "MIME type of the content. Defaults to application/octet-stream when the method accepts it. Accepted: */*.",
-        ),
-        metadata: z.record(z.string(), z.unknown()).optional().describe(
-          "JSON metadata sent with the content (the method's request body).",
-        ),
-        maxBytes: z.number().int().positive().optional().describe(
-          "Refuse to upload a source larger than this many bytes",
-        ),
-      }),
-      execute: async (args: Record<string, any>, context: any) => {
-        const g = context.globalArgs;
-        const baseUrl = g["apiEndpoint"]?.toString() ??
-          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
-        const credentials = _buildGcpCredentials(g);
-        const projectId = await getProjectId(credentials);
-        const params: Record<string, string> = { project: projectId };
-        if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
-        if (g["publishersId"] !== undefined) {
-          params["publishersId"] = String(g["publishersId"]);
-        }
-        const result = await uploadMedia(
-          baseUrl,
-          BASE_URL,
-          {
-            "id": "aiplatform.projects.locations.publishers.files.upload",
-            "path": "v1/{+parent}/publishers/{publishersId}/files",
-            "httpMethod": "POST",
-            "parameterOrder": ["parent", "publishersId"],
-            "parameters": {
-              "parent": { "location": "path", "required": true },
-              "publishersId": { "location": "path", "required": true },
-            },
-          },
-          {
-            "path": "/upload/v1/{+parent}/publishers/{publishersId}/files",
-            "resumable": false,
-            "multipart": true,
-            "accept": ["*/*"],
-            "maxSize": 524288000,
-          },
-          params,
-          {
-            sourcePath: args.sourcePath,
-            contentType: args.contentType,
-            metadata: args.metadata,
-            maxBytes: args.maxBytes,
-          },
-          credentials,
-        );
-        return { result };
       },
     },
   },

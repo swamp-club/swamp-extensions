@@ -71,6 +71,9 @@ const INSERT_CONFIG = {
     "parent",
   ],
   "parameters": {
+    "ignoreConflicts": {
+      "location": "query",
+    },
     "parent": {
       "location": "path",
       "required": true,
@@ -89,6 +92,9 @@ const PATCH_CONFIG = {
     "name",
   ],
   "parameters": {
+    "ignoreConflicts": {
+      "location": "query",
+    },
     "name": {
       "location": "path",
       "required": true,
@@ -191,6 +197,9 @@ const GlobalArgsSchema = z.object({
   naturalLanguageConstraint: z.string().describe(
     "Required. The natural language constraint of the SemanticGovernancePolicy.",
   ).optional(),
+  ignoreConflicts: z.string().describe(
+    "Optional. Optional. If true, the policy is saved without running the conflict check, even if it conflicts with other policies on its agent. `policy_analysis.state` is then SKIPPED, because the check didn't run. If false, the check runs when it's enabled for the project, and a conflict fails the operation. Set it after an operation failed with SEMANTIC_GOVERNANCE_POLICY_CONFLICTS_FOUND.",
+  ).optional(),
   semanticGovernancePolicyId: z.string().describe(
     "Required. The ID to use for the SemanticGovernancePolicy, which will become the final component of the SemanticGovernancePolicy's resource name. This value may be up to 63 characters, and valid characters are `[a-z0-9-]`. The first character cannot be a number or hyphen. The last character must be a letter or a number.",
   ).optional(),
@@ -264,6 +273,9 @@ const InputsSchema = z.object({
   naturalLanguageConstraint: z.string().describe(
     "Required. The natural language constraint of the SemanticGovernancePolicy.",
   ).optional(),
+  ignoreConflicts: z.string().describe(
+    "Optional. Optional. If true, the policy is saved without running the conflict check, even if it conflicts with other policies on its agent. `policy_analysis.state` is then SKIPPED, because the check didn't run. If false, the check runs when it's enabled for the project, and a conflict fails the operation. Set it after an operation failed with SEMANTIC_GOVERNANCE_POLICY_CONFLICTS_FOUND.",
+  ).optional(),
   semanticGovernancePolicyId: z.string().describe(
     "Required. The ID to use for the SemanticGovernancePolicy, which will become the final component of the SemanticGovernancePolicy's resource name. This value may be up to 63 characters, and valid characters are `[a-z0-9-]`. The first character cannot be a number or hyphen. The last character must be a letter or a number.",
   ).optional(),
@@ -298,7 +310,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform SemanticGovernancePolicies. Registered at `@swamp/gcp/aiplatform/semanticgovernancepolicies`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/semanticgovernancepolicies",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -350,6 +362,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.12.1",
+      description: "Added: ignoreConflicts",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -392,6 +409,9 @@ export const model = {
         if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["naturalLanguageConstraint"] !== undefined) {
           body["naturalLanguageConstraint"] = g["naturalLanguageConstraint"];
+        }
+        if (g["ignoreConflicts"] !== undefined) {
+          params["ignoreConflicts"] = String(g["ignoreConflicts"]);
         }
         if (g["semanticGovernancePolicyId"] !== undefined) {
           params["semanticGovernancePolicyId"] = String(

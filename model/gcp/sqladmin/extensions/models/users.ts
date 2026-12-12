@@ -262,6 +262,16 @@ const GlobalArgsSchema = z.object({
   sqlserverUserDetails: z.object({
     disabled: z.boolean().describe("Indicates if the user has been disabled.")
       .optional(),
+    passwordPolicy: z.object({
+      checkExpiry: z.boolean().describe(
+        "Optional. Indicates whether the SQL Server `CHECK_EXPIRATION` policy is enforced for this login. If set to `true`, the login follows the password expiration rules configured on the instance, and the password periodically expires, requiring the user to change it to maintain access. If set to `false`, expiration rules are ignored for this login.",
+      ).optional(),
+      checkPolicy: z.boolean().describe(
+        "Optional. Indicates whether the SQL Server `CHECK_POLICY` policy is enforced for this login. If set to `true`, the login follows the custom password policy configured on the instance (or the default policy if no custom policy is configured). If set to `false`, password policy rules are ignored for this login.",
+      ).optional(),
+    }).describe(
+      "Optional. Lists the password policy boolean flags for this user. This includes flags to enable or disable password policy and password expiration rules configured on the Cloud SQL for SQL Server instance.",
+    ).optional(),
     serverRoles: z.array(z.string()).describe(
       "Indicates the server roles for this user.",
     ).optional(),
@@ -276,6 +286,7 @@ const GlobalArgsSchema = z.object({
     "CLOUD_IAM_GROUP_SERVICE_ACCOUNT",
     "CLOUD_IAM_WORKFORCE_IDENTITY",
     "ENTRAID_USER",
+    "ACTIVE_DIRECTORY_USER",
   ]).describe(
     "The user type. It determines the method to authenticate the user during login. The default is the database's built-in user type.",
   ).optional(),
@@ -314,6 +325,10 @@ const StateSchema = z.object({
   serverRoles: z.array(z.string()).optional(),
   sqlserverUserDetails: z.object({
     disabled: z.boolean(),
+    passwordPolicy: z.object({
+      checkExpiry: z.boolean(),
+      checkPolicy: z.boolean(),
+    }).partial(),
     serverRoles: z.array(z.string()),
   }).partial().optional(),
   type: z.string().optional(),
@@ -383,6 +398,16 @@ const InputsSchema = z.object({
   sqlserverUserDetails: z.object({
     disabled: z.boolean().describe("Indicates if the user has been disabled.")
       .optional(),
+    passwordPolicy: z.object({
+      checkExpiry: z.boolean().describe(
+        "Optional. Indicates whether the SQL Server `CHECK_EXPIRATION` policy is enforced for this login. If set to `true`, the login follows the password expiration rules configured on the instance, and the password periodically expires, requiring the user to change it to maintain access. If set to `false`, expiration rules are ignored for this login.",
+      ).optional(),
+      checkPolicy: z.boolean().describe(
+        "Optional. Indicates whether the SQL Server `CHECK_POLICY` policy is enforced for this login. If set to `true`, the login follows the custom password policy configured on the instance (or the default policy if no custom policy is configured). If set to `false`, password policy rules are ignored for this login.",
+      ).optional(),
+    }).describe(
+      "Optional. Lists the password policy boolean flags for this user. This includes flags to enable or disable password policy and password expiration rules configured on the Cloud SQL for SQL Server instance.",
+    ).optional(),
     serverRoles: z.array(z.string()).describe(
       "Indicates the server roles for this user.",
     ).optional(),
@@ -397,6 +422,7 @@ const InputsSchema = z.object({
     "CLOUD_IAM_GROUP_SERVICE_ACCOUNT",
     "CLOUD_IAM_WORKFORCE_IDENTITY",
     "ENTRAID_USER",
+    "ACTIVE_DIRECTORY_USER",
   ]).describe(
     "The user type. It determines the method to authenticate the user during login. The default is the database's built-in user type.",
   ).optional(),
@@ -435,7 +461,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud SQL Admin Users. Registered at `@swamp/gcp/sqladmin/users`. */
 export const model = {
   type: "@swamp/gcp/sqladmin/users",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -619,6 +645,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

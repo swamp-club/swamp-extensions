@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/gcp/networkservices"
-version: "2026.12.06.1"
+version: "2026.12.12.1"
 license: "AGPL-3.0-or-later"
 description: "Google Cloud networkservices infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: cdnedgeextensions
-  - Updated: authzextensions
+  - Added: telemetrypolicies
 models:
   - agentconnectivitytemplates.ts
   - agentgateways.ts
@@ -37,6 +36,7 @@ models:
   - servicebindings.ts
   - servicelbpolicies.ts
   - tcproutes.ts
+  - telemetrypolicies.ts
   - tlsroutes.ts
   - wasmplugins.ts
   - wasmplugins_versions.ts

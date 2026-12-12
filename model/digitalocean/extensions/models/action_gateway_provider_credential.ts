@@ -61,6 +61,9 @@ const GlobalArgsSchema = z.object({
   reusable_by_team: z.boolean().describe(
     "Share the credential with the team. Defaults to false, so only its creator can see and use it. Requires the team owner role when team-scoped provider credentials are enabled for the account.",
   ).optional(),
+  skip_api_key_verification: z.boolean().describe(
+    "API key credentials only. When true, stores the key without running provider key verification. Ignored when the provider has no verification check; rejected for other credential kinds.",
+  ).optional(),
   provider: z.string().min(1).describe(
     "Required provider slug from the provider catalog.",
   ).optional(),
@@ -93,6 +96,7 @@ const ResourceSchema = z.object({
     authorization_url: z.string().optional(),
   }).nullable().optional(),
   revoked_connections: z.number().optional(),
+  scopes: z.record(z.string(), z.unknown()).nullable().optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
@@ -107,6 +111,7 @@ const InputsSchema = z.object({
   base_url: z.string().max(255).optional(),
   credential_parameters: z.record(z.string(), z.unknown()).optional(),
   reusable_by_team: z.boolean().optional(),
+  skip_api_key_verification: z.boolean().optional(),
   provider: z.string().min(1).optional(),
   kind: z.enum(["PROVIDER_CREDENTIAL_KIND_NONE"]).optional(),
   redirect_url: z.string().max(1024).optional(),
@@ -116,7 +121,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway provider credential. Registered at `@swamp/digitalocean/action-gateway-provider-credential`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-provider-credential",
-  version: "2026.11.03.1",
+  version: "2026.12.12.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.12.1",
+      description: "Added: skip_api_key_verification",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
@@ -160,11 +172,14 @@ export const model = {
           body.reusable_by_team = g.reusable_by_team;
         }
         if (g.redirect_url !== undefined) body.redirect_url = g.redirect_url;
+        if (g.skip_api_key_verification !== undefined) {
+          body.skip_api_key_verification = g.skip_api_key_verification;
+        }
         const result = await createEnveloped(
           "/v2/action-gateway/provider-credentials",
           body,
           "credential",
-          ["revoked_connections"],
+          ["revoked_connections", "scopes"],
           g.token,
         ) as ResourceData;
         const handle = await context.writeResource(
@@ -236,6 +251,9 @@ export const model = {
         }
         if (g.reusable_by_team !== undefined) {
           body.reusable_by_team = g.reusable_by_team;
+        }
+        if (g.skip_api_key_verification !== undefined) {
+          body.skip_api_key_verification = g.skip_api_key_verification;
         }
         const result = await update(
           "/v2/action-gateway/provider-credentials",

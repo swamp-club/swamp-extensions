@@ -72,10 +72,10 @@ const GlobalArgsSchema = z.object({
     new RegExp("(?!^[0-9]+$)([a-zA-Z0-9\\-_' ']+)"),
   ).describe("FirewallDomainListName").optional(),
   Domains: z.array(z.string().min(1).max(255)).describe(
-    "An inline list of domains to use for this domain list.",
+    "An inline list of domains to use for this domain list. Without DomainFileUrl, an empty or absent Domains leaves the list's current domains unchanged. To empty a list, delete it or use the API.",
   ).optional(),
   DomainFileUrl: z.string().min(1).max(1024).describe(
-    "S3 URL to import domains from.",
+    "S3 URL to import domains from. Each update that includes DomainFileUrl imports the file again, which replaces the list's domains with the file's domains; once the import completes, inline Domains are sent as an ADD. If the file lists one of the inline Domains (ignoring letter case, surrounding spaces and a trailing dot) when it is imported, the service rejects the ADD and the create or update fails after the import has replaced the list's domains. A stack update that removes DomainFileUrl and keeps exactly the same inline Domains (in any order) can leave the file's domains in the list, and it can fail if the list's Status is COMPLETE_IMPORT_FAILED. To remove the file's domains, or to clear that Status, change at least one string in Domains in an update without DomainFileUrl (a change of letter case counts), delete the list, or use the API. In CloudFormation express mode, an update that changes neither Domains nor DomainFileUrl can complete before the import finishes, and the stack then does not report how the import ends. The inline Domains are not added: when the list's Status changes to COMPLETE, the list holds only the file's domains; if the import fails, the Status changes to COMPLETE_IMPORT_FAILED and the list keeps the domains it had before the update.",
   ).optional(),
   Tags: z.array(TagSchema).describe("Tags").optional(),
 });
@@ -108,10 +108,10 @@ const InputsSchema = z.object({
     new RegExp("(?!^[0-9]+$)([a-zA-Z0-9\\-_' ']+)"),
   ).describe("FirewallDomainListName").optional(),
   Domains: z.array(z.string().min(1).max(255)).describe(
-    "An inline list of domains to use for this domain list.",
+    "An inline list of domains to use for this domain list. Without DomainFileUrl, an empty or absent Domains leaves the list's current domains unchanged. To empty a list, delete it or use the API.",
   ).optional(),
   DomainFileUrl: z.string().min(1).max(1024).describe(
-    "S3 URL to import domains from.",
+    "S3 URL to import domains from. Each update that includes DomainFileUrl imports the file again, which replaces the list's domains with the file's domains; once the import completes, inline Domains are sent as an ADD. If the file lists one of the inline Domains (ignoring letter case, surrounding spaces and a trailing dot) when it is imported, the service rejects the ADD and the create or update fails after the import has replaced the list's domains. A stack update that removes DomainFileUrl and keeps exactly the same inline Domains (in any order) can leave the file's domains in the list, and it can fail if the list's Status is COMPLETE_IMPORT_FAILED. To remove the file's domains, or to clear that Status, change at least one string in Domains in an update without DomainFileUrl (a change of letter case counts), delete the list, or use the API. In CloudFormation express mode, an update that changes neither Domains nor DomainFileUrl can complete before the import finishes, and the stack then does not report how the import ends. The inline Domains are not added: when the list's Status changes to COMPLETE, the list holds only the file's domains; if the import fails, the Status changes to COMPLETE_IMPORT_FAILED and the list keeps the domains it had before the update.",
   ).optional(),
   Tags: z.array(TagSchema).describe("Tags").optional(),
 });
@@ -135,7 +135,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Route53Resolver FirewallDomainList. Registered at `@swamp/aws/route53resolver/firewall-domain-list`. */
 export const model = {
   type: "@swamp/aws/route53resolver/firewall-domain-list",
-  version: "2026.11.08.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -199,6 +199,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -43,7 +43,7 @@ const GlobalArgsSchema = z.object({
   tool_id: z.string().describe("Opaque ID of the tool version; see tool.")
     .optional(),
   name: z.string().regex(new RegExp("^[a-z][a-z0-9_-]{0,63}$")).describe(
-    "View name. Must match `^`[a-z]``[a-z0-9_-]`{0,63}$` and be unique per tool version within your team.",
+    "View name. Must match `^[a-z][a-z0-9_-]{0,63}$` and be unique per tool version within your team.",
   ),
   description: z.string().max(512).describe(
     "Optional description. At most 512 bytes.",
@@ -88,7 +88,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway output view. Registered at `@swamp/digitalocean/action-gateway-output-view`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-output-view",
-  version: "2026.10.23.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.10.06.1",
@@ -107,6 +107,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

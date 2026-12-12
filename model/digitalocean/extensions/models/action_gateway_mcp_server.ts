@@ -44,20 +44,23 @@ const GlobalArgsSchema = z.object({
   description: z.string().max(1024).describe(
     "Optional description shown on the server's catalog card. At most 1024 characters.",
   ).optional(),
+  discoveries_per_minute: z.number().int().min(0).describe(
+    "Optional per-team, per-vendor cap on discovery operations per minute for this server's root domain. Zero or omitted uses the environment default.",
+  ).optional(),
   serverRef: z.string().regex(new RegExp("^[a-z][a-z0-9-]{0,63}$")).describe(
-    "Identifier for the server, unique within your team. Must match `^`[a-z]``[a-z0-9-]`{0,63}$`.",
+    "Identifier for the server, unique within your team. Must match `^[a-z][a-z0-9-]{0,63}$`.",
   ).optional(),
   endpoint: z.string().describe(
-    "HTTPS URL of the server's MCP endpoint. Its host must resolve only to public IP addresses. Required.",
+    "URL of the server's MCP endpoint. Public servers require HTTPS resolving only to public IPs. Unauthenticated VPC servers may use HTTP to a private IP literal. Required.",
   ).optional(),
   transport: z.enum(["streamable_http"]).describe(
     "Optional. `streamable_http`, the default and only accepted value.",
   ).optional(),
   credentialRefSource: z.enum(["none", "secret", "connection"]).describe(
-    'How requests to the server authenticate: none (the default), secret, or connection. With secret, the value from `credentialRef` or `api_key` is sent in the Authorization header, prefixed with "Bearer " unless it already contains a space.',
+    "How requests to the server authenticate: `none` (default), `secret`, or `connection`. With `secret`, `credentialRef` or `api_key` is sent in the Authorization header (prefixed with `Bearer ` unless it already contains a space).",
   ).optional(),
   credentialRef: z.string().describe(
-    "For `credentialRefSource` secret: a reference to a secret your team stores with DigitalOcean. Must match `^`[A-Za-z0-9]``[A-Za-z0-9:/_.-]`{0,254}$`. Set exactly one of `credentialRef` and `api_key`.",
+    "For `credentialRefSource: secret`: reference to a secret stored with DigitalOcean. Must match `^[A-Za-z0-9][A-Za-z0-9:/_.-]{0,254}$`. Set either `credentialRef` or `api_key`.",
   ).optional(),
   api_key: z.string().meta({ sensitive: true }).describe(
     "For `credentialRefSource` secret: the key or token itself. DigitalOcean stores it; it is write-only and no response returns it. Set exactly one of `credentialRef` and `api_key`.",
@@ -79,6 +82,21 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   oauth_authorization_ttl_seconds: z.string().describe(
     "How long, in seconds, a user's authorization may be reused before they must consent again. Optional;\n0 means 30 days, and the maximum is 100 years.\n\nAuthorizations are not refreshed automatically, so this window, not the provider's token lifetime,\ndecides how often a user is sent back through consent. Set it no longer than the provider's own\ntoken lifetime, so the prompt arrives before a tool call fails against an expired token.",
+  ).optional(),
+  network: z.object({
+    vpc: z.object({
+      vpc_uuid: z.string().optional(),
+      region: z.string().optional(),
+    }).optional(),
+  }).describe("VPC identity required by a private MCP server.").optional(),
+  scope: z.enum(["team", "user"]).describe(
+    "`team` (requires team owner role) or `user`. Defaults to `team` for owners and `user` for other members.",
+  ).optional(),
+  credential_id: z.string().describe(
+    "Optional ID of another MCP server's credential to reuse instead of creating one. Must match `scope` and `credentialRefSource`.",
+  ).optional(),
+  access_mode: z.enum(["none", "no_auth"]).describe(
+    "For public servers with `credentialRefSource: none`: `none` (default; per-user connection) or `no_auth` (no connection required).",
   ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -102,6 +120,16 @@ const ResourceSchema = z.object({
   oauth_authorize_url: z.string().optional(),
   oauth_scopes: z.array(z.string()).optional(),
   oauth_authorization_ttl_seconds: z.string().optional(),
+  network: z.object({
+    vpc: z.object({
+      vpc_uuid: z.string().optional(),
+      region: z.string().optional(),
+    }).optional(),
+  }).nullable().optional(),
+  scope: z.string().optional(),
+  credential_id: z.string().optional(),
+  access_mode: z.string().optional(),
+  discoveries_per_minute: z.number().optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
@@ -109,6 +137,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   name: z.string().optional(),
   description: z.string().max(1024).optional(),
+  discoveries_per_minute: z.number().int().min(0).optional(),
   serverRef: z.string().regex(new RegExp("^[a-z][a-z0-9-]{0,63}$")).optional(),
   endpoint: z.string().optional(),
   transport: z.enum(["streamable_http"]).optional(),
@@ -121,13 +150,22 @@ const InputsSchema = z.object({
   oauth_token_url: z.string().optional(),
   oauth_scopes: z.array(z.string()).optional(),
   oauth_authorization_ttl_seconds: z.string().optional(),
+  network: z.object({
+    vpc: z.object({
+      vpc_uuid: z.string().optional(),
+      region: z.string().optional(),
+    }).optional(),
+  }).optional(),
+  scope: z.enum(["team", "user"]).optional(),
+  credential_id: z.string().optional(),
+  access_mode: z.enum(["none", "no_auth"]).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean action gateway mcp server. Registered at `@swamp/digitalocean/action-gateway-mcp-server`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-mcp-server",
-  version: "2026.10.23.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.10.05.1",
@@ -152,6 +190,12 @@ export const model = {
     {
       toVersion: "2026.10.23.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
+      description:
+        "Added: discoveries_per_minute, network, scope, credential_id, access_mode",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -209,6 +253,13 @@ export const model = {
         if (g.oauth_authorization_ttl_seconds !== undefined) {
           body.oauth_authorization_ttl_seconds =
             g.oauth_authorization_ttl_seconds;
+        }
+        if (g.network !== undefined) body.network = g.network;
+        if (g.scope !== undefined) body.scope = g.scope;
+        if (g.credential_id !== undefined) body.credential_id = g.credential_id;
+        if (g.access_mode !== undefined) body.access_mode = g.access_mode;
+        if (g.discoveries_per_minute !== undefined) {
+          body.discoveries_per_minute = g.discoveries_per_minute;
         }
         const result = await create(
           "/v2/action-gateway/mcp-servers",
@@ -276,6 +327,9 @@ export const model = {
         }
         const body: Record<string, unknown> = {};
         if (g.description !== undefined) body.description = g.description;
+        if (g.discoveries_per_minute !== undefined) {
+          body.discoveries_per_minute = g.discoveries_per_minute;
+        }
         const result = await update(
           "/v2/action-gateway/mcp-servers",
           storedId,
@@ -365,6 +419,112 @@ export const model = {
           status: "not_found",
           syncedAt: new Date().toISOString(),
         });
+        return { dataHandles: [handle] };
+      },
+    },
+    openapi: {
+      description: "openapi the action gateway mcp server",
+      arguments: z.object({
+        id: z.union([z.string(), z.number()]).describe(
+          "The ID of the action gateway mcp server",
+        ),
+        spec: z.string().describe(
+          "Base64-encoded OpenAPI 3.1 JSON document (max 1 MiB). Server URL must be HTTPS resolving only to public IPs and keep the same scheme, host, and port on update.",
+        ),
+        description: z.string().describe(
+          "Optional description shown on the catalog card. At most 1024 characters.",
+        ).optional(),
+        credentialRefSource: z.enum([
+          "none",
+          "secret",
+          "user_api_key",
+          "connection",
+        ]).describe(
+          "How tool calls authenticate: `none` (default), `secret`, `user_api_key`, or `connection` (per-user OAuth). Immutable once scoped.",
+        ).optional(),
+        credentialRef: z.string().describe(
+          "For `secret`: reference to a secret stored with DigitalOcean. Set either this or `api_key`.",
+        ).optional(),
+        api_key: z.string().meta({ sensitive: true }).describe(
+          "For `secret`: bearer token stored by DigitalOcean. Write-only. Set either this or `credentialRef`.",
+        ).optional(),
+        scope: z.enum(["team", "user"]).describe(
+          "`team` (owner role required) or `user`. Immutable on update.",
+        ).optional(),
+        oauthClientId: z.string().describe(
+          "OAuth client ID. Required on creation with `connection`; immutable.",
+        ).optional(),
+        oauthClientSecret: z.string().describe(
+          "OAuth client secret. Required on creation with `connection`; write-only.",
+        ).optional(),
+        oauthScopes: z.array(z.string()).describe(
+          "OAuth scopes for `connection` (1-64). Omit to use all scopes from the document.",
+        ).optional(),
+        oauthAuthorizationTtlSeconds: z.string().describe(
+          "User authorization reuse window in seconds for `connection` (0 = 30 days).",
+        ).optional(),
+      }),
+      execute: async (
+        args: {
+          id: string | number;
+          spec: string;
+          description?: string;
+          credentialRefSource?: string;
+          credentialRef?: string;
+          api_key?: string;
+          scope?: string;
+          oauthClientId?: string;
+          oauthClientSecret?: string;
+          oauthScopes?: unknown[];
+          oauthAuthorizationTtlSeconds?: string;
+        },
+        context: any,
+      ) => {
+        const body: Record<string, unknown> = {};
+        if (args.spec !== undefined) body.spec = args.spec;
+        if (args.description !== undefined) body.description = args.description;
+        if (args.credentialRefSource !== undefined) {
+          body.credentialRefSource = args.credentialRefSource;
+        }
+        if (args.credentialRef !== undefined) {
+          body.credentialRef = args.credentialRef;
+        }
+        if (args.api_key !== undefined) body.api_key = args.api_key;
+        if (args.scope !== undefined) body.scope = args.scope;
+        if (args.oauthClientId !== undefined) {
+          body.oauthClientId = args.oauthClientId;
+        }
+        if (args.oauthClientSecret !== undefined) {
+          body.oauthClientSecret = args.oauthClientSecret;
+        }
+        if (args.oauthScopes !== undefined) body.oauthScopes = args.oauthScopes;
+        if (args.oauthAuthorizationTtlSeconds !== undefined) {
+          body.oauthAuthorizationTtlSeconds = args.oauthAuthorizationTtlSeconds;
+        }
+        await subResourceUpdate(
+          "/v2/action-gateway/mcp-servers",
+          args.id,
+          "openapi",
+          body,
+          "PUT",
+          context.globalArgs.token,
+        );
+        const result = await read(
+          "/v2/action-gateway/mcp-servers",
+          args.id,
+          undefined,
+          context.globalArgs.token,
+        ) as ResourceData;
+        const instanceName =
+          (context.globalArgs.name?.toString() ?? args.id.toString()).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
         return { dataHandles: [handle] };
       },
     },

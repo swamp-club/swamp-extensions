@@ -267,6 +267,13 @@ const GlobalArgsSchema = z.object({
     "The database engine type and version. The `databaseVersion` field cannot be changed after instance creation.",
   ).optional(),
   diskEncryptionConfiguration: z.object({
+    autoReencryptConfig: z.object({
+      resources: z.array(z.enum(["RESOURCE_UNSPECIFIED", "INSTANCE"])).describe(
+        "Optional. The resources to re-encrypt automatically when the key rotates. An empty list disables automatic re-encryption. Duplicates are rejected. Order is not significant.",
+      ).optional(),
+    }).describe(
+      "Optional. Automatic CMEK re-encryption configuration. If not set on create, the server applies the default (`[INSTANCE]` for CMEK instances). If not set on update, the current value is kept. Set it with an empty `resources` list to opt out.",
+    ).optional(),
     cmekSourceLogEncryptionEnforced: z.boolean().describe(
       "Optional. Whether to enforce CMEK log encryption at source. When enforced, transaction logs are encrypted prior to being uploaded to Cloud Storage. If not enforced, then CMEK logs are encrypted by the Cloud Storage service.",
     ).optional(),
@@ -646,6 +653,13 @@ const GlobalArgsSchema = z.object({
     }).describe("The daily backup configuration for the instance.").optional(),
     collation: z.string().describe("The name of server Instance collation.")
       .optional(),
+    connectTunnelAccess: z.enum([
+      "CONNECT_TUNNEL_ACCESS_UNSPECIFIED",
+      "DISABLED",
+      "ENABLED",
+    ]).describe(
+      "Optional. Controls whether to allow connecting to the instance using the managed connect tunnel. When `ENABLED`, authorized users can connect to the instance through the managed connect tunnel. When `DISABLED` (the default), connections through the managed connect tunnel are rejected.",
+    ).optional(),
     connectionPoolConfig: z.object({
       connectionPoolingEnabled: z.boolean().describe(
         "Whether managed connection pooling is enabled.",
@@ -764,6 +778,31 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe("Optional. The final backup configuration for the instance.")
       .optional(),
+    initialUsersConfig: z.object({
+      initialUsers: z.array(z.object({
+        name: z.string().describe(
+          "Required. The name of the user in the Cloud SQL instance.",
+        ).optional(),
+        roles: z.array(z.unknown()).describe(
+          "Optional. The database roles to be assigned to the user. If empty, will grant role `cloudsqlsuperuser`.",
+        ).optional(),
+        type: z.enum([
+          "BUILT_IN",
+          "CLOUD_IAM_USER",
+          "CLOUD_IAM_SERVICE_ACCOUNT",
+          "CLOUD_IAM_GROUP",
+          "CLOUD_IAM_GROUP_USER",
+          "CLOUD_IAM_GROUP_SERVICE_ACCOUNT",
+          "CLOUD_IAM_WORKFORCE_IDENTITY",
+          "ENTRAID_USER",
+          "ACTIVE_DIRECTORY_USER",
+        ]).describe("Required. The user type. Cannot be BUILT_IN.").optional(),
+      })).describe(
+        "Optional. List of IAM users to be created during instance creation. A maximum of 5 users are allowed.",
+      ).optional(),
+    }).describe(
+      "Optional. Input only. Users to be created on the instance during instance creation.",
+    ).optional(),
     insightsConfig: z.object({
       enhancedQueryInsightsEnabled: z.boolean().describe(
         "Optional. Whether enhanced query insights feature is enabled.",
@@ -812,7 +851,7 @@ const GlobalArgsSchema = z.object({
         "Whether the instance is assigned a public IP address or not.",
       ).optional(),
       privateNetwork: z.string().describe(
-        "The resource link for the VPC network from which the Cloud SQL instance is accessible for private IP. For example, `/projects/myProject/global/networks/default`. This setting can be updated, but it cannot be removed after it is set.",
+        "The resource name for the VPC network that your Cloud SQL instance uses for private IP connectivity. For example: `projects/myProject/global/networks/default`. After you set this field, you can update it, but you can't remove it.",
       ).optional(),
       pscConfig: z.object({
         allowedConsumerProjects: z.array(z.string()).describe(
@@ -932,6 +971,17 @@ const GlobalArgsSchema = z.object({
     }).describe(
       "The maintenance window for this instance. This specifies when the instance can be restarted for maintenance purposes.",
     ).optional(),
+    msdtcEnabled: z.boolean().describe(
+      "Optional. Whether Microsoft Distributed Transaction Coordinator (MSDTC) is enabled for the instance. MSDTC is supported only for Cloud SQL for SQL Server instances that use private services access, with public IP and Private Service Connect disabled.",
+    ).optional(),
+    msdtcRpcAuthMode: z.enum([
+      "MSDTC_RPC_AUTH_MODE_UNSPECIFIED",
+      "ALLOW_ONLY_SECURE_RPC_CALLS",
+      "FALLBACK_TO_UNSECURE_RPC_IF_NECESSARY",
+      "TURN_OFF_RPC_SECURITY",
+    ]).describe(
+      "Optional. The RPC authentication mode for Microsoft Distributed Transaction Coordinator (MSDTC). Takes effect only when `msdtc_enabled` is `true`.",
+    ).optional(),
     passwordValidationPolicy: z.object({
       complexity: z.enum(["COMPLEXITY_UNSPECIFIED", "COMPLEXITY_DEFAULT"])
         .describe("The complexity of the password.").optional(),
@@ -954,7 +1004,7 @@ const GlobalArgsSchema = z.object({
         "Number of previous passwords that cannot be reused.",
       ).optional(),
     }).describe(
-      "The local user password validation policy of the instance for PostgreSQL and MySQL.",
+      "The local user password validation policy of the instance for PostgreSQL and MySQL. For SQL Server, see `sql_server_password_validation_policy`.",
     ).optional(),
     performanceCaptureConfig: z.object({
       cpuUtilizationThresholdPercent: z.number().int().describe(
@@ -1069,6 +1119,25 @@ const GlobalArgsSchema = z.object({
         "How often to upload generated audit files.",
       ).optional(),
     }).describe("SQL Server specific audit configuration.").optional(),
+    sqlServerPasswordValidationPolicy: z.object({
+      enablePasswordPolicy: z.boolean().describe(
+        "Optional. Enables password policy enforcement for SQL Server logins created via Cloud SQL APIs. When set to `true`, Cloud SQL enforces default password policy rules when creating or altering logins via the Control Plane: - Minimum length of 8 characters (can be overridden by `password_minimum_length`). - Character complexity (password must contain characters from at least 3 of 4 categories: uppercase, lowercase, numbers, and special characters). - Password must not contain the SQL Server login name. Setting this flag to `true` also allows configuring custom password policy rules on the instance (such as history length, minimum age, and maximum age). Note: Password policies are already enforced by default for logins created directly within SQL Server T-SQL. Setting this flag to `true` will also enable password policy enforcement for logins created via Cloud SQL APIs.",
+      ).optional(),
+      passwordHistoryLength: z.number().int().describe(
+        "Optional. Specifies the number of previously used passwords that cannot be reused when creating or updating a password for a local login. Allowed values range from 1 to 24. If set to `null`, password history validation is disabled for the instance. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+      passwordMaximumAge: z.string().describe(
+        "Optional. Specifies the maximum duration that a password remains valid before it expires for a local login. Allowed values range from 1 to 999 days (must be a whole number of days; sub-day values are not supported). If set to `null`, password expiration validation is disabled for the instance. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+      passwordMinimumAge: z.string().describe(
+        "Optional. Specifies the minimum duration that must pass before a password can be changed for a local login. Allowed values range from 1 to 999 days (must be a whole number of days; sub-day values are not supported). If set to `null`, minimum age validation is disabled for the instance. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+      passwordMinimumLength: z.number().int().describe(
+        "Optional. Specifies the minimum number of characters required for passwords on local logins. Allowed values range from 8 to 14 for SQL Server 2022, and 8 to 128 for SQL Server 2025. If unspecified, defaults to 8. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+    }).describe(
+      "Optional. Instance-level password validation policy configuration for SQL Server local logins.",
+    ).optional(),
     storageAutoResize: z.boolean().describe(
       "Configuration to increase storage size automatically. The default value is true.",
     ).optional(),
@@ -1162,6 +1231,9 @@ const StateSchema = z.object({
     }).partial(),
   }).partial().optional(),
   diskEncryptionConfiguration: z.object({
+    autoReencryptConfig: z.object({
+      resources: z.array(z.string()),
+    }).partial(),
     cmekSourceLogEncryptionEnforced: z.boolean(),
     confidentialMode: z.boolean(),
     kind: z.string(),
@@ -1358,6 +1430,7 @@ const StateSchema = z.object({
       transactionalLogStorageState: z.string(),
     }).partial(),
     collation: z.string(),
+    connectTunnelAccess: z.string(),
     connectionPoolConfig: z.object({
       connectionPoolingEnabled: z.boolean(),
       flags: z.array(
@@ -1404,6 +1477,15 @@ const StateSchema = z.object({
     finalBackupConfig: z.object({
       enabled: z.boolean(),
       retentionDays: z.number(),
+    }).partial(),
+    initialUsersConfig: z.object({
+      initialUsers: z.array(
+        z.object({
+          name: z.string(),
+          roles: z.array(z.unknown()),
+          type: z.string(),
+        }).partial(),
+      ),
     }).partial(),
     insightsConfig: z.object({
       enhancedQueryInsightsEnabled: z.boolean(),
@@ -1467,6 +1549,8 @@ const StateSchema = z.object({
       kind: z.string(),
       updateTrack: z.string(),
     }).partial(),
+    msdtcEnabled: z.boolean(),
+    msdtcRpcAuthMode: z.string(),
     passwordValidationPolicy: z.object({
       complexity: z.string(),
       disallowCompromisedCredentials: z.boolean(),
@@ -1517,6 +1601,13 @@ const StateSchema = z.object({
       retentionInterval: z.string(),
       uploadInterval: z.string(),
     }).partial(),
+    sqlServerPasswordValidationPolicy: z.object({
+      enablePasswordPolicy: z.boolean(),
+      passwordHistoryLength: z.number(),
+      passwordMaximumAge: z.string(),
+      passwordMinimumAge: z.string(),
+      passwordMinimumLength: z.number(),
+    }).partial(),
     storageAutoResize: z.boolean(),
     storageAutoResizeLimit: z.string(),
     tier: z.string(),
@@ -1536,6 +1627,25 @@ const StateSchema = z.object({
       name: z.string(),
     }).partial(),
   ).optional(),
+  workloadCaptureConfig: z.object({
+    backupId: z.string(),
+    captureMode: z.string(),
+    endTime: z.string(),
+    maxCaptureDuration: z.string(),
+    replayInstance: z.string(),
+    retentionDays: z.number(),
+    startTime: z.string(),
+    state: z.string(),
+    workloadId: z.string(),
+  }).partial().optional(),
+  workloadReplayConfig: z.object({
+    endTime: z.string(),
+    replayMode: z.string(),
+    sourceInstance: z.string(),
+    startTime: z.string(),
+    state: z.string(),
+    workloadId: z.string(),
+  }).partial().optional(),
   writeEndpoint: z.string().optional(),
 }).passthrough();
 
@@ -1629,6 +1739,13 @@ const InputsSchema = z.object({
     "The database engine type and version. The `databaseVersion` field cannot be changed after instance creation.",
   ).optional(),
   diskEncryptionConfiguration: z.object({
+    autoReencryptConfig: z.object({
+      resources: z.array(z.enum(["RESOURCE_UNSPECIFIED", "INSTANCE"])).describe(
+        "Optional. The resources to re-encrypt automatically when the key rotates. An empty list disables automatic re-encryption. Duplicates are rejected. Order is not significant.",
+      ).optional(),
+    }).describe(
+      "Optional. Automatic CMEK re-encryption configuration. If not set on create, the server applies the default (`[INSTANCE]` for CMEK instances). If not set on update, the current value is kept. Set it with an empty `resources` list to opt out.",
+    ).optional(),
     cmekSourceLogEncryptionEnforced: z.boolean().describe(
       "Optional. Whether to enforce CMEK log encryption at source. When enforced, transaction logs are encrypted prior to being uploaded to Cloud Storage. If not enforced, then CMEK logs are encrypted by the Cloud Storage service.",
     ).optional(),
@@ -2008,6 +2125,13 @@ const InputsSchema = z.object({
     }).describe("The daily backup configuration for the instance.").optional(),
     collation: z.string().describe("The name of server Instance collation.")
       .optional(),
+    connectTunnelAccess: z.enum([
+      "CONNECT_TUNNEL_ACCESS_UNSPECIFIED",
+      "DISABLED",
+      "ENABLED",
+    ]).describe(
+      "Optional. Controls whether to allow connecting to the instance using the managed connect tunnel. When `ENABLED`, authorized users can connect to the instance through the managed connect tunnel. When `DISABLED` (the default), connections through the managed connect tunnel are rejected.",
+    ).optional(),
     connectionPoolConfig: z.object({
       connectionPoolingEnabled: z.boolean().describe(
         "Whether managed connection pooling is enabled.",
@@ -2126,6 +2250,31 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe("Optional. The final backup configuration for the instance.")
       .optional(),
+    initialUsersConfig: z.object({
+      initialUsers: z.array(z.object({
+        name: z.string().describe(
+          "Required. The name of the user in the Cloud SQL instance.",
+        ).optional(),
+        roles: z.array(z.unknown()).describe(
+          "Optional. The database roles to be assigned to the user. If empty, will grant role `cloudsqlsuperuser`.",
+        ).optional(),
+        type: z.enum([
+          "BUILT_IN",
+          "CLOUD_IAM_USER",
+          "CLOUD_IAM_SERVICE_ACCOUNT",
+          "CLOUD_IAM_GROUP",
+          "CLOUD_IAM_GROUP_USER",
+          "CLOUD_IAM_GROUP_SERVICE_ACCOUNT",
+          "CLOUD_IAM_WORKFORCE_IDENTITY",
+          "ENTRAID_USER",
+          "ACTIVE_DIRECTORY_USER",
+        ]).describe("Required. The user type. Cannot be BUILT_IN.").optional(),
+      })).describe(
+        "Optional. List of IAM users to be created during instance creation. A maximum of 5 users are allowed.",
+      ).optional(),
+    }).describe(
+      "Optional. Input only. Users to be created on the instance during instance creation.",
+    ).optional(),
     insightsConfig: z.object({
       enhancedQueryInsightsEnabled: z.boolean().describe(
         "Optional. Whether enhanced query insights feature is enabled.",
@@ -2174,7 +2323,7 @@ const InputsSchema = z.object({
         "Whether the instance is assigned a public IP address or not.",
       ).optional(),
       privateNetwork: z.string().describe(
-        "The resource link for the VPC network from which the Cloud SQL instance is accessible for private IP. For example, `/projects/myProject/global/networks/default`. This setting can be updated, but it cannot be removed after it is set.",
+        "The resource name for the VPC network that your Cloud SQL instance uses for private IP connectivity. For example: `projects/myProject/global/networks/default`. After you set this field, you can update it, but you can't remove it.",
       ).optional(),
       pscConfig: z.object({
         allowedConsumerProjects: z.array(z.string()).describe(
@@ -2294,6 +2443,17 @@ const InputsSchema = z.object({
     }).describe(
       "The maintenance window for this instance. This specifies when the instance can be restarted for maintenance purposes.",
     ).optional(),
+    msdtcEnabled: z.boolean().describe(
+      "Optional. Whether Microsoft Distributed Transaction Coordinator (MSDTC) is enabled for the instance. MSDTC is supported only for Cloud SQL for SQL Server instances that use private services access, with public IP and Private Service Connect disabled.",
+    ).optional(),
+    msdtcRpcAuthMode: z.enum([
+      "MSDTC_RPC_AUTH_MODE_UNSPECIFIED",
+      "ALLOW_ONLY_SECURE_RPC_CALLS",
+      "FALLBACK_TO_UNSECURE_RPC_IF_NECESSARY",
+      "TURN_OFF_RPC_SECURITY",
+    ]).describe(
+      "Optional. The RPC authentication mode for Microsoft Distributed Transaction Coordinator (MSDTC). Takes effect only when `msdtc_enabled` is `true`.",
+    ).optional(),
     passwordValidationPolicy: z.object({
       complexity: z.enum(["COMPLEXITY_UNSPECIFIED", "COMPLEXITY_DEFAULT"])
         .describe("The complexity of the password.").optional(),
@@ -2316,7 +2476,7 @@ const InputsSchema = z.object({
         "Number of previous passwords that cannot be reused.",
       ).optional(),
     }).describe(
-      "The local user password validation policy of the instance for PostgreSQL and MySQL.",
+      "The local user password validation policy of the instance for PostgreSQL and MySQL. For SQL Server, see `sql_server_password_validation_policy`.",
     ).optional(),
     performanceCaptureConfig: z.object({
       cpuUtilizationThresholdPercent: z.number().int().describe(
@@ -2431,6 +2591,25 @@ const InputsSchema = z.object({
         "How often to upload generated audit files.",
       ).optional(),
     }).describe("SQL Server specific audit configuration.").optional(),
+    sqlServerPasswordValidationPolicy: z.object({
+      enablePasswordPolicy: z.boolean().describe(
+        "Optional. Enables password policy enforcement for SQL Server logins created via Cloud SQL APIs. When set to `true`, Cloud SQL enforces default password policy rules when creating or altering logins via the Control Plane: - Minimum length of 8 characters (can be overridden by `password_minimum_length`). - Character complexity (password must contain characters from at least 3 of 4 categories: uppercase, lowercase, numbers, and special characters). - Password must not contain the SQL Server login name. Setting this flag to `true` also allows configuring custom password policy rules on the instance (such as history length, minimum age, and maximum age). Note: Password policies are already enforced by default for logins created directly within SQL Server T-SQL. Setting this flag to `true` will also enable password policy enforcement for logins created via Cloud SQL APIs.",
+      ).optional(),
+      passwordHistoryLength: z.number().int().describe(
+        "Optional. Specifies the number of previously used passwords that cannot be reused when creating or updating a password for a local login. Allowed values range from 1 to 24. If set to `null`, password history validation is disabled for the instance. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+      passwordMaximumAge: z.string().describe(
+        "Optional. Specifies the maximum duration that a password remains valid before it expires for a local login. Allowed values range from 1 to 999 days (must be a whole number of days; sub-day values are not supported). If set to `null`, password expiration validation is disabled for the instance. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+      passwordMinimumAge: z.string().describe(
+        "Optional. Specifies the minimum duration that must pass before a password can be changed for a local login. Allowed values range from 1 to 999 days (must be a whole number of days; sub-day values are not supported). If set to `null`, minimum age validation is disabled for the instance. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+      passwordMinimumLength: z.number().int().describe(
+        "Optional. Specifies the minimum number of characters required for passwords on local logins. Allowed values range from 8 to 14 for SQL Server 2022, and 8 to 128 for SQL Server 2025. If unspecified, defaults to 8. Requires `enable_password_policy` to be `true`.",
+      ).optional(),
+    }).describe(
+      "Optional. Instance-level password validation policy configuration for SQL Server local logins.",
+    ).optional(),
     storageAutoResize: z.boolean().describe(
       "Configuration to increase storage size automatically. The default value is true.",
     ).optional(),
@@ -2520,7 +2699,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud SQL Admin Instances. Registered at `@swamp/gcp/sqladmin/instances`. */
 export const model = {
   type: "@swamp/gcp/sqladmin/instances",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2794,6 +2973,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -3829,6 +4013,78 @@ export const model = {
         return { result };
       },
     },
+    execute_sql_read_only: {
+      description: "execute sql read only",
+      arguments: z.object({
+        autoIamAuthn: z.any().optional(),
+        database: z.any().optional(),
+        passwordSecretVersion: z.any().optional(),
+        rowLimit: z.any().optional(),
+        sqlStatement: z.any().optional(),
+        user: z.any().optional(),
+        location: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["instance"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        if (args["location"] !== undefined) {
+          params["location"] = String(args["location"]);
+        }
+        const body: Record<string, unknown> = {};
+        if (args["autoIamAuthn"] !== undefined) {
+          body["autoIamAuthn"] = args["autoIamAuthn"];
+        }
+        if (args["database"] !== undefined) body["database"] = args["database"];
+        if (args["passwordSecretVersion"] !== undefined) {
+          body["passwordSecretVersion"] = args["passwordSecretVersion"];
+        }
+        if (args["rowLimit"] !== undefined) body["rowLimit"] = args["rowLimit"];
+        if (args["sqlStatement"] !== undefined) {
+          body["sqlStatement"] = args["sqlStatement"];
+        }
+        if (args["user"] !== undefined) body["user"] = args["user"];
+        const result = await createResource(
+          baseUrl,
+          {
+            "id": "sql.instances.executeSqlReadOnly",
+            "path":
+              "v1/projects/{project}/instances/{instance}/executeSqlReadOnly",
+            "httpMethod": "POST",
+            "parameterOrder": ["project", "instance"],
+            "parameters": {
+              "instance": { "location": "path", "required": true },
+              "location": { "location": "query" },
+              "project": { "location": "path", "required": true },
+            },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
     export: {
       description: "export",
       arguments: z.object({
@@ -4815,6 +5071,58 @@ export const model = {
         return { result };
       },
     },
+    start: {
+      description: "start",
+      arguments: z.object({
+        location: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["instance"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        if (args["location"] !== undefined) {
+          params["location"] = String(args["location"]);
+        }
+        const result = await createResource(
+          baseUrl,
+          {
+            "id": "sql.instances.start",
+            "path": "v1/projects/{project}/instances/{instance}:start",
+            "httpMethod": "POST",
+            "parameterOrder": ["project", "instance"],
+            "parameters": {
+              "instance": { "location": "path", "required": true },
+              "location": { "location": "query" },
+              "project": { "location": "path", "required": true },
+            },
+          },
+          params,
+          {},
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
     start_replica: {
       description: "start replica",
       arguments: z.object({
@@ -4849,6 +5157,58 @@ export const model = {
           {
             "id": "sql.instances.startReplica",
             "path": "v1/projects/{project}/instances/{instance}/startReplica",
+            "httpMethod": "POST",
+            "parameterOrder": ["project", "instance"],
+            "parameters": {
+              "instance": { "location": "path", "required": true },
+              "location": { "location": "query" },
+              "project": { "location": "path", "required": true },
+            },
+          },
+          params,
+          {},
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
+      },
+    },
+    stop: {
+      description: "stop",
+      arguments: z.object({
+        location: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          (g.name?.toString() ?? "current").replace(/[\/\\]/g, "_").replace(
+            /\.\./g,
+            "_",
+          ).replace(/\0/g, ""),
+        );
+        if (!content) {
+          throw new Error("No existing state found - run create or get first");
+        }
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        params["instance"] = existing["name"]?.toString() ??
+          g["name"]?.toString() ?? "";
+        if (args["location"] !== undefined) {
+          params["location"] = String(args["location"]);
+        }
+        const result = await createResource(
+          baseUrl,
+          {
+            "id": "sql.instances.stop",
+            "path": "v1/projects/{project}/instances/{instance}:stop",
             "httpMethod": "POST",
             "parameterOrder": ["project", "instance"],
             "parameters": {

@@ -26,7 +26,7 @@ methods take a `sourcePath` argument and stream the local file to the API
 content into the model's `media` file data, with an optional `maxBytes` bound
 that fails rather than truncates.
 
-- **@swamp/gcp/aiplatform/publishers-files** — `download_media`, `upload_media`
+- **@swamp/gcp/aiplatform/publishers-files** — `download_media`
 
 ## Authentication
 

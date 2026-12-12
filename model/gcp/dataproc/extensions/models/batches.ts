@@ -161,7 +161,7 @@ const GlobalArgsSchema = z.object({
         "Optional. Authentication configuration used to set the default identity for the workload execution. The config specifies the type of identity (service account or user) that will be used by workloads to access resources on the project(s).",
       ).optional(),
       idleTtl: z.string().describe(
-        "Optional. Applies to sessions only. The duration to keep the session alive while it's idling. Exceeding this threshold causes the session to terminate. This field cannot be set on a batch workload. Minimum value is 10 minutes; maximum value is 14 days (see JSON representation of Duration (https://developers.google.com/protocol-buffers/docs/proto3#json)). Defaults to 1 hour if not set. If both ttl and idle_ttl are specified for an interactive session, the conditions are treated as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
+        "Optional. Applies to sessions only. The duration to keep the session alive while it's idling. Exceeding this threshold causes the session to terminate. This field cannot be set on a batch workload. Minimum value is 10 minutes; maximum value is 14 days (see JSON representation of Duration (https://developers.google.com/protocol-buffers/docs/proto3#json)). Defaults to 1 hour if not set. For an interactive session, both ttl and idle_ttl (including their default values when omitted) apply as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
       ).optional(),
       kmsKey: z.string().describe(
         "Optional. The Cloud KMS key to use for encryption.",
@@ -185,7 +185,7 @@ const GlobalArgsSchema = z.object({
         "Optional. Subnetwork URI to connect workload to.",
       ).optional(),
       ttl: z.string().describe(
-        "Optional. The duration after which the workload will be terminated, specified as the JSON representation for Duration (https://protobuf.dev/programming-guides/proto3/#json). When the workload exceeds this duration, it will be unconditionally terminated without waiting for ongoing work to finish. If ttl is not specified for a batch workload, the workload will be allowed to run until it exits naturally (or run forever without exiting). If ttl is not specified for an interactive session, it defaults to 24 hours. If ttl is not specified for a batch that uses 2.1+ runtime version, it defaults to 4 hours. Minimum value is 10 minutes; maximum value is 14 days. If both ttl and idle_ttl are specified (for an interactive session), the conditions are treated as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
+        "Optional. The duration after which the workload will be terminated, measured from workload creation (including provisioning and any queue wait time), specified as the JSON representation for Duration (https://protobuf.dev/programming-guides/proto3/#json). When the workload exceeds this duration, it will be unconditionally terminated without waiting for ongoing work to finish. If ttl is not specified for an interactive session, it defaults to 1 hour for 4.0+ runtime versions, or 24 hours for earlier runtime versions. If ttl is not specified for a batch workload, it defaults to 1 hour for 4.0+ runtime versions, or 4 hours for earlier runtime versions (except Spark 1.0, 1.1, and 2.0 runtime versions, where the workload is allowed to run until it exits naturally, or run forever without exiting). Minimum value is 10 minutes; maximum value is 14 days. For an interactive session, both ttl and idle_ttl (including their default values when omitted) apply as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
       ).optional(),
     }).describe("Optional. Execution configuration for a workload.").optional(),
     peripheralsConfig: z.object({
@@ -486,7 +486,7 @@ const InputsSchema = z.object({
         "Optional. Authentication configuration used to set the default identity for the workload execution. The config specifies the type of identity (service account or user) that will be used by workloads to access resources on the project(s).",
       ).optional(),
       idleTtl: z.string().describe(
-        "Optional. Applies to sessions only. The duration to keep the session alive while it's idling. Exceeding this threshold causes the session to terminate. This field cannot be set on a batch workload. Minimum value is 10 minutes; maximum value is 14 days (see JSON representation of Duration (https://developers.google.com/protocol-buffers/docs/proto3#json)). Defaults to 1 hour if not set. If both ttl and idle_ttl are specified for an interactive session, the conditions are treated as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
+        "Optional. Applies to sessions only. The duration to keep the session alive while it's idling. Exceeding this threshold causes the session to terminate. This field cannot be set on a batch workload. Minimum value is 10 minutes; maximum value is 14 days (see JSON representation of Duration (https://developers.google.com/protocol-buffers/docs/proto3#json)). Defaults to 1 hour if not set. For an interactive session, both ttl and idle_ttl (including their default values when omitted) apply as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
       ).optional(),
       kmsKey: z.string().describe(
         "Optional. The Cloud KMS key to use for encryption.",
@@ -510,7 +510,7 @@ const InputsSchema = z.object({
         "Optional. Subnetwork URI to connect workload to.",
       ).optional(),
       ttl: z.string().describe(
-        "Optional. The duration after which the workload will be terminated, specified as the JSON representation for Duration (https://protobuf.dev/programming-guides/proto3/#json). When the workload exceeds this duration, it will be unconditionally terminated without waiting for ongoing work to finish. If ttl is not specified for a batch workload, the workload will be allowed to run until it exits naturally (or run forever without exiting). If ttl is not specified for an interactive session, it defaults to 24 hours. If ttl is not specified for a batch that uses 2.1+ runtime version, it defaults to 4 hours. Minimum value is 10 minutes; maximum value is 14 days. If both ttl and idle_ttl are specified (for an interactive session), the conditions are treated as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
+        "Optional. The duration after which the workload will be terminated, measured from workload creation (including provisioning and any queue wait time), specified as the JSON representation for Duration (https://protobuf.dev/programming-guides/proto3/#json). When the workload exceeds this duration, it will be unconditionally terminated without waiting for ongoing work to finish. If ttl is not specified for an interactive session, it defaults to 1 hour for 4.0+ runtime versions, or 24 hours for earlier runtime versions. If ttl is not specified for a batch workload, it defaults to 1 hour for 4.0+ runtime versions, or 4 hours for earlier runtime versions (except Spark 1.0, 1.1, and 2.0 runtime versions, where the workload is allowed to run until it exits naturally, or run forever without exiting). Minimum value is 10 minutes; maximum value is 14 days. For an interactive session, both ttl and idle_ttl (including their default values when omitted) apply as OR conditions: the workload will be terminated when it has been idle for idle_ttl or when ttl has been exceeded, whichever occurs first.",
       ).optional(),
     }).describe("Optional. Execution configuration for a workload.").optional(),
     peripheralsConfig: z.object({
@@ -689,7 +689,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataproc Batches. Registered at `@swamp/gcp/dataproc/batches`. */
 export const model = {
   type: "@swamp/gcp/dataproc/batches",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -871,6 +871,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

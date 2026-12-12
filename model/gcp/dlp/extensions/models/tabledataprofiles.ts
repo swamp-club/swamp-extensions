@@ -131,6 +131,7 @@ const GlobalArgsSchema = z.object({
 });
 
 const StateSchema = z.object({
+  cluster: z.string().optional(),
   configSnapshot: z.object({
     dataProfileJob: z.object({
       dataProfileActions: z.array(
@@ -237,6 +238,12 @@ const StateSchema = z.object({
       status: z.string(),
       targets: z.array(
         z.object({
+          alloydbTarget: z.object({
+            conditions: z.unknown(),
+            disabled: z.unknown(),
+            filter: z.unknown(),
+            generationCadence: z.unknown(),
+          }).partial(),
           bigQueryTarget: z.object({
             cadence: z.unknown(),
             conditions: z.unknown(),
@@ -360,6 +367,8 @@ const StateSchema = z.object({
   dataSourceType: z.object({
     dataSource: z.string(),
   }).partial().optional(),
+  dataStorageLocations: z.array(z.string()).optional(),
+  databaseId: z.string().optional(),
   datasetId: z.string().optional(),
   datasetLocation: z.string().optional(),
   datasetProjectId: z.string().optional(),
@@ -424,6 +433,7 @@ const StateSchema = z.object({
     tableId: z.string(),
   }).partial().optional(),
   scannedColumnCount: z.string().optional(),
+  schemaId: z.string().optional(),
   sensitivityScore: z.object({
     score: z.string(),
   }).partial().optional(),
@@ -480,7 +490,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Sensitive Data Protection (DLP) TableDataProfiles. Registered at `@swamp/gcp/dlp/tabledataprofiles`. */
 export const model = {
   type: "@swamp/gcp/dlp/tabledataprofiles",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -634,6 +644,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

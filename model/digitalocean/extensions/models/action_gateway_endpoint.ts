@@ -50,6 +50,8 @@ const GlobalArgsSchema = z.object({
   version: z.object({
     actor_id: z.string().regex(new RegExp("^([A-Za-z0-9._-]{1,64})?$"))
       .optional(),
+    connection_selection: z.enum(["single", "multiple"]).optional(),
+    additional_connection_ids: z.array(z.string()).optional(),
     policy: z.object({
       defaultAction: z.enum([
         "allow",
@@ -61,6 +63,8 @@ const GlobalArgsSchema = z.object({
         tool: z.string(),
         match: z.record(z.string(), z.unknown()).optional(),
         action: z.enum(["allow", "ask", "deny"]),
+        connectionId: z.string().optional(),
+        connectionProvider: z.string().optional(),
       })).optional(),
     }).optional(),
     tools: z.array(z.string()).optional(),
@@ -102,12 +106,17 @@ const ResourceSchema = z.object({
     promoted_from_version_number: z.number().optional(),
     name: z.string().optional(),
     actor_id: z.string().optional(),
+    connection_selection: z.string().optional(),
+    additional_connection_ids: z.array(z.string()).optional(),
+    connection_access_contract_version: z.number().optional(),
     policy: z.object({
       defaultAction: z.string().optional(),
       rules: z.array(z.object({
         tool: z.string().optional(),
         match: z.record(z.string(), z.unknown()).optional(),
         action: z.string().optional(),
+        connectionId: z.string().optional(),
+        connectionProvider: z.string().optional(),
       })).optional(),
     }).optional(),
     tools: z.object({
@@ -145,6 +154,7 @@ const ResourceSchema = z.object({
     logs: z.boolean().optional(),
     traces: z.boolean().optional(),
   }).nullable().optional(),
+  logs_locked: z.boolean().optional(),
   mcp_url: z.string().optional(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
@@ -155,12 +165,17 @@ const ResourceSchema = z.object({
     promoted_from_version_number: z.number().optional(),
     name: z.string().optional(),
     actor_id: z.string().optional(),
+    connection_selection: z.string().optional(),
+    additional_connection_ids: z.array(z.string()).optional(),
+    connection_access_contract_version: z.number().optional(),
     policy: z.object({
       defaultAction: z.string().optional(),
       rules: z.array(z.object({
         tool: z.string().optional(),
         match: z.record(z.string(), z.unknown()).optional(),
         action: z.string().optional(),
+        connectionId: z.string().optional(),
+        connectionProvider: z.string().optional(),
       })).optional(),
     }).optional(),
     tools: z.object({
@@ -209,6 +224,8 @@ const InputsSchema = z.object({
   version: z.object({
     actor_id: z.string().regex(new RegExp("^([A-Za-z0-9._-]{1,64})?$"))
       .optional(),
+    connection_selection: z.enum(["single", "multiple"]).optional(),
+    additional_connection_ids: z.array(z.string()).optional(),
     policy: z.object({
       defaultAction: z.enum([
         "allow",
@@ -220,6 +237,8 @@ const InputsSchema = z.object({
         tool: z.string(),
         match: z.record(z.string(), z.unknown()).optional(),
         action: z.enum(["allow", "ask", "deny"]),
+        connectionId: z.string().optional(),
+        connectionProvider: z.string().optional(),
       })).optional(),
     }).optional(),
     tools: z.array(z.string()).optional(),
@@ -248,7 +267,14 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway endpoint. Registered at `@swamp/digitalocean/action-gateway-endpoint`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-endpoint",
-  version: "2026.11.06.1",
+  version: "2026.12.12.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

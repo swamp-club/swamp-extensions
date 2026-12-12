@@ -327,14 +327,23 @@ const GlobalArgsSchema = z.object({
         apiKeySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz API key secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
+        effectiveImageTag: z.string().describe(
+          'Output only. The image tag GKE runs for the Wiz Sensor: "v1" when `image_tag` is unset, otherwise `image_tag`, unless a pinned version is below GKE\'s minimum supported sensor version, in which case it is that minimum.',
+        ).optional(),
         enabled: z.boolean().describe(
           "Optional. Whether the Wiz Sensor add-on is enabled for this cluster.",
+        ).optional(),
+        imageTag: z.string().describe(
+          'Optional. The Wiz Sensor image tag to run. Use "v1" or "v1-prev" to follow Wiz\'s auto-update tags, or a sensor version such as "1.0.12603" to pin the sensor to that release. If unset, the sensor runs the "v1" tag; GKE doesn\'t fill in this field. If a pinned version is below GKE\'s minimum supported sensor version, GKE runs the minimum instead and reports it in `effective_image_tag`.',
         ).optional(),
         proxySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz proxy configuration. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
         registrySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz registry secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
+        ).optional(),
+        systemCriticalPriorityEnabled: z.boolean().describe(
+          "Optional. When true, the Wiz Sensor DaemonSet runs with the system-node-critical priority class, so it can preempt lower-priority pods to get scheduled and is among the last pods evicted under node pressure. Defaults to false.",
         ).optional(),
       }).describe("Optional. Configuration for the Wiz Sensor add-on.")
         .optional(),
@@ -508,6 +517,9 @@ const GlobalArgsSchema = z.object({
         "BALANCED",
       ]).describe("Defines autoscaling behaviour.").optional(),
       defaultComputeClassConfig: z.object({
+        computeClass: z.string().describe(
+          "Optional. Name of the default compute class.",
+        ).optional(),
         enabled: z.boolean().describe("Enables default compute class.")
           .optional(),
       }).describe(
@@ -529,6 +541,14 @@ const GlobalArgsSchema = z.object({
       })).describe(
         "Contains global constraints regarding minimum and maximum amount of resources in the cluster.",
       ).optional(),
+      scaleToZeroConfig: z.object({
+        delay: z.string().describe(
+          "Optional. Delay before cluster is scaled down to 0 nodes by Cluster Autoscaler. Must be between `0` seconds and `3` hours, inclusive. Default value is `3` hours. On Standard clusters, `delay` can only be set when `enabled` is `true`.",
+        ).optional(),
+        enabled: z.boolean().describe(
+          "Optional. Specifies whether Cluster Autoscaler should scale down the cluster to 0 nodes when there are no non-system workloads running. Defaults to `false` on Standard clusters. On Autopilot clusters, scale-to-zero is always enabled and `enabled` can't be set to `false`.",
+        ).optional(),
+      }).describe("Optional. Configuration for scale-to-zero.").optional(),
     }).describe("Cluster-level autoscaling configuration.").optional(),
     binaryAuthorization: z.object({
       enabled: z.boolean().describe(
@@ -800,7 +820,7 @@ const GlobalArgsSchema = z.object({
       'The initial Kubernetes version for this cluster. Valid versions are those found in validMasterVersions returned by getServerConfig. The version can be upgraded over time; such upgrades are reflected in currentMasterVersion and currentNodeVersion. Users may specify either explicit versions offered by Kubernetes Engine or version aliases, which have the following behavior: - "latest": picks the highest valid Kubernetes version - "1.X": picks the highest valid patch+gke.N patch in the 1.X version - "1.X.Y": picks the highest valid gke.N patch in the 1.X.Y version - "1.X.Y-gke.N": picks an explicit Kubernetes version - "","-": picks the default Kubernetes version',
     ).optional(),
     initialNodeCount: z.number().int().describe(
-      'The number of nodes to create in this cluster. You must ensure that your Compute Engine [resource quota](https://cloud.google.com/compute/quotas) is sufficient for this number of instances. You must also have available firewall and routes quota. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "node_config") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. This field is deprecated, use node_pool.initial_node_count instead.',
+      'The number of nodes to create in this cluster. You must ensure that your Compute Engine [resource quota](https://cloud.google.com/compute/quotas) is sufficient for this number of instances. You must also have available firewall and routes quota. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "node_config") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. If this field is unset or 0 and no "node_pool" is specified, the cluster is created without any node pool on GKE versions that support it. On earlier versions, the request is rejected with an INVALID_ARGUMENT error. This field is deprecated, use node_pool.initial_node_count instead.',
     ).optional(),
     instanceGroupUrls: z.array(z.string()).describe(
       "Output only. Deprecated. Use node_pools.instance_group_urls.",
@@ -1276,6 +1296,12 @@ const GlobalArgsSchema = z.object({
       }).describe(
         "GatewayAPIConfig contains the desired config of Gateway API on this cluster.",
       ).optional(),
+      granularNatConfig: z.object({
+        enabled: z.boolean().describe(
+          "Optional. Enables Granular NAT for this cluster if true.",
+        ).optional(),
+      }).describe("Optional. Configuration of Granular NAT for this cluster.")
+        .optional(),
       inTransitEncryptionConfig: z.enum([
         "IN_TRANSIT_ENCRYPTION_CONFIG_UNSPECIFIED",
         "IN_TRANSIT_ENCRYPTION_DISABLED",
@@ -1292,6 +1318,13 @@ const GlobalArgsSchema = z.object({
             "Specifies the total network bandwidth tier for NodePools in the cluster.",
           ).optional(),
       }).describe("Network bandwidth tier configuration.").optional(),
+      networkSuite: z.enum([
+        "NETWORK_SUITE_UNSPECIFIED",
+        "NETWORK_SUITE_ESSENTIALS",
+        "NETWORK_SUITE_STANDARD",
+        "NETWORK_SUITE_ENTERPRISE",
+      ]).describe("Optional. The network suite tier for this cluster.")
+        .optional(),
       privateIpv6GoogleAccess: z.enum([
         "PRIVATE_IPV6_GOOGLE_ACCESS_UNSPECIFIED",
         "PRIVATE_IPV6_GOOGLE_ACCESS_DISABLED",
@@ -1991,6 +2024,7 @@ const GlobalArgsSchema = z.object({
           "OS_VERSION_UNSPECIFIED",
           "OS_VERSION_LTSC2019",
           "OS_VERSION_LTSC2022",
+          "OS_VERSION_LTSC2025",
         ]).describe(
           "OSVersion specifies the Windows node config to be used on the node.",
         ).optional(),
@@ -2004,7 +2038,7 @@ const GlobalArgsSchema = z.object({
       }).describe("The workload metadata configuration for this node.")
         .optional(),
     }).describe(
-      'Parameters used in creating the cluster\'s nodes. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "initial_node_count") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. For responses, this field will be populated with the node configuration of the first node pool. (For configuration of each node pool, see `node_pool.config`) If unspecified, the defaults are used. This field is deprecated, use node_pool.config instead.',
+      'Parameters used in creating the cluster\'s nodes. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "initial_node_count") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. If no node pool is created (see "initial_node_count"), this field is ignored. For responses, this field will be populated with the node configuration of the first node pool, and is unset if the cluster has no node pools. (For configuration of each node pool, see `node_pool.config`) If unspecified, the defaults are used. This field is deprecated, use node_pool.config instead.',
     ).optional(),
     nodeCreationConfig: z.object({
       nodeCreationMode: z.enum([
@@ -3246,7 +3280,7 @@ const GlobalArgsSchema = z.object({
         "The version of Kubernetes running on this NodePool's nodes. If unspecified, it defaults as described [here](https://cloud.google.com/kubernetes-engine/versioning#specifying_node_version).",
       ).optional(),
     })).describe(
-      'The node pools associated with this cluster. This field should not be set if "node_config" or "initial_node_count" are specified.',
+      'The node pools associated with this cluster. This field should not be set if "node_config" or "initial_node_count" are specified. This list can be empty, for example for a cluster created without a node pool (see "initial_node_count").',
     ).optional(),
     notificationConfig: z.object({
       pubsub: z.object({
@@ -3675,14 +3709,23 @@ const GlobalArgsSchema = z.object({
         apiKeySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz API key secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
+        effectiveImageTag: z.string().describe(
+          'Output only. The image tag GKE runs for the Wiz Sensor: "v1" when `image_tag` is unset, otherwise `image_tag`, unless a pinned version is below GKE\'s minimum supported sensor version, in which case it is that minimum.',
+        ).optional(),
         enabled: z.boolean().describe(
           "Optional. Whether the Wiz Sensor add-on is enabled for this cluster.",
+        ).optional(),
+        imageTag: z.string().describe(
+          'Optional. The Wiz Sensor image tag to run. Use "v1" or "v1-prev" to follow Wiz\'s auto-update tags, or a sensor version such as "1.0.12603" to pin the sensor to that release. If unset, the sensor runs the "v1" tag; GKE doesn\'t fill in this field. If a pinned version is below GKE\'s minimum supported sensor version, GKE runs the minimum instead and reports it in `effective_image_tag`.',
         ).optional(),
         proxySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz proxy configuration. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
         registrySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz registry secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
+        ).optional(),
+        systemCriticalPriorityEnabled: z.boolean().describe(
+          "Optional. When true, the Wiz Sensor DaemonSet runs with the system-node-critical priority class, so it can preempt lower-priority pods to get scheduled and is among the last pods evicted under node pressure. Defaults to false.",
         ).optional(),
       }).describe("Optional. Configuration for the Wiz Sensor add-on.")
         .optional(),
@@ -3869,6 +3912,9 @@ const GlobalArgsSchema = z.object({
         "BALANCED",
       ]).describe("Defines autoscaling behaviour.").optional(),
       defaultComputeClassConfig: z.object({
+        computeClass: z.string().describe(
+          "Optional. Name of the default compute class.",
+        ).optional(),
         enabled: z.boolean().describe("Enables default compute class.")
           .optional(),
       }).describe(
@@ -3890,6 +3936,14 @@ const GlobalArgsSchema = z.object({
       })).describe(
         "Contains global constraints regarding minimum and maximum amount of resources in the cluster.",
       ).optional(),
+      scaleToZeroConfig: z.object({
+        delay: z.string().describe(
+          "Optional. Delay before cluster is scaled down to 0 nodes by Cluster Autoscaler. Must be between `0` seconds and `3` hours, inclusive. Default value is `3` hours. On Standard clusters, `delay` can only be set when `enabled` is `true`.",
+        ).optional(),
+        enabled: z.boolean().describe(
+          "Optional. Specifies whether Cluster Autoscaler should scale down the cluster to 0 nodes when there are no non-system workloads running. Defaults to `false` on Standard clusters. On Autopilot clusters, scale-to-zero is always enabled and `enabled` can't be set to `false`.",
+        ).optional(),
+      }).describe("Optional. Configuration for scale-to-zero.").optional(),
     }).describe("Cluster-level autoscaling configuration.").optional(),
     desiredCompliancePostureConfig: z.object({
       complianceStandards: z.array(z.object({
@@ -4133,6 +4187,13 @@ const GlobalArgsSchema = z.object({
     desiredGcfsConfig: z.object({
       enabled: z.boolean().describe("Whether to use GCFS.").optional(),
     }).describe("The desired GCFS config for the cluster").optional(),
+    desiredGranularNatConfig: z.object({
+      enabled: z.boolean().describe(
+        "Optional. Enables Granular NAT for this cluster if true.",
+      ).optional(),
+    }).describe(
+      "Optional. The desired Granular NAT configuration for the cluster.",
+    ).optional(),
     desiredIdentityServiceConfig: z.object({
       enabled: z.boolean().describe(
         "Whether to enable the Identity Service component",
@@ -4297,6 +4358,13 @@ const GlobalArgsSchema = z.object({
         "Specifies the total network bandwidth tier for NodePools in the cluster.",
       ).optional(),
     }).describe("The desired network performance config.").optional(),
+    desiredNetworkSuite: z.enum([
+      "NETWORK_SUITE_UNSPECIFIED",
+      "NETWORK_SUITE_ESSENTIALS",
+      "NETWORK_SUITE_STANDARD",
+      "NETWORK_SUITE_ENTERPRISE",
+    ]).describe("Optional. The desired network suite tier for the cluster.")
+      .optional(),
     desiredNetworkTierConfig: z.object({
       networkTier: z.enum([
         "NETWORK_TIER_UNSPECIFIED",
@@ -5227,9 +5295,12 @@ const StateSchema = z.object({
     }).partial(),
     wizSensorConfig: z.object({
       apiKeySecretUri: z.string(),
+      effectiveImageTag: z.string(),
       enabled: z.boolean(),
+      imageTag: z.string(),
       proxySecretUri: z.string(),
       registrySecretUri: z.string(),
+      systemCriticalPriorityEnabled: z.boolean(),
     }).partial(),
   }).partial().optional(),
   alphaClusterFeatureGates: z.array(z.string()).optional(),
@@ -5303,6 +5374,7 @@ const StateSchema = z.object({
     }).partial(),
     autoscalingProfile: z.string(),
     defaultComputeClassConfig: z.object({
+      computeClass: z.string(),
       enabled: z.boolean(),
     }).partial(),
     enableNodeAutoprovisioning: z.boolean(),
@@ -5313,6 +5385,10 @@ const StateSchema = z.object({
         resourceType: z.string(),
       }).partial(),
     ),
+    scaleToZeroConfig: z.object({
+      delay: z.string(),
+      enabled: z.boolean(),
+    }).partial(),
   }).partial().optional(),
   binaryAuthorization: z.object({
     enabled: z.boolean(),
@@ -5596,11 +5672,15 @@ const StateSchema = z.object({
     gatewayApiConfig: z.object({
       channel: z.string(),
     }).partial(),
+    granularNatConfig: z.object({
+      enabled: z.boolean(),
+    }).partial(),
     inTransitEncryptionConfig: z.string(),
     network: z.string(),
     networkPerformanceConfig: z.object({
       totalEgressBandwidthTier: z.string(),
     }).partial(),
+    networkSuite: z.string(),
     privateIpv6GoogleAccess: z.string(),
     serviceExternalIpsConfig: z.object({
       enabled: z.boolean(),
@@ -6776,14 +6856,23 @@ const InputsSchema = z.object({
         apiKeySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz API key secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
+        effectiveImageTag: z.string().describe(
+          'Output only. The image tag GKE runs for the Wiz Sensor: "v1" when `image_tag` is unset, otherwise `image_tag`, unless a pinned version is below GKE\'s minimum supported sensor version, in which case it is that minimum.',
+        ).optional(),
         enabled: z.boolean().describe(
           "Optional. Whether the Wiz Sensor add-on is enabled for this cluster.",
+        ).optional(),
+        imageTag: z.string().describe(
+          'Optional. The Wiz Sensor image tag to run. Use "v1" or "v1-prev" to follow Wiz\'s auto-update tags, or a sensor version such as "1.0.12603" to pin the sensor to that release. If unset, the sensor runs the "v1" tag; GKE doesn\'t fill in this field. If a pinned version is below GKE\'s minimum supported sensor version, GKE runs the minimum instead and reports it in `effective_image_tag`.',
         ).optional(),
         proxySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz proxy configuration. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
         registrySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz registry secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
+        ).optional(),
+        systemCriticalPriorityEnabled: z.boolean().describe(
+          "Optional. When true, the Wiz Sensor DaemonSet runs with the system-node-critical priority class, so it can preempt lower-priority pods to get scheduled and is among the last pods evicted under node pressure. Defaults to false.",
         ).optional(),
       }).describe("Optional. Configuration for the Wiz Sensor add-on.")
         .optional(),
@@ -6957,6 +7046,9 @@ const InputsSchema = z.object({
         "BALANCED",
       ]).describe("Defines autoscaling behaviour.").optional(),
       defaultComputeClassConfig: z.object({
+        computeClass: z.string().describe(
+          "Optional. Name of the default compute class.",
+        ).optional(),
         enabled: z.boolean().describe("Enables default compute class.")
           .optional(),
       }).describe(
@@ -6978,6 +7070,14 @@ const InputsSchema = z.object({
       })).describe(
         "Contains global constraints regarding minimum and maximum amount of resources in the cluster.",
       ).optional(),
+      scaleToZeroConfig: z.object({
+        delay: z.string().describe(
+          "Optional. Delay before cluster is scaled down to 0 nodes by Cluster Autoscaler. Must be between `0` seconds and `3` hours, inclusive. Default value is `3` hours. On Standard clusters, `delay` can only be set when `enabled` is `true`.",
+        ).optional(),
+        enabled: z.boolean().describe(
+          "Optional. Specifies whether Cluster Autoscaler should scale down the cluster to 0 nodes when there are no non-system workloads running. Defaults to `false` on Standard clusters. On Autopilot clusters, scale-to-zero is always enabled and `enabled` can't be set to `false`.",
+        ).optional(),
+      }).describe("Optional. Configuration for scale-to-zero.").optional(),
     }).describe("Cluster-level autoscaling configuration.").optional(),
     binaryAuthorization: z.object({
       enabled: z.boolean().describe(
@@ -7249,7 +7349,7 @@ const InputsSchema = z.object({
       'The initial Kubernetes version for this cluster. Valid versions are those found in validMasterVersions returned by getServerConfig. The version can be upgraded over time; such upgrades are reflected in currentMasterVersion and currentNodeVersion. Users may specify either explicit versions offered by Kubernetes Engine or version aliases, which have the following behavior: - "latest": picks the highest valid Kubernetes version - "1.X": picks the highest valid patch+gke.N patch in the 1.X version - "1.X.Y": picks the highest valid gke.N patch in the 1.X.Y version - "1.X.Y-gke.N": picks an explicit Kubernetes version - "","-": picks the default Kubernetes version',
     ).optional(),
     initialNodeCount: z.number().int().describe(
-      'The number of nodes to create in this cluster. You must ensure that your Compute Engine [resource quota](https://cloud.google.com/compute/quotas) is sufficient for this number of instances. You must also have available firewall and routes quota. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "node_config") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. This field is deprecated, use node_pool.initial_node_count instead.',
+      'The number of nodes to create in this cluster. You must ensure that your Compute Engine [resource quota](https://cloud.google.com/compute/quotas) is sufficient for this number of instances. You must also have available firewall and routes quota. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "node_config") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. If this field is unset or 0 and no "node_pool" is specified, the cluster is created without any node pool on GKE versions that support it. On earlier versions, the request is rejected with an INVALID_ARGUMENT error. This field is deprecated, use node_pool.initial_node_count instead.',
     ).optional(),
     instanceGroupUrls: z.array(z.string()).describe(
       "Output only. Deprecated. Use node_pools.instance_group_urls.",
@@ -7725,6 +7825,12 @@ const InputsSchema = z.object({
       }).describe(
         "GatewayAPIConfig contains the desired config of Gateway API on this cluster.",
       ).optional(),
+      granularNatConfig: z.object({
+        enabled: z.boolean().describe(
+          "Optional. Enables Granular NAT for this cluster if true.",
+        ).optional(),
+      }).describe("Optional. Configuration of Granular NAT for this cluster.")
+        .optional(),
       inTransitEncryptionConfig: z.enum([
         "IN_TRANSIT_ENCRYPTION_CONFIG_UNSPECIFIED",
         "IN_TRANSIT_ENCRYPTION_DISABLED",
@@ -7741,6 +7847,13 @@ const InputsSchema = z.object({
             "Specifies the total network bandwidth tier for NodePools in the cluster.",
           ).optional(),
       }).describe("Network bandwidth tier configuration.").optional(),
+      networkSuite: z.enum([
+        "NETWORK_SUITE_UNSPECIFIED",
+        "NETWORK_SUITE_ESSENTIALS",
+        "NETWORK_SUITE_STANDARD",
+        "NETWORK_SUITE_ENTERPRISE",
+      ]).describe("Optional. The network suite tier for this cluster.")
+        .optional(),
       privateIpv6GoogleAccess: z.enum([
         "PRIVATE_IPV6_GOOGLE_ACCESS_UNSPECIFIED",
         "PRIVATE_IPV6_GOOGLE_ACCESS_DISABLED",
@@ -8440,6 +8553,7 @@ const InputsSchema = z.object({
           "OS_VERSION_UNSPECIFIED",
           "OS_VERSION_LTSC2019",
           "OS_VERSION_LTSC2022",
+          "OS_VERSION_LTSC2025",
         ]).describe(
           "OSVersion specifies the Windows node config to be used on the node.",
         ).optional(),
@@ -8453,7 +8567,7 @@ const InputsSchema = z.object({
       }).describe("The workload metadata configuration for this node.")
         .optional(),
     }).describe(
-      'Parameters used in creating the cluster\'s nodes. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "initial_node_count") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. For responses, this field will be populated with the node configuration of the first node pool. (For configuration of each node pool, see `node_pool.config`) If unspecified, the defaults are used. This field is deprecated, use node_pool.config instead.',
+      'Parameters used in creating the cluster\'s nodes. For requests, this field should only be used in lieu of a "node_pool" object, since this configuration (along with the "initial_node_count") will be used to create a "NodePool" object with an auto-generated name. Do not use this and a node_pool at the same time. If no node pool is created (see "initial_node_count"), this field is ignored. For responses, this field will be populated with the node configuration of the first node pool, and is unset if the cluster has no node pools. (For configuration of each node pool, see `node_pool.config`) If unspecified, the defaults are used. This field is deprecated, use node_pool.config instead.',
     ).optional(),
     nodeCreationConfig: z.object({
       nodeCreationMode: z.enum([
@@ -9695,7 +9809,7 @@ const InputsSchema = z.object({
         "The version of Kubernetes running on this NodePool's nodes. If unspecified, it defaults as described [here](https://cloud.google.com/kubernetes-engine/versioning#specifying_node_version).",
       ).optional(),
     })).describe(
-      'The node pools associated with this cluster. This field should not be set if "node_config" or "initial_node_count" are specified.',
+      'The node pools associated with this cluster. This field should not be set if "node_config" or "initial_node_count" are specified. This list can be empty, for example for a cluster created without a node pool (see "initial_node_count").',
     ).optional(),
     notificationConfig: z.object({
       pubsub: z.object({
@@ -10124,14 +10238,23 @@ const InputsSchema = z.object({
         apiKeySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz API key secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
+        effectiveImageTag: z.string().describe(
+          'Output only. The image tag GKE runs for the Wiz Sensor: "v1" when `image_tag` is unset, otherwise `image_tag`, unless a pinned version is below GKE\'s minimum supported sensor version, in which case it is that minimum.',
+        ).optional(),
         enabled: z.boolean().describe(
           "Optional. Whether the Wiz Sensor add-on is enabled for this cluster.",
+        ).optional(),
+        imageTag: z.string().describe(
+          'Optional. The Wiz Sensor image tag to run. Use "v1" or "v1-prev" to follow Wiz\'s auto-update tags, or a sensor version such as "1.0.12603" to pin the sensor to that release. If unset, the sensor runs the "v1" tag; GKE doesn\'t fill in this field. If a pinned version is below GKE\'s minimum supported sensor version, GKE runs the minimum instead and reports it in `effective_image_tag`.',
         ).optional(),
         proxySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz proxy configuration. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
         ).optional(),
         registrySecretUri: z.string().describe(
           'Optional. The GCP Secret Manager URI for the Wiz registry secret. Format: "projects/{project_id}/secrets/{secret_name}/versions/{version}" or Format: "projects/{project_id}/locations/{location_id}/secrets/{secret_name}/versions/{version}"',
+        ).optional(),
+        systemCriticalPriorityEnabled: z.boolean().describe(
+          "Optional. When true, the Wiz Sensor DaemonSet runs with the system-node-critical priority class, so it can preempt lower-priority pods to get scheduled and is among the last pods evicted under node pressure. Defaults to false.",
         ).optional(),
       }).describe("Optional. Configuration for the Wiz Sensor add-on.")
         .optional(),
@@ -10318,6 +10441,9 @@ const InputsSchema = z.object({
         "BALANCED",
       ]).describe("Defines autoscaling behaviour.").optional(),
       defaultComputeClassConfig: z.object({
+        computeClass: z.string().describe(
+          "Optional. Name of the default compute class.",
+        ).optional(),
         enabled: z.boolean().describe("Enables default compute class.")
           .optional(),
       }).describe(
@@ -10339,6 +10465,14 @@ const InputsSchema = z.object({
       })).describe(
         "Contains global constraints regarding minimum and maximum amount of resources in the cluster.",
       ).optional(),
+      scaleToZeroConfig: z.object({
+        delay: z.string().describe(
+          "Optional. Delay before cluster is scaled down to 0 nodes by Cluster Autoscaler. Must be between `0` seconds and `3` hours, inclusive. Default value is `3` hours. On Standard clusters, `delay` can only be set when `enabled` is `true`.",
+        ).optional(),
+        enabled: z.boolean().describe(
+          "Optional. Specifies whether Cluster Autoscaler should scale down the cluster to 0 nodes when there are no non-system workloads running. Defaults to `false` on Standard clusters. On Autopilot clusters, scale-to-zero is always enabled and `enabled` can't be set to `false`.",
+        ).optional(),
+      }).describe("Optional. Configuration for scale-to-zero.").optional(),
     }).describe("Cluster-level autoscaling configuration.").optional(),
     desiredCompliancePostureConfig: z.object({
       complianceStandards: z.array(z.object({
@@ -10582,6 +10716,13 @@ const InputsSchema = z.object({
     desiredGcfsConfig: z.object({
       enabled: z.boolean().describe("Whether to use GCFS.").optional(),
     }).describe("The desired GCFS config for the cluster").optional(),
+    desiredGranularNatConfig: z.object({
+      enabled: z.boolean().describe(
+        "Optional. Enables Granular NAT for this cluster if true.",
+      ).optional(),
+    }).describe(
+      "Optional. The desired Granular NAT configuration for the cluster.",
+    ).optional(),
     desiredIdentityServiceConfig: z.object({
       enabled: z.boolean().describe(
         "Whether to enable the Identity Service component",
@@ -10746,6 +10887,13 @@ const InputsSchema = z.object({
         "Specifies the total network bandwidth tier for NodePools in the cluster.",
       ).optional(),
     }).describe("The desired network performance config.").optional(),
+    desiredNetworkSuite: z.enum([
+      "NETWORK_SUITE_UNSPECIFIED",
+      "NETWORK_SUITE_ESSENTIALS",
+      "NETWORK_SUITE_STANDARD",
+      "NETWORK_SUITE_ENTERPRISE",
+    ]).describe("Optional. The desired network suite tier for the cluster.")
+      .optional(),
     desiredNetworkTierConfig: z.object({
       networkTier: z.enum([
         "NETWORK_TIER_UNSPECIFIED",
@@ -11626,7 +11774,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Kubernetes Engine Clusters. Registered at `@swamp/gcp/container/clusters`. */
 export const model = {
   type: "@swamp/gcp/container/clusters",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -11920,6 +12068,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

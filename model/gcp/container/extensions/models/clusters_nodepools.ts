@@ -926,6 +926,7 @@ const GlobalArgsSchema = z.object({
           "OS_VERSION_UNSPECIFIED",
           "OS_VERSION_LTSC2019",
           "OS_VERSION_LTSC2022",
+          "OS_VERSION_LTSC2025",
         ]).describe(
           "OSVersion specifies the Windows node config to be used on the node.",
         ).optional(),
@@ -1952,6 +1953,7 @@ const GlobalArgsSchema = z.object({
       "OS_VERSION_UNSPECIFIED",
       "OS_VERSION_LTSC2019",
       "OS_VERSION_LTSC2022",
+      "OS_VERSION_LTSC2025",
     ]).describe(
       "OSVersion specifies the Windows node config to be used on the node.",
     ).optional(),
@@ -3147,6 +3149,7 @@ const InputsSchema = z.object({
           "OS_VERSION_UNSPECIFIED",
           "OS_VERSION_LTSC2019",
           "OS_VERSION_LTSC2022",
+          "OS_VERSION_LTSC2025",
         ]).describe(
           "OSVersion specifies the Windows node config to be used on the node.",
         ).optional(),
@@ -4173,6 +4176,7 @@ const InputsSchema = z.object({
       "OS_VERSION_UNSPECIFIED",
       "OS_VERSION_LTSC2019",
       "OS_VERSION_LTSC2022",
+      "OS_VERSION_LTSC2025",
     ]).describe(
       "OSVersion specifies the Windows node config to be used on the node.",
     ).optional(),
@@ -4211,7 +4215,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Kubernetes Engine Clusters.NodePools. Registered at `@swamp/gcp/container/clusters-nodepools`. */
 export const model = {
   type: "@swamp/gcp/container/clusters-nodepools",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -4470,6 +4474,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

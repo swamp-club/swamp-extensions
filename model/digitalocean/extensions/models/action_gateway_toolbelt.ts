@@ -32,7 +32,7 @@ import { create, read, remove, tryRead } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().regex(new RegExp("^[a-z][a-z0-9_-]{0,63}$")).describe(
-    "Toolbelt name, unique among your team's active toolbelts. Must match `^`[a-z]``[a-z0-9_-]`{0,63}$`; `search` is reserved.",
+    "Toolbelt name, unique among your team's active toolbelts. Must match `^[a-z][a-z0-9_-]{0,63}$`; `search` is reserved.",
   ),
   version: z.string().regex(new RegExp("^[0-9]+$")).describe(
     "Optional initial version number, a positive integer such as `1`. Defaults to 1.",
@@ -79,7 +79,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway toolbelt. Registered at `@swamp/digitalocean/action-gateway-toolbelt`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-toolbelt",
-  version: "2026.10.23.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.10.01.1",
@@ -103,6 +103,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

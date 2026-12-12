@@ -62,6 +62,7 @@ const ResourceSchema = z.object({
   in_use: z.boolean().optional(),
   issuer_org: z.string().optional(),
   issuer_raw: z.string().optional(),
+  key_type: z.string().optional(),
   region: z.string().optional(),
   type: z.string().optional(),
   updated_at: z.string().optional(),
@@ -83,7 +84,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Certificates. Registered at `@swamp/cloudflare/gateway/certificates`. */
 export const model = {
   type: "@swamp/cloudflare/gateway/certificates",
-  version: "2026.11.21.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -132,6 +133,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.21.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

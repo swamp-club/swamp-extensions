@@ -158,7 +158,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway session. Registered at `@swamp/digitalocean/action-gateway-session`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-session",
-  version: "2026.11.06.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.10.01.1",
@@ -195,6 +195,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -252,7 +257,7 @@ export const model = {
           "/v2/action-gateway/sessions",
           body,
           "session",
-          ["mcpUrl"],
+          [],
           g.token,
         ) as ResourceData;
         const handle = await context.writeResource(

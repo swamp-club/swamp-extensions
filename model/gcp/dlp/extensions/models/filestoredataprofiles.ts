@@ -237,6 +237,12 @@ const StateSchema = z.object({
       status: z.string(),
       targets: z.array(
         z.object({
+          alloydbTarget: z.object({
+            conditions: z.unknown(),
+            disabled: z.unknown(),
+            filter: z.unknown(),
+            generationCadence: z.unknown(),
+          }).partial(),
           bigQueryTarget: z.object({
             cadence: z.unknown(),
             conditions: z.unknown(),
@@ -507,7 +513,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Sensitive Data Protection (DLP) FileStoreDataProfiles. Registered at `@swamp/gcp/dlp/filestoredataprofiles`. */
 export const model = {
   type: "@swamp/gcp/dlp/filestoredataprofiles",
-  version: "2026.11.13.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -661,6 +667,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

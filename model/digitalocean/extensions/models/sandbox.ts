@@ -28,12 +28,15 @@
  */
 
 import { z } from "npm:zod@4.6.7";
-import { create, read, remove, tryRead } from "./_lib/digitalocean.ts";
+import { create, read, remove, tryRead, update } from "./_lib/digitalocean.ts";
 
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
   ),
+  max_timeout_seconds: z.number().int().min(60).max(86400).describe(
+    "Optional lifetime of the sandbox in seconds (between 60 and 86400, for example 3600), counted from when it becomes ready. When reached, the sandbox is automatically deleted, whether it is running or paused. Traffic, pausing, resuming and rolling back do not extend it; `PATCH /v2/sandboxes/{sandbox_id}` with a new `max_timeout_seconds` does, on a running or paused sandbox. A forked sandbox gets its own `max_timeout_seconds` lifetime, counted from when it becomes ready. When omitted, no max-timeout applies.",
+  ).optional(),
   template: z.string().describe(
     "The name of the template to create the sandbox from.",
   ).optional(),
@@ -47,7 +50,7 @@ const GlobalArgsSchema = z.object({
     "Environment variables for the sandbox. The values are secrets.",
   ).optional(),
   restore_from_snapshot_id: z.string().describe(
-    "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `template` and `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment.",
+    "Start the sandbox from a `COMPLETE` snapshot of your team (see the sandbox snapshot endpoints). The sandbox resumes the captured memory and boot disk. `template` and `size_slug` must match the snapshot's source sandbox. `env_vars` must be empty: the snapshot keeps its environment. Cannot be combined with `agent`, `workspace_id`, or `mounts`. A snapshot of a sandbox created with an agent cannot be restored (`FAILED_PRECONDITION`); those snapshots are for rollback only.",
   ).optional(),
   network: z.object({
     allow_hosts: z.array(z.string()).optional(),
@@ -72,7 +75,55 @@ const GlobalArgsSchema = z.object({
     prefix: z.string().optional(),
     read_only: z.boolean().optional(),
   })).describe(
-    "Optional Spaces/S3 FUSE mounts attached after the sandbox boots and before create returns. Cap 8. Cannot be combined with `restore_from_snapshot_id`. When network/deny-all egress is set, mount endpoint hosts are unioned into the allowlist.",
+    "Optional Spaces/S3 FUSE mounts attached after the sandbox boots and before create returns. Cap 8. Cannot be combined with `restore_from_snapshot_id` or `agent`. When network/deny-all egress is set, mount endpoint hosts are unioned into the allowlist.",
+  ).optional(),
+  agent: z.object({
+    harness: z.string(),
+    model: z.string().optional(),
+    permissions: z.object({
+      default: z.string().optional(),
+      rules: z.array(z.object({
+        tool: z.string(),
+        match: z.record(z.string(), z.unknown()).optional(),
+        action: z.string(),
+        enforcement: z.string().optional(),
+      })).optional(),
+    }).optional(),
+    secrets: z.record(z.string(), z.unknown()).optional(),
+    framework: z.object({
+      repo: z.string(),
+      repo_sha: z.string(),
+      subdir: z.string().optional(),
+      object: z.string().optional(),
+    }).optional(),
+    inputs: z.object({
+      prompt_key: z.string().optional(),
+      defaults: z.record(z.string(), z.unknown()).optional(),
+      schema: z.record(z.string(), z.unknown()).optional(),
+    }).optional(),
+    runtime_config: z.record(z.string(), z.unknown()).optional(),
+    openai_session_id: z.string().optional(),
+    system_prompt: z.string().optional(),
+    skills: z.array(z.object({
+      name: z.string(),
+      description: z.string(),
+      instructions: z.string(),
+      license: z.string().optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
+      allowed_tools: z.array(z.string()).optional(),
+    })).optional(),
+    tools: z.array(z.object({
+      name: z.string(),
+      url: z.string().optional(),
+      tools: z.array(z.string()).optional(),
+      preload_tools: z.array(z.string()).optional(),
+      auth: z.object({
+        header: z.string(),
+        secret: z.string().meta({ sensitive: true }),
+      }).optional(),
+    })).optional(),
+  }).describe(
+    "Create the sandbox with a managed coding agent already running in it. The template must be one that carries the agent (for example `coding-claude-code` for harness `claude-code`). `env_vars` are given to the agent as secrets. May be combined with `workspace_id`. Cannot be combined with `restore_from_snapshot_id` or `mounts`. Omit it for a sandbox without an agent.",
   ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -88,12 +139,61 @@ const ResourceSchema = z.object({
   workspace_id: z.string().optional(),
   restored_from_snapshot_id: z.string().optional(),
   ingress_ports: z.array(z.number()).optional(),
+  max_timeout_seconds: z.number().optional(),
+  expires_at: z.string().optional(),
+  agent: z.object({
+    harness: z.string().optional(),
+    model: z.string().optional(),
+    permissions: z.object({
+      default: z.string().optional(),
+      rules: z.array(z.object({
+        tool: z.string().optional(),
+        match: z.record(z.string(), z.unknown()).optional(),
+        action: z.string().optional(),
+        enforcement: z.string().optional(),
+      })).optional(),
+    }).optional(),
+    secrets: z.record(z.string(), z.unknown()).optional(),
+    framework: z.object({
+      repo: z.string().optional(),
+      repo_sha: z.string().optional(),
+      subdir: z.string().optional(),
+      object: z.string().optional(),
+    }).optional(),
+    inputs: z.object({
+      prompt_key: z.string().optional(),
+      defaults: z.record(z.string(), z.unknown()).optional(),
+      schema: z.record(z.string(), z.unknown()).optional(),
+    }).optional(),
+    runtime_config: z.record(z.string(), z.unknown()).optional(),
+    openai_session_id: z.string().optional(),
+    system_prompt: z.string().optional(),
+    skills: z.array(z.object({
+      name: z.string().optional(),
+      description: z.string().optional(),
+      instructions: z.string().optional(),
+      license: z.string().optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
+      allowed_tools: z.array(z.string()).optional(),
+    })).optional(),
+    tools: z.array(z.object({
+      name: z.string().optional(),
+      url: z.string().optional(),
+      tools: z.array(z.string()).optional(),
+      preload_tools: z.array(z.string()).optional(),
+      auth: z.object({
+        header: z.string().optional(),
+        secret: z.string().meta({ sensitive: true }).optional(),
+      }).optional(),
+    })).optional(),
+  }).optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
 
 const InputsSchema = z.object({
   name: z.string().optional(),
+  max_timeout_seconds: z.number().int().min(60).max(86400).optional(),
   template: z.string().optional(),
   size_slug: z.string().optional(),
   allow_internet_access: z.boolean().optional(),
@@ -116,13 +216,59 @@ const InputsSchema = z.object({
     prefix: z.string().optional(),
     read_only: z.boolean().optional(),
   })).optional(),
+  agent: z.object({
+    harness: z.string(),
+    model: z.string().optional(),
+    permissions: z.object({
+      default: z.string().optional(),
+      rules: z.array(z.object({
+        tool: z.string(),
+        match: z.record(z.string(), z.unknown()).optional(),
+        action: z.string(),
+        enforcement: z.string().optional(),
+      })).optional(),
+    }).optional(),
+    secrets: z.record(z.string(), z.unknown()).optional(),
+    framework: z.object({
+      repo: z.string(),
+      repo_sha: z.string(),
+      subdir: z.string().optional(),
+      object: z.string().optional(),
+    }).optional(),
+    inputs: z.object({
+      prompt_key: z.string().optional(),
+      defaults: z.record(z.string(), z.unknown()).optional(),
+      schema: z.record(z.string(), z.unknown()).optional(),
+    }).optional(),
+    runtime_config: z.record(z.string(), z.unknown()).optional(),
+    openai_session_id: z.string().optional(),
+    system_prompt: z.string().optional(),
+    skills: z.array(z.object({
+      name: z.string(),
+      description: z.string(),
+      instructions: z.string(),
+      license: z.string().optional(),
+      metadata: z.record(z.string(), z.unknown()).optional(),
+      allowed_tools: z.array(z.string()).optional(),
+    })).optional(),
+    tools: z.array(z.object({
+      name: z.string(),
+      url: z.string().optional(),
+      tools: z.array(z.string()).optional(),
+      preload_tools: z.array(z.string()).optional(),
+      auth: z.object({
+        header: z.string(),
+        secret: z.string().meta({ sensitive: true }),
+      }).optional(),
+    })).optional(),
+  }).optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean sandbox. Registered at `@swamp/digitalocean/sandbox`. */
 export const model = {
   type: "@swamp/digitalocean/sandbox",
-  version: "2026.12.11.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.12.03.1",
@@ -142,6 +288,11 @@ export const model = {
     {
       toVersion: "2026.12.11.1",
       description: "Added: mounts",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
+      description: "Added: max_timeout_seconds, agent",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -187,6 +338,10 @@ export const model = {
         if (g.workspace_id !== undefined) body.workspace_id = g.workspace_id;
         if (g.ingress_ports !== undefined) body.ingress_ports = g.ingress_ports;
         if (g.mounts !== undefined) body.mounts = g.mounts;
+        if (g.agent !== undefined) body.agent = g.agent;
+        if (g.max_timeout_seconds !== undefined) {
+          body.max_timeout_seconds = g.max_timeout_seconds;
+        }
         const result = await create(
           "/v2/sandboxes",
           body,
@@ -218,6 +373,49 @@ export const model = {
             /[\/\\]/g,
             "_",
           ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource(
+          "state",
+          instanceName,
+          result,
+        );
+        return { dataHandles: [handle] };
+      },
+    },
+    update: {
+      description: "Update sandbox attributes",
+      arguments: z.object({}),
+      execute: async (_args: Record<string, never>, context: any) => {
+        const g = context.globalArgs;
+        const instanceName = (g.name?.toString() ?? "current").replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const content = await context.dataRepository.getContent(
+          context.modelType,
+          context.modelId,
+          instanceName,
+        );
+        if (!content) throw new Error("No data found - run create first");
+        const existing = JSON.parse(new TextDecoder().decode(content));
+        const storedId = existing.sandbox_id ?? existing.id;
+        if (storedId === undefined || storedId === null) {
+          throw new Error(
+            "Stored state for " + instanceName +
+              " has no sandbox_id; run get with the resource ID first",
+          );
+        }
+        const body: Record<string, unknown> = {};
+        if (g.max_timeout_seconds !== undefined) {
+          body.max_timeout_seconds = g.max_timeout_seconds;
+        }
+        const result = await update(
+          "/v2/sandboxes",
+          storedId,
+          body,
+          "PATCH",
+          undefined,
+          g.token,
+        ) as ResourceData;
         const handle = await context.writeResource(
           "state",
           instanceName,

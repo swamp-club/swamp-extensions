@@ -175,6 +175,18 @@ const ServiceManagedEc2AutoScalingConfigurationSchema = z.object({
   ScaleOutWorkersPerMinute: z.number().int().min(1).max(2147483647).optional(),
 });
 
+const RegionConfigurationSchema = z.object({
+  Region: z.string().min(1).max(64),
+});
+
+const RegionSelectionConfigurationSchema = z.object({
+  Regions: z.array(RegionConfigurationSchema),
+});
+
+const MultiRegionConfigurationSchema = z.object({
+  RegionSelection: RegionSelectionConfigurationSchema,
+});
+
 const ServiceManagedEc2FleetConfigurationSchema = z.object({
   InstanceCapabilities: ServiceManagedEc2InstanceCapabilitiesSchema,
   InstanceMarketOptions: ServiceManagedEc2InstanceMarketOptionsSchema,
@@ -184,6 +196,7 @@ const ServiceManagedEc2FleetConfigurationSchema = z.object({
   PersistentVolumeConfiguration: PersistentVolumeConfigurationSchema.optional(),
   AutoScalingConfiguration: ServiceManagedEc2AutoScalingConfigurationSchema
     .optional(),
+  MultiRegionConfiguration: MultiRegionConfigurationSchema.optional(),
 });
 
 const TagSchema = z.object({
@@ -308,6 +321,18 @@ const ServiceManagedEc2AutoScalingConfigurationStateSchema = z.object({
   ScaleOutWorkersPerMinute: z.number(),
 }).partial();
 
+const RegionConfigurationStateSchema = z.object({
+  Region: z.string(),
+}).partial();
+
+const RegionSelectionConfigurationStateSchema = z.object({
+  Regions: z.array(RegionConfigurationStateSchema),
+}).partial();
+
+const MultiRegionConfigurationStateSchema = z.object({
+  RegionSelection: RegionSelectionConfigurationStateSchema,
+}).partial();
+
 const ServiceManagedEc2FleetConfigurationStateSchema = z.object({
   InstanceCapabilities: ServiceManagedEc2InstanceCapabilitiesStateSchema,
   InstanceMarketOptions: ServiceManagedEc2InstanceMarketOptionsStateSchema,
@@ -316,6 +341,7 @@ const ServiceManagedEc2FleetConfigurationStateSchema = z.object({
   PersistentVolumeConfiguration: PersistentVolumeConfigurationStateSchema,
   AutoScalingConfiguration:
     ServiceManagedEc2AutoScalingConfigurationStateSchema,
+  MultiRegionConfiguration: MultiRegionConfigurationStateSchema,
 }).partial();
 
 const TagStateSchema = z.object({
@@ -447,7 +473,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Deadline Fleet. Registered at `@swamp/aws/deadline/fleet`. */
 export const model = {
   type: "@swamp/aws/deadline/fleet",
-  version: "2026.11.18.1",
+  version: "2026.12.12.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -541,6 +567,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.12.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
