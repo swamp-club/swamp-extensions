@@ -169,15 +169,17 @@ const GlobalArgsSchema = z.object({
   contacts: z.object({
     identities: z.array(z.object({
       contactId: z.string().describe(
-        "Optional. Email ID or freeform ID of the Contact person.",
+        "Optional. Email ID or freeform ID of the Contact person. If provided, must not be blank and cannot have leading or trailing whitespace.",
       ).optional(),
       contactName: z.string().describe(
-        "Required. Name of the contact person for the Data Domain; unvalidated freeform text.",
+        "Required. Name of the contact person for the Data Domain; freeform text. Must not be blank and cannot have leading or trailing whitespace.",
       ).optional(),
       contactRole: z.string().describe(
-        "Required. Designation of the person i.e. Data Steward or Data Analyst. Example values: owner, steward, producer, admin.",
+        "Required. Designation of the person i.e. Data Steward or Data Analyst. Example values: owner, steward, producer, admin. Must not be blank and cannot have leading or trailing whitespace.",
       ).optional(),
-    })).describe("Required. Identities of the business contacts.").optional(),
+    })).describe(
+      "Required. Identities of the business contacts. Must not be empty, and at least one contact must have the role owner.",
+    ).optional(),
   }).describe("Required. Contact info for the Data Domains.").optional(),
   description: z.string().describe(
     "Optional. User-provided description of the DataDomain.",
@@ -237,15 +239,17 @@ const InputsSchema = z.object({
   contacts: z.object({
     identities: z.array(z.object({
       contactId: z.string().describe(
-        "Optional. Email ID or freeform ID of the Contact person.",
+        "Optional. Email ID or freeform ID of the Contact person. If provided, must not be blank and cannot have leading or trailing whitespace.",
       ).optional(),
       contactName: z.string().describe(
-        "Required. Name of the contact person for the Data Domain; unvalidated freeform text.",
+        "Required. Name of the contact person for the Data Domain; freeform text. Must not be blank and cannot have leading or trailing whitespace.",
       ).optional(),
       contactRole: z.string().describe(
-        "Required. Designation of the person i.e. Data Steward or Data Analyst. Example values: owner, steward, producer, admin.",
+        "Required. Designation of the person i.e. Data Steward or Data Analyst. Example values: owner, steward, producer, admin. Must not be blank and cannot have leading or trailing whitespace.",
       ).optional(),
-    })).describe("Required. Identities of the business contacts.").optional(),
+    })).describe(
+      "Required. Identities of the business contacts. Must not be empty, and at least one contact must have the role owner.",
+    ).optional(),
   }).describe("Required. Contact info for the Data Domains.").optional(),
   description: z.string().describe(
     "Optional. User-provided description of the DataDomain.",
@@ -295,7 +299,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataplex DataDomains. Registered at `@swamp/gcp/dataplex/datadomains`. */
 export const model = {
   type: "@swamp/gcp/dataplex/datadomains",
-  version: "2026.11.13.1",
+  version: "2026.12.13.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -343,6 +347,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

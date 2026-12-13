@@ -32,6 +32,7 @@
 import { z } from "npm:zod@4.6.7";
 import {
   createResource,
+  deleteResource,
   type ExplicitGcpCredentials,
   getProjectId,
   isResourceNotFoundError,
@@ -73,6 +74,21 @@ const INSERT_CONFIG = {
       "location": "query",
     },
     "parent": {
+      "location": "path",
+      "required": true,
+    },
+  },
+} as const;
+
+const DELETE_CONFIG = {
+  "id": "apihub.projects.locations.hostProjectRegistrations.delete",
+  "path": "v1/{+name}",
+  "httpMethod": "DELETE",
+  "parameterOrder": [
+    "name",
+  ],
+  "parameters": {
+    "name": {
       "location": "path",
       "required": true,
     },
@@ -194,7 +210,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud API hub HostProjectRegistrations. Registered at `@swamp/gcp/apihub/hostprojectregistrations`. */
 export const model = {
   type: "@swamp/gcp/apihub/hostprojectregistrations",
-  version: "2026.11.13.1",
+  version: "2026.12.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -336,6 +352,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -439,6 +460,43 @@ export const model = {
           instanceName,
           result,
         );
+        return { dataHandles: [handle] };
+      },
+    },
+    delete: {
+      description: "Delete the hostProjectRegistrations",
+      arguments: z.object({
+        identifier: z.string().describe(
+          "The name of the hostProjectRegistrations",
+        ),
+      }),
+      execute: async (args: { identifier: string }, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        params["name"] = buildResourceName(
+          `projects/${projectId}/locations/${String(g["location"] ?? "")}`,
+          args.identifier,
+        );
+        const { existed } = await deleteResource(
+          baseUrl,
+          DELETE_CONFIG,
+          params,
+          credentials,
+        );
+        const instanceName = (g.name?.toString() ?? args.identifier).replace(
+          /[\/\\]/g,
+          "_",
+        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const handle = await context.writeResource("state", instanceName, {
+          identifier: args.identifier,
+          existed,
+          status: existed ? "deleted" : "not_found",
+          deletedAt: new Date().toISOString(),
+        });
         return { dataHandles: [handle] };
       },
     },

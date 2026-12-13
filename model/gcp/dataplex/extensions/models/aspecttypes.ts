@@ -201,6 +201,13 @@ const GlobalArgsSchema = z.object({
       displayOrder: z.number().int().describe(
         "Optional. Display order for a field. You can use this to reorder where a field is rendered.",
       ).optional(),
+      search: z.object({
+        retrievable: z.boolean().describe(
+          "Optional. Marks a field as retrievable so that its value is returned in SearchEntriesResult.aspect_field_values of semantic search results (SearchEntriesRequest.semantic_search set to true). Can only be set on primitive and enum fields, including the items of arrays and maps. Ignored for aspect types whose data_classification is METADATA_AND_DATA.",
+        ).optional(),
+      }).describe(
+        "Optional. The Search annotation defines how a field is indexed and retrieved in search.",
+      ).optional(),
       stringType: z.string().describe(
         "Optional. You can use String Type annotations to specify special meaning to string fields. The following values are supported: richText: The field must be interpreted as a rich text field. markdown: The field must be interpreted as a markdown field. url: A fully qualified URL link. resource: A service qualified resource reference.",
       ).optional(),
@@ -273,6 +280,9 @@ const StateSchema = z.object({
       description: z.string(),
       displayName: z.string(),
       displayOrder: z.number(),
+      search: z.object({
+        retrievable: z.boolean(),
+      }).partial(),
       stringType: z.string(),
       stringValues: z.array(z.string()),
     }).partial(),
@@ -339,6 +349,13 @@ const InputsSchema = z.object({
         .optional(),
       displayOrder: z.number().int().describe(
         "Optional. Display order for a field. You can use this to reorder where a field is rendered.",
+      ).optional(),
+      search: z.object({
+        retrievable: z.boolean().describe(
+          "Optional. Marks a field as retrievable so that its value is returned in SearchEntriesResult.aspect_field_values of semantic search results (SearchEntriesRequest.semantic_search set to true). Can only be set on primitive and enum fields, including the items of arrays and maps. Ignored for aspect types whose data_classification is METADATA_AND_DATA.",
+        ).optional(),
+      }).describe(
+        "Optional. The Search annotation defines how a field is indexed and retrieved in search.",
       ).optional(),
       stringType: z.string().describe(
         "Optional. You can use String Type annotations to specify special meaning to string fields. The following values are supported: richText: The field must be interpreted as a rich text field. markdown: The field must be interpreted as a markdown field. url: A fully qualified URL link. resource: A service qualified resource reference.",
@@ -422,7 +439,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataplex AspectTypes. Registered at `@swamp/gcp/dataplex/aspecttypes`. */
 export const model = {
   type: "@swamp/gcp/dataplex/aspecttypes",
-  version: "2026.11.13.1",
+  version: "2026.12.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -613,6 +630,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.13.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

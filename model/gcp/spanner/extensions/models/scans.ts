@@ -61,6 +61,9 @@ const LIST_CONFIG = {
       "location": "path",
       "required": true,
     },
+    "returnPartialSuccess": {
+      "location": "query",
+    },
     "view": {
       "location": "query",
     },
@@ -222,7 +225,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Spanner Scans. Registered at `@swamp/gcp/spanner/scans`. */
 export const model = {
   type: "@swamp/gcp/spanner/scans",
-  version: "2026.11.13.1",
+  version: "2026.12.13.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -359,6 +362,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -480,6 +488,9 @@ export const model = {
         ).optional(),
         pageSize: z.number().describe("The maximum number of items to return.")
           .optional(),
+        returnPartialSuccess: z.boolean().describe(
+          "Optional. If true, allow partial responses for requests that span multiple locations. Otherwise, if one of the locations is unavailable, the request fails.",
+        ).optional(),
         view: z.string().describe(
           "Specifies which parts of the Scan should be returned in the response. Note, only the SUMMARY view (the default) is currently supported for ListScans.",
         ).optional(),
@@ -500,6 +511,9 @@ export const model = {
         }
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
+        }
+        if (args["returnPartialSuccess"] !== undefined) {
+          params["returnPartialSuccess"] = String(args["returnPartialSuccess"]);
         }
         if (args["view"] !== undefined) params["view"] = String(args["view"]);
         const { items, nextPageToken } = await listResources(

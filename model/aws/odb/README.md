@@ -14,9 +14,8 @@ methods:
 - **delete** — remove the resource from AWS
 - **sync** — refresh all resource properties from AWS
 
-Use `swamp model type describe @swamp/aws/odb/cloud_autonomous_vm_cluster` to
-see the full list of configurable properties and available methods for this
-model.
+Use `swamp model type describe @swamp/aws/odb/autonomous_database_backup` to see
+the full list of configurable properties and available methods for this model.
 
 ## Authentication
 
@@ -48,17 +47,17 @@ export AWS_SECRET_ACCESS_KEY=wJal...
 ## Usage
 
 ```bash
-# Create a new cloud_autonomous_vm_cluster model
-swamp model create @swamp/aws/odb/cloud_autonomous_vm_cluster my-cloud_autonomous_vm_cluster
+# Create a new autonomous_database_backup model
+swamp model create @swamp/aws/odb/autonomous_database_backup my-autonomous_database_backup
 
 # Edit the model to configure its properties
-swamp model edit my-cloud_autonomous_vm_cluster
+swamp model edit my-autonomous_database_backup
 
 # Create the resource in AWS
-swamp model method run my-cloud_autonomous_vm_cluster create
+swamp model method run my-autonomous_database_backup create
 
 # Sync current state from AWS
-swamp model method run my-cloud_autonomous_vm_cluster sync
+swamp model method run my-autonomous_database_backup sync
 ```
 
 ## License

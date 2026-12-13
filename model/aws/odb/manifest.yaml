@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/odb"
-version: "2026.12.11.1"
+version: "2026.12.13.1"
 license: "AGPL-3.0-or-later"
 description: "AWS ODB infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -10,7 +10,11 @@ labels:
   - odb
   - cloud
   - infrastructure
+releaseNotes: |
+  - Added: autonomous_database, autonomous_database_backup
 models:
+  - autonomous_database.ts
+  - autonomous_database_backup.ts
   - cloud_autonomous_vm_cluster.ts
   - cloud_exadata_infrastructure.ts
   - cloud_vm_cluster.ts
