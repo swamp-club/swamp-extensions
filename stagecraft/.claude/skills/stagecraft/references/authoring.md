@@ -524,6 +524,25 @@ approval each. Work items already waiting at the stage keep the definition they
 pinned (see below): they reach the edited gate through `repin`, where they
 stand, on the person's word.
 
+## A land that was rebased or squashed
+
+A release stage that checks the land against the review must still pass a
+correct rebased or squashed land. The fix goes in the factory definition;
+REFERENCE.md's "A land that was rebased or squashed" gives the evidence schema,
+the gates and the git commands. In short:
+
+- **Compare from the right starting points.** The landed changes start at main's
+  tip just before the land, recorded when it lands. The reviewed changes start
+  at `git merge-base <reviewed> <that tip>`, never at the reviewed commit's own
+  parent, which on a branch of several commits is the branch's own earlier
+  commit.
+- **Compare each path's new mode and blob only.** A squash turns a file that was
+  changed in a later commit into an added file, so the old side differs even
+  when the same content landed.
+- **Ask a person only when the lists differ.** A `human-approval` gate whose
+  `when` is guarded with `"land-check" in evidence`. stagecraft runs no git, so
+  the approval is the check that counts.
+
 ## Change an existing factory
 
 Work items already running are not affected by an edit. Each work item pinned a

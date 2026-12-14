@@ -1562,6 +1562,146 @@ Deno.test("build-and-deploy: one later build carried by two work items, recorded
   }
 });
 
+/** The yaml block of REFERENCE.md's "A land that was rebased or squashed". */
+async function landCheckStage(): Promise<Record<string, unknown>> {
+  const text = await Deno.readTextFile(
+    new URL("../../../REFERENCE.md", import.meta.url),
+  );
+  const section = text.split("\n### A land that was rebased or squashed\n")[1];
+  assert(section !== undefined, "REFERENCE.md has no land-check section");
+  const block = section.split("\n```yaml\n")[1]?.split("\n```\n")[0];
+  assert(block !== undefined, "the land-check section has no yaml block");
+  return parseExample(`definition:\n${block.replace(/^/gm, "  ")}`, null)
+    .definition;
+}
+
+Deno.test("REFERENCE land-check recipe: equal lists release, differing or reordered lists wait on a person, and no record yet is not yet", async () => {
+  const swamp = fakeSwamp();
+  swamp.factory(
+    "lands",
+    {
+      schemaVersion: DEFINITION_SCHEMA_VERSION,
+      description: "REFERENCE.md's land check on a one-stage release.",
+      stages: [
+        {
+          id: "release",
+          initial: true,
+          description: "Land the reviewed commit and record the land check.",
+          work: { mode: "interactive" },
+          ...await landCheckStage(),
+        },
+        { id: "done", terminal: true },
+      ],
+    },
+  );
+  const { methods } = model;
+  const reviewed = "1".repeat(40);
+  const preLand = "2".repeat(40);
+  const landed = "3".repeat(40);
+  const changes = [
+    `a.txt 100644 ${"a".repeat(40)}`,
+    `b.txt 100644 ${"b".repeat(40)}`,
+    `main.txt 000000 ${"0".repeat(40)}`,
+  ];
+
+  const drive = (item: string) => {
+    const ctx = (principal?: string) => swamp.context(item, principal);
+    const expectation = async () => {
+      const view = await describeStatus(ctx(), systemEnv);
+      return {
+        expectedStage: view.expected.expectedStage,
+        expectedCycle: String(view.expected.expectedCycle),
+        expectedEra: view.expected.expectedEra,
+      };
+    };
+    return {
+      ctx,
+      start: async () =>
+        await startWorkItem(
+          ctx(),
+          methods.start.arguments.parse({ factory: "lands" }),
+          systemEnv,
+        ),
+      check: async (landedChanges: string[]) =>
+        await recordProductMethod(
+          ctx(),
+          "evidence",
+          methods.record_evidence.arguments.parse({
+            name: "land-check",
+            payload: JSON.stringify({
+              reviewed,
+              preLand,
+              landed,
+              reviewedChanges: changes,
+              landedChanges,
+            }),
+            ...await expectation(),
+          }),
+          systemEnv,
+        ),
+      go: async () =>
+        await advanceMethod(
+          ctx(),
+          methods.advance.arguments.parse({
+            transition: "released",
+            ...await expectation(),
+          }),
+          systemEnv,
+        ),
+      approve: async () =>
+        await decide(
+          ctx("user:dana"),
+          "approve",
+          methods.approve.arguments.parse({
+            gateId: "land-differs",
+            note: "main also changed b.txt; the landed blob holds both",
+            ...await expectation(),
+          }),
+          systemEnv,
+        ),
+    };
+  };
+  const stageOf = async (item: string) =>
+    (await loadRun(contextStore(drive(item).ctx())))?.stage;
+
+  // The same changes landed: no person is asked.
+  const same = drive("land-same");
+  await same.start();
+  // No land check yet reads as not yet: the approval's guarded when does not
+  // fail to evaluate.
+  const notYet = await assertRejects(() => same.go(), Error, "land-check");
+  assert(!notYet.message.includes("when:"), notYet.message);
+  await same.check([...changes]);
+  await same.go();
+  assertEquals(await stageOf("land-same"), "done");
+
+  // One blob differs, or the same entries come in another order: a person
+  // decides.
+  const differing = [
+    changes[0],
+    `b.txt 100644 ${"c".repeat(40)}`,
+    changes[2],
+  ];
+  for (
+    const [item, landedChanges] of [
+      ["land-differs", differing],
+      ["land-reordered", [changes[1], changes[0], changes[2]]],
+    ] as const
+  ) {
+    const w = drive(item);
+    await w.start();
+    await w.check([...landedChanges]);
+    await assertRejects(
+      () => w.go(),
+      Error,
+      "awaiting approval 'land-differs'",
+    );
+    await w.approve();
+    await w.go();
+    assertEquals(await stageOf(item), "done", item);
+  }
+});
+
 Deno.test("retarget: refused on a finished work item, and needs a reason and new refs", async () => {
   const swamp = await started();
   const refs = '{"linear": "b"}';

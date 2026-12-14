@@ -521,6 +521,8 @@ saved scenarios (`extensions/models/engine/examples_test.ts`):
   against the live API, and released.
 - `build-and-deploy.yaml`: a merged change, packaged and deployed; see
   [A build that carries several merges](#a-build-that-carries-several-merges).
+  To check that a rebased or squashed land carries what was reviewed, see
+  [A land that was rebased or squashed](#a-land-that-was-rebased-or-squashed).
 - `build-swamp-extension.yaml`, below.
 
 `build-swamp-extension.yaml` takes a change to a swamp extension from plan to
@@ -594,6 +596,88 @@ gates that already exist:
   pinned to the old definition reaches the new gate through `repin`, where it
   stands, on a person's word
   ([Moving work items onto an edited definition](#moving-work-items-onto-an-edited-definition)).
+
+### A land that was rebased or squashed
+
+A release stage can check that the commit that landed carries what was
+reviewed, even when the branch was rebased or squashed first. The check
+compares two lists of changes: the reviewed branch's own changes, and the
+changes the land put on main. Each entry is a changed path with its new mode
+and new blob, so equal lists mean the same content landed.
+
+Each list needs the right starting point:
+
+- **The landed side starts at main's tip just before the land (`preLand`).**
+  For a squash or a merge commit, that is the landed commit's first parent. For
+  a rebase that keeps several commits, it is the tip the branch was rebased
+  onto. Record it when the land happens, because it can't be worked out later.
+- **The reviewed side starts where the branch left main:**
+  `git merge-base <reviewed> <preLand>`. Don't use the reviewed commit's own
+  parent. On a branch of several commits, that parent is the branch's own
+  earlier commit, so the list holds only the last commit's changes and never
+  matches a squash of all of them.
+- **Only the new side is compared.** A squash makes a file that an earlier
+  commit added and a later one changed show as added on the landed side and as
+  changed on the reviewed side. Its old mode and blob differ, but what landed is
+  the same.
+
+The stage's work makes each list with git, sorted by path:
+
+```
+git diff --raw --no-renames --no-abbrev <from> <to> |
+  awk -F'\t' '{split($1, a, " "); print $2 " " a[2] " " a[4]}' | LC_ALL=C sort
+```
+
+`<from> <to>` is `<merge-base> <reviewed>` for `reviewedChanges`, and
+`<preLand> <landed>` for `landedChanges`. A deleted path has a zero mode and
+blob on both sides, and `--no-renames` writes a rename as a delete and an add
+on both sides, so both still compare. A fast-forward, where the landed commit
+is the reviewed one, gives two equal lists and needs nothing extra.
+
+The release stage records the lists as evidence, and a person approves only
+when they differ:
+
+```yaml
+evidence:
+  - name: land-check
+    schema:
+      type: object
+      required: [reviewed, preLand, landed, reviewedChanges, landedChanges]
+      properties:
+        reviewed: { type: string, pattern: "^[0-9a-f]{40}$" }
+        preLand: { type: string, pattern: "^[0-9a-f]{40}$" }
+        landed: { type: string, pattern: "^[0-9a-f]{40}$" }
+        reviewedChanges: { type: array, items: { type: string } }
+        landedChanges: { type: array, items: { type: string } }
+transitions:
+  - name: released
+    to: done
+    gates:
+      - type: evidence-recorded
+        config: { name: land-check }
+      - type: human-approval
+        config:
+          id: land-differs
+          when: >-
+            "land-check" in evidence &&
+            evidence["land-check"].payload.reviewedChanges !=
+            evidence["land-check"].payload.landedChanges
+```
+
+- **When the lists differ:** often the land is still right. A typical case is
+  main having changed a file the branch also changed, so the landed blob holds
+  both changes. A person reads the two lists and approves, or sends the work
+  back. The approval, with its note, goes in the journal under the approver's
+  principal.
+- **Who runs git:** the stage's work. stagecraft runs no git (see
+  [A build that carries several merges](#a-build-that-carries-several-merges)),
+  so the lists are the agent's word. When they differ, the person who approves
+  is the check that counts.
+- **Binding to the review:** add a `cel` gate holding `reviewed` to the commit
+  your definition records as reviewed, as the release gates in
+  `build-swamp-extension.yaml` do with `change-summary`'s commit.
+- **Work items already waiting:** as with any edit, a work item pinned to the
+  old definition reaches the new gate through `repin`.
 
 ## Saved scenarios
 
