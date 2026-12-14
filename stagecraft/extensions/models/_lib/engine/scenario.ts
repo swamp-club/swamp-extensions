@@ -95,6 +95,9 @@ export const ScenarioStepSchema = z.strictObject({
   manual: z.boolean().optional(),
   override: z.strictObject({
     stage: NameSchema,
+    /** An exit of `stage` with its own maxCycles: the grant is for that
+     * exit rather than for entering the stage (swamp-club #5093). */
+    transition: NameSchema.optional(),
     note: z.string().min(1).optional(),
   }).optional(),
   /** Seconds on the scenario's clock. */
@@ -422,25 +425,34 @@ export async function runScenario(
         },
       );
     } else if (step.override !== undefined) {
-      const { stage, note: why } = step.override;
+      const { stage, transition, note: why } = step.override;
       const result = await update(store, (run) =>
         grantOverride(
           run,
           definition,
           expectedOf(run),
-          { kind: "cycle", stage, ...(why !== undefined ? { note: why } : {}) },
+          {
+            kind: "cycle",
+            stage,
+            ...(transition !== undefined ? { transition } : {}),
+            ...(why !== undefined ? { note: why } : {}),
+          },
           SCENARIO_PERSON,
           env,
         ));
       await snapshot(
         "override",
-        `override ${stage}`,
+        transition !== undefined
+          ? `override ${stage} exit ${transition}`
+          : `override ${stage}`,
         judge(
           step,
           result.ok
             ? {
               ok: true,
-              message: `a person granted one more entry into '${stage}'`,
+              message: transition !== undefined
+                ? `a person granted one more use of exit '${transition}' of '${stage}'`
+                : `a person granted one more entry into '${stage}'`,
             }
             : result,
         ),

@@ -32,6 +32,7 @@ import {
   cycleLimit,
   dispatchCap,
   type Env,
+  exitCycleLimit,
   type Expected,
   holdBy,
   type PinnedRef,
@@ -309,6 +310,16 @@ export async function repinPreview(
         `is ${entered.limit}` +
         (entered.granted > 0 ? ` plus ${entered.granted} granted` : "") +
         ": entering it again needs a cycle override",
+    );
+  }
+  for (const exit of newStage.transitions ?? []) {
+    const taken = exitCycleLimit(run, run.stage, exit);
+    if (taken === null || taken.allowed) continue;
+    preview.capsReached.push(
+      `exit '${exit.name}' taken ${taken.count} time(s), its maxCycles is ` +
+        `${taken.limit}` +
+        (taken.granted > 0 ? ` plus ${taken.granted} granted` : "") +
+        ": taking it again needs a cycle override for the exit",
     );
   }
   const cap = dispatchCap(run, after);

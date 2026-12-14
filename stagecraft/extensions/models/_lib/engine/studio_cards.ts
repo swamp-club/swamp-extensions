@@ -52,6 +52,10 @@ export type Park =
     kind: "cycle-limit";
     transition: string;
     to: string;
+    /** "exit": the exit's own maxCycles closes it, and count, limit and
+     * granted are the exit's. Absent: the stage it enters is at its limit
+     * (swamp-club #5093). */
+    on?: "exit";
     count: number;
     limit: number;
     granted: number;

@@ -640,6 +640,25 @@ They accumulate: every grant in the era counts, and none resets the count. A
 reset starts a new era, and with it fresh entry counts and no overrides. See
 "Circuit breakers".
 
+A stage's limit counts every way in, so two reviews that send work back to the
+same stage share it: a test review's send-back would spend what a code review
+was allowed (swamp-club #5093). An exit may set `maxCycles` of its own. It
+counts the times the run took that exit in the era, read from the journal's
+`advanced` events, which already record the stage left and the exit taken, so
+an old run reads with the right counts and no new record. Both limits apply:
+the exit's and the entered stage's. A person reopens a closed exit with a
+cycle override naming it (`kind=cycle`, `transition=<exit>`); the override
+record carries `transition`, and such a grant does not count toward entering
+the stage. A repin keeps the counts, since they are read from the journal by
+the stage and the exit's name; an exit renamed in the new definition starts
+its count fresh, and a reset starts every count afresh. A global transition cannot set one, since nothing may close the way
+out. The smaller alternatives the issue offered were weighed: an override on
+a `max-cycles` gate keeps the shared count, and a traversal count in CEL leaves
+the person's override and the readers (status, `next`, parks, studio) to every
+factory to rebuild. An exit's closed limit is a person's step in `next` only
+once the exit's gates pass: until the stage's work asks to take it again,
+nothing waits on it, and drive goes on with the stage's work.
+
 ### The dispatch cap
 
 The cycle limit bounds loops between stages. The dispatch cap bounds a runaway
@@ -708,11 +727,15 @@ of its warnings are about loops:
 
 - **`escape-only`:** a loop whose only way out is a global transition such as
   `abandon`.
-- **`default-cycle-bound`:** a loop in which no stage sets `maxCycles` and no
-  transition has a `max-cycles` gate, so only the default limit of 5 bounds it.
+- **`default-cycle-bound`:** a loop in which no stage sets `maxCycles`, not
+  every way round passes an exit with its own `maxCycles`, and no transition
+  has a `max-cycles` gate, so only the default limit of 5 bounds it.
   `build-swamp-extension.yaml` gets it for both of its loops.
 - **`undescribed-way-back`:** a way back with no `description` saying why it
   goes back.
+- **`stage-limit-below-exit-limits`:** a stage whose own limit (set or the
+  default) is lower than its first entry plus the limits of the exits into it,
+  so the stage's limit stops the work before the exits' limits do.
 - **`needs-cycle-override`:** a transition that only a cycle override opens,
   such as an inverted `max-cycles` above the stage's limit.
 
@@ -805,6 +828,8 @@ the gate evaluator, so no caller can bypass them with a different one:
   once per cycle override granted for it in the era. Global transitions are
   exempt: they are escape hatches (abort, escalate), and a limit on the stage
   one leads to must never close the way out.
+- **Exit limit.** An exit with its own `maxCycles` may be taken that many
+  times in the era plus once per cycle override granted for that exit.
 - **Dispatch cap.** A stage entry may take `maxDispatchesPerCycle` dispatches
   (default 2) plus once per dispatch override for that stage and cycle; past
   that, dispatching is refused as a suspected runaway loop (#916, #899). The
@@ -979,8 +1004,9 @@ Warnings:
   whichever it picks.
 - **`escape-only`:** a stage or loop whose only way to finish is a global
   transition, such as `abandon`.
-- **`default-cycle-bound`:** a loop in which no stage sets `maxCycles` and no
-  transition has a `max-cycles` gate, so only the default limit of 5 bounds it.
+- **`default-cycle-bound`:** a loop in which no stage sets `maxCycles`, not
+  every way round passes an exit with its own `maxCycles`, and no transition
+  has a `max-cycles` gate, so only the default limit of 5 bounds it.
 - **`undescribed-way-back`:** a way back whose `description` is missing or
   blank. A way back is a transition inside a loop (live and not global) to the
   same stage or one earlier in the file; every loop has at least one. An edge to

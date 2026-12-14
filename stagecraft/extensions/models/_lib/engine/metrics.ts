@@ -363,6 +363,9 @@ export function computeMetrics(
         state.metrics.overrides.push({
           kind: event.kind,
           stage: event.for,
+          ...(event.transition !== undefined
+            ? { transition: event.transition }
+            : {}),
           at: event.at,
         });
         return;

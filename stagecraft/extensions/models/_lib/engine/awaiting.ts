@@ -29,8 +29,8 @@ import {
   type TransitionSpec,
 } from "./definition_schema.ts";
 import {
+  closedLimits,
   currentPark,
-  cycleLimitFor,
   dispatchCap,
   type Env,
   lastAwaitingEvent,
@@ -81,8 +81,7 @@ export async function personHeldExits(
   const exits: Array<{ transition: TransitionSpec; checks: GateCheck[] }> = [];
   for (const transition of transitionsFrom(definition, stage)) {
     if (globals.includes(transition)) continue;
-    const limit = cycleLimitFor(run, definition, transition);
-    if (limit !== null && !limit.allowed) continue;
+    if (closedLimits(run, definition, transition).length > 0) continue;
     const checks = await evaluateGates(run, definition, transition, store, env);
     exits.push({ transition, checks });
   }

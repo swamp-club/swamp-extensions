@@ -60,6 +60,8 @@ export interface TransitionView {
   conditionalHumanStop: boolean;
   /** It closes a cycle (see loopPaths). Never a global transition. */
   loop: boolean;
+  /** How many times it may be taken, when it has a limit of its own. */
+  maxCycles?: number;
 }
 
 export interface WorkView {
@@ -102,6 +104,9 @@ export interface StageView {
   initial: boolean;
   terminal: boolean;
   maxCycles: number;
+  /** The exits into the stage with a limit of their own, in document order
+   * (swamp-club #5093); absent when there are none. */
+  exitLimitsIn?: { from: string; exit: string; maxCycles: number }[];
   maxDispatchesPerCycle: number;
   maxInterruptionsPerCycle: number;
   trackerStatus?: string;
@@ -215,6 +220,7 @@ function transitionView(t: TransitionSpec, path: string): TransitionView {
     loop: false,
   };
   if (t.description !== undefined) view.description = t.description;
+  if (t.maxCycles !== undefined) view.maxCycles = t.maxCycles;
   return view;
 }
 
@@ -331,6 +337,14 @@ export function designView(
       }
       view.work = work;
     }
+    const limitsIn = definition.stages.flatMap((from) =>
+      (from.transitions ?? []).flatMap((t) =>
+        t.to === s.id && t.maxCycles !== undefined
+          ? [{ from: from.id, exit: t.name, maxCycles: t.maxCycles }]
+          : []
+      )
+    );
+    if (limitsIn.length > 0) view.exitLimitsIn = limitsIn;
     return view;
   });
   const globalTransitions = (definition.globalTransitions ?? []).map((t, k) =>

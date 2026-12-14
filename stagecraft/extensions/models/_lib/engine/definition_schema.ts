@@ -1018,6 +1018,14 @@ export const TransitionSchema = z.strictObject({
     description: "Wait for a person to say go even when every gate passes.",
     default: false,
   }),
+  maxCycles: doc(z.number().int().positive().optional(), {
+    description: "How many times a work item may take this exit before the " +
+      "next time parks it for a person, such as one review's send-backs. " +
+      "The stage it leads to keeps its own maxCycles, which counts every " +
+      "way in; both apply. Not on a global transition. Absent: only the " +
+      "stage's limit applies.",
+    defaultText: "no limit of its own",
+  }),
   gates: doc(z.array(GateSchema).optional(), {
     description: "Conditions that must all pass before the exit opens. " +
       "Absent: the exit is open as soon as it is tried.",
@@ -1602,6 +1610,13 @@ function checkDocument(doc: Doc, ctx: z.RefinementCtx): void {
         fail(
           [...path, "name"],
           `transition '${t.name}' has the same name as a global transition`,
+        );
+      }
+      if (global && t.maxCycles !== undefined) {
+        fail(
+          [...path, "maxCycles"],
+          `global transition '${t.name}' cannot have maxCycles: an escape ` +
+            "hatch is never closed by a limit",
         );
       }
       if (!stageIds.has(t.to)) {

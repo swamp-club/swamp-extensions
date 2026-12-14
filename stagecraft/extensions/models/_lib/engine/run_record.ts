@@ -269,7 +269,8 @@ export type Approval = z.infer<typeof ApprovalSchema>;
 
 /**
  * A person's grant past a circuit breaker. A cycle override lets a stage be
- * entered once more than its maxCycles; a dispatch override lets the current
+ * entered once more than its maxCycles, or, naming a transition, lets that
+ * exit be taken once more than its own maxCycles; a dispatch override lets the current
  * stage and cycle take one more dispatch than its maxDispatchesPerCycle.
  * Grants accumulate: each one adds one, and none resets a count.
  */
@@ -280,6 +281,10 @@ export const OverrideSchema = z.strictObject({
   stage: z.string().min(1),
   /** For a dispatch override, the cycle it applies to. */
   cycle: z.number().int().positive().optional(),
+  /** For a cycle override on an exit: the exit of `stage` it lets be taken
+   * once more than its maxCycles. Absent: the grant is for entering `stage`
+   * (swamp-club #5093). */
+  transition: z.string().min(1).optional(),
   note: z.string().optional(),
   era: z.string().min(1),
   at: z.string().min(1),

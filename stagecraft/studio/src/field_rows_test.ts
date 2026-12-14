@@ -243,7 +243,12 @@ Deno.test("field rows: exits are cards, so the transitions row has no items", ()
   assertEquals(transitions.value, { kind: "count", text: "1 exit" });
   assertEquals(transitions.items, undefined);
   const rows = transitionRows({ name: "go", to: "t" }, "s");
-  assertEquals(rows.map((r) => r.label), ["to", "description", "manual"]);
+  assertEquals(rows.map((r) => r.label), [
+    "to",
+    "description",
+    "manual",
+    "maxCycles",
+  ]);
   assertEquals(rows[2].value, {
     kind: "default",
     text: "false",

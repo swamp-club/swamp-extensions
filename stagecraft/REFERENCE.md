@@ -166,8 +166,9 @@ stages, work, artifacts, evidence, transitions and gates. Three things change:
   context from an earlier pass: a product injected from the stage's own loop;
   and an inject declared `optional` that some path produces),
   including products a let value, `cel` gate or approval's `when` reads without
-  testing for them with `has()`, transitions only a cycle override opens, and a
-  literal call target swamp would not create today. Each finding gives its path,
+  testing for them with `has()`, transitions only a cycle override opens, a
+  stage whose own cycle limit runs out before the limits of the exits into it,
+  and a literal call target swamp would not create today. Each finding gives its path,
   the stage it is judged from, and a trace of stages from the initial stage. See
   [DESIGN.md](DESIGN.md), "Graph validation".
 - **A factory definition names the kind of tracker it is written for**,
@@ -327,6 +328,7 @@ An entry of a stage's `transitions`, or of the definition's `globalTransitions`.
 | `to` | yes |  | The stage the exit leads to. |
 | `description` | no |  | When and why to take the exit, for the definition's authors. Shown in the studio. |
 | `manual` | no | `false` | Wait for a person to say go even when every gate passes. |
+| `maxCycles` | no | no limit of its own | How many times a work item may take this exit before the next time parks it for a person, such as one review's send-backs. The stage it leads to keeps its own maxCycles, which counts every way in; both apply. Not on a global transition. Absent: only the stage's limit applies. |
 | `gates` | no |  | Conditions that must all pass before the exit opens. Absent: the exit is open as soon as it is tried. |
 
 ### Gates
@@ -463,6 +465,13 @@ cycle of it. The controls:
   finding); manual ways back need a person.
 - **The cycle limit** (`maxCycles`, default 5) and cycle overrides, which
   accumulate until a reset.
+- **Exit limits** (`maxCycles` on a transition), which count only that way
+  back, so two reviews sending work to the same stage each have their own
+  number of send-backs. Both the exit's limit and the entered stage's apply. A
+  person reopens a closed exit with a cycle override naming it
+  (`grant_override` with `kind=cycle` and `transition=<exit>`). Counts are by
+  the stage and the exit's name in this era: a repin keeps them, an exit
+  renamed by a repin starts fresh, and a reset starts them all afresh.
 - **The dispatch cap** (`maxDispatchesPerCycle`, default 2) and dispatch
   overrides, against a runaway loop within one pass. A dispatch refused at the
   cap parks the work item until a person grants an override; the park is
@@ -476,7 +485,8 @@ cycle of it. The controls:
   maxInterruptionsPerCycle` dispatches before a
   person is asked.
 - **Routing on the loop count** with a `max-cycles` gate, such as escalating
-  after a number of passes.
+  after a number of passes. The gate only routes: it counts entries into a
+  stage, and no override changes what it reads.
 - **Escape hatches.** Global transitions are exempt from cycle limits, and a
   reset starts a new era.
 - **Design-time checks** in `validate`'s graph analysis, and **measurement** of
@@ -1035,7 +1045,8 @@ It lists the work items the studio's Board marks **waiting on a person** or
   its own.
 - **parked**: at the dispatch cap, or at the interruption cap, until a person
   grants a dispatch override; or at an exit whose gates all pass but whose
-  target stage is at its cycle limit, until a person grants a cycle override.
+  target stage is at its cycle limit, or whose own `maxCycles` is used up,
+  until a person grants a cycle override for the stage or the exit.
 
 Finished work items are left out. A work item a person holds
 ([Holding a work item](#holding-a-work-item)) is left out too, and counted in
@@ -1329,7 +1340,8 @@ the page shows them as the agent saves.
   person holds, as the run's `awaiting` events record them, and for how long),
   **parked** at
   the dispatch cap or by a cycle limit (an exit whose gates all pass but whose
-  target stage is at its limit, so only a cycle override lets it through), and
+  target stage is at its limit, or whose own limit is used up, so only a cycle
+  override lets it through), and
   **stale pin** (pinned to another definition than the file's current one).
   A work item a person holds is hidden until **Show held** is ticked, and the
   count says how many are held; its card then reads **HELD by** the person, for
@@ -2013,6 +2025,7 @@ One era: from the start or a reset until the next.
 | `overrides` | list of object | Overrides granted in the era, in order. |
 | `overrides[].kind` | one of `cycle`, `dispatch` | The override's kind. |
 | `overrides[].stage` | text | The stage it was granted for. |
+| `overrides[].transition` | text, optional | For a cycle override on an exit with its own maxCycles: the exit of the stage. Absent: the grant is for entering the stage. |
 | `overrides[].at` | time (ISO 8601 text) | When it was granted. |
 | `summary` | [a summary](#a-summary) | Counts and times over an era, or over the whole work item. |
 
@@ -2071,7 +2084,7 @@ Counts and times over an era, or over the whole work item.
 | `dispatches.retries` | whole number | Dispatches after the first in a stage entry, not counting interrupted ones. |
 | `dispatchOutcomes` | [dispatch outcomes](#dispatch-outcomes) | How dispatches ended. |
 | `overrides` | object | Overrides granted. |
-| `overrides.cycle` | whole number | Cycle overrides granted. |
+| `overrides.cycle` | whole number | Cycle overrides granted, for entering a stage or for an exit's own limit. |
 | `overrides.dispatch` | whole number | Dispatch overrides granted. |
 | `usage` | [a usage block](#a-usage-block) | Token usage over a set of dispatches. Stagecraft records tokens only, never prices. |
 

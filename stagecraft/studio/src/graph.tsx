@@ -485,8 +485,14 @@ function TileView(props: {
     : `Stage ${tile.id}, ${meta.label}${s!.initial ? ", entry" : ""}${
       s!.terminal ? ", terminal" : ""
     }, ${s!.transitions.length} exits${
-      props.isChanged ? ", changed since you last looked" : ""
-    }${
+      s!.exitLimitsIn !== undefined
+        ? `, entered at most ${s!.maxCycles} times (${
+          s!.exitLimitsIn.map((l) =>
+            `${l.from} exit ${l.exit} at most ${l.maxCycles}`
+          ).join(", ")
+        })`
+        : ""
+    }${props.isChanged ? ", changed since you last looked" : ""}${
       props.findings
         ? `, ${props.findings.e} errors, ${props.findings.w} warnings`
         : ""
@@ -529,7 +535,19 @@ function TileView(props: {
       aria-label={label}
       onClick={pick(target)}
     >
-      <title>{isAny ? "Any stage" : tile.id}</title>
+      <title>
+        {isAny
+          ? "Any stage"
+          : `${tile.id}${
+            s!.exitLimitsIn !== undefined
+              ? `\nentered at most ${s!.maxCycles} times${
+                s!.exitLimitsIn.map((l) =>
+                  `\n· ${l.from} exit ${l.exit}: at most ${l.maxCycles}`
+                ).join("")
+              }`
+              : ""
+          }`}
+      </title>
       <rect className="frame" x={x} y={y} width={w} height={h} />
       {
         /* The stripe keeps inside the frame's corners, which the stylesheet
@@ -632,8 +650,10 @@ function TileView(props: {
               tr.conditionalHumanStop
                 ? ", a person decides when a condition holds"
                 : ""
-            }${tr.manual ? ", manual" : ""}${
-              tr.loop ? ", loops back" : ""
+            }${tr.manual ? ", manual" : ""}${tr.loop ? ", loops back" : ""}${
+              tr.maxCycles !== undefined
+                ? `, taken at most ${tr.maxCycles} times`
+                : ""
             }, ${tr.gates.length} gate${tr.gates.length === 1 ? "" : "s"}${
               live !== undefined ? `, ${EXIT_LABELS[live.state]}` : ""
             }${
@@ -671,6 +691,10 @@ function TileView(props: {
               >
                 <title>
                   {`${tr.name} → ${tr.to}${
+                    tr.maxCycles !== undefined
+                      ? `\ntaken at most ${tr.maxCycles} times`
+                      : ""
+                  }${
                     live !== undefined
                       ? `\n${EXIT_LABELS[live.state]}${
                         live.failures.map((f) => `\n· ${f}`).join("")
@@ -687,7 +711,14 @@ function TileView(props: {
                 />
                 <text className="e-lead" x={x + 14} y={ry + 16}>{lead}</text>
                 <text className="e-name" x={x + 28} y={ry + 16}>
-                  {short(tr.name, nameRoom)}
+                  {tr.maxCycles !== undefined
+                    ? `${
+                      short(
+                        tr.name,
+                        nameRoom - 2 - String(tr.maxCycles).length,
+                      )
+                    } ⟳${tr.maxCycles}`
+                    : short(tr.name, nameRoom)}
                 </text>
                 {taken > 0 && (
                   <text className="e-taken" x={x + w + 8} y={ry + 16}>

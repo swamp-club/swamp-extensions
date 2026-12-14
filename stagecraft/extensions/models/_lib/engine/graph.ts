@@ -39,8 +39,8 @@ import { hasPlaceholders, renderTarget } from "./template.ts";
 //   and max-cycles gates are ignored, since a person can always grant a cycle
 //   override. What a gate can see depends only on which stages were entered,
 //   so every structural finding comes from this pass.
-// - The count pass explores (stage, entries per stage) under each stage's
-//   cycle limit with no overrides. It only finds transitions that can be taken
+// - The count pass explores (stage, entries per stage, times taken per exit
+//   with its own maxCycles) under every cycle limit with no overrides. It only finds transitions that can be taken
 //   after an override and never without one.
 //
 // human-approval and cel gates are unknowns, so they are assumed passable. A
@@ -57,6 +57,7 @@ export type FindingCode =
   | "ambiguous-exit"
   | "escape-only"
   | "default-cycle-bound"
+  | "stage-limit-below-exit-limits"
   | "undescribed-way-back"
   | "product-missing-on-path"
   | "needs-cycle-override"
@@ -594,6 +595,14 @@ function exploreCounts(
 ): CountResult {
   const order = [...g.stages.keys()];
   const index = new Map(order.map((s, i) => [s, i]));
+  // Exits with their own maxCycles are counted after the stages: more times
+  // taken never opens an exit, so pruning still holds (swamp-club #5093).
+  const exitIndex = new Map<number, number>();
+  for (const edge of g.edges) {
+    if (edge.transition.maxCycles !== undefined && !edge.global) {
+      exitIndex.set(edge.id, order.length + exitIndex.size);
+    }
+  }
   const exact = new Set<number>();
   for (const edge of g.edges) {
     for (const gate of edge.transition.gates ?? []) {
@@ -632,14 +641,17 @@ function exploreCounts(
     reached.add(stage);
     queue.push({ stage, counts });
   };
-  const start = order.map((s) => (s === g.initial ? 1 : 0));
+  const start = [
+    ...order.map((s) => (s === g.initial ? 1 : 0)),
+    ...[...exitIndex.keys()].map(() => 0),
+  ];
   visit(g.initial, start);
   for (let i = 0; i < queue.length; i++) {
     const { stage, counts } = queue[i];
     const entered = new Set(order.filter((_, k) => counts[k] > 0));
     for (const edge of g.outgoing.get(stage) ?? []) {
       if (edgeBlockers(g, edge, entered).length > 0) continue;
-      const refusal = countRefusal(g, edge, counts, index);
+      const refusal = countRefusal(g, edge, counts, index, exitIndex);
       if (refusal !== null) {
         const total = counts.reduce((a, b) => a + b, 0);
         const key = `${stage}|${counts.join(",")}`;
@@ -655,6 +667,8 @@ function exploreCounts(
       enabled.add(edge.id);
       const next = [...counts];
       next[index.get(edge.to) as number]++;
+      const taken = exitIndex.get(edge.id);
+      if (taken !== undefined) next[taken]++;
       visit(edge.to, next);
     }
   }
@@ -668,7 +682,8 @@ function exploreCounts(
 }
 
 /**
- * Why the counts refuse an edge: a max-cycles gate or the target's limit.
+ * Why the counts refuse an edge: a max-cycles gate, the exit's own limit or
+ * the target's limit.
  *
  * Pruning in exploreCounts relies on this being monotone: fewer entries into a
  * stage never refuse an edge that more entries allow, except for stages an
@@ -680,6 +695,7 @@ function countRefusal(
   edge: Edge,
   counts: number[],
   index: Map<string, number>,
+  exitIndex: Map<number, number>,
 ): string | null {
   for (const gate of edge.transition.gates ?? []) {
     if (gate.type !== "max-cycles") continue;
@@ -695,6 +711,13 @@ function countRefusal(
   // Global transitions are escape hatches the cycle limit never closes
   // (run_ops.ts cycleLimitFor).
   if (edge.global) return null;
+  const taken = exitIndex.get(edge.id);
+  if (
+    taken !== undefined &&
+    counts[taken] + 1 > (edge.transition.maxCycles as number)
+  ) {
+    return `the exit is always at its own cycle limit (${edge.transition.maxCycles}) by the time it could be taken again`;
+  }
   const target = g.stages.get(edge.to) as StageSpec;
   if (counts[index.get(edge.to) as number] + 1 > maxCyclesFor(target)) {
     return `stage '${edge.to}' is always at its cycle limit (${
@@ -1027,18 +1050,36 @@ export function analyzeDefinition(
         { stage: first, trace: reachedTrace(first) },
       );
     }
+    // Exits with their own maxCycles bound every loop through them: the
+    // loop is bounded when none is left once they are taken out.
+    const unlimited = loopEdges.filter((e) =>
+      e.transition.maxCycles === undefined
+    );
+    const loopsWithoutLimitedExits = components(
+      sorted,
+      (s) => unlimited.filter((e) => e.from === s).map((e) => e.to),
+    ).filter((c) =>
+      unlimited.some((e) => c.includes(e.from) && c.includes(e.to))
+    );
+    // The stages of what is left unbounded, named in the warning.
+    const unbounded = loopsWithoutLimitedExits.flat().sort((x, y) =>
+      (g.stageIndex.get(x) as number) - (g.stageIndex.get(y) as number)
+    );
     const bounded = sorted.some((s) =>
       g.stages.get(s)?.maxCycles !== undefined
     ) ||
       loopEdges.some((e) =>
         (e.transition.gates ?? []).some((gate) => gate.type === "max-cycles")
-      );
+      ) ||
+      loopsWithoutLimitedExits.length === 0;
     if (!bounded) {
+      // With no limited exit in the loop this is every stage of it.
+      const loopNames = unbounded.map((s) => `'${s}'`).join(", ");
       report(
         warnings,
         "default-cycle-bound",
         stagePath(first),
-        `the loop through ${names} is bounded only by the default cycle limit; set maxCycles on one of its stages or gate it with max-cycles`,
+        `the loop through ${loopNames} is bounded only by the default cycle limit; set maxCycles on one of its stages or exits, or gate it with max-cycles`,
         { stage: first, trace: reachedTrace(first) },
       );
     }
@@ -1205,6 +1246,42 @@ export function analyzeDefinition(
         { stage: id, trace: trace(lacking) },
       );
     }
+  }
+
+  // A stage whose own limit stops the work before the exits into it have
+  // used their limits: each exit's maxCycles, plus the first entry when it
+  // comes another way (the initial stage, or an exit with no limit of its
+  // own). Entered only through limited exits, the first entry is already one
+  // use of one of them.
+  for (const [id, stage] of g.stages) {
+    const into = g.edges.filter((e) => e.to === id && !e.global);
+    const limited = into.filter((e) => e.transition.maxCycles !== undefined);
+    if (limited.length === 0) continue;
+    const firstEntry = id === g.initial || limited.length < into.length;
+    const allowed = (firstEntry ? 1 : 0) + limited.reduce(
+      (sum, e) => sum + (e.transition.maxCycles as number),
+      0,
+    );
+    const limit = maxCyclesFor(stage);
+    if (allowed <= limit) continue;
+    report(
+      warnings,
+      "stage-limit-below-exit-limits",
+      stage.maxCycles !== undefined
+        ? [...stagePath(id), "maxCycles"]
+        : stagePath(id),
+      `stage '${id}' may be entered ${limit} time(s)${
+        stage.maxCycles === undefined ? " (the default)" : ""
+      }, but ${
+        firstEntry ? "the first entry and " : ""
+      }the exits into it allow ${allowed} (${
+        limited.map((e) =>
+          `'${e.from}' exit '${e.transition.name}' ${e.transition.maxCycles}`
+        ).join(", ")
+      }): the stage's limit stops the work first; set its maxCycles to ` +
+        `${allowed}, or lower an exit's`,
+      { stage: id },
+    );
   }
 
   // Transitions that only a cycle override opens.

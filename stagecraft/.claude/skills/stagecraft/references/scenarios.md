@@ -55,16 +55,17 @@ steps:
 item's ticket references, which some let values read) are optional. The work
 item starts at the initial stage. Each step is one engine call, one verb:
 
-| Step                                          | What it does                                                |
-| --------------------------------------------- | ----------------------------------------------------------- |
-| `record: { artifact: <name> }` with `payload` | Record an artifact, as `record_artifact` does.              |
-| `record: { evidence: <name> }` with `payload` | Record evidence, as `record_evidence` does.                 |
-| `approve: <gate id>` / `decline: <gate id>`   | A person's decision on a human-approval gate.               |
-| `move: <transition>`                          | Take a transition, as `advance` does.                       |
-| `move: <transition>` with `manual: true`      | A person's go for a manual transition (`confirm=true`).     |
-| `override: { stage: <stage>, note: <text> }`  | A person grants one more entry into a stage past its limit. |
-| `wait: <seconds>`                             | Time passes, for cooldowns and waits.                       |
-| `expect: { stage: <stage> }`, as its own step | The work item must be at that stage.                        |
+| Step                                                             | What it does                                                                  |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `record: { artifact: <name> }` with `payload`                    | Record an artifact, as `record_artifact` does.                                |
+| `record: { evidence: <name> }` with `payload`                    | Record evidence, as `record_evidence` does.                                   |
+| `approve: <gate id>` / `decline: <gate id>`                      | A person's decision on a human-approval gate.                                 |
+| `move: <transition>`                                             | Take a transition, as `advance` does.                                         |
+| `move: <transition>` with `manual: true`                         | A person's go for a manual transition (`confirm=true`).                       |
+| `override: { stage: <stage>, note: <text> }`                     | A person grants one more entry into a stage past its limit.                   |
+| `override: { stage: <stage>, transition: <exit>, note: <text> }` | A person grants one more use of a stage's exit past the exit's own maxCycles. |
+| `wait: <seconds>`                                                | Time passes, for cooldowns and waits.                                         |
+| `expect: { stage: <stage> }`, as its own step                    | The work item must be at that stage.                                          |
 
 Any step but a `wait` can carry `expect: { refused: "<text>" }`: the step must
 be refused, and the refusal must contain the text. Quote a distinctive part of

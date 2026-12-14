@@ -153,7 +153,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.11.1",
+  version: "2026.12.14.1",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -267,6 +267,13 @@ export const model = {
         "data, the record status's and stage's next: line is rendered " +
         "from, and dispatch's optional exclusive (no change to existing " +
         "arguments)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.14.1",
+      description: "grant_override takes an optional transition, for a " +
+        "cycle override on an exit with its own maxCycles (#5093); no " +
+        "change to existing arguments",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -629,12 +636,15 @@ export const model = {
     },
     grant_override: {
       description:
-        "Grant one more entry into a stage (cycle) or one more dispatch in this " +
-        "stage and cycle (dispatch); a dispatch override lifts both the " +
-        "dispatch cap and the interruption cap by one",
+        "Grant one more entry into a stage (cycle with stage), one more use " +
+        "of an exit with its own maxCycles (cycle with transition, an exit " +
+        "of the current stage unless stage names another), or one more " +
+        "dispatch in this stage and cycle (dispatch); a dispatch override " +
+        "lifts both the dispatch cap and the interruption cap by one",
       arguments: z.object({
         kind: z.enum(["cycle", "dispatch"]),
         stage: z.string().min(1).optional(),
+        transition: z.string().min(1).optional(),
         note: z.string().optional(),
         ...ExpectedInputs,
         ...ActorInputs,
@@ -644,6 +654,7 @@ export const model = {
         args: {
           kind: "cycle" | "dispatch";
           stage?: string;
+          transition?: string;
           note?: string;
           expectedStage: string;
           expectedCycle: number;

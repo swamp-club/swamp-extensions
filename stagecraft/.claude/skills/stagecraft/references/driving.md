@@ -952,6 +952,12 @@ When a person must decide:
      entered N time(s) ... a person must grant a cycle override for '<to>'`).
      It can be opened: name the `grant_override` with `kind=cycle` and
      `stage=<to>` it needs, then the exit;
+   - each exit whose only failure is its own limit
+     (`exit '<exit>' has been
+     taken N time(s) in this era, its limit is M ... a person must grant a
+     cycle override for exit '<exit>'`).
+     Name the `grant_override` with `kind=cycle` and `transition=<exit>`, then
+     the exit. When both limits close it, it needs both grants;
    - `abandon`, and any other global exit. A limit never closes these.
 
    At a stop where nothing is near a limit, the ways back and `abandon` may
@@ -1058,7 +1064,9 @@ Read the `waiting` record under `dataArtifacts`. Each item has its `key`,
   person's decision;
 - `parked`: a `dispatch-cap` park (with `interruptions` when the interruption
   cap refused) needs a dispatch override; a `cycle-limit` park names the exit
-  whose target stage is at its limit, and needs a cycle override.
+  and needs a cycle override: with `on: "stage"` its target stage is at its
+  limit (grant with `stage=<to>`), with `on: "exit"` the exit's own `maxCycles`
+  is used up (grant with `transition=<exit>`).
 
 An approval whose other gates still fail, one in a cooldown, one declined and
 waiting on rework, and a conditional approval whose `when` is false are not
@@ -1385,14 +1393,21 @@ swamp behavior run @swamp/stagecraft/work-item grant_override <key> --literal-in
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 swamp behavior run @swamp/stagecraft/work-item grant_override <key> --literal-inputs \
+  --input kind=cycle --input transition=<exit> --input note="<their words>" \
+  --input onBehalfOf=<person> \
+  --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
+swamp behavior run @swamp/stagecraft/work-item grant_override <key> --literal-inputs \
   --input kind=dispatch --input note="<their words>" \
   --input onBehalfOf=<person> \
   --input expectedStage=<stage> --input expectedCycle=<cycle> --input expectedEra=<era>
 ```
 
 A cycle override names the stage that is being re-entered, which is the target
-of the exit, not the current stage. Each grant adds exactly one entry or
-dispatch, and grants add up.
+of the exit, not the current stage; or, with `transition`, an exit of the
+current stage that has its own `maxCycles` (`next` says
+`a cycle override for
+exit '<exit>'`). Each grant adds exactly one entry, one
+use of the exit or one dispatch, and grants add up until a reset.
 
 ### Ways back, so nothing wedges
 

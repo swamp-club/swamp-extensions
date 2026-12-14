@@ -1474,9 +1474,92 @@ export function cycleLimit(
   const limit = maxCyclesFor(stage);
   const granted =
     run.overrides.filter((o) =>
-      o.era === run.era && o.kind === "cycle" && o.stage === stageId
+      o.era === run.era && o.kind === "cycle" && o.stage === stageId &&
+      o.transition === undefined
     ).length;
   return { count, limit, granted, allowed: count + 1 <= limit + granted };
+}
+
+/**
+ * Whether the run may take a stage's exit once more: the exit's maxCycles plus
+ * every cycle override granted for that exit in this era. The count is the
+ * exit's `advanced` events in this era, which record the stage left and the
+ * exit taken (swamp-club #5093). Null when the exit has no maxCycles.
+ */
+export function exitCycleLimit(
+  run: RunRecord,
+  stageId: string,
+  transition: TransitionSpec,
+): Limit | null {
+  if (transition.maxCycles === undefined) return null;
+  const count =
+    run.journal.filter((e) =>
+      e.type === "advanced" && e.era === run.era && e.stage === stageId &&
+      e.transition === transition.name
+    ).length;
+  const granted =
+    run.overrides.filter((o) =>
+      o.era === run.era && o.kind === "cycle" && o.stage === stageId &&
+      o.transition === transition.name
+    ).length;
+  const limit = transition.maxCycles;
+  return { count, limit, granted, allowed: count + 1 <= limit + granted };
+}
+
+/** The limits a transition out of the run's current stage is subject to. */
+export interface ExitLimits {
+  /** The cycle limit of the stage it enters; null for a global transition. */
+  stage: Limit | null;
+  /** The exit's own maxCycles; null when it has none. */
+  exit: Limit | null;
+}
+
+/**
+ * Both limits on taking a transition from the run's current stage: the stage
+ * it enters (cycleLimitFor) and the exit's own (exitCycleLimit). Advance
+ * needs both open.
+ */
+export function exitLimits(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  transition: TransitionSpec,
+): ExitLimits {
+  // A global transition never has maxCycles (the schema refuses it).
+  return {
+    stage: cycleLimitFor(run, definition, transition),
+    exit: exitCycleLimit(run, run.stage, transition),
+  };
+}
+
+/** The closed limits on a transition from the run's current stage: the
+ * exit's own first, then the stage it enters. Empty when it may be taken. */
+export function closedLimits(
+  run: RunRecord,
+  definition: FactoryDefinition,
+  transition: TransitionSpec,
+): Array<{ on: "exit" | "stage"; limit: Limit }> {
+  const { stage, exit } = exitLimits(run, definition, transition);
+  return [
+    ...(exit !== null && !exit.allowed
+      ? [{ on: "exit" as const, limit: exit }]
+      : []),
+    ...(stage !== null && !stage.allowed
+      ? [{ on: "stage" as const, limit: stage }]
+      : []),
+  ];
+}
+
+/** Why taking an exit is refused by its own limit, for the refusal and the
+ * status view. */
+export function exitCycleLimitMessage(
+  transition: string,
+  limit: Limit,
+): string {
+  return `exit '${transition}' has been taken ` +
+    `${limit.count} time(s) in this era, its limit is ${limit.limit}` +
+    (limit.granted > 0 ? ` plus ${limit.granted} granted` : "") +
+    `; a person must grant a cycle override for exit '${transition}' to ` +
+    "take it again";
 }
 
 /**
@@ -1661,7 +1744,9 @@ export function parkAtDispatchCap(
 }
 
 export type OverrideInput =
-  | { kind: "cycle"; stage: string; note?: string }
+  /** A cycle override for entering `stage`, or, with `transition`, for that
+   * exit of `stage` (the current stage when `stage` is absent). */
+  | { kind: "cycle"; stage?: string; transition?: string; note?: string }
   | { kind: "dispatch"; note?: string };
 
 /**
@@ -1682,9 +1767,37 @@ export function grantOverride(
   if (inactive !== null) return refuse(inactive);
   const stale = checkExpected(run, expected);
   if (stale !== null) return refuse(stale);
-  const stage = input.kind === "cycle" ? input.stage : run.stage;
-  if (findStage(definition, stage) === undefined) {
+  if (
+    input.kind === "cycle" && input.stage === undefined &&
+    input.transition === undefined
+  ) {
+    return refuse(
+      "a cycle override names the stage to enter, or an exit with " +
+        "transition: --input stage=<id> or --input transition=<exit>",
+    );
+  }
+  const stage = input.kind === "cycle" ? input.stage ?? run.stage : run.stage;
+  const spec = findStage(definition, stage);
+  if (spec === undefined) {
     return refuse(`no stage '${stage}' to grant a ${input.kind} override for`);
+  }
+  const transition = input.kind === "cycle" ? input.transition : undefined;
+  if (transition !== undefined) {
+    const exit = (spec.transitions ?? []).find((t) => t.name === transition);
+    if (exit === undefined) {
+      return refuse(
+        `stage '${stage}' has no exit '${transition}' to grant a cycle ` +
+          `override for (there is: ${
+            (spec.transitions ?? []).map((t) => t.name).join(", ") || "none"
+          })`,
+      );
+    }
+    if (exit.maxCycles === undefined) {
+      return refuse(
+        `exit '${transition}' of stage '${stage}' has no maxCycles of its ` +
+          `own; grant a cycle override for stage '${exit.to}' instead`,
+      );
+    }
   }
   const id = run.overrides.length + 1;
   const override = {
@@ -1692,6 +1805,7 @@ export function grantOverride(
     kind: input.kind,
     stage,
     ...(input.kind === "dispatch" ? { cycle: currentCycle(run) } : {}),
+    ...(transition !== undefined ? { transition } : {}),
     ...(input.note !== undefined ? { note: input.note } : {}),
     era: run.era,
     at: env.now(),
@@ -1710,6 +1824,7 @@ export function grantOverride(
           overrideId: id,
           kind: input.kind,
           for: stage,
+          ...(transition !== undefined ? { transition } : {}),
         }),
       ],
     },
@@ -1856,10 +1971,16 @@ export async function advance(
       `transition '${transition.name}' is manual: a person must confirm it`,
     );
   }
-  const limit = cycleLimitFor(run, definition, transition);
-  if (limit !== null && !limit.allowed) {
-    return refuse(cycleLimitMessage(transition.to, limit));
-  }
+  const limits = exitLimits(run, definition, transition);
+  const closed = [
+    ...(limits.exit !== null && !limits.exit.allowed
+      ? [exitCycleLimitMessage(transition.name, limits.exit)]
+      : []),
+    ...(limits.stage !== null && !limits.stage.allowed
+      ? [cycleLimitMessage(transition.to, limits.stage)]
+      : []),
+  ];
+  if (closed.length > 0) return refuse(closed.join("; and "));
   const verdict = await gates(run, transition);
   if (!verdict.pass) {
     return refuse(

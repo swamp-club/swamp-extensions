@@ -21,9 +21,9 @@ import {
 import { digestOf } from "./canonical.ts";
 import { evaluateGates } from "./gates.ts";
 import {
+  closedLimits,
   currentHold,
   currentPark,
-  cycleLimitFor,
   dispatchCap,
   type Env,
   holdBy,
@@ -550,9 +550,8 @@ export function needsGateReads(
   const stage = findStage(definition, run.stage);
   if (stage === undefined) return false;
   return transitionsFrom(definition, stage).some((transition) => {
-    const limit = cycleLimitFor(run, definition, transition);
-    return limit !== null && !limit.allowed &&
-      (transition.gates ?? []).length > 0;
+    const closed = closedLimits(run, definition, transition);
+    return closed.length > 0 && (transition.gates ?? []).length > 0;
   });
 }
 
@@ -589,18 +588,21 @@ export async function parksOf(
   const stage = findStage(definition, run.stage);
   if (stage === undefined || store === null) return parks;
   for (const transition of transitionsFrom(definition, stage)) {
-    const limit = cycleLimitFor(run, definition, transition);
-    if (limit === null || limit.allowed) continue;
+    const closed = closedLimits(run, definition, transition);
+    if (closed.length === 0) continue;
     const checks = await evaluateGates(run, definition, transition, store, env);
     if (!checks.every((c) => c.pass)) continue;
-    parks.push({
-      kind: "cycle-limit",
-      transition: transition.name,
-      to: transition.to,
-      count: limit.count,
-      limit: limit.limit,
-      granted: limit.granted,
-    });
+    for (const { on, limit } of closed) {
+      parks.push({
+        kind: "cycle-limit",
+        transition: transition.name,
+        to: transition.to,
+        ...(on === "exit" ? { on } : {}),
+        count: limit.count,
+        limit: limit.limit,
+        granted: limit.granted,
+      });
+    }
   }
   return parks;
 }

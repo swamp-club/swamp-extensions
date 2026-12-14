@@ -18,6 +18,7 @@ import {
   cycleLimitLine,
   failureLine,
   type GateNeed,
+  limitsClosedOf,
   type TransitionReadiness,
 } from "./gates.ts";
 import { type FactoryDefinition, findStage } from "./definition_schema.ts";
@@ -70,8 +71,13 @@ const DecisionSchema = z.discriminatedUnion("kind", [
   }),
   z.object({ kind: z.literal("approval"), name: z.string() }),
   z.object({ kind: z.literal("evidence"), name: z.string() }),
-  /** The stage whose cycle limit closes a ready exit. */
-  z.object({ kind: z.literal("cycle-override"), name: z.string() }),
+  /** The stage whose cycle limit closes a ready exit; with transition, that
+   * exit of the stage `name` is closed by its own maxCycles. */
+  z.object({
+    kind: z.literal("cycle-override"),
+    name: z.string(),
+    transition: z.string().optional(),
+  }),
   /** The dispatch cap is reached: its name is the cap a park is at,
    * interruptions or dispatches. */
   z.object({ kind: z.literal("dispatch-override"), name: z.string() }),
@@ -149,6 +155,10 @@ export interface NextView {
     needs: GateNeed[];
     escape: boolean;
     cycleLimited: boolean;
+    /** Which limits close it: the exit's own, the stage's it enters. */
+    limitedBy?: { exit: boolean; stage: boolean };
+    /** Every gate of the exit passes: only its limits keep it closed. */
+    gatesPass?: boolean;
     approvals: string[];
     onlyApprovals: boolean;
   }[];
@@ -347,10 +357,20 @@ export function nextOf(
   const byPerson = needs.filter((n) =>
     n.kind === "evidence" && view.personRecords.includes(n.name)
   );
+  // A stage limit is named by the stage to enter; an exit's own limit by
+  // the current stage and the exit (swamp-club #5093).
+  const limited = view.exits.filter((e) =>
+    !e.ready && !e.escape && e.cycleLimited
+  );
+  // An exit's override is a person's step only once its gates pass: until
+  // the stage's work asks to take it again, nothing is waiting on it.
+  const exitOverrides = limited.flatMap((e) =>
+    e.limitedBy?.exit === true && e.gatesPass === true ? [e.name] : []
+  );
   const cycleOverrides = [
     ...new Set(
-      view.exits.flatMap((e) =>
-        !e.ready && !e.escape && e.cycleLimited ? [e.to] : []
+      limited.flatMap((e) =>
+        e.limitedBy?.exit === true && !e.limitedBy.stage ? [] : [e.to]
       ),
     ),
   ];
@@ -360,6 +380,11 @@ export function nextOf(
     ...approvals.map((id): Decision => ({ kind: "approval", name: id })),
     ...byPerson.map((n): Decision => ({ kind: "evidence", name: n.name })),
     ...others.map(exitDecision),
+    ...exitOverrides.map((transition): Decision => ({
+      kind: "cycle-override",
+      name: view.stage,
+      transition,
+    })),
     ...cycleOverrides.map((to): Decision => ({
       kind: "cycle-override",
       name: to,
@@ -415,7 +440,11 @@ export function nextText(next: NextStep, dispatchOpen: boolean): string {
       break;
   }
   const cycleOverrides = next.person.filter((d) => d.kind === "cycle-override")
-    .map((d) => `'${d.name}'`);
+    .map((d) =>
+      d.kind === "cycle-override" && d.transition !== undefined
+        ? `exit '${d.transition}'`
+        : `'${d.name}'`
+    );
   const person = next.person.flatMap((d): string[] => {
     switch (d.kind) {
       case "exit":
@@ -467,6 +496,8 @@ function failuresSplit(t: TransitionReadiness | undefined): {
   reasons: string[];
   escape: boolean;
   cycleLimited: boolean;
+  limitedBy: { exit: boolean; stage: boolean };
+  gatesPass: boolean;
   approvals: string[];
   onlyApprovals: boolean;
 } {
@@ -476,6 +507,8 @@ function failuresSplit(t: TransitionReadiness | undefined): {
       reasons: [],
       escape: false,
       cycleLimited: false,
+      limitedBy: { exit: false, stage: false },
+      gatesPass: true,
       approvals: [],
       onlyApprovals: false,
     };
@@ -504,6 +537,8 @@ function failuresSplit(t: TransitionReadiness | undefined): {
     // waits on every stage, so it is not what the stage needs.
     escape: t.global,
     cycleLimited: limitLine !== undefined,
+    limitedBy: limitsClosedOf(t),
+    gatesPass: failing.length === 0,
   };
 }
 

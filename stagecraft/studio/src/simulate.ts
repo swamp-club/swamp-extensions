@@ -176,6 +176,7 @@ export type ExitState = "ready" | "person" | "blocked";
 export function exitState(r: TransitionReadiness): ExitState {
   if (r.ready) return r.manual ? "person" : "ready";
   if (r.cycleLimit !== null && !r.cycleLimit.allowed) return "blocked";
+  if (r.exitLimit !== undefined && !r.exitLimit.allowed) return "blocked";
   const failing = r.gates.filter((g) => !g.pass);
   const human = failing.length > 0 &&
     failing.every((g) =>
@@ -312,6 +313,21 @@ export function actionsAt(
         step: { decline: g.gateId },
       });
     }
+  }
+  for (const r of frame.readiness) {
+    if (r.exitLimit === undefined || r.exitLimit.allowed) continue;
+    actions.push({
+      key: `override-exit:${r.name}`,
+      group: "override",
+      label: `override the cycle limit of exit ${r.name}`,
+      step: {
+        override: {
+          stage: frame.run.stage,
+          transition: r.name,
+          note: OVERRIDE_NOTE,
+        },
+      },
+    });
   }
   const limited = new Set<string>();
   for (const r of frame.readiness) {

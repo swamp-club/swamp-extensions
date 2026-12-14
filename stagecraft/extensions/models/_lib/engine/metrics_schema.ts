@@ -273,7 +273,10 @@ export const SummarySchema = z.strictObject({
   }).describe("Dispatches."),
   dispatchOutcomes: DispatchOutcomesSchema,
   overrides: z.strictObject({
-    cycle: count("Cycle overrides granted."),
+    cycle: count(
+      "Cycle overrides granted, for entering a stage or for an exit's own " +
+        "limit.",
+    ),
     dispatch: count("Dispatch overrides granted."),
   }).describe("Overrides granted."),
   usage: UsageSchema,
@@ -313,6 +316,10 @@ export const EraMetricsSchema = z.strictObject({
     z.strictObject({
       kind: z.enum(["cycle", "dispatch"]).describe("The override's kind."),
       stage: z.string().describe("The stage it was granted for."),
+      transition: z.string().optional().describe(
+        "For a cycle override on an exit with its own maxCycles: the exit " +
+          "of the stage. Absent: the grant is for entering the stage.",
+      ),
       at: time("When it was granted."),
     }).describe("One override granted."),
   ).describe("Overrides granted in the era, in order."),

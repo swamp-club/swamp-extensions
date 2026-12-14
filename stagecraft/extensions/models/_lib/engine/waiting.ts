@@ -62,6 +62,7 @@ const ParkSchema = z.discriminatedUnion("kind", [
     kind: z.literal("cycle-limit"),
     transition: z.string(),
     to: z.string(),
+    on: z.literal("exit").optional(),
     count: z.number(),
     limit: z.number(),
     granted: z.number(),
@@ -113,6 +114,12 @@ export function waitedFor(from: string, to: string): string {
 }
 
 function parkLine(park: Park): string {
+  if (park.kind === "cycle-limit" && park.on === "exit") {
+    return `parked: exit ${park.transition} -> ${park.to} is closed by the ` +
+      `exit's own cycle limit (taken ${park.count} of ${
+        park.limit + park.granted
+      }); a cycle override for the exit lets it through`;
+  }
   if (park.kind === "cycle-limit") {
     return `parked: exit ${park.transition} -> ${park.to} is closed by its ` +
       `cycle limit (${park.count} of ${park.limit + park.granted}); a cycle ` +

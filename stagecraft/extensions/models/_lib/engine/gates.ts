@@ -30,9 +30,10 @@ import {
 import { actorLabel } from "./journal.ts";
 import { validateField } from "./payload_schema.ts";
 import {
-  cycleLimitFor,
   cycleLimitMessage,
   type Env,
+  exitCycleLimitMessage,
+  exitLimits,
   type GateEvaluator,
   type Limit,
 } from "./run_ops.ts";
@@ -136,11 +137,30 @@ export function failureLine(check: GateCheck): string {
 
 /** The line a transition's closed cycle limit prints. */
 export function cycleLimitLine(
-  t: Pick<TransitionReadiness, "to" | "cycleLimit">,
+  t: Pick<TransitionReadiness, "name" | "to" | "cycleLimit" | "exitLimit">,
 ): string | undefined {
-  return t.cycleLimit !== null && !t.cycleLimit.allowed
-    ? `cycle limit: ${cycleLimitMessage(t.to, t.cycleLimit)}`
+  const closed = [
+    ...(t.exitLimit !== undefined && !t.exitLimit.allowed
+      ? [exitCycleLimitMessage(t.name, t.exitLimit)]
+      : []),
+    ...(t.cycleLimit !== null && !t.cycleLimit.allowed
+      ? [cycleLimitMessage(t.to, t.cycleLimit)]
+      : []),
+  ];
+  return closed.length > 0
+    ? `cycle limit: ${closed.join("; and ")}`
     : undefined;
+}
+
+/** Which of an exit's limits are closed: the exit's own, the stage's it
+ * enters. */
+export function limitsClosedOf(
+  t: Pick<TransitionReadiness, "cycleLimit" | "exitLimit">,
+): { exit: boolean; stage: boolean } {
+  return {
+    exit: t.exitLimit !== undefined && !t.exitLimit.allowed,
+    stage: t.cycleLimit !== null && !t.cycleLimit.allowed,
+  };
 }
 
 export interface TransitionReadiness {
@@ -155,6 +175,8 @@ export interface TransitionReadiness {
   /** The target stage's cycle limit; null for a global escape transition,
    * which the limit never closes. */
   cycleLimit: Limit | null;
+  /** The exit's own maxCycles (swamp-club #5093); absent when it has none. */
+  exitLimit?: Limit;
   /** Every gate passes and the cycle limit allows entry. A manual
    * transition still needs confirmation. */
   ready: boolean;
@@ -178,9 +200,15 @@ export async function evaluateTransitions(
   const out: TransitionReadiness[] = [];
   for (const transition of transitionsFrom(definition, stage)) {
     const gates = await evaluateGates(run, definition, transition, store, env);
-    const limit = cycleLimitFor(run, definition, transition);
+    const limits = exitLimits(run, definition, transition);
+    const limit = limits.stage;
     const failures = failuresOf(gates);
-    const limitLine = cycleLimitLine({ to: transition.to, cycleLimit: limit });
+    const limitLine = cycleLimitLine({
+      name: transition.name,
+      to: transition.to,
+      cycleLimit: limit,
+      ...(limits.exit !== null ? { exitLimit: limits.exit } : {}),
+    });
     if (limitLine !== undefined) failures.push(limitLine);
     out.push({
       name: transition.name,
@@ -192,6 +220,7 @@ export async function evaluateTransitions(
       ),
       gates,
       cycleLimit: limit,
+      ...(limits.exit !== null ? { exitLimit: limits.exit } : {}),
       ready: failures.length === 0,
       failures,
     });

@@ -1831,6 +1831,8 @@ function loggedStatus(view: StatusView) {
         reasons: _r,
         escape,
         cycleLimited: _c,
+        limitedBy: _l,
+        gatesPass: _g,
         approvals: _a,
         onlyApprovals: _o,
         ...exit
@@ -2770,6 +2772,7 @@ export async function grantOverrideMethod(
   args: {
     kind: "cycle" | "dispatch";
     stage?: string;
+    transition?: string;
     note?: string;
     expectedStage: string;
     expectedCycle: number;
@@ -2779,14 +2782,29 @@ export async function grantOverrideMethod(
   },
   env: Env,
 ): Promise<MethodOutput> {
-  if (args.kind === "cycle" && args.stage === undefined) {
+  if (
+    args.kind === "cycle" && args.stage === undefined &&
+    args.transition === undefined
+  ) {
     throw new Error(
-      "a cycle override names the stage it is for: --input stage=<id>",
+      "a cycle override names the stage it is for (--input stage=<id>), or " +
+        "an exit of the current stage (--input transition=<exit>)",
+    );
+  }
+  if (args.kind === "dispatch" && args.transition !== undefined) {
+    throw new Error(
+      "transition names an exit for a cycle override; a dispatch override " +
+        "takes none",
     );
   }
   const { store, handles, pinned } = await open(ctx, env);
   const input = args.kind === "cycle"
-    ? { kind: "cycle" as const, stage: args.stage as string, note: args.note }
+    ? {
+      kind: "cycle" as const,
+      ...(args.stage !== undefined ? { stage: args.stage } : {}),
+      ...(args.transition !== undefined ? { transition: args.transition } : {}),
+      note: args.note,
+    }
     : { kind: "dispatch" as const, note: args.note };
   const granted = unwrap(
     await update(store, (run) =>

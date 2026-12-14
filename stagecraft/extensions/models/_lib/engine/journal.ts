@@ -253,6 +253,8 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
     overrideId: z.number().int().positive(),
     kind: z.enum(["cycle", "dispatch"]),
     for: z.string().min(1),
+    /** The exit of `for` a cycle override is for, when it names one. */
+    transition: z.string().min(1).optional(),
   }),
   z.strictObject({
     ...EVENT_BASE,

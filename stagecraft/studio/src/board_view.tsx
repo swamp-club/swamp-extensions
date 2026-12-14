@@ -85,6 +85,8 @@ function parkText(p: Park): string {
     (p.granted > 0 ? ` + ${p.granted} granted` : "");
   return p.kind === "dispatch-cap"
     ? `PARKED: dispatch cap, ${over}`
+    : p.on === "exit"
+    ? `PARKED: cycle limit on exit ${p.transition} (${over}), to ${p.to}`
     : `PARKED: cycle limit on ${p.to} (${over}), exit ${p.transition}`;
 }
 

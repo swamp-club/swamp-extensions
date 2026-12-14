@@ -355,9 +355,13 @@ fields" tables; the studio's Inspect panel shows the same descriptions.
 1. **Every loop has a reason and a bound.** A way back is either gated on data
    (a `findings-open` gate on a blocking finding, a failed check) or `manual`,
    so a person chooses it. Give each one a `description` saying why it goes
-   back. Bound it with `maxCycles` on one of the loop's stages, or route on the
-   count with a `max-cycles` gate. `validate` warns about a loop left on the
-   default limit, and about a way back with no `description`.
+   back. Bound it with `maxCycles` on one of the loop's stages, with `maxCycles`
+   on the way back itself, or route on the count with a `max-cycles` gate. A
+   stage's `maxCycles` counts every way in; an exit's counts only that exit, so
+   two reviews that both send work back to `implement` each get their own number
+   of send-backs. `validate` warns about a loop left on the default limit, about
+   a stage whose own limit runs out before its exits' limits do, and about a way
+   back with no `description`.
 2. **Review prompts carry a severity rubric and a sense of proportion.** A
    reviewer told only to "not soften" findings rates every concern as high, and
    with an automatic `rework`, each costs a full round. The prompt must say what
@@ -467,19 +471,20 @@ third stage). Schema and reference errors name the field that is wrong. The
 graph analysis names stages and transitions. What each graph finding means, and
 the usual fix:
 
-| Finding                 | The message says                                         | In plain words                                                        | Usual fix                                                                                             |
-| ----------------------- | -------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| unreachable-stage       | "can never be entered from initial stage"                | No path leads to this stage.                                          | Add a transition to it, or remove it.                                                                 |
-| dead-end                | "no transition that can pass leads ... to a terminal"    | Work that reaches this stage can never finish.                        | Add a way on, or a gate that can pass.                                                                |
-| gate-never-passes       | "can never pass from stage"                              | A transition waits for something that never happens on the way there. | Record the product in an earlier stage, or change the gate.                                           |
-| ambiguous-exit          | "can both pass with no person choosing"                  | Two ways out can open at once, and nothing picks one.                 | Make one `manual`, give it a `human-approval` gate, or make gates exclude.                            |
-| escape-only             | "only through a global transition"                       | The loop's only way out is `abandon`.                                 | Add a real way forward out of the loop.                                                               |
-| default-cycle-bound     | "bounded only by the default cycle limit"                | The loop may run five times before anything stops it.                 | Set `maxCycles` on one of its stages, or gate it with `max-cycles`.                                   |
-| undescribed-way-back    | "goes back with no description"                          | A transition back to this or an earlier stage does not say why.       | Give it a `description` saying why it goes back.                                                      |
-| product-missing-on-path | "which this path to it does not produce" / "no path ..." | A stage injects, gates on or reads in CEL a product a route lacks.    | Record it on every route, gate where it exists, guard CEL with `has()`, or mark an inject `optional`. |
-| needs-cycle-override    | the transition, then why the cycle limits close it       | A transition opens only if a person grants an override.               | Raise `maxCycles`, or accept it: it is the loop limit working.                                        |
-| exploration-truncated   | "stopped at ... states"                                  | The graph was too big to check fully, so some checks were skipped.    | Simplify the loops, or accept the warning.                                                            |
-| target-name             | "a name swamp would not create today"                    | A call names a model or workflow in a form swamp no longer creates.   | Fix the name, or keep it if it is an older model that still exists.                                   |
+| Finding                       | The message says                                         | In plain words                                                        | Usual fix                                                                                             |
+| ----------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| unreachable-stage             | "can never be entered from initial stage"                | No path leads to this stage.                                          | Add a transition to it, or remove it.                                                                 |
+| dead-end                      | "no transition that can pass leads ... to a terminal"    | Work that reaches this stage can never finish.                        | Add a way on, or a gate that can pass.                                                                |
+| gate-never-passes             | "can never pass from stage"                              | A transition waits for something that never happens on the way there. | Record the product in an earlier stage, or change the gate.                                           |
+| ambiguous-exit                | "can both pass with no person choosing"                  | Two ways out can open at once, and nothing picks one.                 | Make one `manual`, give it a `human-approval` gate, or make gates exclude.                            |
+| escape-only                   | "only through a global transition"                       | The loop's only way out is `abandon`.                                 | Add a real way forward out of the loop.                                                               |
+| default-cycle-bound           | "bounded only by the default cycle limit"                | The loop may run five times before anything stops it.                 | Set `maxCycles` on one of its stages or on its way back, or gate it with `max-cycles`.                |
+| stage-limit-below-exit-limits | "the stage's limit stops the work first"                 | A stage's entries run out before the exits into it use their limits.  | Raise the stage's `maxCycles` to the number given, or lower an exit's.                                |
+| undescribed-way-back          | "goes back with no description"                          | A transition back to this or an earlier stage does not say why.       | Give it a `description` saying why it goes back.                                                      |
+| product-missing-on-path       | "which this path to it does not produce" / "no path ..." | A stage injects, gates on or reads in CEL a product a route lacks.    | Record it on every route, gate where it exists, guard CEL with `has()`, or mark an inject `optional`. |
+| needs-cycle-override          | the transition, then why the cycle limits close it       | A transition opens only if a person grants an override.               | Raise `maxCycles` (the stage's or the exit's), or accept it: it is the loop limit working.            |
+| exploration-truncated         | "stopped at ... states"                                  | The graph was too big to check fully, so some checks were skipped.    | Simplify the loops, or accept the warning.                                                            |
+| target-name                   | "a name swamp would not create today"                    | A call names a model or workflow in a form swamp no longer creates.   | Fix the name, or keep it if it is an older model that still exists.                                   |
 
 The first three are errors and fail `validate`. The rest are warnings: fix them
 unless the person agrees to keep one, since each is a real way a work item can
