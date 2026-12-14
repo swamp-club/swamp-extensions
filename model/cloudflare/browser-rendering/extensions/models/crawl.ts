@@ -233,6 +233,7 @@ const ResourceSchema = z.object({
   id: z.string(),
   records: z.array(z.object({
     html: z.string().optional(),
+    id: z.number().optional(),
     json: z.union([
       z.record(z.string(), z.unknown()),
       z.array(z.union([
@@ -418,7 +419,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Crawl. Registered at `@swamp/cloudflare/browser-rendering/crawl`. */
 export const model = {
   type: "@swamp/cloudflare/browser-rendering/crawl",
-  version: "2026.12.10.1",
+  version: "2026.12.14.1",
   upgrades: [
     {
       toVersion: "2026.08.15.1",
@@ -483,6 +484,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

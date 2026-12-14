@@ -186,7 +186,7 @@ const GlobalArgsSchema = z.object({
     "Optional. Minimum TLS version that the firewall should use when negotiating connections with both clients and servers. If this is not set, then the default value is to allow the broadest set of clients and servers (TLS 1.0 or higher). Setting this to more restrictive values may improve security, but may also prevent the firewall from connecting to some clients or servers. Note that Secure Web Proxy does not yet honor this field.",
   ).optional(),
   name: z.string().describe(
-    "Required. Name of the resource. Name is of the form projects/{project}/locations/{location}/tlsInspectionPolicies/{tls_inspection_policy} tls_inspection_policy should match the pattern:(^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$).",
+    "Required. Name of the resource. Name is of the form projects/{project}/locations/{location}/tlsInspectionPolicies/{tls_inspection_policy} tls_inspection_policy should match the pattern: `(^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$)`.",
   ).optional(),
   tlsFeatureProfile: z.enum([
     "PROFILE_UNSPECIFIED",
@@ -260,7 +260,7 @@ const InputsSchema = z.object({
     "Optional. Minimum TLS version that the firewall should use when negotiating connections with both clients and servers. If this is not set, then the default value is to allow the broadest set of clients and servers (TLS 1.0 or higher). Setting this to more restrictive values may improve security, but may also prevent the firewall from connecting to some clients or servers. Note that Secure Web Proxy does not yet honor this field.",
   ).optional(),
   name: z.string().describe(
-    "Required. Name of the resource. Name is of the form projects/{project}/locations/{location}/tlsInspectionPolicies/{tls_inspection_policy} tls_inspection_policy should match the pattern:(^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$).",
+    "Required. Name of the resource. Name is of the form projects/{project}/locations/{location}/tlsInspectionPolicies/{tls_inspection_policy} tls_inspection_policy should match the pattern: `(^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$)`.",
   ).optional(),
   tlsFeatureProfile: z.enum([
     "PROFILE_UNSPECIFIED",
@@ -308,7 +308,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Security TlsInspectionPolicies. Registered at `@swamp/gcp/networksecurity/tlsinspectionpolicies`. */
 export const model = {
   type: "@swamp/gcp/networksecurity/tlsinspectionpolicies",
-  version: "2026.11.13.1",
+  version: "2026.12.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -452,6 +452,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

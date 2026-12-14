@@ -207,6 +207,9 @@ const GlobalArgsSchema = z.object({
       "Optional. Immutable. Indicates whether jumbo frames are enabled. The default value is `false`.",
     ).optional(),
   }).describe("Optional. Settings for the endpoint.").optional(),
+  kmsKey: z.string().describe(
+    "Optional. Immutable. The resource name of the KMS key used for CMEK encryption. If no key is specified, Google-managed encryption keys are used. The key must be in the same region as the endpoint. Format: `projects/{project}/locations/{location}/keyRings/{key_ring}/cryptoKeys/{key}`.",
+  ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Labels as key-value pairs.",
   ).optional(),
@@ -296,6 +299,7 @@ const StateSchema = z.object({
     httpPartialResponseBlocked: z.boolean(),
     jumboFramesEnabled: z.boolean(),
   }).partial().optional(),
+  kmsKey: z.string().optional(),
   labels: z.record(z.string(), z.unknown()).optional(),
   name: z.string(),
   reconciling: z.boolean().optional(),
@@ -360,6 +364,9 @@ const InputsSchema = z.object({
       "Optional. Immutable. Indicates whether jumbo frames are enabled. The default value is `false`.",
     ).optional(),
   }).describe("Optional. Settings for the endpoint.").optional(),
+  kmsKey: z.string().describe(
+    "Optional. Immutable. The resource name of the KMS key used for CMEK encryption. If no key is specified, Google-managed encryption keys are used. The key must be in the same region as the endpoint. Format: `projects/{project}/locations/{location}/keyRings/{key_ring}/cryptoKeys/{key}`.",
+  ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Labels as key-value pairs.",
   ).optional(),
@@ -459,7 +466,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Security FirewallEndpoints. Registered at `@swamp/gcp/networksecurity/firewallendpoints`. */
 export const model = {
   type: "@swamp/gcp/networksecurity/firewallendpoints",
-  version: "2026.11.13.1",
+  version: "2026.12.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -631,6 +638,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.14.1",
+      description: "Added: kmsKey",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -668,6 +680,7 @@ export const model = {
         if (g["endpointSettings"] !== undefined) {
           body["endpointSettings"] = g["endpointSettings"];
         }
+        if (g["kmsKey"] !== undefined) body["kmsKey"] = g["kmsKey"];
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
         if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["wildfireSettings"] !== undefined) {

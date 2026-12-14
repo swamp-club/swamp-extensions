@@ -132,6 +132,9 @@ const LIST_CONFIG = {
       "location": "path",
       "required": true,
     },
+    "returnPartialSuccess": {
+      "location": "query",
+    },
   },
 } as const;
 
@@ -333,7 +336,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Network Security AuthorizationPolicies. Registered at `@swamp/gcp/networksecurity/authorizationpolicies`. */
 export const model = {
   type: "@swamp/gcp/networksecurity/authorizationpolicies",
-  version: "2026.11.13.1",
+  version: "2026.12.14.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -513,6 +516,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.14.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -809,6 +817,9 @@ export const model = {
         pageSize: z.number().describe(
           "Maximum number of AuthorizationPolicies to return per call.",
         ).optional(),
+        returnPartialSuccess: z.boolean().describe(
+          'Optional. Setting this field to `true` will opt the request into returning the resources that are reachable, and into including the names of those that were unreachable in the [ListAuthorizationPoliciesResponse.unreachable] field. This can only be `true` when reading across collections e.g. when `parent` is set to `"projects/example/locations/-"`.',
+        ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
@@ -825,6 +836,9 @@ export const model = {
         }`;
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
+        }
+        if (args["returnPartialSuccess"] !== undefined) {
+          params["returnPartialSuccess"] = String(args["returnPartialSuccess"]);
         }
         const { items, nextPageToken } = await listResources(
           baseUrl,
