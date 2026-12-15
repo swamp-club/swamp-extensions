@@ -29,6 +29,12 @@ import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { RecordedFailure } from "./_lib/checks.ts";
+import {
+  changeCounts,
+  type ListedPackage,
+  PackageChangesSchema,
+  upgradeChanges,
+} from "./_lib/package_changes.ts";
 
 const GlobalArgsSchema = z.object({
   packages: z.array(
@@ -75,22 +81,7 @@ const InstalledPackageSchema = z.object({
   version: z.string().describe("Installed version"),
 });
 
-const PackageChangesSchema = z.object({
-  upgraded: z.array(z.object({
-    name: z.string().describe("Package name"),
-    from: z.string().describe("Version before the upgrade"),
-    to: z.string().describe("Version after the upgrade"),
-  })).describe("Packages whose version changed"),
-  installed: z.array(InstalledPackageSchema).describe(
-    "Packages the upgrade installed, such as new dependencies",
-  ),
-  removed: z.array(InstalledPackageSchema).describe(
-    "Packages the upgrade removed, such as replaced or conflicting ones",
-  ),
-});
-
 type InstalledPackage = z.infer<typeof InstalledPackageSchema>;
-type PackageChanges = z.infer<typeof PackageChangesSchema>;
 
 const StateSchema = z.object({
   status: z.enum(["compliant", "non_compliant", "applied", "failed"]).describe(
@@ -177,42 +168,11 @@ function parseInstalled(stdout: string): InstalledPackage[] {
     });
 }
 
-/**
- * Compares two `pacman -Q` snapshots. A package in both with a different
- * version was upgraded, one only after was installed, and one only before
- * was removed. Each list is sorted by name.
- */
-export function diffInstalled(
-  before: InstalledPackage[],
-  after: InstalledPackage[],
-): PackageChanges {
-  const was = new Map(before.map((p) => [p.name, p.version]));
-  const now = new Map(after.map((p) => [p.name, p.version]));
-  const byName = (a: { name: string }, b: { name: string }) =>
-    a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-  const upgraded: PackageChanges["upgraded"] = [];
-  const installed: InstalledPackage[] = [];
-  const removed: InstalledPackage[] = [];
-  for (const [name, version] of now) {
-    const old = was.get(name);
-    if (old === undefined) installed.push({ name, version });
-    else if (old !== version) upgraded.push({ name, from: old, to: version });
-  }
-  for (const [name, version] of was) {
-    if (!now.has(name)) removed.push({ name, version });
-  }
-  return {
-    upgraded: upgraded.sort(byName),
-    installed: installed.sort(byName),
-    removed: removed.sort(byName),
-  };
-}
-
 /** Every installed package, or null when `pacman -Q` fails. */
 async function snapshot(
   client: SshConn,
   g: GlobalArgs,
-): Promise<InstalledPackage[] | null> {
+): Promise<ListedPackage[] | null> {
   const r = await execSudo(client, "pacman -Q", sudoOpts(g));
   return r.exitCode === 0 ? parseInstalled(r.stdout) : null;
 }
@@ -225,7 +185,7 @@ async function snapshot(
  */
 export const model = {
   type: "@swamp/cfgmgmt/pacman",
-  version: "2026.12.15.1",
+  version: "2026.12.15.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -288,6 +248,12 @@ export const model = {
       toVersion: "2026.12.15.1",
       description:
         "upgrade records the packages it changed in the new optional packageChanges field; attributes are unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.2",
+      description:
+        "packageChanges entries gain an optional kind field (Homebrew only); pacman never sets it and attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -569,15 +535,13 @@ export const model = {
           );
           const failed = r.exitCode !== 0;
           const after = await snapshot(client, g);
-          const packageChanges = before && after
-            ? diffInstalled(before, after)
-            : null;
-          if (packageChanges === null) {
-            context.logger.warn(
-              "Could not list pacman packages on {host} {when} the upgrade, so the packages it changed are not recorded",
-              { host: g.nodeHost, when: before ? "after" : "before" },
-            );
-          }
+          const packageChanges = upgradeChanges(
+            before,
+            after,
+            context.logger,
+            "pacman",
+            g.nodeHost,
+          );
           const handle = await context.writeResource("state", g.nodeHost, {
             status: failed ? "failed" : "applied",
             packages: null,
@@ -597,12 +561,7 @@ export const model = {
           }
           context.logger.info(
             "Upgraded all pacman packages on {host}: {upgraded} upgraded, {installed} installed, {removed} removed",
-            {
-              host: g.nodeHost,
-              upgraded: packageChanges?.upgraded.length ?? "unknown",
-              installed: packageChanges?.installed.length ?? "unknown",
-              removed: packageChanges?.removed.length ?? "unknown",
-            },
+            { host: g.nodeHost, ...changeCounts(packageChanges) },
           );
           return { dataHandles: [handle] };
         } catch (err) {

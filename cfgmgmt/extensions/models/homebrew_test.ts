@@ -180,3 +180,148 @@ Deno.test("homebrew: a package name the package manager could read as an option 
     );
   }
 });
+
+Deno.test("homebrew upgrade: on macOS records formulae and casks", async () => {
+  await withFakeSsh([
+    { match: "uname -s", stdout: "Darwin\n" },
+    {
+      match: "brew list --formula --versions",
+      stdout: "jq 1.7\ndocker 27.0\n",
+      once: true,
+    },
+    {
+      match: "brew list --formula --versions",
+      stdout: "jq 1.7.1\ndocker 27.0\n",
+    },
+    {
+      match: "brew list --cask --versions",
+      stdout: "docker 4.30\n",
+      once: true,
+    },
+    {
+      match: "brew list --cask --versions",
+      stdout: "docker 4.31\nfirefox 128.0\n",
+    },
+    { match: "brew upgrade", stdout: "==> Upgrading jq\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes.length, 1);
+    const data = ctx.writes[0].data;
+    assertEquals(data.status, "applied");
+    assertEquals(data.changes, ["system upgraded"]);
+    assertEquals(data.packageChanges, {
+      upgraded: [
+        { name: "docker", from: "4.30", to: "4.31", kind: "cask" },
+        { name: "jq", from: "1.7", to: "1.7.1", kind: "formula" },
+      ],
+      installed: [{ name: "firefox", version: "128.0", kind: "cask" }],
+      removed: [],
+    });
+    const cmds = (await fake.commands()).filter((c) =>
+      c.includes("brew") || c.includes("uname")
+    );
+    assertEquals(
+      cmds.map((c) => c.match(/uname -s|brew [a-z]+( --[a-z]+)?/)?.[0]),
+      [
+        "uname -s",
+        "brew list --formula",
+        "brew list --cask",
+        "brew upgrade",
+        "brew list --formula",
+        "brew list --cask",
+      ],
+    );
+  });
+});
+
+Deno.test("homebrew upgrade: on Linux records formulae and never lists casks", async () => {
+  await withFakeSsh([
+    { match: "uname -s", stdout: "Linux\n" },
+    { match: "brew list --cask", exitCode: 1 },
+    { match: "brew list --formula --versions", stdout: "jq 1.7\n", once: true },
+    { match: "brew list --formula --versions", stdout: "jq 1.7.1\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [{ name: "jq", from: "1.7", to: "1.7.1", kind: "formula" }],
+      installed: [],
+      removed: [],
+    });
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("--cask")),
+      false,
+    );
+  });
+});
+
+Deno.test("homebrew upgrade: kept kegs read as a new version installed", async () => {
+  await withFakeSsh([
+    { match: "uname -s", stdout: "Linux\n" },
+    { match: "brew list --formula --versions", stdout: "jq 1.7\n", once: true },
+    { match: "brew list --formula --versions", stdout: "jq 1.7 1.7.1\n" },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [],
+      installed: [{ name: "jq", version: "1.7.1", kind: "formula" }],
+      removed: [],
+    });
+  });
+});
+
+Deno.test("homebrew upgrade: an upgrade that changes nothing records empty lists", async () => {
+  await withFakeSsh([
+    { match: "uname -s", stdout: "Darwin\n" },
+    { match: "brew list --formula --versions", stdout: "jq 1.7\n" },
+    { match: "brew list --cask --versions", stdout: "" },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [],
+      installed: [],
+      removed: [],
+    });
+  });
+});
+
+Deno.test("homebrew upgrade: a failed cask listing on macOS records null and the upgrade still runs", async () => {
+  await withFakeSsh([
+    { match: "uname -s", stdout: "Darwin\n" },
+    { match: "brew list --formula --versions", stdout: "jq 1.7\n" },
+    { match: "brew list --cask --versions", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.packageChanges, null);
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("brew upgrade")),
+      true,
+    );
+  });
+});
+
+Deno.test("homebrew upgrade: a failed upgrade records what it changed before failing", async () => {
+  await withFakeSsh([
+    { match: "uname -s", stdout: "Linux\n" },
+    { match: "brew list --formula --versions", stdout: "jq 1.7\n", once: true },
+    { match: "brew list --formula --versions", stdout: "jq 1.7.1\n" },
+    { match: "brew upgrade", stdout: "Error: wget failed\n", exitCode: 1 },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await assertRejects(
+      () => model.methods.upgrade.execute({}, ctx),
+      Error,
+      "brew upgrade failed with exit code 1",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(
+      (ctx.writes[0].data.packageChanges as { upgraded: unknown[] }).upgraded,
+      [{ name: "jq", from: "1.7", to: "1.7.1", kind: "formula" }],
+    );
+  });
+});

@@ -222,3 +222,112 @@ Deno.test("dnf: a package name the package manager could read as an option is re
     );
   }
 });
+
+const DNF_BEFORE = [
+  "kernel-core.x86_64 6.1.0-1.el9",
+  "kernel-core.x86_64 6.2.0-1.el9",
+  "openssl.x86_64 1:3.0.7-1.el9",
+  "glibc.i686 2.34-1.el9",
+  "glibc.x86_64 2.34-1.el9",
+  "gpg-pubkey.(none) 5a6340b3-6229229e",
+].join("\n") + "\n";
+const DNF_AFTER = [
+  "kernel-core.x86_64 6.2.0-1.el9",
+  "kernel-core.x86_64 6.3.0-1.el9",
+  "openssl.x86_64 1:3.0.7-2.el9",
+  "glibc.i686 2.34-1.el9",
+  "glibc.x86_64 2.34-2.el9",
+  "gpg-pubkey.(none) 5a6340b3-6229229e",
+].join("\n") + "\n";
+
+Deno.test("dnf upgrade: records the packages it changed, by architecture, with epochs and kept kernels", async () => {
+  await withFakeSsh([
+    { match: "rpm -qa", stdout: DNF_BEFORE, once: true },
+    { match: "rpm -qa", stdout: DNF_AFTER },
+    { match: "dnf upgrade", stdout: "Complete!\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes.length, 1);
+    const data = ctx.writes[0].data;
+    assertEquals(data.status, "applied");
+    assertEquals(data.changes, ["system upgraded"]);
+    assertEquals(data.packageChanges, {
+      upgraded: [
+        { name: "glibc.x86_64", from: "2.34-1.el9", to: "2.34-2.el9" },
+        { name: "openssl.x86_64", from: "1:3.0.7-1.el9", to: "1:3.0.7-2.el9" },
+      ],
+      installed: [{ name: "kernel-core.x86_64", version: "6.3.0-1.el9" }],
+      removed: [{ name: "kernel-core.x86_64", version: "6.1.0-1.el9" }],
+    });
+    const cmds = (await fake.commands()).filter((c) =>
+      c.includes("rpm -qa") || c.includes("dnf upgrade")
+    );
+    assertEquals(cmds.length, 3);
+    assertStringIncludes(
+      cmds[0],
+      "%{NAME}.%{ARCH} %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}",
+    );
+    assertStringIncludes(cmds[1], "dnf upgrade -y");
+    assertStringIncludes(cmds[2], "rpm -qa");
+  });
+});
+
+Deno.test("dnf upgrade: an upgrade that changes nothing records empty lists", async () => {
+  await withFakeSsh([
+    { match: "rpm -qa", stdout: DNF_BEFORE },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [],
+      installed: [],
+      removed: [],
+    });
+  });
+});
+
+Deno.test("dnf upgrade: a failed listing records null and the upgrade still runs", async () => {
+  await withFakeSsh([
+    { match: "rpm -qa", stdout: DNF_BEFORE, once: true },
+    { match: "rpm -qa", exitCode: 1 },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.packageChanges, null);
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("dnf upgrade")),
+      true,
+    );
+    assertEquals(
+      ctx.logs.some((l) => l.level === "warn" && l.props?.when === "after"),
+      true,
+    );
+  });
+});
+
+Deno.test("dnf upgrade: a failed upgrade records what it changed before failing", async () => {
+  await withFakeSsh([
+    { match: "rpm -qa", stdout: DNF_BEFORE, once: true },
+    { match: "rpm -qa", stdout: DNF_AFTER },
+    {
+      match: "dnf upgrade",
+      stdout: "Error: Transaction failed\n",
+      exitCode: 1,
+    },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await assertRejects(
+      () => model.methods.upgrade.execute({}, ctx),
+      Error,
+      "dnf upgrade failed with exit code 1",
+    );
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(
+      (ctx.writes[0].data.packageChanges as { upgraded: unknown[] }).upgraded
+        .length,
+      2,
+    );
+  });
+});

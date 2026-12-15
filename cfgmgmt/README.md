@@ -203,6 +203,60 @@ Every model writes a `status` field to its output. The four possible values are:
 | `applied`       | Changes were made and the resource now matches the desired state |
 | `failed`        | An error occurred — see the `error` field for details            |
 
+## Package upgrade records
+
+The `upgrade` method of `apt`, `dnf`, `pacman` and `homebrew` lists every
+installed package before and after the upgrade and records the difference in
+`packageChanges` on its `state` output:
+
+| Field       | Type     | Description                                                                   |
+| ----------- | -------- | ----------------------------------------------------------------------------- |
+| `upgraded`  | object[] | Packages that held one version before and another after: `name`, `from`, `to` |
+| `installed` | object[] | Versions the upgrade added, such as new dependencies: `name`, `version`       |
+| `removed`   | object[] | Versions the upgrade removed, such as replaced packages: `name`, `version`    |
+
+Homebrew entries also carry `kind`: `formula` or `cask`.
+
+- Three empty lists mean the upgrade changed nothing. `changes` still reads
+  `["system upgraded"]` after every successful upgrade, so read `packageChanges`
+  to tell whether anything changed.
+- `packageChanges` is `null` when a listing failed, so what changed is unknown.
+  The upgrade itself still runs.
+- A failed upgrade records what it changed before failing.
+- A package counts as upgraded only when it held exactly one version before and
+  one after. A package that keeps several versions side by side, such as
+  installonly kernels or Homebrew kegs kept with `HOMEBREW_NO_INSTALL_CLEANUP`,
+  shows each new version as installed and each dropped one as removed. A
+  replaced package shows as one package removed and another installed.
+
+What each package manager lists, and how names look:
+
+| Model      | Listing                                     | Name                                                                       | Version                              |
+| ---------- | ------------------------------------------- | -------------------------------------------------------------------------- | ------------------------------------ |
+| `apt`      | `dpkg-query`, installed packages only       | multi-arch packages with architecture: `libc6:amd64`, others plain: `curl` | `2.36-9`                             |
+| `dnf`      | `rpm -qa`                                   | `name.arch`: `kernel-core.x86_64`                                          | with epoch when set: `1:3.0.7-1.el9` |
+| `pacman`   | `pacman -Q`                                 | `linux`                                                                    | `6.12.4-1`                           |
+| `homebrew` | `brew list --versions`, casks on macOS only | `jq`                                                                       | `1.7.1`                              |
+
+dnf names, and apt names of multi-arch packages, differ from those in their
+`list` output, which leaves the architecture out. `apt-get upgrade` never
+installs or removes packages, so for `apt` the `installed` and `removed` lists
+are normally empty; a package removed with its configuration kept counts as
+removed.
+
+### Reading the latest of one output
+
+The package models write every record under the node host's name: `state` from
+`check`, `apply`, `refresh` and `upgrade`, and `installed` from `list`. Their
+versions share that name, so the latest version may be either kind. To read the
+latest of one kind, filter by spec and include `version` in the predicate, which
+makes the query search every version rather than only the latest:
+
+```bash
+swamp data query 'modelName == "web-packages" && specName == "installed" && version > 0' \
+  --sort createdAt:desc --limit 1 --select content --json
+```
+
 ## SSH connection
 
 All models (except `@swamp/cfgmgmt/node`, which uses its own field names) share
@@ -1189,15 +1243,16 @@ Manage packages on Fedora/RHEL systems using `dnf`.
 
 ### Output — `state`
 
-| Field       | Type      | Description                                                  |
-| ----------- | --------- | ------------------------------------------------------------ |
-| `status`    | enum      | `compliant`, `non_compliant`, `applied`, or `failed`         |
-| `packages`  | object[]? | Per-package status: `name`, `installed` (boolean), `version` |
-| `changes`   | string[]  | List of changes (e.g. `"install nginx"`)                     |
-| `stdout`    | string    | Command output                                               |
-| `stderr`    | string    | Command error output                                         |
-| `error`     | string?   | Error message if status is `failed`                          |
-| `timestamp` | string    | ISO 8601 timestamp                                           |
+| Field            | Type      | Description                                                             |
+| ---------------- | --------- | ----------------------------------------------------------------------- |
+| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`                    |
+| `packages`       | object[]? | Per-package status: `name`, `installed` (boolean), `version`            |
+| `changes`        | string[]  | List of changes (e.g. `"install nginx"`)                                |
+| `packageChanges` | object?   | `upgrade` only: see [Package upgrade records](#package-upgrade-records) |
+| `stdout`         | string    | Command output                                                          |
+| `stderr`         | string    | Command error output                                                    |
+| `error`          | string?   | Error message if status is `failed`                                     |
+| `timestamp`      | string    | ISO 8601 timestamp                                                      |
 
 ### Output — `installed`
 
@@ -1274,15 +1329,16 @@ Manage packages on Debian/Ubuntu systems using `apt`.
 
 ### Output — `state`
 
-| Field       | Type      | Description                                                  |
-| ----------- | --------- | ------------------------------------------------------------ |
-| `status`    | enum      | `compliant`, `non_compliant`, `applied`, or `failed`         |
-| `packages`  | object[]? | Per-package status: `name`, `installed` (boolean), `version` |
-| `changes`   | string[]  | List of changes (e.g. `"install nginx"`)                     |
-| `stdout`    | string    | Command output                                               |
-| `stderr`    | string    | Command error output                                         |
-| `error`     | string?   | Error message if status is `failed`                          |
-| `timestamp` | string    | ISO 8601 timestamp                                           |
+| Field            | Type      | Description                                                             |
+| ---------------- | --------- | ----------------------------------------------------------------------- |
+| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`                    |
+| `packages`       | object[]? | Per-package status: `name`, `installed` (boolean), `version`            |
+| `changes`        | string[]  | List of changes (e.g. `"install nginx"`)                                |
+| `packageChanges` | object?   | `upgrade` only: see [Package upgrade records](#package-upgrade-records) |
+| `stdout`         | string    | Command output                                                          |
+| `stderr`         | string    | Command error output                                                    |
+| `error`          | string?   | Error message if status is `failed`                                     |
+| `timestamp`      | string    | ISO 8601 timestamp                                                      |
 
 ### Output — `installed`
 
@@ -1357,32 +1413,16 @@ Manage packages on Arch Linux systems using `pacman`.
 
 ### Output — `state`
 
-| Field            | Type      | Description                                                  |
-| ---------------- | --------- | ------------------------------------------------------------ |
-| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`         |
-| `packages`       | object[]? | Per-package status: `name`, `installed` (boolean), `version` |
-| `changes`        | string[]  | List of changes (e.g. `"install nginx"`)                     |
-| `packageChanges` | object?   | `upgrade` only: the packages the upgrade changed (below)     |
-| `stdout`         | string    | Command output                                               |
-| `stderr`         | string    | Command error output                                         |
-| `error`          | string?   | Error message if status is `failed`                          |
-| `timestamp`      | string    | ISO 8601 timestamp                                           |
-
-`upgrade` lists every installed package with `pacman -Q` before and after
-`pacman -Syu` and records the difference in `packageChanges`:
-
-| Field       | Type     | Description                                                                           |
-| ----------- | -------- | ------------------------------------------------------------------------------------- |
-| `upgraded`  | object[] | Packages whose version changed: `name`, `from`, `to`                                  |
-| `installed` | object[] | Packages the upgrade added, such as new dependencies: `name`, `version`               |
-| `removed`   | object[] | Packages the upgrade removed, such as replaced or conflicting ones: `name`, `version` |
-
-Three empty lists mean the upgrade changed nothing. `packageChanges` is `null`
-when either `pacman -Q` failed, so what changed is unknown; the upgrade itself
-still runs. A failed upgrade records what it changed before failing. `changes`
-still reads `["system upgraded"]` after every successful upgrade, so read
-`packageChanges` to tell whether anything changed. A replaced package shows as
-one package removed and another installed.
+| Field            | Type      | Description                                                             |
+| ---------------- | --------- | ----------------------------------------------------------------------- |
+| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`                    |
+| `packages`       | object[]? | Per-package status: `name`, `installed` (boolean), `version`            |
+| `changes`        | string[]  | List of changes (e.g. `"install nginx"`)                                |
+| `packageChanges` | object?   | `upgrade` only: see [Package upgrade records](#package-upgrade-records) |
+| `stdout`         | string    | Command output                                                          |
+| `stderr`         | string    | Command error output                                                    |
+| `error`          | string?   | Error message if status is `failed`                                     |
+| `timestamp`      | string    | ISO 8601 timestamp                                                      |
 
 ### Output — `installed`
 
@@ -1391,19 +1431,6 @@ one package removed and another installed.
 | `packages`  | object[] | All installed packages: `name`, `version` |
 | `count`     | number   | Total number of installed packages        |
 | `timestamp` | string   | ISO 8601 timestamp                        |
-
-### Reading the latest of one output
-
-Every method writes its record under the node host's name: `state` from `check`,
-`apply`, `refresh` and `upgrade`, and `installed` from `list`. Their versions
-share that name, so the latest version may be either kind. To read the latest of
-one kind, filter by spec and include `version` in the predicate, which makes the
-query search every version rather than only the latest:
-
-```bash
-swamp data query 'modelName == "web-packages" && specName == "installed" && version > 0' \
-  --sort createdAt:desc --limit 1 --select content --json
-```
 
 ### Example — single host
 
@@ -1470,20 +1497,21 @@ Manage packages on macOS using Homebrew.
 | `check`   | Check if packages match the desired state without modifying      |
 | `apply`   | Install or remove packages to match the desired state            |
 | `refresh` | Update the Homebrew package database (`brew update`)             |
-| `upgrade` | Upgrade all installed packages (`brew upgrade`)                  |
+| `upgrade` | Upgrade all installed formulae and casks (`brew upgrade`)        |
 | `list`    | List all installed formulae (writes to the `installed` resource) |
 
 ### Output — `state`
 
-| Field       | Type      | Description                                                  |
-| ----------- | --------- | ------------------------------------------------------------ |
-| `status`    | enum      | `compliant`, `non_compliant`, `applied`, or `failed`         |
-| `packages`  | object[]? | Per-package status: `name`, `installed` (boolean), `version` |
-| `changes`   | string[]  | List of changes (e.g. `"install jq"`)                        |
-| `stdout`    | string    | Command output                                               |
-| `stderr`    | string    | Command error output                                         |
-| `error`     | string?   | Error message if status is `failed`                          |
-| `timestamp` | string    | ISO 8601 timestamp                                           |
+| Field            | Type      | Description                                                             |
+| ---------------- | --------- | ----------------------------------------------------------------------- |
+| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`                    |
+| `packages`       | object[]? | Per-package status: `name`, `installed` (boolean), `version`            |
+| `changes`        | string[]  | List of changes (e.g. `"install jq"`)                                   |
+| `packageChanges` | object?   | `upgrade` only: see [Package upgrade records](#package-upgrade-records) |
+| `stdout`         | string    | Command output                                                          |
+| `stderr`         | string    | Command error output                                                    |
+| `error`          | string?   | Error message if status is `failed`                                     |
+| `timestamp`      | string    | ISO 8601 timestamp                                                      |
 
 ### Output — `installed`
 

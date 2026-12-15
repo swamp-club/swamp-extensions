@@ -29,6 +29,12 @@ import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { RecordedFailure } from "./_lib/checks.ts";
+import {
+  changeCounts,
+  type ListedPackage,
+  PackageChangesSchema,
+  upgradeChanges,
+} from "./_lib/package_changes.ts";
 
 const GlobalArgsSchema = z.object({
   packages: z.array(
@@ -86,6 +92,9 @@ const StateSchema = z.object({
     version: z.string().nullable().describe("Installed version"),
   })).nullable().describe("Per-package status"),
   changes: z.array(z.string()).describe("List of changes (e.g. install nginx)"),
+  packageChanges: PackageChangesSchema.nullable().optional().describe(
+    "Packages upgrade changed, from dpkg-query before and after; null when a listing could not be taken",
+  ),
   stdout: z.string().describe("Command output"),
   stderr: z.string().describe("Command error output"),
   error: z.string().nullable().describe("Error message if status is failed"),
@@ -138,6 +147,31 @@ async function queryPackages(
   return results;
 }
 
+/**
+ * Every installed package version, or null when dpkg-query fails. A
+ * multi-arch package's name carries its architecture (libc6:amd64), so each
+ * architecture is its own package, and only packages whose status is
+ * installed count: one removed with its configuration kept (rc) does not.
+ */
+async function snapshot(
+  client: SshConn,
+  g: GlobalArgs,
+): Promise<ListedPackage[] | null> {
+  const r = await execSudo(
+    client,
+    "dpkg-query -W -f '${db:Status-Abbrev} ${binary:Package} ${Version}\\n'",
+    sudoOpts(g),
+  );
+  if (r.exitCode !== 0) return null;
+  const out: ListedPackage[] = [];
+  for (const line of r.stdout.split("\n")) {
+    const [status, name, version] = line.trim().split(/\s+/);
+    // The second letter of the abbreviated status is the package's state.
+    if (status?.[1] === "i" && name && version) out.push({ name, version });
+  }
+  return out;
+}
+
 /** Updates the package index; shared by `refresh` and `apply` with `updateCache`. */
 function updateIndex(client: SshConn, g: GlobalArgs) {
   return execSudo(client, "apt-get update", sudoOpts(g));
@@ -174,7 +208,7 @@ function detectChanges(
  */
 export const model = {
   type: "@swamp/cfgmgmt/apt",
-  version: "2026.12.15.1",
+  version: "2026.12.15.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -236,6 +270,12 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.2",
+      description:
+        "upgrade records the packages it changed in the new optional packageChanges field; attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -540,16 +580,25 @@ export const model = {
         });
         try {
           const client = await connect(g);
+          const before = await snapshot(client, g);
           const r = await execSudo(
             client,
             "DEBIAN_FRONTEND=noninteractive apt-get upgrade -y",
             sudoOpts(g),
           );
           const failed = r.exitCode !== 0;
+          const packageChanges = upgradeChanges(
+            before,
+            await snapshot(client, g),
+            context.logger,
+            "apt",
+            g.nodeHost,
+          );
           const handle = await context.writeResource("state", g.nodeHost, {
             status: failed ? "failed" : "applied",
             packages: null,
             changes: failed ? [] : ["system upgraded"],
+            packageChanges,
             stdout: r.stdout,
             stderr: r.stderr,
             error: failed
@@ -562,9 +611,10 @@ export const model = {
               `apt-get upgrade failed with exit code ${r.exitCode}`,
             );
           }
-          context.logger.info("Upgraded all apt packages on {host}", {
-            host: g.nodeHost,
-          });
+          context.logger.info(
+            "Upgraded all apt packages on {host}: {upgraded} upgraded, {installed} installed, {removed} removed",
+            { host: g.nodeHost, ...changeCounts(packageChanges) },
+          );
           return { dataHandles: [handle] };
         } catch (err) {
           context.logger.error("apt upgrade failed on {host}: {error}", {

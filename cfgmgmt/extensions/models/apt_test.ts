@@ -287,3 +287,137 @@ Deno.test("apt check: updateCache never updates the index", async () => {
     assertEquals(ctx.writes[0].data.status, "non_compliant");
   });
 });
+
+// `dpkg-query -W -f '${db:Status-Abbrev} ...'`: a three-letter status with a
+// trailing space, so a line holds two spaces before the package name.
+const APT_BEFORE = [
+  "ii  libc6:amd64 2.36-9",
+  "ii  libc6:i386 2.36-9",
+  "hi  held:amd64 1.0-1",
+  "rc  oldpkg:amd64 0.9-1",
+  "ii  curl 7.88-1",
+].join("\n") + "\n";
+const APT_AFTER = [
+  "ii  libc6:amd64 2.36-9+deb12u1",
+  "ii  libc6:i386 2.36-9",
+  "hi  held:amd64 1.0-1",
+  "rc  oldpkg:amd64 0.9-1",
+  "ii  curl 7.88-1",
+  "ii  newdep 3.0-1",
+].join("\n") + "\n";
+
+Deno.test("apt upgrade: records the packages it changed, by architecture and installed state", async () => {
+  await withFakeSsh([
+    { match: "Status-Abbrev", stdout: APT_BEFORE, once: true },
+    { match: "Status-Abbrev", stdout: APT_AFTER },
+    { match: "apt-get upgrade", stdout: "Setting up libc6...\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes.length, 1);
+    const data = ctx.writes[0].data;
+    assertEquals(data.status, "applied");
+    assertEquals(data.changes, ["system upgraded"]);
+    assertEquals(data.stdout, "Setting up libc6...\n");
+    assertEquals(data.packageChanges, {
+      upgraded: [{
+        name: "libc6:amd64",
+        from: "2.36-9",
+        to: "2.36-9+deb12u1",
+      }],
+      installed: [{ name: "newdep", version: "3.0-1" }],
+      removed: [],
+    });
+    const cmds = (await fake.commands()).filter((c) =>
+      c.includes("dpkg-query") || c.includes("apt-get")
+    );
+    assertEquals(cmds.length, 3);
+    assertStringIncludes(
+      cmds[0],
+      "${db:Status-Abbrev} ${binary:Package} ${Version}",
+    );
+    assertStringIncludes(cmds[1], "apt-get upgrade -y");
+    assertStringIncludes(cmds[2], "Status-Abbrev");
+  });
+});
+
+Deno.test("apt upgrade: removed-with-config counts as removed, and a held package as installed", async () => {
+  await withFakeSsh([
+    {
+      match: "Status-Abbrev",
+      stdout: "ii  a:amd64 1\nii  b:amd64 1\n",
+      once: true,
+    },
+    {
+      match: "Status-Abbrev",
+      stdout: "ii  a:amd64 1\nrc  b:amd64 1\nhi  c:amd64 2\n",
+    },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [],
+      installed: [{ name: "c:amd64", version: "2" }],
+      removed: [{ name: "b:amd64", version: "1" }],
+    });
+  });
+});
+
+Deno.test("apt upgrade: an upgrade that changes nothing records empty lists", async () => {
+  await withFakeSsh([
+    { match: "Status-Abbrev", stdout: APT_BEFORE },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [],
+      installed: [],
+      removed: [],
+    });
+  });
+});
+
+Deno.test("apt upgrade: a failed listing records null and the upgrade still runs", async () => {
+  await withFakeSsh([
+    { match: "Status-Abbrev", exitCode: 1, once: true },
+    { match: "Status-Abbrev", stdout: APT_AFTER },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.packageChanges, null);
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("apt-get upgrade")),
+      true,
+    );
+    assertEquals(
+      ctx.logs.some((l) => l.level === "warn" && l.props?.when === "before"),
+      true,
+    );
+  });
+});
+
+Deno.test("apt upgrade: a failed upgrade records what it changed before failing", async () => {
+  await withFakeSsh([
+    { match: "Status-Abbrev", stdout: APT_BEFORE, once: true },
+    { match: "Status-Abbrev", stdout: APT_AFTER },
+    {
+      match: "apt-get upgrade",
+      stdout: "E: dpkg was interrupted\n",
+      exitCode: 100,
+    },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await assertRejects(
+      () => model.methods.upgrade.execute({}, ctx),
+      Error,
+      "apt-get upgrade failed with exit code 100",
+    );
+    assertEquals(ctx.writes.length, 1);
+    assertEquals(ctx.writes[0].data.status, "failed");
+    assertEquals(
+      (ctx.writes[0].data.packageChanges as { installed: unknown[] }).installed,
+      [{ name: "newdep", version: "3.0-1" }],
+    );
+  });
+});

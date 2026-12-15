@@ -29,6 +29,12 @@ import { execSudo, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { RecordedFailure } from "./_lib/checks.ts";
+import {
+  changeCounts,
+  type ListedPackage,
+  PackageChangesSchema,
+  upgradeChanges,
+} from "./_lib/package_changes.ts";
 
 const GlobalArgsSchema = z.object({
   packages: z.array(
@@ -83,6 +89,9 @@ const StateSchema = z.object({
     version: z.string().nullable().describe("Installed version"),
   })).nullable().describe("Per-package status"),
   changes: z.array(z.string()).describe("List of changes (e.g. install nginx)"),
+  packageChanges: PackageChangesSchema.nullable().optional().describe(
+    "Packages upgrade changed, from rpm -qa before and after; null when a listing could not be taken",
+  ),
   stdout: z.string().describe("Command output"),
   stderr: z.string().describe("Command error output"),
   error: z.string().nullable().describe("Error message if status is failed"),
@@ -138,6 +147,29 @@ async function queryPackages(
 }
 
 /**
+ * Every installed package version, or null when rpm -qa fails. Names carry
+ * the architecture (kernel-core.x86_64), versions the epoch when one is set
+ * (2:1.0-1.el9), and an installonly package lists each version it keeps.
+ */
+async function snapshot(
+  client: SshConn,
+  g: GlobalArgs,
+): Promise<ListedPackage[] | null> {
+  const r = await execSudo(
+    client,
+    "rpm -qa --qf '%{NAME}.%{ARCH} %|EPOCH?{%{EPOCH}:}:{}|%{VERSION}-%{RELEASE}\\n'",
+    sudoOpts(g),
+  );
+  if (r.exitCode !== 0) return null;
+  const out: ListedPackage[] = [];
+  for (const line of r.stdout.split("\n")) {
+    const [name, version] = line.trim().split(/\s+/);
+    if (name && version) out.push({ name, version });
+  }
+  return out;
+}
+
+/**
  * rpm -q reports version-release.arch (1.24.0-1.el9.x86_64), but a pin is
  * usually written without the arch (1.24.0-1.el9), so either form matches.
  */
@@ -178,7 +210,7 @@ function detectChanges(
  */
 export const model = {
   type: "@swamp/cfgmgmt/dnf",
-  version: "2026.12.15.1",
+  version: "2026.12.15.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -240,6 +272,12 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.2",
+      description:
+        "upgrade records the packages it changed in the new optional packageChanges field; attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -518,12 +556,21 @@ export const model = {
         });
         try {
           const client = await connect(g);
+          const before = await snapshot(client, g);
           const r = await execSudo(client, "dnf upgrade -y", sudoOpts(g));
           const failed = r.exitCode !== 0;
+          const packageChanges = upgradeChanges(
+            before,
+            await snapshot(client, g),
+            context.logger,
+            "dnf",
+            g.nodeHost,
+          );
           const handle = await context.writeResource("state", g.nodeHost, {
             status: failed ? "failed" : "applied",
             packages: null,
             changes: failed ? [] : ["system upgraded"],
+            packageChanges,
             stdout: r.stdout,
             stderr: r.stderr,
             error: failed
@@ -536,9 +583,10 @@ export const model = {
               `dnf upgrade failed with exit code ${r.exitCode}`,
             );
           }
-          context.logger.info("Upgraded all dnf packages on {host}", {
-            host: g.nodeHost,
-          });
+          context.logger.info(
+            "Upgraded all dnf packages on {host}: {upgraded} upgraded, {installed} installed, {removed} removed",
+            { host: g.nodeHost, ...changeCounts(packageChanges) },
+          );
           return { dataHandles: [handle] };
         } catch (err) {
           context.logger.error("dnf upgrade failed on {host}: {error}", {

@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { diffInstalled, model } from "./pacman.ts";
+import { model } from "./pacman.ts";
 import { fakeContext, withFakeSsh } from "./_lib/fake_ssh.ts";
 
 function args(overrides: Record<string, unknown> = {}) {
@@ -272,33 +272,4 @@ Deno.test("pacman upgrade: a failed upgrade records the packages it changed befo
       [{ name: "linux", from: "6.12.1-1", to: "6.12.4-1" }],
     );
   });
-});
-
-Deno.test("pacman diffInstalled: sorts each list by name and reports a version change either way", () => {
-  assertEquals(
-    diffInstalled(
-      [
-        { name: "zlib", version: "2" },
-        { name: "acl", version: "1" },
-        { name: "gone", version: "1" },
-      ],
-      [
-        { name: "zlib", version: "1" },
-        { name: "acl", version: "2" },
-        { name: "new-b", version: "1" },
-        { name: "new-a", version: "1" },
-      ],
-    ),
-    {
-      upgraded: [
-        { name: "acl", from: "1", to: "2" },
-        { name: "zlib", from: "2", to: "1" },
-      ],
-      installed: [
-        { name: "new-a", version: "1" },
-        { name: "new-b", version: "1" },
-      ],
-      removed: [{ name: "gone", version: "1" }],
-    },
-  );
 });

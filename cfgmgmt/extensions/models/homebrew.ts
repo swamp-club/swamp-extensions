@@ -29,6 +29,12 @@ import { exec, getConnection, shellEscape } from "./_lib/ssh.ts";
 import type { SshConn } from "./_lib/ssh.ts";
 import { errorMessage, type ModelContext } from "./_lib/context.ts";
 import { RecordedFailure } from "./_lib/checks.ts";
+import {
+  changeCounts,
+  type ListedPackage,
+  PackageChangesSchema,
+  upgradeChanges,
+} from "./_lib/package_changes.ts";
 
 const GlobalArgsSchema = z.object({
   packages: z.array(
@@ -72,6 +78,9 @@ const StateSchema = z.object({
     version: z.string().nullable().describe("Installed version"),
   })).nullable().describe("Per-package status"),
   changes: z.array(z.string()).describe("List of changes (e.g. install jq)"),
+  packageChanges: PackageChangesSchema.nullable().optional().describe(
+    "Packages upgrade changed, from brew list before and after; null when a listing could not be taken",
+  ),
   stdout: z.string().describe("Command output"),
   stderr: z.string().describe("Command error output"),
   error: z.string().nullable().describe("Error message if status is failed"),
@@ -125,6 +134,36 @@ async function queryPackages(
   return results;
 }
 
+/** Whether the node is macOS, the only platform with Homebrew casks. */
+async function isDarwin(client: SshConn): Promise<boolean> {
+  const r = await exec(client, "uname -s");
+  return r.exitCode === 0 && r.stdout.trim() === "Darwin";
+}
+
+/**
+ * Every installed formula version, and on macOS every cask version, or null
+ * when a listing fails. A formula that keeps old kegs lists each version.
+ */
+async function snapshot(
+  client: SshConn,
+  casks: boolean,
+): Promise<ListedPackage[] | null> {
+  const kinds: ListedPackage["kind"][] = casks
+    ? ["formula", "cask"]
+    : ["formula"];
+  const out: ListedPackage[] = [];
+  for (const kind of kinds) {
+    const r = await exec(client, `brew list --${kind} --versions`);
+    if (r.exitCode !== 0) return null;
+    for (const line of r.stdout.split("\n")) {
+      const [name, ...versions] = line.trim().split(/\s+/);
+      if (!name) continue;
+      for (const version of versions) out.push({ name, version, kind });
+    }
+  }
+  return out;
+}
+
 function detectChanges(
   packages: PackageStatus[],
   ensure: GlobalArgs["ensure"],
@@ -148,7 +187,7 @@ function detectChanges(
  */
 export const model = {
   type: "@swamp/cfgmgmt/homebrew",
-  version: "2026.12.15.1",
+  version: "2026.12.15.2",
   upgrades: [
     {
       toVersion: "2026.11.01.1",
@@ -210,6 +249,12 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.2",
+      description:
+        "upgrade records the formulae and casks it changed in the new optional packageChanges field; attributes are unchanged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -484,12 +529,22 @@ export const model = {
         });
         try {
           const client = await connect(g);
+          const casks = await isDarwin(client);
+          const before = await snapshot(client, casks);
           const r = await exec(client, "brew upgrade");
           const failed = r.exitCode !== 0;
+          const packageChanges = upgradeChanges(
+            before,
+            await snapshot(client, casks),
+            context.logger,
+            "homebrew",
+            g.nodeHost,
+          );
           const handle = await context.writeResource("state", g.nodeHost, {
             status: failed ? "failed" : "applied",
             packages: null,
             changes: failed ? [] : ["system upgraded"],
+            packageChanges,
             stdout: r.stdout,
             stderr: r.stderr,
             error: failed
@@ -502,9 +557,10 @@ export const model = {
               `brew upgrade failed with exit code ${r.exitCode}`,
             );
           }
-          context.logger.info("Upgraded all homebrew packages on {host}", {
-            host: g.nodeHost,
-          });
+          context.logger.info(
+            "Upgraded all homebrew packages on {host}: {upgraded} upgraded, {installed} installed, {removed} removed",
+            { host: g.nodeHost, ...changeCounts(packageChanges) },
+          );
           return { dataHandles: [handle] };
         } catch (err) {
           context.logger.error("homebrew upgrade failed on {host}: {error}", {
