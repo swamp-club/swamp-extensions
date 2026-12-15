@@ -103,7 +103,7 @@ async function owed(repo: SwampRepo, key: string) {
   assert(
     OWED.includes(kind),
     `${kind} at ${run.stage}: ${
-      JSON.stringify((await repo.data(key, "next")).text)
+      JSON.stringify((await repo.data(key, "next-sweep")).text)
     }`,
   );
 }
@@ -132,12 +132,14 @@ async function driveUntilStopped(
     const before = JSON.stringify(await repo.versions(key));
     await drive(repo, key);
     if (JSON.stringify(await repo.versions(key)) === before) {
-      return (await repo.data(key, "next")).kind as string;
+      return (await repo.data(key, "next-sweep")).kind as string;
     }
   }
   const run = await repo.run(key);
   throw new Error(
-    `drive never stopped: ${JSON.stringify(await repo.data(key, "next"))} ` +
+    `drive never stopped: ${
+      JSON.stringify(await repo.data(key, "next-sweep"))
+    } ` +
       `at ${run.stage} ${JSON.stringify(run.entries)}`,
   );
 }
@@ -197,7 +199,7 @@ Deno.test("exit limits: two reviews keep separate send-back limits, drive stops 
     let run = await repo.run(key);
     assertEquals(run.stage, "code-review");
     assertEquals(await taken(repo, key), ["code-review", "code-review"]);
-    const next = await repo.data(key, "next");
+    const next = await repo.data(key, "next-sweep");
     assertEquals(next.person, [{
       kind: "cycle-override",
       name: "code-review",
@@ -280,7 +282,7 @@ Deno.test("exit limits: two reviews keep separate send-back limits, drive stops 
       "test-review",
     ]);
     assertEquals(run.entries.implement, 6);
-    assertEquals((await repo.data(key, "next")).person, [{
+    assertEquals((await repo.data(key, "next-sweep")).person, [{
       kind: "cycle-override",
       name: "test-review",
       transition: "rework",

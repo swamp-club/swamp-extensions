@@ -21,7 +21,11 @@ import {
   limitsClosedOf,
   type TransitionReadiness,
 } from "./gates.ts";
-import { type FactoryDefinition, findStage } from "./definition_schema.ts";
+import {
+  type FactoryDefinition,
+  findStage,
+  resultRefusalOf,
+} from "./definition_schema.ts";
 import type { RunRecord } from "./run_record.ts";
 import type { OnEnterView, RunStatus } from "./status_view.ts";
 
@@ -116,6 +120,11 @@ export const NextStepSchema = z.object({
   call: CallSchema.nullable(),
   /** The evidence that records the call's outcome, when the stage names one. */
   resultEvidence: z.string().nullable(),
+  /** Why that evidence's own schema refuses the payload the drive-call
+   * workflow records (status and runId), else null: drive leaves such a
+   * stage alone rather than dispatch a call it cannot record (#5746).
+   * Optional, so a record an earlier version wrote still reads. */
+  resultRefused: z.string().nullable().optional(),
   /** The open dispatch the step names (finish-dispatch), else null. */
   openDispatch: z.object({
     id: z.number(),
@@ -253,6 +262,7 @@ export function nextOf(
   view: NextView,
   extra: {
     resultEvidence?: string | null;
+    resultRefused?: string | null;
     recorded?: (id: number) => RecordedCall | undefined;
   } = {},
 ): NextStep {
@@ -271,6 +281,7 @@ export function nextOf(
     mode,
     call: null,
     resultEvidence: active && isCall ? extra.resultEvidence ?? null : null,
+    resultRefused: active && isCall ? extra.resultRefused ?? null : null,
     openDispatch: null,
     owed: [],
     person: [],
@@ -565,9 +576,10 @@ export function nextOfRun(
   definition: FactoryDefinition,
   view: NextView,
 ): NextStep {
+  const stage = findStage(definition, run.stage);
   return nextOf(view, {
-    resultEvidence: findStage(definition, run.stage)?.work?.resultEvidence ??
-      null,
+    resultEvidence: stage?.work?.resultEvidence ?? null,
+    resultRefused: resultRefusalOf(stage),
     recorded: (id) => run.dispatches.find((d) => d.id === id),
   });
 }

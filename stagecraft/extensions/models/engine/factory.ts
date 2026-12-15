@@ -128,7 +128,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.12.14.1",
+  version: "2026.12.14.3",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -217,6 +217,15 @@ export const model = {
       toVersion: "2026.12.14.1",
       description: "Optional maxCycles on a stage exit (#5093), additive: " +
         "existing definitions read and digest unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
+    {
+      toVersion: "2026.12.14.3",
+      description: "driver_turn skips held items in recheckBy, judges a " +
+        "finished item's onEnter from the run record, and marks an item " +
+        "whose result schema refuses drive's payload not drivable (#5746); " +
+        "the definition is unchanged",
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },

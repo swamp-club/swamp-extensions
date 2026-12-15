@@ -3675,6 +3675,59 @@ Deno.test("next: writes the next record, the data the next: line is rendered fro
   assertEquals(model.methods.next.kind, "read");
 });
 
+Deno.test("next: with a driverId writes that driver's own next-<driverId> record, leaves the shared one alone, and writes nothing again until it changes (#5746)", async () => {
+  const swamp = await started();
+  const named = (name: string) => swamp.resources.get(ITEM)?.get(name) ?? [];
+  await call(swamp, "next");
+  assertEquals(named("next").length, 1);
+
+  await call(swamp, "next", { driverId: "nightly" });
+  assertEquals(named("next-nightly").length, 1);
+  assertEquals(named("next-nightly")[0], named("next")[0]);
+  assertEquals(swamp.logs.at(-1)?.props?.written, true);
+  // Its own spec, so data.latest(item, "next") stays unambiguous in swamp.
+  const specs = await swamp.context(ITEM).readModelData?.(ITEM, "driver-next");
+  assertEquals(specs?.map((r) => r.name), ["next-nightly"]);
+
+  const writes = swamp.versionsWritten(ITEM);
+  await call(swamp, "next", { driverId: "nightly" });
+  assertEquals(swamp.versionsWritten(ITEM), writes);
+  assert(
+    String(swamp.logs.at(-1)?.props?.summary).includes(
+      "unchanged since the last next-nightly record",
+    ),
+  );
+
+  // The answer changes: only the driver that reads again sees it. The
+  // shared record and another driver's stay as they were.
+  await call(swamp, "dispatch", { driverId: "w1", ...await expected(swamp) });
+  await call(swamp, "next", { driverId: "hook" });
+  assertEquals(named("next-hook").length, 1);
+  assertEquals(
+    (named("next-hook")[0] as { kind: string }).kind,
+    "finish-dispatch",
+  );
+  assertEquals(named("next").length, 1);
+  assertEquals(named("next-nightly").length, 1);
+  assertEquals((named("next-nightly")[0] as { kind: string }).kind, "dispatch");
+});
+
+Deno.test("next: a driverId swamp would refuse in a data name is refused before anything is read; any other is taken (#5746)", async () => {
+  const swamp = await started();
+  for (const driverId of ["ci/main", "a..b", "a\\b", "x\0y"]) {
+    await assertRejects(
+      async () => await call(swamp, "next", { driverId }),
+      Error,
+      "must not contain",
+    );
+  }
+  // Ids 2026.12.11.1 took keep working.
+  for (const driverId of ["Sweep-Team", "ci.finish", "x".repeat(80)]) {
+    await call(swamp, "next", { driverId });
+    assertEquals(swamp.resources.get(ITEM)?.has(`next-${driverId}`), true);
+  }
+});
+
 Deno.test("next: stage --json carries the record beside its next: line", async () => {
   const swamp = await started();
   await call(swamp, "stage");

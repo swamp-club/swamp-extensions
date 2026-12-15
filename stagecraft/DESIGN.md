@@ -3857,6 +3857,53 @@ reaches it. An include step would be its own change.
 
 ## Decision log
 
+### 2026-12-14: a driver reads its own next record (swamp-club #5746)
+
+**Decided.** drive and drive-call read and write only `next-<driverId>`,
+which `next --input driverId=<id>` writes when the answer changed; the shared
+`next` record is left to people and other readers. Seth, 2026-12-14: a
+per-driver record rather than passing the step into drive-call; a duplicate
+webhook delivery documented, not enforced; a result schema that refuses
+drive's payload refused in drive and warned at validate, not in dispatch; the
+loser of a simultaneous dispatch still refused with `exclusive`.
+
+- **Why a record, not an input.** On 2026.12.11.1 any `next` run between two
+  of a drive's steps rewrote the record it acted on. The expect triple kept
+  every write correct, but a stale read could refuse a step, and a plain `next`
+  landing between drive's dispatch and supersede steps made drive supersede
+  its own live dispatch. Passing the step into drive-call fixes drive-call
+  only; drive is the entry point, and a sweep cannot pass it a step without
+  changing the sweeps users copied. drive's inputs are unchanged.
+- **Its own spec.** A second record under the `next` spec makes
+  `data.latest(item, "next")` ambiguous in swamp (measured on swamp
+  20261214, format 2 and 3: swamp warns `spec-name-clash` and the read fails),
+  which would break anyone reading the shared record. The copies live under
+  `driver-next`, same schema. A computed name works in a guard and in
+  drive-call's eagerly read `methodName` (measured).
+- **driverId is a name.** A workflow builds the record name in CEL and cannot
+  encode it, so `next` refuses a driverId swamp would refuse in a data name
+  (`..`, `/`, `\`, a null byte; measured: case, dots, spaces and 80
+  characters are taken), and drive fails at its first step, naming the rule.
+  The only break from 2026.12.11.1, which took any id; a dispatch left open
+  under such an id is closed by a person.
+- **resultRefused.** The next record says when a workflow or behavior stage's
+  own result schema refuses `{status, runId}`, which is all drive records.
+  drive then skips dispatch, supersede and the call: before, it dispatched and
+  ran the call on every wake and failed to record it until the interruption
+  cap parked it. dispatch itself is unchanged, since a person or agent may
+  record the richer payload the schema asks for.
+- **Duplicates under one driverId.** Telling a second delivery's open dispatch
+  from a dead run's needs a liveness signal (a lease, out of scope). The worst
+  case is bounded and documented: the call runs twice, one dispatch closes
+  interrupted, an advance may wait for the next wake (the two share the
+  driver's record), and nothing takes a wrong step.
+- **driver_turn.** A held item's cooldowns no longer set `recheckBy`, and a
+  finished item is judged from its run record (`onEnterDue`) before any status
+  view is built.
+
+Not done: retired drivers' records stay (five versions each, written only on
+change); no lease.
+
 ### 2026-12-11: the next step as data, a shipped drive workflow, and the driver's turn (swamp-club #5402)
 
 **Decided.** A swamp workflow on serve can drive work items with no session,

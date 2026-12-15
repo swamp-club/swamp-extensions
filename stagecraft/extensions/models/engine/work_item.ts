@@ -31,6 +31,7 @@ const writeEnv: WriteEnv = {
 import {
   ARTIFACT_SPEC,
   CHECKPOINT_SPEC,
+  DRIVER_NEXT_SPEC,
   EVIDENCE_SPEC,
   NEXT_SPEC,
   ON_ENTER_CALL_SPEC,
@@ -153,7 +154,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.14.1",
+  version: "2026.12.14.3",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -276,6 +277,15 @@ export const model = {
         "change to existing arguments",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.14.3",
+      description: "next takes an optional driverId and writes that " +
+        "driver's own next-<driverId> record, which the drive workflows " +
+        "read; the next record gains resultRefused (#5746). Breaking for " +
+        "drive only: a driverId with '..', '/' or '\\' is refused, since " +
+        "swamp refuses it in a data name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   // A string literal, for the same reason as the type; the report's test
   // checks it names the report.
@@ -347,6 +357,16 @@ export const model = {
         "when it changed: its kind, the exit to advance on, the call a " +
         "workflow or behavior stage runs, the open dispatch, the expect " +
         "triple and every decision open to a person, with the next: line.",
+      schema: NextStepSchema,
+      lifetime: "infinite" as const,
+      display: false,
+      garbageCollection: 5,
+    },
+    [DRIVER_NEXT_SPEC]: {
+      description:
+        "A driver's own copy of the next record, next-<driverId>, which " +
+        "the next method writes with a driverId when it changed: what the " +
+        "drive and drive-call workflows read (#5746).",
       schema: NextStepSchema,
       lifetime: "infinite" as const,
       display: false,
@@ -574,9 +594,16 @@ export const model = {
       // A read: no lock and no run-record write. It writes only its own
       // record, and only when the answer changed.
       kind: "read" as const,
-      arguments: z.object({}),
-      execute: (_args: Record<string, never>, context: MethodContextLike) =>
-        nextMethod(context, systemEnv),
+      arguments: z.object({
+        driverId: z.string().min(1).optional().describe(
+          "Write this driver's own copy, next-<driverId>, instead of the " +
+            "shared next record: what drive and drive-call read, so another " +
+            "next run between their steps changes nothing they act on. " +
+            "Any id swamp takes in a data name: no '..', '/' or '\\'",
+        ),
+      }),
+      execute: (args: { driverId?: string }, context: MethodContextLike) =>
+        nextMethod(context, args, systemEnv),
     },
     open_dispatches: {
       description:

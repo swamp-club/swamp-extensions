@@ -128,6 +128,9 @@ import {
 import {
   committingStore,
   contextStore,
+  DRIVER_NEXT_SPEC,
+  driverIdViolation,
+  driverNextName,
   loadRun,
   NEXT_SPEC,
   ON_ENTER_CALL_SPEC,
@@ -3224,14 +3227,23 @@ export async function runOnEnterMethod(
  */
 export async function nextMethod(
   ctx: MethodContextLike,
+  args: { driverId?: string },
   env: Env,
 ): Promise<MethodOutput> {
+  // With a driverId it writes that driver's own copy, next-<driverId>, and
+  // leaves the shared record alone (swamp-club #5746).
+  const violation = args.driverId === undefined
+    ? undefined
+    : driverIdViolation(args.driverId);
+  if (violation !== undefined) throw new Error(violation);
+  const [spec, name] = args.driverId === undefined
+    ? [NEXT_SPEC, NEXT_SPEC]
+    : [DRIVER_NEXT_SPEC, driverNextName(args.driverId)];
   const { store, run, pinned } = await open(ctx, env);
   const { view, readiness } = await runStatus(run, pinned, store, env);
   // The rule only: status's tracker and include reads are not needed here.
   const next = nextOfRun(run, pinned.definition, splitExits(view, readiness));
-  const latest = await ctx.readResource?.(NEXT_SPEC).catch(() => null) ??
-    null;
+  const latest = await ctx.readResource?.(name).catch(() => null) ?? null;
   const handles: unknown[] = [];
   const changed = latest === null ||
     canonicalJson(jsonSafe(latest)) !== canonicalJson(jsonSafe(next));
@@ -3241,15 +3253,15 @@ export async function nextMethod(
     }
     handles.push(
       await ctx.writeResource(
-        NEXT_SPEC,
-        NEXT_SPEC,
+        spec,
+        name,
         next as unknown as Record<string, unknown>,
       ),
     );
   }
   ctx.logger.info("{summary}", {
     summary: `${run.key}: ${next.kind}\n  next: ${next.text}` +
-      (changed ? "" : "\n  (unchanged since the last next record)"),
+      (changed ? "" : `\n  (unchanged since the last ${name} record)`),
     next,
     written: changed,
   });

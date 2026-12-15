@@ -65,6 +65,34 @@ export const ON_ENTER_CALL_SPEC = "on-enter-call";
  * changed (swamp-club #5402). Spec and record share the name. */
 export const NEXT_SPEC = "next";
 
+/** A driver's own copy of the next record, next-<driverId>, which the next
+ * method writes when called with a driverId (swamp-club #5746): drive and
+ * drive-call read only their own, so a next someone else runs between their
+ * steps cannot change what they act on. Its own spec: a second record under
+ * the next spec makes data.latest(item, "next") ambiguous in swamp. */
+export const DRIVER_NEXT_SPEC = "driver-next";
+
+/** The record name of a driver's own next record. */
+export function driverNextName(driverId: string): string {
+  return `next-${driverId}`;
+}
+
+/** The rule a driverId breaks for the next method, or undefined: the one
+ * swamp applies to a data name, since the driver's record is named
+ * next-<driverId>. A workflow builds that name in CEL and cannot encode it,
+ * so an id swamp would refuse as a name is refused here, up front. */
+export function driverIdViolation(driverId: string): string | undefined {
+  if (
+    driverId.includes("..") || driverId.includes("/") ||
+    driverId.includes("\\") || driverId.includes("\0")
+  ) {
+    return `driverId "${driverId}" must not contain '..', '/', '\\' or a ` +
+      "null byte: the driver's next record is named next-<driverId>, and " +
+      "swamp refuses those in a data name";
+  }
+  return undefined;
+}
+
 /** What a payload record holds: a product, or a dispatch's checkpoint
  * (named d<dispatchId>, see checkpointName). */
 export type PayloadKind = ProductKind | "checkpoint";

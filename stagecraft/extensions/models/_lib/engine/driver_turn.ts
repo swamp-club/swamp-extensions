@@ -23,7 +23,7 @@ import {
   NextStepSchema,
   splitExits,
 } from "./next_step.ts";
-import type { Env } from "./run_ops.ts";
+import { type Env, onEnterDue } from "./run_ops.ts";
 import { currentCycle, type RunRecord } from "./run_record.ts";
 import { runStatus } from "./status_view.ts";
 import {
@@ -74,6 +74,10 @@ const ItemSchema = z.object({
    * A dispatch or interactive stage's work is an agent's; a packet that
    * cannot be built is a person's or the definition's to fix. */
   drivable: z.boolean(),
+  /** Why the stage's resultEvidence schema refuses the payload drive
+   * records, which makes the item not drivable (swamp-club #5746). Absent in
+   * a record an earlier version wrote. */
+  resultRefused: z.string().nullable().optional(),
   /** Since when the step has been the driver's: the open dispatch's start
    * for finish-dispatch; otherwise the work item's last change in this era,
    * or a cooldown's lift after it on the exit to advance on. */
@@ -156,11 +160,6 @@ export async function readDriverTurn(
   for (const run of active) {
     const definition = pinned.definitions.get(run.definition.digest);
     if (definition === undefined) continue;
-    for (const lift of cooldownLifts(run, definition)) {
-      if (lift > now && (recheckBy === null || lift < recheckBy)) {
-        recheckBy = lift;
-      }
-    }
     try {
       const store = cachedStore(query, run.key, cache);
       const { view, readiness } = await runStatus(
@@ -177,6 +176,13 @@ export async function readDriverTurn(
         heldHidden++;
         continue;
       }
+      // A held item's cooldowns change nothing a driver sees: it stays
+      // left out until a person releases it (swamp-club #5746).
+      for (const lift of cooldownLifts(run, definition)) {
+        if (lift > now && (recheckBy === null || lift < recheckBy)) {
+          recheckBy = lift;
+        }
+      }
       const next = nextOfRun(run, definition, splitExits(view, readiness));
       if (!DRIVER_KINDS.includes(next.kind)) continue;
       const kind = next.kind as Exclude<
@@ -192,7 +198,9 @@ export async function readDriverTurn(
           }
         }
       }
-      const call = next.mode === "workflow" || next.mode === "behavior";
+      // drive leaves a call alone whose result it could not record.
+      const call = (next.mode === "workflow" || next.mode === "behavior") &&
+        next.resultRefused == null;
       items.push({
         key: run.key,
         title: run.title ?? null,
@@ -202,6 +210,7 @@ export async function readDriverTurn(
         mode: next.mode,
         transition: next.transition,
         openDispatch: next.openDispatch,
+        resultRefused: next.resultRefused ?? null,
         // drive finishes only a dispatch its own driverId left open.
         drivable: kind === "advance" || (call && kind === "dispatch") ||
           (call && kind === "finish-dispatch" && driverId !== undefined &&
@@ -214,14 +223,21 @@ export async function readDriverTurn(
         key: run.key,
         error: e instanceof Error ? e.message : String(e),
       });
+      // Not known to be held: its cooldowns still say when to read again.
+      for (const lift of cooldownLifts(run, definition)) {
+        if (lift > now && (recheckBy === null || lift < recheckBy)) {
+          recheckBy = lift;
+        }
+      }
     }
   }
   // A finished work item whose onEnter call is still due is the driver's
-  // too: it needs no gate reads.
+  // too: it needs no gate reads, and one whose call succeeded is judged from
+  // its run record alone, with no payload reads (swamp-club #5746).
   for (const run of runs.filter((r) => r.status !== "active")) {
     const definition = pinned.definitions.get(run.definition.digest);
     if (definition === undefined) continue;
-    if (findStage(definition, run.stage)?.onEnter === undefined) continue;
+    if (onEnterDue(run, definition) === null) continue;
     let next;
     try {
       next = nextOfRun(
@@ -259,6 +275,7 @@ export async function readDriverTurn(
       mode: null,
       transition: null,
       openDispatch: null,
+      resultRefused: null,
       drivable: true,
       since: lastChange(run),
       next: next.text,
@@ -294,7 +311,11 @@ export function driverTurnLines(list: DriverTurn): string[] {
     lines.push(
       `${item.key}${title}: stage '${item.stage}'${cycle}, ${item.kind} since ` +
         `${item.since} (${waitedFor(item.since, list.asOf)})` +
-        (item.drivable ? "" : `; not for ${DRIVE_WORKFLOW}`),
+        (item.drivable ? "" : `; not for ${DRIVE_WORKFLOW}`) +
+        (item.resultRefused != null
+          ? `: the result evidence's schema refuses what drive records ` +
+            `(status and runId): ${item.resultRefused}`
+          : ""),
       `  next: ${item.next}`,
     );
   }

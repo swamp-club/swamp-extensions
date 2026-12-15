@@ -21,6 +21,7 @@ import {
   type FactoryDefinition,
   type GateSpec,
   maxCyclesFor,
+  resultRefusalOf,
   type StageSpec,
   type TransitionSpec,
 } from "./definition_schema.ts";
@@ -62,7 +63,8 @@ export type FindingCode =
   | "product-missing-on-path"
   | "needs-cycle-override"
   | "exploration-truncated"
-  | "target-name";
+  | "target-name"
+  | "result-refuses-drive";
 
 export interface GraphFinding {
   code: FindingCode;
@@ -1366,6 +1368,26 @@ export function analyzeDefinition(
         { stage: stage.id },
       );
     }
+  });
+
+  // A workflow or behavior stage whose resultEvidence schema refuses the
+  // payload the drive workflow records: drive leaves it alone, so only a
+  // person or agent recording a payload the schema takes moves it. Only a
+  // warning: driving it by hand is allowed (swamp-club #5746).
+  doc.stages.forEach((stage, index) => {
+    const refused = resultRefusalOf(stage);
+    if (refused === null) return;
+    const result = stage.work?.resultEvidence;
+    const at = (stage.evidence ?? []).findIndex((e) => e.name === result);
+    report(
+      warnings,
+      "result-refuses-drive",
+      ["stages", index, "evidence", at, "schema"],
+      `stage '${stage.id}': the schema of its resultEvidence '${result}' ` +
+        "refuses what @swamp/stagecraft/drive records (status and runId), " +
+        `so drive leaves the stage alone: ${refused}`,
+      { stage: stage.id },
+    );
   });
 
   const sort = (list: { finding: GraphFinding; path: Path }[]) =>

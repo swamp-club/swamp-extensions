@@ -14,6 +14,7 @@
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
 import { assertEquals } from "jsr:@std/assert@1.0.19";
+import { resultRefusalOf, type StageSpec } from "./definition_schema.ts";
 import {
   DRIVER_KINDS,
   nextOf,
@@ -279,4 +280,80 @@ Deno.test("next: the driver's kinds are exactly the steps a driver takes", () =>
     "fix-dispatch",
     "on-enter",
   ]);
+});
+
+Deno.test("next: a call stage whose result schema refuses drive's payload says why; others carry null (#5746)", () => {
+  const refused = check(view({ exits: [OWED], dispatch: CALL_STAGE }), {
+    resultEvidence: "build-run",
+    resultRefused: "(root): must have required property 'passed'",
+  });
+  assertEquals(refused.kind, "dispatch");
+  assertEquals(
+    refused.resultRefused,
+    "(root): must have required property 'passed'",
+  );
+  // The answer and its line are unchanged: a person may still dispatch it.
+  assertEquals(refused.text, "dispatch");
+  const agent = check(
+    view({
+      exits: [OWED],
+      dispatch: { ...CALL_STAGE, mode: "interactive", workflow: undefined },
+    }),
+    { resultEvidence: "build-run", resultRefused: "x" },
+  );
+  assertEquals(agent.resultRefused, null);
+  assertEquals(
+    check(view({ exits: [OWED], dispatch: CALL_STAGE })).resultRefused,
+    null,
+  );
+  // A record an earlier version wrote, without the field, still reads.
+  const { resultRefused: _, ...old } = refused;
+  NextStepSchema.parse(old);
+});
+
+Deno.test("resultRefusalOf: only a call stage's own resultEvidence schema that refuses status and runId (#5746)", () => {
+  const stage = (
+    schema?: Record<string, unknown>,
+    mode = "workflow",
+  ): StageSpec => ({
+    id: "build",
+    work: {
+      mode,
+      workflow: { name: "build-it" },
+      resultEvidence: "build-run",
+    },
+    evidence: schema === undefined ? [] : [{ name: "build-run", schema }],
+  } as unknown as StageSpec);
+  // The built-in outcome contract takes both payloads.
+  assertEquals(resultRefusalOf(stage()), null);
+  // A schema that adds an optional field takes them too.
+  assertEquals(
+    resultRefusalOf(stage({
+      type: "object",
+      required: ["status", "runId"],
+      properties: { status: {}, runId: {}, notes: { type: "string" } },
+    })),
+    null,
+  );
+  const strict = stage({
+    type: "object",
+    required: ["status", "runId", "passed"],
+    properties: { passed: { type: "integer" } },
+  });
+  assertEquals(typeof resultRefusalOf(strict), "string");
+  assertEquals(resultRefusalOf(strict)?.includes("passed"), true);
+  // Refusing only one of the two outcomes counts: drive records both.
+  assertEquals(
+    typeof resultRefusalOf(stage({
+      type: "object",
+      properties: { status: { const: "succeeded" } },
+    })),
+    "string",
+  );
+  // An agent's stage is not drive's.
+  assertEquals(
+    resultRefusalOf(stage({ required: ["passed"] }, "dispatch")),
+    null,
+  );
+  assertEquals(resultRefusalOf(undefined), null);
 });

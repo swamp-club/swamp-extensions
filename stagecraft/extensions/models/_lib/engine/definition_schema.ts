@@ -16,6 +16,7 @@
 import { z } from "npm:zod@4.6.7";
 import { parse as parseCel } from "npm:@marcbachmann/cel-js@7.6.1";
 import {
+  driveResultRefusal,
   FINDINGS_SCHEMA,
   lintFieldSchema,
   lintPayloadSchema,
@@ -2113,6 +2114,17 @@ export function initialStage(doc: { stages: StageSpec[] }): StageSpec {
     throw new Error("definition has no initial stage (it was not parsed)");
   }
   return stage;
+}
+
+/** Why a workflow or behavior stage's resultEvidence schema refuses the
+ * payload drive-call records, or null (swamp-club #5746). */
+export function resultRefusalOf(stage: StageSpec | undefined): string | null {
+  const work = stage?.work;
+  if (work?.mode !== "workflow" && work?.mode !== "behavior") return null;
+  const result = work.resultEvidence;
+  if (result === undefined) return null;
+  const spec = (stage?.evidence ?? []).find((e) => e.name === result);
+  return driveResultRefusal(spec?.schema);
 }
 
 export function maxCyclesFor(stage: StageSpec): number {

@@ -920,13 +920,28 @@ export function runOnEnterWorkflowText(): string {
 export const DRIVE_FILE = "drive.yaml";
 export const DRIVE_CALL_FILE = "drive_call.yaml";
 
-const NEXT = 'data.latest(inputs.workItem, "next").attributes';
+/** The driver's own next record, next-<driverId> (swamp-club #5746): every
+ * step reads and writes only this one, so a next a person or another driver
+ * runs between this run's steps cannot change what it acts on. */
+const NEXT =
+  'data.latest(inputs.workItem, "next-" + inputs.driverId).attributes';
+/** Write the driver's own next record, when it changed. */
+const nextStep = (guard?: string) =>
+  workItemStep(
+    "next",
+    "next",
+    { driverId: "${{ inputs.driverId }}" },
+    guard,
+  );
 /** The expect triple, from the next record. */
 const EXPECTED = {
   expectedStage: `\${{ ${NEXT}.expected.expectedStage }}`,
   expectedCycle: `\${{ ${NEXT}.expected.expectedCycle }}`,
   expectedEra: `\${{ ${NEXT}.expected.expectedEra }}`,
 };
+/** The stage's resultEvidence schema takes what drive-call records: when it
+ * refuses, drive neither dispatches nor runs the call (swamp-club #5746). */
+const RESULT_TAKEN = `${NEXT}.resultRefused == null`;
 /** The next record says a call is this driver's to make now: dispatch on a
  * workflow or behavior stage, or finish the dispatch this driver left open
  * (one driver per driverId, so an open one of its own is dead). */
@@ -934,9 +949,9 @@ const OWN_OPEN = `${NEXT}.kind == "finish-dispatch" && ` +
   `${NEXT}.openDispatch != null && ` +
   `${NEXT}.openDispatch.driverId == inputs.driverId`;
 const CALL_DUE = `${NEXT}.call != null && ` +
-  `(${NEXT}.kind == "dispatch" || (${OWN_OPEN}))`;
+  `(${NEXT}.kind == "dispatch" || (${OWN_OPEN})) && ${RESULT_TAKEN}`;
 /** The call the open dispatch recorded is this driver's to run. */
-const RUN_DUE = `${NEXT}.call != null && ${OWN_OPEN}`;
+const RUN_DUE = `${NEXT}.call != null && ${OWN_OPEN} && ${RESULT_TAKEN}`;
 /** A field of the record's call, or `orElse` with no call, so a step a
  * guard skips never fails on a missing call. */
 const callField = (field: string, orElse: string) =>
@@ -991,8 +1006,8 @@ export function driveWorkflow(): Record<string, unknown> {
     jobs: [
       {
         name: "read",
-        description: "Write the next record, when it changed",
-        steps: [workItemStep("next", "next")],
+        description: "Write the driver's own next record, when it changed",
+        steps: [nextStep()],
       },
       {
         name: "wake",
@@ -1013,7 +1028,8 @@ export function driveWorkflow(): Record<string, unknown> {
               exclusive: "true",
               ...EXPECTED,
             },
-            `!(${NEXT}.call != null && ${NEXT}.kind == "dispatch")`,
+            `!(${NEXT}.call != null && ${NEXT}.kind == "dispatch" && ` +
+              `${RESULT_TAKEN})`,
           ),
           workItemStep(
             "supersede",
@@ -1062,14 +1078,14 @@ export function driveWorkflow(): Record<string, unknown> {
       },
       {
         name: "settle",
-        description: "Write the next record again, so it says where the " +
-          "work item stands once this run's writes are in; nothing is " +
-          "written when it did not move",
+        description: "Write the driver's next record again, so it says " +
+          "where the work item stands once this run's writes are in; " +
+          "nothing is written when it did not move",
         dependsOn: [
           { job: "wake", condition: { type: "always" } },
           { job: "call", condition: { type: "always" } },
         ],
-        steps: [workItemStep("next", "next")],
+        steps: [nextStep()],
       },
     ],
   };
@@ -1129,9 +1145,9 @@ export function driveCallWorkflow(): Record<string, unknown> {
     jobs: [
       {
         name: "read",
-        description: "Write the next record, which now names the open " +
-          "dispatch and its recorded call",
-        steps: [workItemStep("next", "next")],
+        description: "Write the driver's next record, which now names the " +
+          "open dispatch and its recorded call",
+        steps: [nextStep()],
       },
       {
         name: "call",
@@ -1153,8 +1169,8 @@ export function driveCallWorkflow(): Record<string, unknown> {
             task: {
               type: "model_method",
               modelIdOrName: callField("behavior", '""'),
-              // Read when this workflow starts, from the next record drive
-              // wrote before it dispatched: the stage's method, which the
+              // Read when this workflow starts, from the driver's next record
+              // drive wrote before it dispatched: the stage's method, which the
               // definition names literally.
               methodName: callField("method", '"none"'),
               inputs: callField("inputs", "{}"),
@@ -1183,7 +1199,7 @@ export function driveCallWorkflow(): Record<string, unknown> {
           { job: "failed", condition: { type: "always" } },
         ],
         steps: [
-          workItemStep("next", "next", undefined, `!(${RUN_DUE})`),
+          nextStep(`!(${RUN_DUE})`),
           {
             ...workItemStep(
               "advance",

@@ -109,7 +109,11 @@ Deno.test("workflows: drive and drive-call pass work-item methods only arguments
       [driveCallWorkflow(), driveCallWorkflowText()],
     ] as const
   ) {
-    for (const m of text.matchAll(/"next"\)\.attributes\.(\w+)/g)) {
+    for (
+      const m of text.matchAll(
+        /"next-" \+ inputs\.driverId\)\.attributes\.(\w+)/g,
+      )
+    ) {
       fields.add(m[1]);
     }
     const jobs = (doc as { jobs: { steps: Step[] }[] }).jobs;
@@ -130,6 +134,50 @@ Deno.test("workflows: drive and drive-call pass work-item methods only arguments
     assertEquals(field in NextStepSchema.shape, true, field);
   }
   assertEquals(fields.size > 5, true);
+});
+
+Deno.test("workflows: drive and drive-call read and write only the driver's own next record, and leave a call whose result is refused alone (#5746)", () => {
+  type Step = {
+    name: string;
+    guard?: string;
+    task: { type: string; methodName?: string; inputs?: unknown };
+  };
+  for (
+    const [doc, text] of [
+      [driveWorkflow(), driveWorkflowText()],
+      [driveCallWorkflow(), driveCallWorkflowText()],
+    ] as const
+  ) {
+    // The shared record is someone else's to rewrite between two steps: no
+    // step reads it, by any spelling.
+    assertEquals(/data\.latest\([^)]*"next"\)/.test(text), false);
+    const steps = (doc as { jobs: { steps: Step[] }[] }).jobs.flatMap((j) =>
+      j.steps
+    );
+    const nexts = steps.filter((s) => s.task.methodName === "next");
+    assertEquals(nexts.length > 0, true);
+    for (const step of nexts) {
+      assertEquals(
+        step.task.inputs,
+        { driverId: "${{ inputs.driverId }}" },
+        step.name,
+      );
+    }
+    // Every step that dispatches or runs the call skips when the record
+    // says the result schema refuses drive's payload.
+    for (
+      const step of steps.filter((s) =>
+        s.task.methodName === "dispatch" || s.name === "call" ||
+        s.name === "workflow" || s.name === "behavior"
+      )
+    ) {
+      assertEquals(
+        step.guard?.includes(".resultRefused == null"),
+        true,
+        step.name,
+      );
+    }
+  }
 });
 
 Deno.test("workflows: repin passes repin and stale_pins only arguments they take, and one refusal does not stop the rest", () => {

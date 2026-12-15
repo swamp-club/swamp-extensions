@@ -228,7 +228,7 @@ Deno.test("drive: takes a work item through a workflow stage and a behavior stag
     // the next record included, however often it is woken.
     const third = await drive(repo, id);
     assertEquals(third.code, 0, third.output);
-    const next = await repo.data(id, "next");
+    const next = await repo.data(id, "next-sweep");
     assertEquals(next.kind, "person");
     assertEquals(next.person, [{ kind: "approval", name: "ship-ok" }]);
     const before = await repo.versions(id);
@@ -254,7 +254,7 @@ Deno.test("drive: supersedes the dispatch its own driverId left open, and leaves
     const left = await drive(repo, id);
     assertEquals(left.code, 0, left.output);
     assertEquals((await repo.run(id)).journal.length, journal);
-    assertEquals((await repo.data(id, "next")).kind, "finish-dispatch");
+    assertEquals((await repo.data(id, "next-sweep")).kind, "finish-dispatch");
     assertEquals(await lines(log), []);
 
     await repo.workItem(id, "record_outcome", {
@@ -301,7 +301,10 @@ Deno.test("drive: two drives woken at once dispatch the work once", async () => 
     const run = await repo.run(id);
     assertEquals(run.dispatches.filter((d) => d.stage === "build").length, 1);
     assertEquals(await lines(log), ["built"]);
-    assertEquals(run.stage, "announce");
+    // When the second drive starts only after the first has finished (a
+    // loaded machine), it reads the moved item and takes announce: still one
+    // build, so still the work dispatched once.
+    assert(["announce", "review"].includes(run.stage), run.stage);
   });
 });
 
@@ -317,7 +320,7 @@ Deno.test("drive: a held work item is left alone", async () => {
     const out = await drive(repo, id);
     assertEquals(out.code, 0, out.output);
     assertEquals((await repo.run(id)).journal.length, journal);
-    assertEquals((await repo.data(id, "next")).kind, "held");
+    assertEquals((await repo.data(id, "next-sweep")).kind, "held");
     assertEquals(await lines(log), []);
   });
 });
@@ -332,7 +335,7 @@ Deno.test("drive: a failing call records failed evidence, takes the factory's ex
     const run = await repo.run(id);
     assertEquals(run.stage, "triage", out.output);
     assertEquals((await repo.data(id, "evidence-build-run")).status, "failed");
-    const next = await repo.data(id, "next");
+    const next = await repo.data(id, "next-sweep");
     assertEquals(next.kind, "person");
     const journal = run.journal.length;
     const again = await drive(repo, id);
@@ -342,7 +345,7 @@ Deno.test("drive: a failing call records failed evidence, takes the factory's ex
   });
 });
 
-Deno.test("drive: a result its stage refuses leaves the dispatch open, so the next wake supersedes it instead of closing it as done", async () => {
+Deno.test("drive: a stage whose result schema refuses what drive records is left alone: no dispatch, no call, not drivable, and validate warns (#5746)", async () => {
   await withRepo(async (repo) => {
     const log = join(repo.dir, "build-log.txt");
     const dir = join(repo.dir, "workflows");
@@ -363,19 +366,207 @@ Deno.test("drive: a result its stage refuses leaves the dispatch open, so the ne
       },
     }];
     await repo.factory("ship", definition);
+    const validate = await repo.factoryMethod("ship", "validate", {
+      allowFailure: true,
+    });
+    assert(
+      validate.output.includes(
+        "refuses what @swamp/stagecraft/drive records (status and runId)",
+      ),
+      validate.output,
+    );
     const id = await startedItem(repo);
-    const out = await drive(repo, id);
-    assertEquals(out.code, 0, out.output);
-    let run = await repo.run(id);
-    assertEquals(run.stage, "build");
-    assertEquals(run.dispatches.map((d) => d.outcome?.value ?? "open"), [
-      "open",
+    const journal = (await repo.run(id)).journal.length;
+    for (let i = 0; i < 2; i++) {
+      const out = await drive(repo, id);
+      assertEquals(out.code, 0, out.output);
+    }
+    const run = await repo.run(id);
+    assertEquals(run.journal.length, journal);
+    assertEquals(run.dispatches, []);
+    assertEquals(await lines(log), []);
+    const next = await repo.data(id, "next-sweep");
+    assertEquals(next.kind, "dispatch");
+    assert(
+      String(next.resultRefused).includes("artifactUrl"),
+      JSON.stringify(next),
+    );
+    const turn = await repo.swamp([
+      "behavior",
+      "run",
+      "ship",
+      "driver_turn",
+      "--input",
+      "driverId=sweep",
+      "--json",
     ]);
-    assertEquals((await repo.data(id, "next")).kind, "finish-dispatch");
-    await drive(repo, id);
-    run = await repo.run(id);
-    assertEquals(run.dispatches[0].outcome?.value, "interrupted");
-    assertEquals(await lines(log), ["built", "built"]);
+    assertEquals(turn.code, 0, turn.output);
+    const list = await repo.data("ship", "driver-turn");
+    assertEquals(
+      (list.items as { key: string; drivable: boolean }[]).map((
+        i,
+      ) => [i.key, i.drivable]),
+      [[id, false]],
+    );
+  });
+});
+
+Deno.test("drive: two drivers work one item while someone else runs next, and neither is refused for a stale read (#5746)", async () => {
+  await withRepo(async (repo) => {
+    const log = await setUp(repo);
+    const id = await startedItem(repo);
+    // A person and a third driver read the next step over and over while
+    // the two drivers work: on 2026.12.11.1 each such read rewrote the one
+    // record the drivers acted on.
+    let reading = true;
+    const readers = ["", "driverId=dashboard"].map(async (input) => {
+      let n = 0;
+      while (reading) {
+        await repo.swamp(
+          [
+            "behavior",
+            "run",
+            id,
+            "next",
+            ...(input === "" ? [] : ["--input", input]),
+            "--json",
+          ],
+          { allowFailure: true },
+        );
+        n++;
+      }
+      return n;
+    });
+    try {
+      // CI.webhook: an id 2026.12.11.1 took, which still works.
+      // Staggered: woken in the same instant, one would lose the dispatch
+      // race by design (exclusive), which is not a stale read.
+      const first = await drive(repo, id, "sweep");
+      assertEquals(first.code, 0, first.output);
+      assertEquals((await repo.run(id)).stage, "announce", first.output);
+      const second = await drive(repo, id, "CI.webhook");
+      assertEquals(second.code, 0, second.output);
+      assertEquals((await repo.run(id)).stage, "review", second.output);
+      for (const out of [first, second]) {
+        assert(!out.output.includes("stale:"), out.output);
+      }
+    } finally {
+      reading = false;
+    }
+    assert((await Promise.all(readers)).every((n) => n > 0));
+    const run = await repo.run(id);
+    // Each dispatch closed by its own call, none interrupted.
+    assertEquals(
+      run.dispatches.map((d) => [d.stage, d.driverId, d.outcome?.value]),
+      [["build", "sweep", "succeeded"], [
+        "announce",
+        "CI.webhook",
+        "succeeded",
+      ]],
+    );
+    assertEquals(await lines(log), ["built"]);
+    // Each driver read only its own record.
+    assertEquals((await repo.data(id, "next-sweep")).stage, "announce");
+    assertEquals((await repo.data(id, "next-CI.webhook")).kind, "person");
+    // sweep's own record catches up once on its next wake (the item moved
+    // since it last read); after that, woken with nothing changed, neither
+    // driver writes anything.
+    const wake = async () => {
+      for (const driverId of ["sweep", "CI.webhook"]) {
+        const out = await drive(repo, id, driverId);
+        assertEquals(out.code, 0, out.output);
+      }
+    };
+    await wake();
+    assertEquals((await repo.data(id, "next-sweep")).kind, "person");
+    const before = await repo.versions(id);
+    await wake();
+    assertEquals(await repo.versions(id), before);
+  });
+});
+
+Deno.test("drive: a duplicate delivery under one driverId runs the call at most twice and never takes a wrong step (#5746)", async () => {
+  await withRepo(async (repo) => {
+    const log = await setUp(repo);
+    const id = await startedItem(repo);
+    const runs = await Promise.all([
+      drive(repo, id, "hook"),
+      drive(repo, id, "hook"),
+    ]);
+    // The documented worst case: the second delivery takes the first's open
+    // dispatch for dead and supersedes it, or loses the dispatch race.
+    for (const r of runs.filter((r) => r.code !== 0)) {
+      assert(
+        r.output.includes("exclusive: dispatch") ||
+          r.output.includes("stale: the work item is at stage") ||
+          // "no dispatch N to supersede", "only an open dispatch can be
+          // superseded": the other delivery closed it first.
+          r.output.includes("supersede"),
+        r.output,
+      );
+    }
+    // Both deliveries share one record, so one can rewrite it between the
+    // other's steps: the advance may be left for the next wake (seen once
+    // in 8 runs: evidence recorded, dispatch closed, stage still build). A
+    // second delivery that starts after the first has finished takes
+    // announce: a right step too.
+    let run = await repo.run(id);
+    assert(["build", "announce", "review"].includes(run.stage), run.stage);
+    if (run.stage === "build") {
+      const next = await drive(repo, id, "hook");
+      assertEquals(next.code, 0, next.output);
+      run = await repo.run(id);
+      assertEquals(run.stage, "announce", next.output);
+    }
+    const built = await lines(log);
+    assert(built.length >= 1 && built.length <= 2, built.join(","));
+    const build = run.dispatches.filter((d) => d.stage === "build");
+    assertEquals(
+      build.filter((d) => d.outcome?.value === "succeeded").length,
+      1,
+    );
+    assert(
+      build.every((d) =>
+        d.outcome?.value === "succeeded" || d.outcome?.value === "interrupted"
+      ),
+      JSON.stringify(build),
+    );
+  });
+});
+
+Deno.test("drive: driver_turn leaves a held item's cooldown out of recheckBy (#5746)", async () => {
+  await withRepo(async (repo) => {
+    const definition = structuredClone(DEFINITION) as {
+      stages: { transitions?: { gates?: unknown[] }[] }[];
+    };
+    // build-run starts a long cooldown before 'built' opens.
+    definition.stages[0].transitions![0].gates!.push({
+      type: "cooldown",
+      config: { afterEvidence: "build-run", seconds: 86400 },
+    });
+    await repo.factory("ship", definition);
+    const id = await startedItem(repo);
+    await repo.workItem(id, "record_evidence", {
+      name: "build-run",
+      payload: JSON.stringify({ status: "succeeded", runId: "r1" }),
+      ...await repo.expected(id),
+    });
+    const turn = async () => {
+      const out = await repo.swamp([
+        "behavior",
+        "run",
+        "ship",
+        "driver_turn",
+        "--json",
+      ]);
+      assertEquals(out.code, 0, out.output);
+      return await repo.data("ship", "driver-turn");
+    };
+    assert((await turn()).recheckBy !== null);
+    await repo.workItem(id, "hold", { reason: "legal", onBehalfOf: "sam" });
+    const held = await turn();
+    assertEquals(held.recheckBy, null);
+    assertEquals(held.heldHidden, 1);
   });
 });
 
@@ -400,7 +591,7 @@ Deno.test("drive: on a v3 datastore it takes a work item to its human gate as a 
         assertEquals(out.code, 0, out.output);
       }
       assertEquals((await repo.run(id)).stage, "review");
-      assertEquals((await repo.data(id, "next")).kind, "person");
+      assertEquals((await repo.data(id, "next-sweep")).kind, "person");
       const before = await repo.versions(id);
       assertEquals((await drive(repo, id)).code, 0);
       assertEquals(await repo.versions(id), before);

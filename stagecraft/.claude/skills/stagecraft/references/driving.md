@@ -1535,10 +1535,14 @@ instead of driving each item yourself. The parts are shipped:
 - `next` writes the work item's next step as data: the record the `next:` line
   is rendered from, with its `kind` (advance, dispatch, finish-dispatch,
   fix-dispatch, on-enter, person, wait, held, terminal), the exit, the call and
-  the person's open decisions. It writes only when the answer changed.
+  the person's open decisions. It writes only when the answer changed. With
+  `--input driverId=<id>` it writes that driver's own copy, `next-<id>`, which
+  drive reads, so nothing anyone else runs changes what a driver acts on.
 - `driver_turn` on the factory lists the work items whose next step is the
   driver's, since when, and whether the drive workflow run with that `driverId`
-  takes it (`drivable`).
+  takes it (`drivable`). A stage whose result schema refuses drive's payload
+  (`status` and `runId` only) is listed not drivable, with the reason, and
+  `validate` warns about it: tell the person, since drive will never move it.
 - `@swamp/stagecraft/drive` wakes one work item and takes its step when it is
   the driver's: it advances, dispatches and runs a workflow or behavior stage's
   call and records its result evidence, supersedes a dispatch its own driverId
@@ -1558,7 +1562,11 @@ repository's `workflows/` as `workflow-sweep-<factory>.yaml`, put the factory's
 name where `team` is, choose the schedule with the person, and run it on
 `swamp serve`. A webhook that wakes one work item (CI finishing) calls drive
 with that work item and a driverId of its own: one driverId per trigger, since
-drive takes an open dispatch under its own id for dead.
+drive takes an open dispatch under its own id for dead. A driverId names a
+record, so it must not contain `..`, `/` or `\`. A webhook delivered twice can
+run the call twice, closing one dispatch as interrupted, or leave an advance for
+the next wake, but never takes a wrong step; if the call must not run twice,
+drop repeats at the webhook.
 
 What stays the person's: every human gate, every manual or global exit, a choice
 between exits, a cap's override, a hold. Unattended driving changes who takes

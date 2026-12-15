@@ -1358,6 +1358,8 @@ Deno.test("graph: every testdata fixture has no errors and only the explained wa
     "factories/sdlc-classic.yaml": [
       "default-cycle-bound stages.0 [planning]",
       "default-cycle-bound stages.2 [implementing]",
+      // Its test stage's result schema asks for counts drive never records.
+      "result-refuses-drive stages.3.evidence.0.schema [testing]",
     ],
     "factories/ten-stage.yaml": [],
   };

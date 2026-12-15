@@ -17,13 +17,15 @@ inputs:
     - driverId
 jobs:
   - name: read
-    description: Write the next record, when it changed
+    description: Write the driver's own next record, when it changed
     steps:
       - name: next
         task:
           type: model_method
           modelIdOrName: ${{ inputs.workItem }}
           methodName: next
+          inputs:
+            driverId: ${{ inputs.driverId }}
   - name: wake
     description: Take the driver's step the next record names
     dependsOn:
@@ -32,18 +34,18 @@ jobs:
           type: succeeded
     steps:
       - name: advance
-        guard: ${{ data.latest(inputs.workItem, "next").attributes.kind != "advance" }}
+        guard: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.kind != "advance" }}
         task:
           type: model_method
           modelIdOrName: ${{ inputs.workItem }}
           methodName: advance
           inputs:
-            transition: ${{ data.latest(inputs.workItem, "next").attributes.transition }}
-            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
-            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
-            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+            transition: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.transition }}
+            expectedStage: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedEra }}
       - name: dispatch
-        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "dispatch") }}
+        guard: ${{ !(data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.call != null && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.kind == "dispatch" && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.resultRefused == null) }}
         task:
           type: model_method
           modelIdOrName: ${{ inputs.workItem }}
@@ -51,23 +53,23 @@ jobs:
           inputs:
             driverId: ${{ inputs.driverId }}
             exclusive: "true"
-            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
-            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
-            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+            expectedStage: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedEra }}
       - name: supersede
-        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId) }}
+        guard: ${{ !(data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.call != null && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.openDispatch != null && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.openDispatch.driverId == inputs.driverId && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.resultRefused == null) }}
         task:
           type: model_method
           modelIdOrName: ${{ inputs.workItem }}
           methodName: dispatch
           inputs:
             driverId: ${{ inputs.driverId }}
-            supersedes: '${{ data.latest(inputs.workItem, "next").attributes.openDispatch != null ? data.latest(inputs.workItem, "next").attributes.openDispatch.id : 0 }}'
-            expectedStage: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedStage }}
-            expectedCycle: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedCycle }}
-            expectedEra: ${{ data.latest(inputs.workItem, "next").attributes.expected.expectedEra }}
+            supersedes: '${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.openDispatch != null ? data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.openDispatch.id : 0 }}'
+            expectedStage: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedStage }}
+            expectedCycle: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedCycle }}
+            expectedEra: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.expected.expectedEra }}
       - name: on-enter
-        guard: ${{ data.latest(inputs.workItem, "next").attributes.kind != "on-enter" }}
+        guard: ${{ data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.kind != "on-enter" }}
         task:
           type: workflow
           workflowIdOrName: "@swamp/stagecraft/run-on-enter"
@@ -81,7 +83,7 @@ jobs:
           type: succeeded
     steps:
       - name: call
-        guard: ${{ !(data.latest(inputs.workItem, "next").attributes.call != null && (data.latest(inputs.workItem, "next").attributes.kind == "dispatch" || (data.latest(inputs.workItem, "next").attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next").attributes.openDispatch != null && data.latest(inputs.workItem, "next").attributes.openDispatch.driverId == inputs.driverId))) }}
+        guard: ${{ !(data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.call != null && (data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.kind == "dispatch" || (data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.kind == "finish-dispatch" && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.openDispatch != null && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.openDispatch.driverId == inputs.driverId)) && data.latest(inputs.workItem, "next-" + inputs.driverId).attributes.resultRefused == null) }}
         allowFailure: true
         task:
           type: workflow
@@ -90,7 +92,7 @@ jobs:
             workItem: ${{ inputs.workItem }}
             driverId: ${{ inputs.driverId }}
   - name: settle
-    description: Write the next record again, so it says where the work item stands once this run's writes are in; nothing is written when it did not move
+    description: Write the driver's next record again, so it says where the work item stands once this run's writes are in; nothing is written when it did not move
     dependsOn:
       - job: wake
         condition:
@@ -104,3 +106,5 @@ jobs:
           type: model_method
           modelIdOrName: ${{ inputs.workItem }}
           methodName: next
+          inputs:
+            driverId: ${{ inputs.driverId }}

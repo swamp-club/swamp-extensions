@@ -597,6 +597,31 @@ export const OUTCOME_SCHEMA: PayloadSchema = {
   },
 };
 
+/** The payloads the shipped drive-call workflow records as a workflow or
+ * behavior stage's resultEvidence: only status and the run's id. */
+const DRIVE_PAYLOADS = (["succeeded", "failed"] as const).map((status) => ({
+  status,
+  runId: "00000000-0000-4000-8000-000000000000",
+}));
+
+/**
+ * Why a resultEvidence schema refuses what drive-call records, or null when
+ * it takes both payloads (swamp-club #5746). A refusing schema would have
+ * drive dispatch and run the call on every wake, then fail to record it.
+ * Only a schema of the evidence's own counts: without one the outcome
+ * contract applies, which takes them.
+ */
+export function driveResultRefusal(
+  schema: PayloadSchema | undefined,
+): string | null {
+  if (schema === undefined) return null;
+  const errors = new Set<string>();
+  for (const payload of DRIVE_PAYLOADS) {
+    for (const e of validatePayload(schema, payload) ?? []) errors.add(e);
+  }
+  return errors.size === 0 ? null : [...errors].join("; ");
+}
+
 /**
  * Validate an artifact payload: the findings contract when the artifact is
  * `kind: findings`, and its declared schema when it has one. Both apply.
