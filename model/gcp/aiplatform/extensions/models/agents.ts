@@ -229,9 +229,6 @@ const GlobalArgsSchema = z.object({
     model: z.string().describe(
       'Optional. Publisher model resource name (an `aiplatform.googleapis.com/PublisherModel`) of the form "publishers/{publisher}/models/{model}", e.g. "publishers/anthropic/models/claude-opus-4-8" or "publishers/google/models/gemini-3-flash". Empty means the agent\'s default gemini model.',
     ).optional(),
-    temperature: z.number().describe(
-      "Optional. Sampling temperature for the model's generation config (valid range (0.0, 2.0]); a value outside that range leaves the backend default standing.",
-    ).optional(),
   }).describe(
     "Optional. Model configuration for the agent. When set, tasks running under this agent default to this model configuration if they do not specify their own.",
   ).optional(),
@@ -270,6 +267,9 @@ const GlobalArgsSchema = z.object({
     ).optional(),
     role: z.string().describe(
       'Optional. The role of the agent (e.g., "Financial Analyst").',
+    ).optional(),
+    voiceName: z.string().describe(
+      'Optional. The ID of the prebuilt voice the agent speaks with, as listed by the voices service, for example "Puck" or "en-us-fola". Empty means the default voice. At most 64 characters, and only letters, digits and hyphens.',
     ).optional(),
   }).describe(
     "Optional. The persona (presentation) of the agent. Mutable: presentation only, not an archetype-derivation signal.",
@@ -353,7 +353,6 @@ const StateSchema = z.object({
   metadata: z.record(z.string(), z.unknown()).optional(),
   modelConfig: z.object({
     model: z.string(),
-    temperature: z.number(),
   }).partial().optional(),
   name: z.string(),
   object: z.string().optional(),
@@ -371,6 +370,7 @@ const StateSchema = z.object({
     displayName: z.string(),
     personality: z.string(),
     role: z.string(),
+    voiceName: z.string(),
   }).partial().optional(),
   status: z.object({
     deleteTime: z.string(),
@@ -470,9 +470,6 @@ const InputsSchema = z.object({
     model: z.string().describe(
       'Optional. Publisher model resource name (an `aiplatform.googleapis.com/PublisherModel`) of the form "publishers/{publisher}/models/{model}", e.g. "publishers/anthropic/models/claude-opus-4-8" or "publishers/google/models/gemini-3-flash". Empty means the agent\'s default gemini model.',
     ).optional(),
-    temperature: z.number().describe(
-      "Optional. Sampling temperature for the model's generation config (valid range (0.0, 2.0]); a value outside that range leaves the backend default standing.",
-    ).optional(),
   }).describe(
     "Optional. Model configuration for the agent. When set, tasks running under this agent default to this model configuration if they do not specify their own.",
   ).optional(),
@@ -511,6 +508,9 @@ const InputsSchema = z.object({
     ).optional(),
     role: z.string().describe(
       'Optional. The role of the agent (e.g., "Financial Analyst").',
+    ).optional(),
+    voiceName: z.string().describe(
+      'Optional. The ID of the prebuilt voice the agent speaks with, as listed by the voices service, for example "Puck" or "en-us-fola". Empty means the default voice. At most 64 characters, and only letters, digits and hyphens.',
     ).optional(),
   }).describe(
     "Optional. The persona (presentation) of the agent. Mutable: presentation only, not an archetype-derivation signal.",
@@ -586,7 +586,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform Agents. Registered at `@swamp/gcp/aiplatform/agents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/agents",
-  version: "2026.12.12.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -712,6 +712,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -283,7 +283,7 @@ const GlobalArgsSchema = z.object({
           "A specific benefit which is described using metadata rather than a free-form string. For example, a shipping benefit or a points benefit.",
         ).optional(),
       })).describe(
-        'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Only one `points_earning_benefit` and one `shipping_benefit` are allowed per tier, while up to 10 `points_redemption_benefit` are allowed per tier. Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
+        'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Each tier allows the following benefits: - One `points_earning_benefit` - One `shipping_benefit` - One `price_benefit` - Up to 10 `points_redemption_benefit` items Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
       ).optional(),
       tierLabel: z.string().describe(
         "Required. The label of the tier. The label may not contain any spaces and can have a max length of 25 characters.",
@@ -484,12 +484,13 @@ const GlobalArgsSchema = z.object({
         pointsRedemptionBenefit: z.unknown().describe(
           "Points redemption benefit.",
         ).optional(),
+        priceBenefit: z.unknown().describe("Price benefit.").optional(),
         shippingBenefit: z.unknown().describe("Shipping benefit.").optional(),
       }).describe(
         "A specific benefit which is described using metadata rather than a free-form string. For example, a shipping benefit or a points benefit.",
       ).optional(),
     })).describe(
-      'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Only one `points_earning_benefit` and one `shipping_benefit` are allowed per tier, while up to 10 `points_redemption_benefit` are allowed per tier. Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
+      'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Each tier allows the following benefits: - One `points_earning_benefit` - One `shipping_benefit` - One `price_benefit` - Up to 10 `points_redemption_benefit` items Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
     ).optional(),
     tierLabel: z.string().describe(
       "Required. The label of the tier. The label may not contain any spaces and can have a max length of 25 characters.",
@@ -559,6 +560,7 @@ const StateSchema = z.object({
             customId: z.unknown(),
             pointsEarningBenefit: z.unknown(),
             pointsRedemptionBenefit: z.unknown(),
+            priceBenefit: z.unknown(),
             shippingBenefit: z.unknown(),
           }).partial(),
         }).partial(),
@@ -706,7 +708,7 @@ const InputsSchema = z.object({
           "A specific benefit which is described using metadata rather than a free-form string. For example, a shipping benefit or a points benefit.",
         ).optional(),
       })).describe(
-        'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Only one `points_earning_benefit` and one `shipping_benefit` are allowed per tier, while up to 10 `points_redemption_benefit` are allowed per tier. Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
+        'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Each tier allows the following benefits: - One `points_earning_benefit` - One `shipping_benefit` - One `price_benefit` - Up to 10 `points_redemption_benefit` items Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
       ).optional(),
       tierLabel: z.string().describe(
         "Required. The label of the tier. The label may not contain any spaces and can have a max length of 25 characters.",
@@ -907,12 +909,13 @@ const InputsSchema = z.object({
         pointsRedemptionBenefit: z.unknown().describe(
           "Points redemption benefit.",
         ).optional(),
+        priceBenefit: z.unknown().describe("Price benefit.").optional(),
         shippingBenefit: z.unknown().describe("Shipping benefit.").optional(),
       }).describe(
         "A specific benefit which is described using metadata rather than a free-form string. For example, a shipping benefit or a points benefit.",
       ).optional(),
     })).describe(
-      'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Only one `points_earning_benefit` and one `shipping_benefit` are allowed per tier, while up to 10 `points_redemption_benefit` are allowed per tier. Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
+      'Required. A list of benefits for the `LoyaltyProgramTier`. Each benefit is either structured or a free-form string. All tier benefits will be displayed to users as a list. Structured benefits will be used to generate a description of the benefit. For example, a `points_earning_benefit` with a `points_earning_benefit_annotation` of 5 points per $1 spent will be displayed to users as "5 points earned per $1 spent". Each tier allows the following benefits: - One `points_earning_benefit` - One `shipping_benefit` - One `price_benefit` - Up to 10 `points_redemption_benefit` items Free-form strings will be displayed to users as-is. A maximum of 10 free-form string benefits are allowed per tier. These constraints are enforced during API requests.',
     ).optional(),
     tierLabel: z.string().describe(
       "Required. The label of the tier. The label may not contain any spaces and can have a max length of 25 characters.",
@@ -954,7 +957,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Merchant Accounts.Programs.LoyaltyPrograms. Registered at `@swamp/gcp/merchantapi/accounts-programs-loyaltyprograms`. */
 export const model = {
   type: "@swamp/gcp/merchantapi/accounts-programs-loyaltyprograms",
-  version: "2026.12.10.1",
+  version: "2026.12.15.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

@@ -236,7 +236,15 @@ const GlobalArgsSchema = z.object({
         ).optional(),
         imageConfig: z.object({
           aspectRatio: z.string().describe(
-            'Optional. The desired aspect ratio for the generated images. The following aspect ratios are supported: "1:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9"',
+            'Optional. The desired aspect ratio for the generated images. Supported aspect ratios depend on the model and include: "1:1" "1:4", "4:1" "1:8", "8:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9" Cannot be specified when `image_size` is set to custom pixel dimensions.',
+          ).optional(),
+          background: z.enum([
+            "BACKGROUND_UNSPECIFIED",
+            "AUTO",
+            "TRANSPARENT",
+            "OPAQUE",
+          ]).describe(
+            "Optional. Background transparency mode for generated images.",
           ).optional(),
           imageOutputOptions: z.object({
             compressionQuality: z.unknown().describe(
@@ -248,7 +256,7 @@ const GlobalArgsSchema = z.object({
           }).describe("Optional. The image output format for generated images.")
             .optional(),
           imageSize: z.string().describe(
-            "Optional. Specifies the size of generated images. Supported values are `1K`, `2K`, `4K`. If not specified, the model will use default value `1K`.",
+            "Optional. Specifies the size of generated images. Supported values depend on the model and include `512`, `1K`, `2K`, `4K`, `8K`, or custom pixel dimensions in `x` format (for example, `1024x1024`). Custom pixel dimensions cannot be combined with `aspect_ratio`. If not specified, the model uses its default size.",
           ).optional(),
           personGeneration: z.enum([
             "PERSON_GENERATION_UNSPECIFIED",
@@ -265,6 +273,10 @@ const GlobalArgsSchema = z.object({
           ]).describe(
             "Optional. Controls whether prominent people (celebrities) generation is allowed. If used with personGeneration, personGeneration enum would take precedence. For instance, if ALLOW_NONE is set, all person generation would be blocked. If this field is unspecified, the default behavior is to allow prominent people.",
           ).optional(),
+          task: z.enum(["TASK_UNSPECIFIED", "UPSCALE", "SVG_LAYERING"])
+            .describe(
+              "Optional. Optional image task. If not set, the model decides what to do from the prompt and input images.",
+            ).optional(),
         }).describe(
           "Optional. Config for image generation features. Deprecated: Use `response_format.image` instead.",
         ).optional(),
@@ -1042,7 +1054,15 @@ const GlobalArgsSchema = z.object({
         ).optional(),
         imageConfig: z.object({
           aspectRatio: z.string().describe(
-            'Optional. The desired aspect ratio for the generated images. The following aspect ratios are supported: "1:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9"',
+            'Optional. The desired aspect ratio for the generated images. Supported aspect ratios depend on the model and include: "1:1" "1:4", "4:1" "1:8", "8:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9" Cannot be specified when `image_size` is set to custom pixel dimensions.',
+          ).optional(),
+          background: z.enum([
+            "BACKGROUND_UNSPECIFIED",
+            "AUTO",
+            "TRANSPARENT",
+            "OPAQUE",
+          ]).describe(
+            "Optional. Background transparency mode for generated images.",
           ).optional(),
           imageOutputOptions: z.object({
             compressionQuality: z.unknown().describe(
@@ -1054,7 +1074,7 @@ const GlobalArgsSchema = z.object({
           }).describe("Optional. The image output format for generated images.")
             .optional(),
           imageSize: z.string().describe(
-            "Optional. Specifies the size of generated images. Supported values are `1K`, `2K`, `4K`. If not specified, the model will use default value `1K`.",
+            "Optional. Specifies the size of generated images. Supported values depend on the model and include `512`, `1K`, `2K`, `4K`, `8K`, or custom pixel dimensions in `x` format (for example, `1024x1024`). Custom pixel dimensions cannot be combined with `aspect_ratio`. If not specified, the model uses its default size.",
           ).optional(),
           personGeneration: z.enum([
             "PERSON_GENERATION_UNSPECIFIED",
@@ -1071,6 +1091,10 @@ const GlobalArgsSchema = z.object({
           ]).describe(
             "Optional. Controls whether prominent people (celebrities) generation is allowed. If used with personGeneration, personGeneration enum would take precedence. For instance, if ALLOW_NONE is set, all person generation would be blocked. If this field is unspecified, the default behavior is to allow prominent people.",
           ).optional(),
+          task: z.enum(["TASK_UNSPECIFIED", "UPSCALE", "SVG_LAYERING"])
+            .describe(
+              "Optional. Optional image task. If not set, the model decides what to do from the prompt and input images.",
+            ).optional(),
         }).describe(
           "Optional. Config for image generation features. Deprecated: Use `response_format.image` instead.",
         ).optional(),
@@ -1375,6 +1399,7 @@ const StateSchema = z.object({
         frequencyPenalty: z.number(),
         imageConfig: z.object({
           aspectRatio: z.string(),
+          background: z.string(),
           imageOutputOptions: z.object({
             compressionQuality: z.unknown(),
             mimeType: z.unknown(),
@@ -1382,6 +1407,7 @@ const StateSchema = z.object({
           imageSize: z.string(),
           personGeneration: z.string(),
           prominentPeople: z.string(),
+          task: z.string(),
         }).partial(),
         logprobs: z.number(),
         maxOutputTokens: z.number(),
@@ -1747,7 +1773,15 @@ const InputsSchema = z.object({
         ).optional(),
         imageConfig: z.object({
           aspectRatio: z.string().describe(
-            'Optional. The desired aspect ratio for the generated images. The following aspect ratios are supported: "1:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9"',
+            'Optional. The desired aspect ratio for the generated images. Supported aspect ratios depend on the model and include: "1:1" "1:4", "4:1" "1:8", "8:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9" Cannot be specified when `image_size` is set to custom pixel dimensions.',
+          ).optional(),
+          background: z.enum([
+            "BACKGROUND_UNSPECIFIED",
+            "AUTO",
+            "TRANSPARENT",
+            "OPAQUE",
+          ]).describe(
+            "Optional. Background transparency mode for generated images.",
           ).optional(),
           imageOutputOptions: z.object({
             compressionQuality: z.unknown().describe(
@@ -1759,7 +1793,7 @@ const InputsSchema = z.object({
           }).describe("Optional. The image output format for generated images.")
             .optional(),
           imageSize: z.string().describe(
-            "Optional. Specifies the size of generated images. Supported values are `1K`, `2K`, `4K`. If not specified, the model will use default value `1K`.",
+            "Optional. Specifies the size of generated images. Supported values depend on the model and include `512`, `1K`, `2K`, `4K`, `8K`, or custom pixel dimensions in `x` format (for example, `1024x1024`). Custom pixel dimensions cannot be combined with `aspect_ratio`. If not specified, the model uses its default size.",
           ).optional(),
           personGeneration: z.enum([
             "PERSON_GENERATION_UNSPECIFIED",
@@ -1776,6 +1810,10 @@ const InputsSchema = z.object({
           ]).describe(
             "Optional. Controls whether prominent people (celebrities) generation is allowed. If used with personGeneration, personGeneration enum would take precedence. For instance, if ALLOW_NONE is set, all person generation would be blocked. If this field is unspecified, the default behavior is to allow prominent people.",
           ).optional(),
+          task: z.enum(["TASK_UNSPECIFIED", "UPSCALE", "SVG_LAYERING"])
+            .describe(
+              "Optional. Optional image task. If not set, the model decides what to do from the prompt and input images.",
+            ).optional(),
         }).describe(
           "Optional. Config for image generation features. Deprecated: Use `response_format.image` instead.",
         ).optional(),
@@ -2553,7 +2591,15 @@ const InputsSchema = z.object({
         ).optional(),
         imageConfig: z.object({
           aspectRatio: z.string().describe(
-            'Optional. The desired aspect ratio for the generated images. The following aspect ratios are supported: "1:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9"',
+            'Optional. The desired aspect ratio for the generated images. Supported aspect ratios depend on the model and include: "1:1" "1:4", "4:1" "1:8", "8:1" "2:3", "3:2" "3:4", "4:3" "4:5", "5:4" "9:16", "16:9" "21:9" Cannot be specified when `image_size` is set to custom pixel dimensions.',
+          ).optional(),
+          background: z.enum([
+            "BACKGROUND_UNSPECIFIED",
+            "AUTO",
+            "TRANSPARENT",
+            "OPAQUE",
+          ]).describe(
+            "Optional. Background transparency mode for generated images.",
           ).optional(),
           imageOutputOptions: z.object({
             compressionQuality: z.unknown().describe(
@@ -2565,7 +2611,7 @@ const InputsSchema = z.object({
           }).describe("Optional. The image output format for generated images.")
             .optional(),
           imageSize: z.string().describe(
-            "Optional. Specifies the size of generated images. Supported values are `1K`, `2K`, `4K`. If not specified, the model will use default value `1K`.",
+            "Optional. Specifies the size of generated images. Supported values depend on the model and include `512`, `1K`, `2K`, `4K`, `8K`, or custom pixel dimensions in `x` format (for example, `1024x1024`). Custom pixel dimensions cannot be combined with `aspect_ratio`. If not specified, the model uses its default size.",
           ).optional(),
           personGeneration: z.enum([
             "PERSON_GENERATION_UNSPECIFIED",
@@ -2582,6 +2628,10 @@ const InputsSchema = z.object({
           ]).describe(
             "Optional. Controls whether prominent people (celebrities) generation is allowed. If used with personGeneration, personGeneration enum would take precedence. For instance, if ALLOW_NONE is set, all person generation would be blocked. If this field is unspecified, the default behavior is to allow prominent people.",
           ).optional(),
+          task: z.enum(["TASK_UNSPECIFIED", "UPSCALE", "SVG_LAYERING"])
+            .describe(
+              "Optional. Optional image task. If not set, the model decides what to do from the prompt and input images.",
+            ).optional(),
         }).describe(
           "Optional. Config for image generation features. Deprecated: Use `response_format.image` instead.",
         ).optional(),
@@ -2862,7 +2912,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform EvaluationRuns. Registered at `@swamp/gcp/aiplatform/evaluationruns`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/evaluationruns",
-  version: "2026.12.06.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -3138,6 +3188,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

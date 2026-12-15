@@ -988,7 +988,9 @@ const GlobalArgsSchema = z.object({
       "AGENT_IDENTITY",
       "IDENTITY_TYPE_UNSPECIFIED",
       "SERVICE_ACCOUNT",
-    ]).optional(),
+    ]).describe(
+      "The type of identity used by the instance. Supported values: * `IDENTITY_TYPE_UNSPECIFIED`: Default value. Equivalent to `SERVICE_ACCOUNT`. * `SERVICE_ACCOUNT`: The instance uses a service account as its default identity. * `AGENT_IDENTITY`: The instance uses an agent identity as its default identity.",
+    ).optional(),
   }).optional(),
   zone: z.string().describe(
     "Output only. [Output Only] URL of the zone where the instance resides. You must specify this field as part of the HTTP request URL. It is not settable as a field in the request body.",
@@ -2155,7 +2157,9 @@ const InputsSchema = z.object({
       "AGENT_IDENTITY",
       "IDENTITY_TYPE_UNSPECIFIED",
       "SERVICE_ACCOUNT",
-    ]).optional(),
+    ]).describe(
+      "The type of identity used by the instance. Supported values: * `IDENTITY_TYPE_UNSPECIFIED`: Default value. Equivalent to `SERVICE_ACCOUNT`. * `SERVICE_ACCOUNT`: The instance uses a service account as its default identity. * `AGENT_IDENTITY`: The instance uses an agent identity as its default identity.",
+    ).optional(),
   }).optional(),
   zone: z.string().describe(
     "Output only. [Output Only] URL of the zone where the instance resides. You must specify this field as part of the HTTP request URL. It is not settable as a field in the request body.",
@@ -2203,7 +2207,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Compute Engine Instances. Registered at `@swamp/gcp/compute/instances`. */
 export const model = {
   type: "@swamp/gcp/compute/instances",
-  version: "2026.12.05.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.03.31.1",
@@ -2511,6 +2515,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

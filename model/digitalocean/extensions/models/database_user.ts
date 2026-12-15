@@ -44,6 +44,10 @@ const GlobalArgsSchema = z.object({
       topic: z.string(),
       permission: z.enum(["admin", "consume", "produce", "produceconsume"]),
     })).optional(),
+    valkey_acl_categories: z.array(z.string()).optional(),
+    valkey_acl_commands: z.array(z.string()).optional(),
+    valkey_acl_keys: z.array(z.string()).optional(),
+    valkey_acl_channels: z.array(z.string()).optional(),
     mongo_user_settings: z.object({
       databases: z.array(z.string()).optional(),
       role: z.enum(["readOnly", "readWrite", "dbAdmin"]).optional(),
@@ -81,6 +85,10 @@ const ResourceSchema = z.object({
       topic: z.string().optional(),
       permission: z.string().optional(),
     })).optional(),
+    valkey_acl_categories: z.array(z.string()).optional(),
+    valkey_acl_commands: z.array(z.string()).optional(),
+    valkey_acl_keys: z.array(z.string()).optional(),
+    valkey_acl_channels: z.array(z.string()).optional(),
     mongo_user_settings: z.object({
       databases: z.array(z.string()).optional(),
       role: z.string().optional(),
@@ -104,6 +112,10 @@ const InputsSchema = z.object({
       topic: z.string(),
       permission: z.enum(["admin", "consume", "produce", "produceconsume"]),
     })).optional(),
+    valkey_acl_categories: z.array(z.string()).optional(),
+    valkey_acl_commands: z.array(z.string()).optional(),
+    valkey_acl_keys: z.array(z.string()).optional(),
+    valkey_acl_channels: z.array(z.string()).optional(),
     mongo_user_settings: z.object({
       databases: z.array(z.string()).optional(),
       role: z.enum(["readOnly", "readWrite", "dbAdmin"]).optional(),
@@ -120,7 +132,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean database user. Registered at `@swamp/digitalocean/database-user`. */
 export const model = {
   type: "@swamp/digitalocean/database-user",
-  version: "2026.10.23.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -159,6 +171,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

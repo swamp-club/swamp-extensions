@@ -110,9 +110,6 @@ const LIST_CONFIG = {
 } as const;
 
 const GlobalArgsSchema = z.object({
-  name: z.string().describe(
-    "Instance name for this resource (used as the unique identifier in the factory pattern)",
-  ),
   accessToken: z.string().meta({ sensitive: true }).describe(
     "GCP OAuth2 access token; overrides GCP_ACCESS_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -147,6 +144,9 @@ const GlobalArgsSchema = z.object({
     "HPKE_KEM_XWING_HKDF_SHA256_AES_256_GCM",
   ]).describe(
     "Required. Immutable. The wrapping method to be used for incoming key material.",
+  ).optional(),
+  name: z.string().describe(
+    "Identifier. The resource name for this ImportJob in the format `projects/*/locations/*/keyRings/*/importJobs/*`.",
   ).optional(),
   protectionLevel: z.enum([
     "PROTECTION_LEVEL_UNSPECIFIED",
@@ -198,7 +198,6 @@ const StateSchema = z.object({
 type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
-  name: z.string().optional(),
   accessToken: z.string().meta({ sensitive: true }).optional(),
   credentialsJson: z.string().meta({ sensitive: true }).optional(),
   project: z.string().optional(),
@@ -221,6 +220,9 @@ const InputsSchema = z.object({
     "HPKE_KEM_XWING_HKDF_SHA256_AES_256_GCM",
   ]).describe(
     "Required. Immutable. The wrapping method to be used for incoming key material.",
+  ).optional(),
+  name: z.string().describe(
+    "Identifier. The resource name for this ImportJob in the format `projects/*/locations/*/keyRings/*/importJobs/*`.",
   ).optional(),
   protectionLevel: z.enum([
     "PROTECTION_LEVEL_UNSPECIFIED",
@@ -269,7 +271,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Key Management Service (KMS) KeyRings.ImportJobs. Registered at `@swamp/gcp/cloudkms/keyrings-importjobs`. */
 export const model = {
   type: "@swamp/gcp/cloudkms/keyrings-importjobs",
-  version: "2026.11.13.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -450,6 +452,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -485,6 +492,7 @@ export const model = {
         if (g["importMethod"] !== undefined) {
           body["importMethod"] = g["importMethod"];
         }
+        if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["protectionLevel"] !== undefined) {
           body["protectionLevel"] = g["protectionLevel"];
         }
@@ -510,13 +518,18 @@ export const model = {
               "failedValues": [],
             }
             : undefined,
-          undefined,
+          {
+            listConfig: LIST_CONFIG,
+            listParams: {
+              "parent": String(body["parent"] ?? g["parent"] ?? ""),
+            },
+            matchField: "name",
+            matchValue: String(g["name"] ?? ""),
+          },
           credentials,
         ) as StateData;
-        const instanceName = (g.name?.toString() ?? "current").replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
         const handle = await context.writeResource(
           "state",
           instanceName,
@@ -547,10 +560,11 @@ export const model = {
           params,
           credentials,
         ) as StateData;
-        const instanceName = (g.name?.toString() ?? args.identifier).replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const instanceName =
+          ((g.name ?? result.name)?.toString() ?? args.identifier).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
         const handle = await context.writeResource(
           "state",
           instanceName,

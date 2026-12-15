@@ -91,6 +91,7 @@ const GlobalArgsSchema = z.object({
   MaxSessionDuration: z.number().int().describe(
     "The maximum session duration (in seconds) that you want to set for the specified role. If you do not specify a value for this setting, the default value of one hour is applied. This setting can have a value from 1 hour to 12 hours. Anyone who assumes the role from the CLI or API can use the DurationSeconds API parameter or the duration-seconds CLI parameter to request a longer session. The MaxSessionDuration setting determines the maximum duration that can be requested using the DurationSeconds parameter. If users don't specify a value for the DurationSeconds parameter, their security credentials are valid for one hour by default. This applies when you use the AssumeRole* API operations or the assume-role* CLI operations but does not apply when you use those operations to create a console URL. For more information, see [Using IAM roles](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html) in the *IAM User Guide*.",
   ).optional(),
+  MaxSigninSessionDuration: z.number().int().min(3600).max(7776000).optional(),
   Path: z.string().describe(
     "The path to the role. For more information about paths, see [IAM Identifiers](https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_Identifiers.html) in the *IAM User Guide*. This parameter is optional. If it is not included, it defaults to a slash (/). This parameter allows (through its [regex pattern](https://docs.aws.amazon.com/http://wikipedia.org/wiki/regex)) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the! ( \\u0021) through the DEL character ( \\u007F), including most punctuation characters, digits, and upper and lowercased letters.",
   ).optional(),
@@ -117,6 +118,7 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   ManagedPolicyArns: z.array(z.string()).optional(),
   MaxSessionDuration: z.number().optional(),
+  MaxSigninSessionDuration: z.number().optional(),
   Path: z.string().optional(),
   PermissionsBoundary: z.string().optional(),
   Policies: z.array(PolicyStateSchema).optional(),
@@ -144,6 +146,7 @@ const InputsSchema = z.object({
   MaxSessionDuration: z.number().int().describe(
     "The maximum session duration (in seconds) that you want to set for the specified role. If you do not specify a value for this setting, the default value of one hour is applied. This setting can have a value from 1 hour to 12 hours. Anyone who assumes the role from the CLI or API can use the DurationSeconds API parameter or the duration-seconds CLI parameter to request a longer session. The MaxSessionDuration setting determines the maximum duration that can be requested using the DurationSeconds parameter. If users don't specify a value for the DurationSeconds parameter, their security credentials are valid for one hour by default. This applies when you use the AssumeRole* API operations or the assume-role* CLI operations but does not apply when you use those operations to create a console URL. For more information, see [Using IAM roles](https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use.html) in the *IAM User Guide*.",
   ).optional(),
+  MaxSigninSessionDuration: z.number().int().min(3600).max(7776000).optional(),
   Path: z.string().describe(
     "The path to the role. For more information about paths, see [IAM Identifiers](https://docs.aws.amazon.com/IAM/latest/UserGuide/Using_Identifiers.html) in the *IAM User Guide*. This parameter is optional. If it is not included, it defaults to a slash (/). This parameter allows (through its [regex pattern](https://docs.aws.amazon.com/http://wikipedia.org/wiki/regex)) a string of characters consisting of either a forward slash (/) by itself or a string that must begin and end with forward slashes. In addition, it can contain any ASCII character from the! ( \\u0021) through the DEL character ( \\u007F), including most punctuation characters, digits, and upper and lowercased letters.",
   ).optional(),
@@ -180,7 +183,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for IAM Role. Registered at `@swamp/aws/iam/role`. */
 export const model = {
   type: "@swamp/aws/iam/role",
-  version: "2026.11.08.2",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -260,6 +263,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: MaxSigninSessionDuration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

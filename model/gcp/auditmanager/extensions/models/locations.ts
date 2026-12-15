@@ -155,7 +155,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Audit Manager Locations. Registered at `@swamp/gcp/auditmanager/locations`. */
 export const model = {
   type: "@swamp/gcp/auditmanager/locations",
-  version: "2026.11.13.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.09.11.1",
@@ -174,6 +174,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -339,6 +344,42 @@ export const model = {
           dataHandles.push(handle);
         }
         return { dataHandles, result: { count: items.length, nextPageToken } };
+      },
+    },
+    download_certifications: {
+      description: "download certifications",
+      arguments: z.object({
+        certificationFramework: z.any().optional(),
+      }),
+      execute: async (args: Record<string, unknown>, context: any) => {
+        const g = context.globalArgs;
+        const baseUrl = g["apiEndpoint"]?.toString() ??
+          Deno.env.get("GCP_API_ENDPOINT")?.trim() ?? BASE_URL;
+        const credentials = _buildGcpCredentials(g);
+        const projectId = await getProjectId(credentials);
+        const params: Record<string, string> = { project: projectId };
+        if (g["name"] !== undefined) params["name"] = String(g["name"]);
+        const body: Record<string, unknown> = {};
+        if (args["certificationFramework"] !== undefined) {
+          body["certificationFramework"] = args["certificationFramework"];
+        }
+        const result = await createResource(
+          baseUrl,
+          {
+            "id": "auditmanager.projects.locations.downloadCertifications",
+            "path": "v1/{+name}:downloadCertifications",
+            "httpMethod": "POST",
+            "parameterOrder": ["name"],
+            "parameters": { "name": { "location": "path", "required": true } },
+          },
+          params,
+          body,
+          undefined,
+          undefined,
+          undefined,
+          credentials,
+        );
+        return { result };
       },
     },
     enroll_resource: {

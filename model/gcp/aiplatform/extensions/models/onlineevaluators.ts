@@ -298,6 +298,13 @@ const GlobalArgsSchema = z.object({
   displayName: z.string().describe(
     "Optional. Human-readable name for the OnlineEvaluator. The name doesn't have to be unique. The name can consist of any UTF-8 characters. The maximum length is `63` characters. If the display name exceeds max characters, an `INVALID_ARGUMENT` error is returned.",
   ).optional(),
+  encryptionSpec: z.object({
+    kmsKeyName: z.string().describe(
+      "Required. Resource name of the Cloud KMS key used to protect the resource. The Cloud KMS key must be in the same region as the resource. It must have the format `projects/{project}/locations/{location}/keyRings/{key_ring}/cryptoKeys/{crypto_key}`.",
+    ).optional(),
+  }).describe(
+    "Optional. Immutable. Customer-managed encryption key spec for an OnlineEvaluator. If set, this OnlineEvaluator will be secured by this key. This field is immutable. Once set, it cannot be changed.",
+  ).optional(),
   metricSources: z.array(z.object({
     metric: z.object({
       aggregationMetrics: z.array(
@@ -569,6 +576,9 @@ const StateSchema = z.object({
   }).partial().optional(),
   createTime: z.string().optional(),
   displayName: z.string().optional(),
+  encryptionSpec: z.object({
+    kmsKeyName: z.string(),
+  }).partial().optional(),
   metricSources: z.array(
     z.object({
       metric: z.object({
@@ -808,6 +818,13 @@ const InputsSchema = z.object({
   displayName: z.string().describe(
     "Optional. Human-readable name for the OnlineEvaluator. The name doesn't have to be unique. The name can consist of any UTF-8 characters. The maximum length is `63` characters. If the display name exceeds max characters, an `INVALID_ARGUMENT` error is returned.",
   ).optional(),
+  encryptionSpec: z.object({
+    kmsKeyName: z.string().describe(
+      "Required. Resource name of the Cloud KMS key used to protect the resource. The Cloud KMS key must be in the same region as the resource. It must have the format `projects/{project}/locations/{location}/keyRings/{key_ring}/cryptoKeys/{crypto_key}`.",
+    ).optional(),
+  }).describe(
+    "Optional. Immutable. Customer-managed encryption key spec for an OnlineEvaluator. If set, this OnlineEvaluator will be secured by this key. This field is immutable. Once set, it cannot be changed.",
+  ).optional(),
   metricSources: z.array(z.object({
     metric: z.object({
       aggregationMetrics: z.array(
@@ -1031,7 +1048,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform OnlineEvaluators. Registered at `@swamp/gcp/aiplatform/onlineevaluators`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/onlineevaluators",
-  version: "2026.11.13.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -1088,6 +1105,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: encryptionSpec",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1128,6 +1150,9 @@ export const model = {
         if (g["config"] !== undefined) body["config"] = g["config"];
         if (g["displayName"] !== undefined) {
           body["displayName"] = g["displayName"];
+        }
+        if (g["encryptionSpec"] !== undefined) {
+          body["encryptionSpec"] = g["encryptionSpec"];
         }
         if (g["metricSources"] !== undefined) {
           body["metricSources"] = g["metricSources"];

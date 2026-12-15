@@ -150,7 +150,7 @@ const GlobalArgsSchema = z.object({
         "The text of the note. The limits on this vary with the specific field using this type.",
       ).optional(),
     }).describe(
-      "Used if this section's content is a block of text. The length of the text content must be less than 20,000 characters.",
+      "Used if this section's content is a block of text. The length of the text content must be less than 20,000 characters when creating a note.",
     ).optional(),
   }).describe("The body of the note.").optional(),
   title: z.string().describe(
@@ -239,7 +239,7 @@ const InputsSchema = z.object({
         "The text of the note. The limits on this vary with the specific field using this type.",
       ).optional(),
     }).describe(
-      "Used if this section's content is a block of text. The length of the text content must be less than 20,000 characters.",
+      "Used if this section's content is a block of text. The length of the text content must be less than 20,000 characters when creating a note.",
     ).optional(),
   }).describe("The body of the note.").optional(),
   title: z.string().describe(
@@ -273,7 +273,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Keep Notes. Registered at `@swamp/gcp/keep/notes`. */
 export const model = {
   type: "@swamp/gcp/keep/notes",
-  version: "2026.11.13.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -412,6 +412,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

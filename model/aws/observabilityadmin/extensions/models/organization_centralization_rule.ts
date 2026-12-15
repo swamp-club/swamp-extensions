@@ -42,10 +42,17 @@ const SourceLogsConfigurationSchema = z.object({
   LogGroupSelectionCriteria: z.string().min(1).max(2000).optional(),
   DataSourceSelectionCriteria: z.string().min(1).max(2000).optional(),
   EncryptedLogGroupStrategy: z.enum(["ALLOW", "SKIP"]),
+  CentralizeWithDataProtection: z.enum(["ENABLED", "DISABLED"]).describe(
+    "Specifies whether this centralization rule centralizes log events with data protection applied. When ENABLED, the rule centralizes the masked log events, and you can't unmask them in the destination account. When not specified or DISABLED, the rule centralizes the original log events. The setting applies only to log events centralized after you enable it.",
+  ).optional(),
 });
 
 const SourceMetricsConfigurationSchema = z.object({
   MetricsSelectionCriteria: z.string().min(1).max(2000).optional(),
+});
+
+const SourceProfilesConfigurationSchema = z.object({
+  ProfilesSelectionCriteria: z.string().min(1).max(2000).optional(),
 });
 
 const CentralizationRuleSourceSchema = z.object({
@@ -53,6 +60,7 @@ const CentralizationRuleSourceSchema = z.object({
   Scope: z.string().min(1).max(2000).optional(),
   SourceLogsConfiguration: SourceLogsConfigurationSchema.optional(),
   SourceMetricsConfiguration: SourceMetricsConfigurationSchema.optional(),
+  SourceProfilesConfiguration: SourceProfilesConfigurationSchema.optional(),
 });
 
 const LogsEncryptionConfigurationSchema = z.object({
@@ -115,12 +123,22 @@ const DestinationMetricsConfigurationSchema = z.object({
   BackupConfiguration: MetricsBackupConfigurationSchema.optional(),
 });
 
+const ProfilesBackupConfigurationSchema = z.object({
+  Region: z.string().min(1),
+});
+
+const DestinationProfilesConfigurationSchema = z.object({
+  BackupConfiguration: ProfilesBackupConfigurationSchema.optional(),
+});
+
 const CentralizationRuleDestinationSchema = z.object({
   Region: z.string().min(1),
   Account: z.string().min(12).max(12).regex(new RegExp("^[0-9]{12}$"))
     .optional(),
   DestinationLogsConfiguration: DestinationLogsConfigurationSchema.optional(),
   DestinationMetricsConfiguration: DestinationMetricsConfigurationSchema
+    .optional(),
+  DestinationProfilesConfiguration: DestinationProfilesConfigurationSchema
     .optional(),
 });
 
@@ -137,10 +155,15 @@ const SourceLogsConfigurationStateSchema = z.object({
   LogGroupSelectionCriteria: z.string(),
   DataSourceSelectionCriteria: z.string(),
   EncryptedLogGroupStrategy: z.string(),
+  CentralizeWithDataProtection: z.string(),
 }).partial();
 
 const SourceMetricsConfigurationStateSchema = z.object({
   MetricsSelectionCriteria: z.string(),
+}).partial();
+
+const SourceProfilesConfigurationStateSchema = z.object({
+  ProfilesSelectionCriteria: z.string(),
 }).partial();
 
 const CentralizationRuleSourceStateSchema = z.object({
@@ -148,6 +171,7 @@ const CentralizationRuleSourceStateSchema = z.object({
   Scope: z.string(),
   SourceLogsConfiguration: SourceLogsConfigurationStateSchema,
   SourceMetricsConfiguration: SourceMetricsConfigurationStateSchema,
+  SourceProfilesConfiguration: SourceProfilesConfigurationStateSchema,
 }).partial();
 
 const LogsEncryptionConfigurationStateSchema = z.object({
@@ -187,11 +211,20 @@ const DestinationMetricsConfigurationStateSchema = z.object({
   BackupConfiguration: MetricsBackupConfigurationStateSchema,
 }).partial();
 
+const ProfilesBackupConfigurationStateSchema = z.object({
+  Region: z.string(),
+}).partial();
+
+const DestinationProfilesConfigurationStateSchema = z.object({
+  BackupConfiguration: ProfilesBackupConfigurationStateSchema,
+}).partial();
+
 const CentralizationRuleDestinationStateSchema = z.object({
   Region: z.string(),
   Account: z.string(),
   DestinationLogsConfiguration: DestinationLogsConfigurationStateSchema,
   DestinationMetricsConfiguration: DestinationMetricsConfigurationStateSchema,
+  DestinationProfilesConfiguration: DestinationProfilesConfigurationStateSchema,
 }).partial();
 
 const TagStateSchema = z.object({
@@ -274,7 +307,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ObservabilityAdmin OrganizationCentralizationRule. Registered at `@swamp/aws/observabilityadmin/organization-centralization-rule`. */
 export const model = {
   type: "@swamp/aws/observabilityadmin/organization-centralization-rule",
-  version: "2026.12.09.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.08.20.1",
@@ -308,6 +341,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

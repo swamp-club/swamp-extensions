@@ -38,6 +38,18 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const PermissionTemplateParameterSchema = z.object({
+  Name: z.string().describe("The name of the template parameter."),
+  Values: z.array(z.string()).describe(
+    "The values for the template parameter.",
+  ),
+});
+
+const PermissionTemplateParameterStateSchema = z.object({
+  Name: z.string(),
+  Values: z.array(z.string()),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
@@ -54,27 +66,33 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
-  Replace: z.boolean().describe(
-    "Specifies whether to replace the existing permission on the resource share. Use `true` to replace the current permission. Use `false` to add the permission when no permission is currently associated. The default value is `false`. Updating an existing association also requires `true`, because AWS RAM applies the change by re-associating the permission.",
+  PermissionArn: z.string().describe(
+    "Specifies the [Amazon Resource Name (ARN)](https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html) of the AWS RAM permission to associate with the resource share.",
   ).optional(),
   ResourceShareArn: z.string().describe(
     "Specifies the [Amazon Resource Name (ARN)](https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html) of the resource share.",
   ).optional(),
-  PermissionArn: z.string().describe(
-    "Specifies the [Amazon Resource Name (ARN)](https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html) of the AWS RAM permission to associate with the resource share.",
+  Replace: z.boolean().describe(
+    "Specifies whether to replace the existing permission on the resource share. Use `true` to replace the current permission. Use `false` to add the permission when no permission is currently associated. The default value is `false`. Updating an existing association also requires `true`, because AWS RAM applies the change by re-associating the permission.",
   ).optional(),
+  PermissionTemplateParameters: z.array(PermissionTemplateParameterSchema)
+    .describe(
+      "Specifies the template parameter name and value inputs for a managed permission associated with the resource share.",
+    ).optional(),
 });
 
 const StateSchema = z.object({
-  IsDefault: z.boolean().optional(),
-  Replace: z.boolean().optional(),
-  ResourceShareArn: z.string(),
   PermissionArn: z.string(),
-  LastUpdatedTime: z.string().optional(),
+  ResourceShareArn: z.string(),
+  PermissionVersion: z.string().optional(),
+  AssociationStatus: z.string().optional(),
   ResourceType: z.string().optional(),
   FeatureSet: z.string().optional(),
-  AssociationStatus: z.string().optional(),
-  PermissionVersion: z.string().optional(),
+  LastUpdatedTime: z.string().optional(),
+  IsDefault: z.boolean().optional(),
+  Replace: z.boolean().optional(),
+  PermissionTemplateParameters: z.array(PermissionTemplateParameterStateSchema)
+    .optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -85,15 +103,19 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
-  Replace: z.boolean().describe(
-    "Specifies whether to replace the existing permission on the resource share. Use `true` to replace the current permission. Use `false` to add the permission when no permission is currently associated. The default value is `false`. Updating an existing association also requires `true`, because AWS RAM applies the change by re-associating the permission.",
+  PermissionArn: z.string().describe(
+    "Specifies the [Amazon Resource Name (ARN)](https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html) of the AWS RAM permission to associate with the resource share.",
   ).optional(),
   ResourceShareArn: z.string().describe(
     "Specifies the [Amazon Resource Name (ARN)](https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html) of the resource share.",
   ).optional(),
-  PermissionArn: z.string().describe(
-    "Specifies the [Amazon Resource Name (ARN)](https://docs.aws.amazon.com/general/latest/gr/aws-arns-and-namespaces.html) of the AWS RAM permission to associate with the resource share.",
+  Replace: z.boolean().describe(
+    "Specifies whether to replace the existing permission on the resource share. Use `true` to replace the current permission. Use `false` to add the permission when no permission is currently associated. The default value is `false`. Updating an existing association also requires `true`, because AWS RAM applies the change by re-associating the permission.",
   ).optional(),
+  PermissionTemplateParameters: z.array(PermissionTemplateParameterSchema)
+    .describe(
+      "Specifies the template parameter name and value inputs for a managed permission associated with the resource share.",
+    ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -115,7 +137,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RAM PermissionAssociation. Registered at `@swamp/aws/ram/permission-association`. */
 export const model = {
   type: "@swamp/aws/ram/permission-association",
-  version: "2026.11.08.2",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -135,6 +157,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: PermissionTemplateParameters",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

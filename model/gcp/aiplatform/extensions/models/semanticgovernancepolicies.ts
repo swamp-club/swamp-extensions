@@ -81,6 +81,9 @@ const INSERT_CONFIG = {
     "semanticGovernancePolicyId": {
       "location": "query",
     },
+    "validateOnly": {
+      "location": "query",
+    },
   },
 } as const;
 
@@ -100,6 +103,9 @@ const PATCH_CONFIG = {
       "required": true,
     },
     "updateMask": {
+      "location": "query",
+    },
+    "validateOnly": {
       "location": "query",
     },
   },
@@ -195,10 +201,58 @@ const GlobalArgsSchema = z.object({
     "Identifier. Resource name of the SemanticGovernancePolicy.",
   ).optional(),
   naturalLanguageConstraint: z.string().describe(
-    "Required. The natural language constraint of the SemanticGovernancePolicy.",
+    "Optional. The natural language constraint of the SemanticGovernancePolicy. Exactly one of this field and `tool_call_rule` must be set.",
+  ).optional(),
+  toolCallRule: z.object({
+    expression: z.string().describe(
+      'Required. The CEL expression, as written. It must evaluate to a boolean: `true` allows the call and `false` denies it. It reads an argument of the tool defined in `tool_definition` as `toolCall.`, and the text of the latest user turn that has text as `request.prompt`. An argument is readable only if its name is a valid CEL identifier, so an argument such as `user-id` can\'t be read. For example: `toolCall.amount <= 100 && toolCall.currency == "USD"`.',
+    ).optional(),
+    normalizedExpression: z.string().describe(
+      "Output only. The expression the runtime evaluates: `expression` with each integer literal that is compared with a `DOUBLE` value rewritten as a double (for example, `100` becomes `100.0`). Equal to `expression` when nothing needs rewriting.",
+    ).optional(),
+    parameters: z.array(z.object({
+      elementType: z.enum([
+        "TYPE_UNSPECIFIED",
+        "STRING",
+        "INT",
+        "DOUBLE",
+        "BOOL",
+        "TIMESTAMP",
+        "LIST",
+        "MESSAGE",
+      ]).describe(
+        "Output only. The type of the elements of a `LIST`: `STRING`, `INT`, `DOUBLE`, `BOOL`, or `TIMESTAMP`. Set only when `type` is `LIST`.",
+      ).optional(),
+      fields: z.array(z.record(z.string(), z.unknown())).describe(
+        "Output only. The properties of an object that the expression reads. Set only when `type` is `MESSAGE`.",
+      ).optional(),
+      name: z.string().describe(
+        "Output only. The argument's name in the tool's input schema. The expression reads a top-level argument as `toolCall.`, and a property of an object argument as `toolCall..`.",
+      ).optional(),
+      required: z.boolean().describe(
+        "Output only. Whether the tool's input schema lists the argument as required. When `false`, a call can omit the argument or send it as null, so the expression must use `has()` before it reads the argument, for example `!has(toolCall.limit) || toolCall.limit <= 10`. When `true`, a call that omits the argument is blocked.",
+      ).optional(),
+      type: z.enum([
+        "TYPE_UNSPECIFIED",
+        "STRING",
+        "INT",
+        "DOUBLE",
+        "BOOL",
+        "TIMESTAMP",
+        "LIST",
+        "MESSAGE",
+      ]).describe("Output only. The type the argument must have.").optional(),
+    })).describe(
+      "Output only. A declaration for each tool argument that `expression` reads, derived from `tool_definition`. Arguments the expression doesn't read are not declared and are not checked.",
+    ).optional(),
+    toolDefinition: z.record(z.string(), z.string()).describe(
+      "Optional. The definition of the tool the rule governs, as the MCP server returns it in a `tools/list` result: an object with the tool's `name` and its `inputSchema`, a JSON Schema. `name` must match the tool in the policy's `mcp_tools`. The server reads `inputSchema` to derive `parameters`, and stores the definition so that an update can change `expression` alone. Other members of the object are kept but not read.",
+    ).optional(),
+  }).describe(
+    "Optional. A rule, written in Common Expression Language (CEL), that allows or blocks each call the agent makes to the MCP tool named in `mcp_tools`. A policy that sets this field must have exactly one `mcp_tools` entry, and that entry's `tools` must list exactly one tool. Exactly one of this field and `natural_language_constraint` must be set.",
   ).optional(),
   ignoreConflicts: z.string().describe(
-    "Optional. Optional. If true, the policy is saved without running the conflict check, even if it conflicts with other policies on its agent. `policy_analysis.state` is then SKIPPED, because the check didn't run. If false, the check runs when it's enabled for the project, and a conflict fails the operation. Set it after an operation failed with SEMANTIC_GOVERNANCE_POLICY_CONFLICTS_FOUND.",
+    "Optional. Optional. If true, the policy is saved without running the conflict check, even if it conflicts with other policies on its agent. `policy_analysis.state` is then SKIPPED, because the check didn't run. If false, the check runs when it's enabled for the project, and a conflict fails the operation. The check compares only policies that set `natural_language_constraint`. Set it after an operation failed with SEMANTIC_GOVERNANCE_POLICY_CONFLICTS_FOUND.",
   ).optional(),
   semanticGovernancePolicyId: z.string().describe(
     "Required. The ID to use for the SemanticGovernancePolicy, which will become the final component of the SemanticGovernancePolicy's resource name. This value may be up to 63 characters, and valid characters are `[a-z0-9-]`. The first character cannot be a number or hyphen. The last character must be a letter or a number.",
@@ -227,6 +281,20 @@ const StateSchema = z.object({
   ).optional(),
   name: z.string(),
   naturalLanguageConstraint: z.string().optional(),
+  toolCallRule: z.object({
+    expression: z.string(),
+    normalizedExpression: z.string(),
+    parameters: z.array(
+      z.object({
+        elementType: z.string(),
+        fields: z.array(z.record(z.string(), z.unknown())),
+        name: z.string(),
+        required: z.boolean(),
+        type: z.string(),
+      }).partial(),
+    ),
+    toolDefinition: z.record(z.string(), z.unknown()),
+  }).partial().optional(),
   updateTime: z.string().optional(),
 }).passthrough();
 
@@ -271,10 +339,58 @@ const InputsSchema = z.object({
     "Identifier. Resource name of the SemanticGovernancePolicy.",
   ).optional(),
   naturalLanguageConstraint: z.string().describe(
-    "Required. The natural language constraint of the SemanticGovernancePolicy.",
+    "Optional. The natural language constraint of the SemanticGovernancePolicy. Exactly one of this field and `tool_call_rule` must be set.",
+  ).optional(),
+  toolCallRule: z.object({
+    expression: z.string().describe(
+      'Required. The CEL expression, as written. It must evaluate to a boolean: `true` allows the call and `false` denies it. It reads an argument of the tool defined in `tool_definition` as `toolCall.`, and the text of the latest user turn that has text as `request.prompt`. An argument is readable only if its name is a valid CEL identifier, so an argument such as `user-id` can\'t be read. For example: `toolCall.amount <= 100 && toolCall.currency == "USD"`.',
+    ).optional(),
+    normalizedExpression: z.string().describe(
+      "Output only. The expression the runtime evaluates: `expression` with each integer literal that is compared with a `DOUBLE` value rewritten as a double (for example, `100` becomes `100.0`). Equal to `expression` when nothing needs rewriting.",
+    ).optional(),
+    parameters: z.array(z.object({
+      elementType: z.enum([
+        "TYPE_UNSPECIFIED",
+        "STRING",
+        "INT",
+        "DOUBLE",
+        "BOOL",
+        "TIMESTAMP",
+        "LIST",
+        "MESSAGE",
+      ]).describe(
+        "Output only. The type of the elements of a `LIST`: `STRING`, `INT`, `DOUBLE`, `BOOL`, or `TIMESTAMP`. Set only when `type` is `LIST`.",
+      ).optional(),
+      fields: z.array(z.record(z.string(), z.unknown())).describe(
+        "Output only. The properties of an object that the expression reads. Set only when `type` is `MESSAGE`.",
+      ).optional(),
+      name: z.string().describe(
+        "Output only. The argument's name in the tool's input schema. The expression reads a top-level argument as `toolCall.`, and a property of an object argument as `toolCall..`.",
+      ).optional(),
+      required: z.boolean().describe(
+        "Output only. Whether the tool's input schema lists the argument as required. When `false`, a call can omit the argument or send it as null, so the expression must use `has()` before it reads the argument, for example `!has(toolCall.limit) || toolCall.limit <= 10`. When `true`, a call that omits the argument is blocked.",
+      ).optional(),
+      type: z.enum([
+        "TYPE_UNSPECIFIED",
+        "STRING",
+        "INT",
+        "DOUBLE",
+        "BOOL",
+        "TIMESTAMP",
+        "LIST",
+        "MESSAGE",
+      ]).describe("Output only. The type the argument must have.").optional(),
+    })).describe(
+      "Output only. A declaration for each tool argument that `expression` reads, derived from `tool_definition`. Arguments the expression doesn't read are not declared and are not checked.",
+    ).optional(),
+    toolDefinition: z.record(z.string(), z.string()).describe(
+      "Optional. The definition of the tool the rule governs, as the MCP server returns it in a `tools/list` result: an object with the tool's `name` and its `inputSchema`, a JSON Schema. `name` must match the tool in the policy's `mcp_tools`. The server reads `inputSchema` to derive `parameters`, and stores the definition so that an update can change `expression` alone. Other members of the object are kept but not read.",
+    ).optional(),
+  }).describe(
+    "Optional. A rule, written in Common Expression Language (CEL), that allows or blocks each call the agent makes to the MCP tool named in `mcp_tools`. A policy that sets this field must have exactly one `mcp_tools` entry, and that entry's `tools` must list exactly one tool. Exactly one of this field and `natural_language_constraint` must be set.",
   ).optional(),
   ignoreConflicts: z.string().describe(
-    "Optional. Optional. If true, the policy is saved without running the conflict check, even if it conflicts with other policies on its agent. `policy_analysis.state` is then SKIPPED, because the check didn't run. If false, the check runs when it's enabled for the project, and a conflict fails the operation. Set it after an operation failed with SEMANTIC_GOVERNANCE_POLICY_CONFLICTS_FOUND.",
+    "Optional. Optional. If true, the policy is saved without running the conflict check, even if it conflicts with other policies on its agent. `policy_analysis.state` is then SKIPPED, because the check didn't run. If false, the check runs when it's enabled for the project, and a conflict fails the operation. The check compares only policies that set `natural_language_constraint`. Set it after an operation failed with SEMANTIC_GOVERNANCE_POLICY_CONFLICTS_FOUND.",
   ).optional(),
   semanticGovernancePolicyId: z.string().describe(
     "Required. The ID to use for the SemanticGovernancePolicy, which will become the final component of the SemanticGovernancePolicy's resource name. This value may be up to 63 characters, and valid characters are `[a-z0-9-]`. The first character cannot be a number or hyphen. The last character must be a letter or a number.",
@@ -310,7 +426,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform SemanticGovernancePolicies. Registered at `@swamp/gcp/aiplatform/semanticgovernancepolicies`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/semanticgovernancepolicies",
-  version: "2026.12.12.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.07.21.2",
@@ -367,6 +483,11 @@ export const model = {
       description: "Added: ignoreConflicts",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: toolCallRule",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -409,6 +530,9 @@ export const model = {
         if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["naturalLanguageConstraint"] !== undefined) {
           body["naturalLanguageConstraint"] = g["naturalLanguageConstraint"];
+        }
+        if (g["toolCallRule"] !== undefined) {
+          body["toolCallRule"] = g["toolCallRule"];
         }
         if (g["ignoreConflicts"] !== undefined) {
           params["ignoreConflicts"] = String(g["ignoreConflicts"]);
@@ -544,6 +668,9 @@ export const model = {
         if (g["mcpTools"] !== undefined) body["mcpTools"] = g["mcpTools"];
         if (g["naturalLanguageConstraint"] !== undefined) {
           body["naturalLanguageConstraint"] = g["naturalLanguageConstraint"];
+        }
+        if (g["toolCallRule"] !== undefined) {
+          body["toolCallRule"] = g["toolCallRule"];
         }
         const updateMaskKeys = Object.keys(body);
         if (updateMaskKeys.length > 0) {

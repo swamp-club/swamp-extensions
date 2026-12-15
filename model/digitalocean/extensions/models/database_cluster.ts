@@ -286,6 +286,10 @@ const ResourceSchema = z.object({
         topic: z.string().optional(),
         permission: z.string().optional(),
       })).optional(),
+      valkey_acl_categories: z.array(z.string()).optional(),
+      valkey_acl_commands: z.array(z.string()).optional(),
+      valkey_acl_keys: z.array(z.string()).optional(),
+      valkey_acl_channels: z.array(z.string()).optional(),
       mongo_user_settings: z.object({
         databases: z.array(z.string()).optional(),
         role: z.string().optional(),
@@ -460,7 +464,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean database cluster. Registered at `@swamp/digitalocean/database-cluster`. */
 export const model = {
   type: "@swamp/digitalocean/database-cluster",
-  version: "2026.12.07.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -559,6 +563,11 @@ export const model = {
         const { autoscale: _autoscale, ...rest } = old;
         return rest;
       },
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
   globalArguments: GlobalArgsSchema,

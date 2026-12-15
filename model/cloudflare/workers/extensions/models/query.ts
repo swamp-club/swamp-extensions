@@ -443,6 +443,10 @@ const ResourceSchema = z.object({
         wallTimeMs: z.number().optional(),
       }).optional(),
       dataset: z.string().optional(),
+      links: z.array(z.object({
+        spanId: z.string().optional(),
+        traceId: z.string().optional(),
+      })).optional(),
       source: z.union([
         z.record(z.string(), z.unknown()),
         z.string(),
@@ -765,7 +769,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Query. Registered at `@swamp/cloudflare/workers/query`. */
 export const model = {
   type: "@swamp/cloudflare/workers/query",
-  version: "2026.12.10.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -869,6 +873,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

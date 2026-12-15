@@ -38,18 +38,34 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
-const TagSchema = z.object({
-  Value: z.string().min(0).max(256).describe(
-    "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+const PermissionTemplateParameterDeclarationSchema = z.object({
+  Name: z.string().describe("The name of the template parameter."),
+  Type: z.enum(["STRING", "STRING_LIST"]).describe(
+    "The type of the template parameter. STRING substitutes a single string value directly into the template; STRING_LIST expands one or more string values to an array in the rendered policy.",
   ),
-  Key: z.string().min(1).max(128).describe(
-    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  Description: z.string().describe(
+    "A description of the template parameter that helps consumers understand what value to provide.",
   ),
 });
 
+const TagSchema = z.object({
+  Key: z.string().min(1).max(128).describe(
+    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+  Value: z.string().min(0).max(256).describe(
+    "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
+  ),
+});
+
+const PermissionTemplateParameterDeclarationStateSchema = z.object({
+  Name: z.string(),
+  Type: z.string(),
+  Description: z.string(),
+}).partial();
+
 const TagStateSchema = z.object({
-  Value: z.string(),
   Key: z.string(),
+  Value: z.string(),
 }).partial();
 
 const GlobalArgsSchema = z.object({
@@ -68,25 +84,37 @@ const GlobalArgsSchema = z.object({
   region: z.string().describe(
     "AWS region; overrides AWS_REGION / AWS_DEFAULT_REGION environment variables and ~/.aws/config profile region. Defaults to us-east-1.",
   ).optional(),
+  Name: z.string().describe("The name of the permission.").optional(),
+  Status: z.string().describe(
+    "The status of the permission. Set DEPRECATED to stop the permission from being attached to new resource shares or receiving new versions; set ATTACHABLE to restore it. A permission is created ATTACHABLE, so Status can only be changed by a subsequent update.",
+  ).optional(),
   ResourceType: z.string().describe(
     "The resource type this permission can be used with.",
   ).optional(),
   PolicyTemplate: z.record(z.string(), z.unknown()).describe(
     "Policy template for the permission.",
   ).optional(),
+  PermissionTemplateParameters: z.array(
+    PermissionTemplateParameterDeclarationSchema,
+  ).describe(
+    "The template parameters declared by the permission's policy template, each with a name, type, and description.",
+  ).optional(),
   Tags: z.array(TagSchema).optional(),
-  Name: z.string().describe("The name of the permission.").optional(),
 });
 
 const StateSchema = z.object({
-  Version: z.string().optional(),
-  PermissionType: z.string().optional(),
-  ResourceType: z.string().optional(),
   Arn: z.string(),
-  IsResourceTypeDefault: z.boolean().optional(),
-  PolicyTemplate: z.record(z.string(), z.unknown()).optional(),
-  Tags: z.array(TagStateSchema).optional(),
   Name: z.string().optional(),
+  Version: z.string().optional(),
+  IsResourceTypeDefault: z.boolean().optional(),
+  PermissionType: z.string().optional(),
+  Status: z.string().optional(),
+  ResourceType: z.string().optional(),
+  PolicyTemplate: z.record(z.string(), z.unknown()).optional(),
+  PermissionTemplateParameters: z.array(
+    PermissionTemplateParameterDeclarationStateSchema,
+  ).optional(),
+  Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -97,14 +125,22 @@ const InputsSchema = z.object({
   secretAccessKey: z.string().meta({ sensitive: true }).optional(),
   sessionToken: z.string().meta({ sensitive: true }).optional(),
   region: z.string().optional(),
+  Name: z.string().describe("The name of the permission.").optional(),
+  Status: z.string().describe(
+    "The status of the permission. Set DEPRECATED to stop the permission from being attached to new resource shares or receiving new versions; set ATTACHABLE to restore it. A permission is created ATTACHABLE, so Status can only be changed by a subsequent update.",
+  ).optional(),
   ResourceType: z.string().describe(
     "The resource type this permission can be used with.",
   ).optional(),
   PolicyTemplate: z.record(z.string(), z.unknown()).describe(
     "Policy template for the permission.",
   ).optional(),
+  PermissionTemplateParameters: z.array(
+    PermissionTemplateParameterDeclarationSchema,
+  ).describe(
+    "The template parameters declared by the permission's policy template, each with a name, type, and description.",
+  ).optional(),
   Tags: z.array(TagSchema).optional(),
-  Name: z.string().describe("The name of the permission.").optional(),
 });
 
 const _credentialKeys = new Set([
@@ -126,7 +162,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RAM Permission. Registered at `@swamp/aws/ram/permission`. */
 export const model = {
   type: "@swamp/aws/ram/permission",
-  version: "2026.11.08.2",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -206,6 +242,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: Status, PermissionTemplateParameters",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -323,7 +364,12 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          ["Name", "ResourceType", "PolicyTemplate"],
+          [
+            "Name",
+            "ResourceType",
+            "PolicyTemplate",
+            "PermissionTemplateParameters",
+          ],
           credentials,
         );
         const handle = await context.writeResource(

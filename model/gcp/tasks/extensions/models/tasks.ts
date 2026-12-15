@@ -200,26 +200,43 @@ const GlobalArgsSchema = z.object({
     "Custom API endpoint for emulators; overrides GCP_API_ENDPOINT environment variable. Defaults to the service's production URL.",
   ).optional(),
   completed: z.string().describe(
-    "Completion date of the task (as a RFC 3339 timestamp). This field is omitted if the task has not been completed.",
+    "Optional. Completion date of the task (as a RFC 3339 timestamp). This field is omitted if the task has not been completed.",
+  ).optional(),
+  deadline: z.object({
+    date: z.object({
+      day: z.number().int().describe(
+        "Day of a month. Must be from 1 to 31 and valid for the year and month, or 0 to specify a year by itself or a year and month where the day isn't significant.",
+      ).optional(),
+      month: z.number().int().describe(
+        "Month of a year. Must be from 1 to 12, or 0 to specify a year without a month and day.",
+      ).optional(),
+      year: z.number().int().describe(
+        "Year of the date. Must be from 1 to 9999, or 0 to specify a date without a year.",
+      ).optional(),
+    }).describe(
+      "Optional. The deadline date: a calendar date without a time zone.",
+    ).optional(),
+  }).describe(
+    "Optional. The date by which the task should be completed. Not permitted to be set on recurring tasks. Clearing or omitting it never fails.",
   ).optional(),
   deleted: z.boolean().describe(
-    "Flag indicating whether the task has been deleted. For assigned tasks this field is read-only. They can only be deleted by calling tasks.delete, in which case both the assigned task and the original task (in Docs or Chat Spaces) are deleted. To delete the assigned task only, navigate to the assignment surface and unassign the task from there. The default is False.",
+    "Optional. Flag indicating whether the task has been deleted. For assigned tasks this field is read-only. They can only be deleted by calling tasks.delete, in which case both the assigned task and the original task (in Docs or Chat Spaces) are deleted. To delete the assigned task only, navigate to the assignment surface and unassign the task from there. The default is False.",
   ).optional(),
   due: z.string().describe(
-    "Scheduled date for the task (as an RFC 3339 timestamp). Optional. This represents the day that the task should be done, or that the task is visible on the calendar grid. It doesn't represent the deadline of the task. Only date information is recorded; the time portion of the timestamp is discarded when setting this field. It isn't possible to read or write the time that a task is scheduled for using the API.",
+    "Optional. Scheduled date for the task (as an RFC 3339 timestamp). This represents the day that the task should be done, or that the task is visible on the calendar grid. It doesn't represent the deadline of the task; use `deadline` for that. Only date information is recorded; the time portion of the timestamp is discarded when setting this field. It isn't possible to read or write the time that a task is scheduled for using the API.",
   ).optional(),
   hidden: z.boolean().describe(
     "Flag indicating whether the task is hidden. This is the case if the task had been marked completed when the task list was last cleared. The default is False. This field is read-only.",
   ).optional(),
   id: z.string().describe("Task identifier.").optional(),
   notes: z.string().describe(
-    "Notes describing the task. Tasks assigned from Google Docs cannot have notes. Optional. Maximum length allowed: 8192 characters.",
+    "Optional. Notes describing the task. Tasks assigned from Google Docs cannot have notes. Maximum length allowed: 8192 characters.",
   ).optional(),
   status: z.string().describe(
-    'Status of the task. This is either "needsAction" or "completed".',
+    'Optional. Status of the task. This is either "needsAction" or "completed".',
   ).optional(),
   title: z.string().describe(
-    "Title of the task. Maximum length allowed: 1024 characters.",
+    "Optional. Title of the task. Maximum length allowed: 1024 characters.",
   ).optional(),
   tasklist: z.string().describe("Task list identifier."),
   previous: z.string().describe(
@@ -240,6 +257,13 @@ const StateSchema = z.object({
     surfaceType: z.string(),
   }).partial().optional(),
   completed: z.string().optional(),
+  deadline: z.object({
+    date: z.object({
+      day: z.number(),
+      month: z.number(),
+      year: z.number(),
+    }).partial(),
+  }).partial().optional(),
   deleted: z.boolean().optional(),
   due: z.string().optional(),
   etag: z.string().optional(),
@@ -274,26 +298,43 @@ const InputsSchema = z.object({
   quotaProject: z.string().optional(),
   apiEndpoint: z.string().optional(),
   completed: z.string().describe(
-    "Completion date of the task (as a RFC 3339 timestamp). This field is omitted if the task has not been completed.",
+    "Optional. Completion date of the task (as a RFC 3339 timestamp). This field is omitted if the task has not been completed.",
+  ).optional(),
+  deadline: z.object({
+    date: z.object({
+      day: z.number().int().describe(
+        "Day of a month. Must be from 1 to 31 and valid for the year and month, or 0 to specify a year by itself or a year and month where the day isn't significant.",
+      ).optional(),
+      month: z.number().int().describe(
+        "Month of a year. Must be from 1 to 12, or 0 to specify a year without a month and day.",
+      ).optional(),
+      year: z.number().int().describe(
+        "Year of the date. Must be from 1 to 9999, or 0 to specify a date without a year.",
+      ).optional(),
+    }).describe(
+      "Optional. The deadline date: a calendar date without a time zone.",
+    ).optional(),
+  }).describe(
+    "Optional. The date by which the task should be completed. Not permitted to be set on recurring tasks. Clearing or omitting it never fails.",
   ).optional(),
   deleted: z.boolean().describe(
-    "Flag indicating whether the task has been deleted. For assigned tasks this field is read-only. They can only be deleted by calling tasks.delete, in which case both the assigned task and the original task (in Docs or Chat Spaces) are deleted. To delete the assigned task only, navigate to the assignment surface and unassign the task from there. The default is False.",
+    "Optional. Flag indicating whether the task has been deleted. For assigned tasks this field is read-only. They can only be deleted by calling tasks.delete, in which case both the assigned task and the original task (in Docs or Chat Spaces) are deleted. To delete the assigned task only, navigate to the assignment surface and unassign the task from there. The default is False.",
   ).optional(),
   due: z.string().describe(
-    "Scheduled date for the task (as an RFC 3339 timestamp). Optional. This represents the day that the task should be done, or that the task is visible on the calendar grid. It doesn't represent the deadline of the task. Only date information is recorded; the time portion of the timestamp is discarded when setting this field. It isn't possible to read or write the time that a task is scheduled for using the API.",
+    "Optional. Scheduled date for the task (as an RFC 3339 timestamp). This represents the day that the task should be done, or that the task is visible on the calendar grid. It doesn't represent the deadline of the task; use `deadline` for that. Only date information is recorded; the time portion of the timestamp is discarded when setting this field. It isn't possible to read or write the time that a task is scheduled for using the API.",
   ).optional(),
   hidden: z.boolean().describe(
     "Flag indicating whether the task is hidden. This is the case if the task had been marked completed when the task list was last cleared. The default is False. This field is read-only.",
   ).optional(),
   id: z.string().describe("Task identifier.").optional(),
   notes: z.string().describe(
-    "Notes describing the task. Tasks assigned from Google Docs cannot have notes. Optional. Maximum length allowed: 8192 characters.",
+    "Optional. Notes describing the task. Tasks assigned from Google Docs cannot have notes. Maximum length allowed: 8192 characters.",
   ).optional(),
   status: z.string().describe(
-    'Status of the task. This is either "needsAction" or "completed".',
+    'Optional. Status of the task. This is either "needsAction" or "completed".',
   ).optional(),
   title: z.string().describe(
-    "Title of the task. Maximum length allowed: 1024 characters.",
+    "Optional. Title of the task. Maximum length allowed: 1024 characters.",
   ).optional(),
   tasklist: z.string().describe("Task list identifier.").optional(),
   previous: z.string().describe(
@@ -327,7 +368,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Tasks Tasks. Registered at `@swamp/gcp/tasks/tasks`. */
 export const model = {
   type: "@swamp/gcp/tasks/tasks",
-  version: "2026.12.03.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -497,6 +538,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: deadline",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -524,6 +570,7 @@ export const model = {
         }
         const body: Record<string, unknown> = {};
         if (g["completed"] !== undefined) body["completed"] = g["completed"];
+        if (g["deadline"] !== undefined) body["deadline"] = g["deadline"];
         if (g["deleted"] !== undefined) body["deleted"] = g["deleted"];
         if (g["due"] !== undefined) body["due"] = g["due"];
         if (g["hidden"] !== undefined) body["hidden"] = g["hidden"];
@@ -635,6 +682,7 @@ export const model = {
         params["task"] = resourceId;
         const body: Record<string, unknown> = {};
         if (g["completed"] !== undefined) body["completed"] = g["completed"];
+        if (g["deadline"] !== undefined) body["deadline"] = g["deadline"];
         if (g["deleted"] !== undefined) body["deleted"] = g["deleted"];
         if (g["due"] !== undefined) body["due"] = g["due"];
         if (g["hidden"] !== undefined) body["hidden"] = g["hidden"];
@@ -643,8 +691,15 @@ export const model = {
         if (g["status"] !== undefined) body["status"] = g["status"];
         if (g["title"] !== undefined) body["title"] = g["title"];
         let live: Record<string, unknown> | undefined;
-        const unset = ["completed", "due", "id", "notes", "status", "title"]
-          .filter((k) => body[k] === undefined);
+        const unset = [
+          "completed",
+          "deadline",
+          "due",
+          "id",
+          "notes",
+          "status",
+          "title",
+        ].filter((k) => body[k] === undefined);
         if (unset.length > 0) {
           live = await readResource(
             baseUrl,

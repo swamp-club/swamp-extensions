@@ -118,6 +118,11 @@ const StateSchema = z.object({
     autoApproved: z.boolean(),
     expireTime: z.string(),
     invalidateTime: z.string(),
+    permissionRules: z.object({
+      customerDataLogsPermissionRule: z.string(),
+      customerDataRule: z.string(),
+      metadataRule: z.string(),
+    }).partial(),
     policyApproved: z.boolean(),
     signatureInfo: z.object({
       customerKmsKeyVersion: z.string(),
@@ -142,6 +147,12 @@ const StateSchema = z.object({
     principalOfficeCountry: z.string(),
     principalPhysicalLocationCountry: z.string(),
   }).partial().optional(),
+  requestedPermissionRules: z.object({
+    customerDataLogsPermissionRule: z.string(),
+    customerDataRule: z.string(),
+    metadataRule: z.string(),
+  }).partial().optional(),
+  requestedPrincipalType: z.string().optional(),
   requestedReason: z.object({
     detail: z.string(),
     type: z.string(),
@@ -193,7 +204,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Access Approval ApprovalRequests. Registered at `@swamp/gcp/accessapproval/approvalrequests`. */
 export const model = {
   type: "@swamp/gcp/accessapproval/approvalrequests",
-  version: "2026.11.13.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -327,6 +338,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -497,6 +513,7 @@ export const model = {
       description: "approve",
       arguments: z.object({
         expireTime: z.any().optional(),
+        permissionRules: z.any().optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
@@ -514,6 +531,9 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (args["expireTime"] !== undefined) {
           body["expireTime"] = args["expireTime"];
+        }
+        if (args["permissionRules"] !== undefined) {
+          body["permissionRules"] = args["permissionRules"];
         }
         const result = await createResource(
           baseUrl,

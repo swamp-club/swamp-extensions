@@ -164,6 +164,9 @@ const GlobalArgsSchema = z.object({
         "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
       ).optional(),
       audioTranscription: z.object({
+        languageCode: z.unknown().describe(
+          'Optional. Represents the [IETF BCP-47](https://en.wikipedia.org/wiki/IETF_language_tag) language code of the detected language for this audio segment (e.g. "en", "es"). Populated automatically in `VERBATIM` transcription mode.',
+        ).optional(),
         speakerLabel: z.unknown().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
         ).optional(),
@@ -263,6 +266,13 @@ const GlobalArgsSchema = z.object({
       }).describe(
         "Optional. The result of a function call. This is used to provide the model with the result of a function call that it predicted.",
       ).optional(),
+      imageMetadata: z.object({
+        referenceType: z.unknown().describe(
+          "Optional. How the model uses this image.",
+        ).optional(),
+      }).describe(
+        "Optional. Metadata describing how the model uses an input image. Only valid on parts that contain an image.",
+      ).optional(),
       inlineData: z.object({
         data: z.unknown().describe("Required. The raw bytes of the data.")
           .optional(),
@@ -344,7 +354,7 @@ const GlobalArgsSchema = z.object({
           "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
         ).optional(),
       }).describe(
-        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+        "Optional. The output from a server-side `ToolCall` execution. The server populates this field with the results of executing the corresponding `ToolCall`. The client should pass this message back to the API in a subsequent turn along with the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
         contentLayers: z.unknown().describe(
@@ -402,6 +412,9 @@ const GlobalArgsSchema = z.object({
         "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
       ).optional(),
       audioTranscription: z.object({
+        languageCode: z.string().describe(
+          'Optional. Represents the [IETF BCP-47](https://en.wikipedia.org/wiki/IETF_language_tag) language code of the detected language for this audio segment (e.g. "en", "es"). Populated automatically in `VERBATIM` transcription mode.',
+        ).optional(),
         speakerLabel: z.string().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
         ).optional(),
@@ -510,6 +523,15 @@ const GlobalArgsSchema = z.object({
       }).describe(
         "Optional. The result of a function call. This is used to provide the model with the result of a function call that it predicted.",
       ).optional(),
+      imageMetadata: z.object({
+        referenceType: z.enum([
+          "REFERENCE_TYPE_UNSPECIFIED",
+          "BASE_IMAGE",
+          "MASK",
+        ]).describe("Optional. How the model uses this image.").optional(),
+      }).describe(
+        "Optional. Metadata describing how the model uses an input image. Only valid on parts that contain an image.",
+      ).optional(),
       inlineData: z.object({
         data: z.string().describe("Required. The raw bytes of the data.")
           .optional(),
@@ -609,7 +631,7 @@ const GlobalArgsSchema = z.object({
           "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
         ).optional(),
       }).describe(
-        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+        "Optional. The output from a server-side `ToolCall` execution. The server populates this field with the results of executing the corresponding `ToolCall`. The client should pass this message back to the API in a subsequent turn along with the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
         contentLayers: z.array(z.unknown()).describe(
@@ -733,6 +755,14 @@ const GlobalArgsSchema = z.object({
       ).optional(),
       description: z.string().describe(
         "Optional. Description and purpose of the function. Model uses it to decide how and whether to call the function.",
+      ).optional(),
+      interimResponse: z.enum([
+        "INTERIM_RESPONSE_UNSPECIFIED",
+        "AUTO",
+        "ENABLED",
+        "DISABLED",
+      ]).describe(
+        "Optional. Specifies whether the model gives an interim response before calling this function. This is a hint to the model, so the behavior is best effort. This field is currently only supported by the BidiGenerateContent method.",
       ).optional(),
       name: z.string().describe(
         "Required. The name of the function to call. Must start with a letter or an underscore. Must be a-z, A-Z, 0-9, or contain underscores, dots, colons and dashes, with a maximum length of 128.",
@@ -1093,6 +1123,7 @@ const StateSchema = z.object({
             startOffset: z.unknown(),
           }).partial(),
           audioTranscription: z.object({
+            languageCode: z.unknown(),
             speakerLabel: z.unknown(),
             text: z.unknown(),
             words: z.unknown(),
@@ -1130,6 +1161,9 @@ const StateSchema = z.object({
             parts: z.unknown(),
             response: z.unknown(),
             scheduling: z.unknown(),
+          }).partial(),
+          imageMetadata: z.object({
+            referenceType: z.unknown(),
           }).partial(),
           inlineData: z.object({
             data: z.unknown(),
@@ -1189,6 +1223,7 @@ const StateSchema = z.object({
           startOffset: z.string(),
         }).partial(),
         audioTranscription: z.object({
+          languageCode: z.string(),
           speakerLabel: z.string(),
           text: z.string(),
           words: z.array(z.unknown()),
@@ -1226,6 +1261,9 @@ const StateSchema = z.object({
           parts: z.array(z.unknown()),
           response: z.record(z.string(), z.unknown()),
           scheduling: z.string(),
+        }).partial(),
+        imageMetadata: z.object({
+          referenceType: z.string(),
         }).partial(),
         inlineData: z.object({
           data: z.string(),
@@ -1304,6 +1342,7 @@ const StateSchema = z.object({
         z.object({
           behavior: z.string(),
           description: z.string(),
+          interimResponse: z.string(),
           name: z.string(),
           parameters: z.object({
             additionalProperties: z.unknown(),
@@ -1467,6 +1506,9 @@ const InputsSchema = z.object({
         "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
       ).optional(),
       audioTranscription: z.object({
+        languageCode: z.unknown().describe(
+          'Optional. Represents the [IETF BCP-47](https://en.wikipedia.org/wiki/IETF_language_tag) language code of the detected language for this audio segment (e.g. "en", "es"). Populated automatically in `VERBATIM` transcription mode.',
+        ).optional(),
         speakerLabel: z.unknown().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
         ).optional(),
@@ -1566,6 +1608,13 @@ const InputsSchema = z.object({
       }).describe(
         "Optional. The result of a function call. This is used to provide the model with the result of a function call that it predicted.",
       ).optional(),
+      imageMetadata: z.object({
+        referenceType: z.unknown().describe(
+          "Optional. How the model uses this image.",
+        ).optional(),
+      }).describe(
+        "Optional. Metadata describing how the model uses an input image. Only valid on parts that contain an image.",
+      ).optional(),
       inlineData: z.object({
         data: z.unknown().describe("Required. The raw bytes of the data.")
           .optional(),
@@ -1647,7 +1696,7 @@ const InputsSchema = z.object({
           "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
         ).optional(),
       }).describe(
-        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+        "Optional. The output from a server-side `ToolCall` execution. The server populates this field with the results of executing the corresponding `ToolCall`. The client should pass this message back to the API in a subsequent turn along with the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
         contentLayers: z.unknown().describe(
@@ -1705,6 +1754,9 @@ const InputsSchema = z.object({
         "Optional. Audio metadata. The metadata should only be specified while the audio data is presented in inline_data or file_data.",
       ).optional(),
       audioTranscription: z.object({
+        languageCode: z.string().describe(
+          'Optional. Represents the [IETF BCP-47](https://en.wikipedia.org/wiki/IETF_language_tag) language code of the detected language for this audio segment (e.g. "en", "es"). Populated automatically in `VERBATIM` transcription mode.',
+        ).optional(),
         speakerLabel: z.string().describe(
           "Optional. A label identifying the speaker of this audio segment (e.g. `spk_1`, `spk_2`). Present when `diarization` is set.",
         ).optional(),
@@ -1813,6 +1865,15 @@ const InputsSchema = z.object({
       }).describe(
         "Optional. The result of a function call. This is used to provide the model with the result of a function call that it predicted.",
       ).optional(),
+      imageMetadata: z.object({
+        referenceType: z.enum([
+          "REFERENCE_TYPE_UNSPECIFIED",
+          "BASE_IMAGE",
+          "MASK",
+        ]).describe("Optional. How the model uses this image.").optional(),
+      }).describe(
+        "Optional. Metadata describing how the model uses an input image. Only valid on parts that contain an image.",
+      ).optional(),
       inlineData: z.object({
         data: z.string().describe("Required. The raw bytes of the data.")
           .optional(),
@@ -1912,7 +1973,7 @@ const InputsSchema = z.object({
           "Optional. The type of tool that was called, matching the `tool_type` in the corresponding `ToolCall`.",
         ).optional(),
       }).describe(
-        "Optional. The output from a server-side `ToolCall` execution. This field is populated by the client with the results of executing the corresponding `ToolCall`.",
+        "Optional. The output from a server-side `ToolCall` execution. The server populates this field with the results of executing the corresponding `ToolCall`. The client should pass this message back to the API in a subsequent turn along with the corresponding `ToolCall`.",
       ).optional(),
       videoMetadata: z.object({
         contentLayers: z.array(z.unknown()).describe(
@@ -2036,6 +2097,14 @@ const InputsSchema = z.object({
       ).optional(),
       description: z.string().describe(
         "Optional. Description and purpose of the function. Model uses it to decide how and whether to call the function.",
+      ).optional(),
+      interimResponse: z.enum([
+        "INTERIM_RESPONSE_UNSPECIFIED",
+        "AUTO",
+        "ENABLED",
+        "DISABLED",
+      ]).describe(
+        "Optional. Specifies whether the model gives an interim response before calling this function. This is a hint to the model, so the behavior is best effort. This field is currently only supported by the BidiGenerateContent method.",
       ).optional(),
       name: z.string().describe(
         "Required. The name of the function to call. Must start with a letter or an underscore. Must be a-z, A-Z, 0-9, or contain underscores, dots, colons and dashes, with a maximum length of 128.",
@@ -2412,7 +2481,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Agent Platform CachedContents. Registered at `@swamp/gcp/aiplatform/cachedcontents`. */
 export const model = {
   type: "@swamp/gcp/aiplatform/cachedcontents",
-  version: "2026.12.06.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2659,6 +2728,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.06.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

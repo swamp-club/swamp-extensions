@@ -38,6 +38,21 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const PermissionTemplateParameterSchema = z.object({
+  Values: z.array(z.string()).describe(
+    "The values for the template parameter.",
+  ),
+  Name: z.string().describe("The name of the template parameter."),
+});
+
+const PermissionArnTemplateParametersSchema = z.object({
+  PermissionArn: z.string().describe(
+    "The Amazon Resource Name (ARN) of the permission.",
+  ),
+  PermissionTemplateParameters: z.array(PermissionTemplateParameterSchema)
+    .describe("The template parameters for the permission.").optional(),
+});
+
 const TagSchema = z.object({
   Value: z.string().describe(
     "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
@@ -46,6 +61,16 @@ const TagSchema = z.object({
     "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
   ),
 });
+
+const PermissionTemplateParameterStateSchema = z.object({
+  Values: z.array(z.string()),
+  Name: z.string(),
+}).partial();
+
+const PermissionArnTemplateParametersStateSchema = z.object({
+  PermissionArn: z.string(),
+  PermissionTemplateParameters: z.array(PermissionTemplateParameterStateSchema),
+}).partial();
 
 const TagStateSchema = z.object({
   Value: z.string(),
@@ -82,6 +107,10 @@ const GlobalArgsSchema = z.object({
   Principals: z.array(z.string()).describe(
     "Specifies the principals to associate with the resource share. The possible values are: - An AWS account ID - An Amazon Resource Name (ARN) of an organization in AWS Organizations - An ARN of an organizational unit (OU) in AWS Organizations - An ARN of an IAM role - An ARN of an IAM user",
   ).optional(),
+  PermissionTemplateParameters: z.array(PermissionArnTemplateParametersSchema)
+    .describe(
+      "Specifies the permission template parameters for managed permissions associated with the resource share. Each entry maps a permission ARN to its template parameter inputs.",
+    ).optional(),
   Sources: z.array(z.string()).describe(
     "Specifies from which source accounts the service principal has access to the resources in this resource share.",
   ).optional(),
@@ -107,6 +136,9 @@ const StateSchema = z.object({
   PermissionArns: z.array(z.string()).optional(),
   Principals: z.array(z.string()).optional(),
   LastUpdatedTime: z.string().optional(),
+  PermissionTemplateParameters: z.array(
+    PermissionArnTemplateParametersStateSchema,
+  ).optional(),
   Sources: z.array(z.string()).optional(),
   Name: z.string().optional(),
   CreationTime: z.string().optional(),
@@ -140,6 +172,10 @@ const InputsSchema = z.object({
   Principals: z.array(z.string()).describe(
     "Specifies the principals to associate with the resource share. The possible values are: - An AWS account ID - An Amazon Resource Name (ARN) of an organization in AWS Organizations - An ARN of an organizational unit (OU) in AWS Organizations - An ARN of an IAM role - An ARN of an IAM user",
   ).optional(),
+  PermissionTemplateParameters: z.array(PermissionArnTemplateParametersSchema)
+    .describe(
+      "Specifies the permission template parameters for managed permissions associated with the resource share. Each entry maps a permission ARN to its template parameter inputs.",
+    ).optional(),
   Sources: z.array(z.string()).describe(
     "Specifies from which source accounts the service principal has access to the resources in this resource share.",
   ).optional(),
@@ -175,7 +211,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RAM ResourceShare. Registered at `@swamp/aws/ram/resource-share`. */
 export const model = {
   type: "@swamp/aws/ram/resource-share",
-  version: "2026.11.08.2",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -255,6 +291,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "Added: PermissionTemplateParameters",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
