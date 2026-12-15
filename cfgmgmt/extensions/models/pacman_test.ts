@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program.  If not, see <https://www.gnu.org/licenses/>.
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { model } from "./pacman.ts";
+import { diffInstalled, model } from "./pacman.ts";
 import { fakeContext, withFakeSsh } from "./_lib/fake_ssh.ts";
 
 function args(overrides: Record<string, unknown> = {}) {
@@ -179,4 +179,126 @@ Deno.test("pacman: a package name the package manager could read as an option is
       name,
     );
   }
+});
+
+const BEFORE = "linux 6.12.1-1\nnginx 1.26.1-1\nlibfoo 1.0-1\n";
+const AFTER = "linux 6.12.4-1\nnginx 1.26.1-1\nlibbar 2.0-1\nlibzz 0.1-1\n";
+
+Deno.test("pacman upgrade: records the packages it upgraded, installed and removed", async () => {
+  await withFakeSsh([
+    { match: "pacman -Q", stdout: BEFORE, once: true },
+    { match: "pacman -Q", stdout: AFTER },
+    { match: "pacman -Syu", stdout: "upgrading linux...\n" },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes.length, 1);
+    const data = ctx.writes[0].data;
+    assertEquals(ctx.writes[0].specName, "state");
+    assertEquals(data.status, "applied");
+    assertEquals(data.changes, ["system upgraded"]);
+    assertEquals(data.stdout, "upgrading linux...\n");
+    assertEquals(data.packageChanges, {
+      upgraded: [{ name: "linux", from: "6.12.1-1", to: "6.12.4-1" }],
+      installed: [
+        { name: "libbar", version: "2.0-1" },
+        { name: "libzz", version: "0.1-1" },
+      ],
+      removed: [{ name: "libfoo", version: "1.0-1" }],
+    });
+    const cmds = (await fake.commands()).filter((c) => c.includes("pacman"));
+    assertEquals(cmds.length, 3);
+    assertStringIncludes(cmds[0], "pacman -Q");
+    assertStringIncludes(cmds[1], "pacman -Syu --noconfirm");
+    assertStringIncludes(cmds[2], "pacman -Q");
+  });
+});
+
+Deno.test("pacman upgrade: an upgrade that changes nothing records empty lists", async () => {
+  await withFakeSsh([
+    { match: "pacman -Q", stdout: BEFORE },
+    { match: "pacman -Syu", stdout: " there is nothing to do\n" },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.packageChanges, {
+      upgraded: [],
+      installed: [],
+      removed: [],
+    });
+  });
+});
+
+Deno.test("pacman upgrade: a failed snapshot records null and the upgrade still runs", async () => {
+  await withFakeSsh([
+    { match: "pacman -Q", exitCode: 1, once: true },
+    { match: "pacman -Q", stdout: AFTER },
+  ], async (fake) => {
+    const ctx = fakeContext(args());
+    await model.methods.upgrade.execute({}, ctx);
+    assertEquals(ctx.writes[0].data.status, "applied");
+    assertEquals(ctx.writes[0].data.changes, ["system upgraded"]);
+    assertEquals(ctx.writes[0].data.packageChanges, null);
+    assertEquals(
+      (await fake.commands()).some((c) => c.includes("pacman -Syu")),
+      true,
+    );
+    assertEquals(
+      ctx.logs.some((l) => l.level === "warn" && l.props?.when === "before"),
+      true,
+    );
+  });
+});
+
+Deno.test("pacman upgrade: a failed upgrade records the packages it changed before failing", async () => {
+  await withFakeSsh([
+    { match: "pacman -Q", stdout: BEFORE, once: true },
+    { match: "pacman -Q", stdout: AFTER },
+    { match: "pacman -Syu", stdout: "error: failed to commit\n", exitCode: 1 },
+  ], async () => {
+    const ctx = fakeContext(args());
+    await assertRejects(
+      () => model.methods.upgrade.execute({}, ctx),
+      Error,
+      "pacman -Syu failed with exit code 1",
+    );
+    assertEquals(ctx.writes.length, 1);
+    const data = ctx.writes[0].data;
+    assertEquals(data.status, "failed");
+    assertEquals(data.changes, []);
+    assertEquals(
+      (data.packageChanges as { upgraded: unknown[] }).upgraded,
+      [{ name: "linux", from: "6.12.1-1", to: "6.12.4-1" }],
+    );
+  });
+});
+
+Deno.test("pacman diffInstalled: sorts each list by name and reports a version change either way", () => {
+  assertEquals(
+    diffInstalled(
+      [
+        { name: "zlib", version: "2" },
+        { name: "acl", version: "1" },
+        { name: "gone", version: "1" },
+      ],
+      [
+        { name: "zlib", version: "1" },
+        { name: "acl", version: "2" },
+        { name: "new-b", version: "1" },
+        { name: "new-a", version: "1" },
+      ],
+    ),
+    {
+      upgraded: [
+        { name: "acl", from: "1", to: "2" },
+        { name: "zlib", from: "2", to: "1" },
+      ],
+      installed: [
+        { name: "new-a", version: "1" },
+        { name: "new-b", version: "1" },
+      ],
+      removed: [{ name: "gone", version: "1" }],
+    },
+  );
 });

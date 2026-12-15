@@ -1357,15 +1357,32 @@ Manage packages on Arch Linux systems using `pacman`.
 
 ### Output — `state`
 
-| Field       | Type      | Description                                                  |
-| ----------- | --------- | ------------------------------------------------------------ |
-| `status`    | enum      | `compliant`, `non_compliant`, `applied`, or `failed`         |
-| `packages`  | object[]? | Per-package status: `name`, `installed` (boolean), `version` |
-| `changes`   | string[]  | List of changes (e.g. `"install nginx"`)                     |
-| `stdout`    | string    | Command output                                               |
-| `stderr`    | string    | Command error output                                         |
-| `error`     | string?   | Error message if status is `failed`                          |
-| `timestamp` | string    | ISO 8601 timestamp                                           |
+| Field            | Type      | Description                                                  |
+| ---------------- | --------- | ------------------------------------------------------------ |
+| `status`         | enum      | `compliant`, `non_compliant`, `applied`, or `failed`         |
+| `packages`       | object[]? | Per-package status: `name`, `installed` (boolean), `version` |
+| `changes`        | string[]  | List of changes (e.g. `"install nginx"`)                     |
+| `packageChanges` | object?   | `upgrade` only: the packages the upgrade changed (below)     |
+| `stdout`         | string    | Command output                                               |
+| `stderr`         | string    | Command error output                                         |
+| `error`          | string?   | Error message if status is `failed`                          |
+| `timestamp`      | string    | ISO 8601 timestamp                                           |
+
+`upgrade` lists every installed package with `pacman -Q` before and after
+`pacman -Syu` and records the difference in `packageChanges`:
+
+| Field       | Type     | Description                                                                           |
+| ----------- | -------- | ------------------------------------------------------------------------------------- |
+| `upgraded`  | object[] | Packages whose version changed: `name`, `from`, `to`                                  |
+| `installed` | object[] | Packages the upgrade added, such as new dependencies: `name`, `version`               |
+| `removed`   | object[] | Packages the upgrade removed, such as replaced or conflicting ones: `name`, `version` |
+
+Three empty lists mean the upgrade changed nothing. `packageChanges` is `null`
+when either `pacman -Q` failed, so what changed is unknown; the upgrade itself
+still runs. A failed upgrade records what it changed before failing. `changes`
+still reads `["system upgraded"]` after every successful upgrade, so read
+`packageChanges` to tell whether anything changed. A replaced package shows as
+one package removed and another installed.
 
 ### Output — `installed`
 
@@ -1374,6 +1391,19 @@ Manage packages on Arch Linux systems using `pacman`.
 | `packages`  | object[] | All installed packages: `name`, `version` |
 | `count`     | number   | Total number of installed packages        |
 | `timestamp` | string   | ISO 8601 timestamp                        |
+
+### Reading the latest of one output
+
+Every method writes its record under the node host's name: `state` from `check`,
+`apply`, `refresh` and `upgrade`, and `installed` from `list`. Their versions
+share that name, so the latest version may be either kind. To read the latest of
+one kind, filter by spec and include `version` in the predicate, which makes the
+query search every version rather than only the latest:
+
+```bash
+swamp data query 'modelName == "web-packages" && specName == "installed" && version > 0' \
+  --sort createdAt:desc --limit 1 --select content --json
+```
 
 ### Example — single host
 
