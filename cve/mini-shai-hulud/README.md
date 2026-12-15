@@ -149,6 +149,16 @@ swamp data get npm-check <label> --json | jq .content
 
 ## Report Output
 
+The verdict at the end of the report is one of:
+
+- **VULNERABLE**: at least one compromised package was found (even if some
+  lockfiles could not be checked).
+- **INCOMPLETE**: nothing compromised was found, but a `scanTree` run could not
+  scan or save a lockfile, could not search a root or directory, or its summary
+  record could not be read (so what it missed is unknown).
+- **CLEAN**: every lockfile found was scanned and none has a compromised
+  package.
+
 The report renders a table of every package with a clear verdict at the end:
 
 ```
@@ -177,8 +187,9 @@ A clean scan shows:
 ```
 
 A `scanTree` run adds a **Not scanned** section when any lockfile or directory
-could not be scanned, and a count line under the verdict, so a clean verdict
-never hides lockfiles that were not checked:
+could not be scanned, and a count line under the verdict. When nothing
+compromised was found but something could not be checked, the verdict is
+**INCOMPLETE** rather than CLEAN:
 
 ```
 ## Not scanned
@@ -190,9 +201,9 @@ never hides lockfiles that were not checked:
 
 ---
 
-## CLEAN
+## INCOMPLETE
 
-**2104** packages scanned. No compromised packages found.
+No compromised packages found in the **2104** package(s) scanned, but **1** lockfile(s) could not be scanned or saved and **1** path(s) could not be searched. Fix or check them (see **Not scanned** above) before treating this result as clean.
 
 **11** of **12** lockfile(s) scanned; **1** could not be scanned; **1** path(s) could not be searched. See **Not scanned** above.
 ```
@@ -202,7 +213,9 @@ The report's JSON output is one entry per lockfile with `status` `CLEAN` or
 that could not be scanned or saved (`ERROR`, or `VULNERABLE` when it was scanned
 and has compromised packages but its record could not be saved) and
 `NOT_SEARCHED` entries (`path`, `error`) for roots and directories that could
-not be searched.
+not be searched. When a `scanTree` run's summary record cannot be read, the JSON
+also gets one `SUMMARY_UNREADABLE` entry (with an `error`), matching the
+INCOMPLETE verdict.
 
 ## Scope
 

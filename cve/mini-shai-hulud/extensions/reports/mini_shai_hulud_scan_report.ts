@@ -127,12 +127,17 @@ export const report = {
     // A scanTree run also writes a summary: the lockfiles and directories it
     // could not scan are only in there.
     let summary: ScanSummary | null = null;
+    let hasSummaryHandle = false;
     for (const handle of context.dataHandles) {
       if (!isSpec(handle, "scanSummary")) continue;
+      hasSummaryHandle = true;
       summary = await read<ScanSummary>(handle) ?? summary;
     }
+    // A scanTree run wrote a summary that cannot be read: what it could not
+    // check is unknown, so the result can be neither CLEAN nor empty.
+    const summaryUnreadable = hasSummaryHandle && summary === null;
 
-    if (allResults.length === 0 && summary === null) {
+    if (allResults.length === 0 && summary === null && !summaryUnreadable) {
       return { markdown: "", json: {} };
     }
 
@@ -183,6 +188,29 @@ export const report = {
       md += `- Rotate any secrets that may have been exposed\n`;
       md +=
         `- See: https://safedep.io/mini-shai-hulud-strikes-again-314-npm-packages-compromised/\n`;
+    } else if (failedFiles.length > 0 || walkErrors.length > 0) {
+      // Nothing compromised in what was scanned, but a scanTree run could not
+      // check everything: CLEAN would claim more than the scan showed.
+      const unchecked: string[] = [];
+      if (failedFiles.length > 0) {
+        unchecked.push(
+          `**${failedFiles.length}** lockfile(s) could not be scanned or saved`,
+        );
+      }
+      if (walkErrors.length > 0) {
+        unchecked.push(
+          `**${walkErrors.length}** path(s) could not be searched`,
+        );
+      }
+      md += `## INCOMPLETE\n\n`;
+      md +=
+        `No compromised packages found in the **${totalPackages}** package(s) scanned, but ${
+          unchecked.join(" and ")
+        }. Fix or check them (see **Not scanned** above) before treating this result as clean.\n`;
+    } else if (summaryUnreadable) {
+      md += `## INCOMPLETE\n\n`;
+      md +=
+        `No compromised packages found in the **${totalPackages}** package(s) scanned, but this run's summary record could not be read, so it is not known whether every lockfile was checked. Re-run scanTree before treating this result as clean.\n`;
     } else {
       md +=
         `## CLEAN\n\n**${totalPackages}** packages scanned. No compromised packages found.\n`;
@@ -229,6 +257,15 @@ export const report = {
           status: "NOT_SEARCHED",
           error: w.error,
         })),
+        // Without this row, a JSON reader would see only CLEAN rows (or none)
+        // for a run whose markdown verdict is INCOMPLETE.
+        ...(summaryUnreadable
+          ? [{
+            status: "SUMMARY_UNREADABLE",
+            error:
+              "the scanTree summary record could not be read, so it is not known whether every lockfile was checked",
+          }]
+          : []),
       ],
     };
   },

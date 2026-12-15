@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/cve/mini-shai-hulud"
-version: "2026.12.15.1"
+version: "2026.12.15.2"
 license: "AGPL-3.0-or-later"
 description: |
   Scans deno.lock and package-lock.json files for npm packages compromised

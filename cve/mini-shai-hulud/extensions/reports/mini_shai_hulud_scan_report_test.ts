@@ -263,7 +263,8 @@ Deno.test("report lists what a scanTree run could not scan", async () => {
     "| /broken/package-lock.json | Unexpected token |",
   );
   assertStringIncludes(markdown, "| /srv/locked | Permission denied |");
-  assertStringIncludes(markdown, "## CLEAN");
+  assertStringIncludes(markdown, "## INCOMPLETE");
+  assert(!markdown.includes("## CLEAN"));
   assertStringIncludes(
     markdown,
     "**1** of **2** lockfile(s) scanned; **1** could not be scanned; **1** path(s) could not be searched. See **Not scanned** above.",
@@ -383,4 +384,126 @@ Deno.test("report verdict uses the summary totals of a scanTree run", async () =
   assertEquals(j[1].status, "VULNERABLE");
   assertEquals(j[1].compromisedCount, 1);
   assertStringIncludes(j[1].error ?? "", "could not be saved");
+});
+
+Deno.test("report does not say CLEAN when no lockfile could be scanned", async () => {
+  const ctx = makeTreeContext(
+    [],
+    makeSummary({
+      filesFound: 1,
+      filesScanned: 0,
+      filesFailed: 1,
+      totalPackages: 0,
+      totalCompromised: 0,
+      errorCount: 1,
+      files: [{
+        path: "/broken/deno.lock",
+        format: "deno.lock",
+        status: "error",
+        dataName: null,
+        totalPackages: null,
+        compromisedCount: null,
+        error: "Unexpected token",
+      }],
+      walkErrors: [],
+    }),
+  );
+  const { markdown } = await report.execute(ctx);
+  assert(!markdown.includes("## CLEAN"), markdown);
+  assertStringIncludes(markdown, "## INCOMPLETE");
+  assertStringIncludes(
+    markdown,
+    "No compromised packages found in the **0** package(s) scanned, but **1** lockfile(s) could not be scanned or saved.",
+  );
+});
+
+Deno.test("report says INCOMPLETE when only directories could not be searched", async () => {
+  const ctx = makeTreeContext(
+    [makeScanResult(CLEAN_RESULT)],
+    makeSummary({
+      filesFound: 1,
+      filesScanned: 1,
+      filesFailed: 0,
+      errorCount: 1,
+      files: [],
+    }),
+  );
+  const { markdown } = await report.execute(ctx);
+  assertStringIncludes(markdown, "## INCOMPLETE");
+  assertStringIncludes(
+    markdown,
+    "in the **3** package(s) scanned, but **1** path(s) could not be searched.",
+  );
+});
+
+Deno.test("report names both kinds of unchecked path in INCOMPLETE", async () => {
+  const ctx = makeTreeContext([makeScanResult(CLEAN_RESULT)], makeSummary());
+  const { markdown } = await report.execute(ctx);
+  assertStringIncludes(
+    markdown,
+    "but **1** lockfile(s) could not be scanned or saved and **1** path(s) could not be searched.",
+  );
+});
+
+Deno.test("report says VULNERABLE over errors when something is compromised", async () => {
+  const ctx = makeTreeContext(
+    [makeScanResult()],
+    makeSummary({ totalCompromised: 1 }),
+  );
+  const { markdown } = await report.execute(ctx);
+  assertStringIncludes(markdown, "## VULNERABLE");
+  assert(!markdown.includes("## INCOMPLETE"));
+  assert(!markdown.includes("## CLEAN"));
+});
+
+/** A scanTree context whose summary record is present but corrupt. */
+function corruptSummaryContext(results: unknown[]) {
+  const ctx = makeTreeContext(results, makeSummary());
+  const getContent = ctx.dataRepository.getContent;
+  ctx.dataRepository.getContent = (type, modelId, dataName, version) =>
+    dataName === "tree-summary"
+      ? Promise.resolve(new TextEncoder().encode("{corrupt"))
+      : getContent(type, modelId, dataName, version);
+  return ctx;
+}
+
+Deno.test("report says INCOMPLETE when the summary cannot be read", async () => {
+  const { markdown, json } = await report.execute(
+    corruptSummaryContext([makeScanResult(CLEAN_RESULT)]),
+  );
+  assertStringIncludes(markdown, "## INCOMPLETE");
+  assertStringIncludes(markdown, "summary record could not be read");
+  assert(!markdown.includes("## CLEAN"));
+  const j = json as { status: string; error?: string }[];
+  assertEquals(j.map((r) => r.status), ["CLEAN", "SUMMARY_UNREADABLE"]);
+  assertStringIncludes(j[1].error ?? "", "could not be read");
+});
+
+Deno.test("report renders INCOMPLETE for an unreadable summary and no records", async () => {
+  const { markdown, json } = await report.execute(corruptSummaryContext([]));
+  assertStringIncludes(markdown, "## INCOMPLETE");
+  assertStringIncludes(markdown, "**0** package(s) scanned");
+  assertEquals(
+    (json as { status: string }[]).map((r) => r.status),
+    ["SUMMARY_UNREADABLE"],
+  );
+});
+
+Deno.test("report still says VULNERABLE when the summary cannot be read", async () => {
+  const { markdown } = await report.execute(
+    corruptSummaryContext([makeScanResult()]),
+  );
+  assertStringIncludes(markdown, "## VULNERABLE");
+  assert(!markdown.includes("## INCOMPLETE"));
+});
+
+Deno.test("report JSON has no SUMMARY_UNREADABLE row when the summary reads", async () => {
+  const { json } = await report.execute(
+    makeTreeContext([makeScanResult(CLEAN_RESULT)], makeSummary()),
+  );
+  assert(
+    !(json as { status: string }[]).some((r) =>
+      r.status === "SUMMARY_UNREADABLE"
+    ),
+  );
 });
