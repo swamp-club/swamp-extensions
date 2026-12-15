@@ -218,6 +218,98 @@ Both methods report the resulting `authorDate` and `committerDate` in their
 result data, which is the only place the committer date is visible — the `log`
 method reports author dates only.
 
+### Commit an Explicit Scope (Preserve Unrelated Staging)
+
+`commit` stages the paths you give it and then commits the **whole index**, so
+anything already staged goes into the commit too. When other work is in flight
+in the same checkout, use the three selected-scope methods instead. They commit
+exactly the working-tree content under the paths you name, and leave every
+staged and unstaged change outside them where it was.
+
+```bash
+# 1. Record the scope: what would be committed, and the state of everything else
+swamp model method run repo inspect_selected \
+  --input 'paths:json=["src/feature", "docs/feature.md"]' \
+  --input scope=feature \
+  --json
+
+# 2. Commit exactly that scope
+swamp model method run repo commit_selected \
+  --input scope=feature \
+  --input "message=feat: add the feature" \
+  --json
+
+# 3. Prove it: parent, tree, nothing outside the scope, unrelated work intact
+swamp model method run repo verify_selected --input scope=feature --json
+```
+
+`paths` are files or directories relative to the repository root, taken
+literally (no globs). Additions, edits and deletions under them are all part of
+the scope. `inspect_selected` saves a `selectionSnapshot` under the `scope` name
+(default `default`), and the other two methods read it back by that name. Give
+concurrent workflows that share a model instance different scope names.
+
+How `commit_selected` decides:
+
+| Situation                                                                                              | Result                                                                                                                                    |
+| ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| The selected files changed since `inspect_selected`                                                    | Refused as stale; run `inspect_selected` again                                                                                            |
+| HEAD already holds the inspected content of the scope (a re-run, or someone else committed it)         | `noop` receipt naming the commit that holds it; no commit is written, and a re-run of a commit whose index update failed finishes that update |
+| HEAD moved, or staged changes outside the scope changed                                                | Refused as stale                                                                                                                          |
+| A selected path has staged content that differs from both HEAD and the working tree                    | Refused, because committing would discard that staged version; pass `allowPartiallyStaged=true` to commit the working-tree content anyway |
+| A merge, rebase, cherry-pick or revert is in progress, the index has conflicts, or `index.lock` exists | Refused                                                                                                                                   |
+| Otherwise                                                                                              | `committed` receipt (`selectedCommitResult`)                                                                                              |
+
+The commit is built in a separate index file inside the git directory, seeded
+from HEAD. That file is named `swamp-selected-index-<uuid>`, and one left behind
+by a killed process is safe to delete. HEAD is moved with a compare-and-swap, so
+a HEAD that changes during the commit is refused, not overwritten. Afterwards
+the repository's own index is updated for the scope's paths only, so they do not
+show as staged changes that undo the commit. If that update fails (another git
+process holds `index.lock`, say), HEAD has already moved: re-run
+`commit_selected` with the same scope and it finishes the update.
+
+Entries marked skip-worktree or assume-unchanged in the index keep their index
+version, as with `git commit -a`: a hidden local edit is never committed, and
+the flags survive the commit.
+
+**Hooks do not run.** The commit is written with `git commit-tree`, so
+`pre-commit` and `commit-msg` hooks are skipped. Hooks that stash and re-stage
+files would change the very index this method exists to protect. If a hook
+enforces something (a sign-off, a message format), put it in the message
+yourself or check it in a separate workflow step.
+
+**Signing follows `commit.gpgSign`.** `git commit-tree` ignores that setting on
+its own, so `commit_selected` reads it and asks for a signature when it is
+`true`, using your usual `user.signingKey`, `gpg.format` and `gpg.program`. A
+signing failure fails the method before HEAD moves.
+
+**Nested repositories.** A path that is a nested repository or lies inside one
+is refused, and so is a selected directory that contains one. Commit a nested
+repository with its own model instance whose `repoPath` points at it:
+
+```bash
+swamp model create @swamp/git vendored-lib
+swamp model edit vendored-lib   # globalArguments.repoPath: ./vendor/lib
+swamp model method run vendored-lib inspect_selected --input 'paths:json=["src"]'
+swamp model method run vendored-lib commit_selected --input "message=lib: update"
+```
+
+`verify_selected` passes when HEAD is the commit or a descendant of it.
+`headIsCommit` in its result tells you which. It fails, listing every mismatch,
+when the commit's parent or tree differs from the receipt, when the commit
+changes a path outside the scope or does not hold the inspected content, when
+the index differs from the commit inside the scope, or when staged or unstaged
+work outside the scope changed after the commit. That last check compares against
+the state recorded when the commit was made, and a no-op re-run keeps that
+record, so run `verify_selected` right after `commit_selected`: unrelated work
+committed or staged later fails it. It checks against the commit receipt, so
+inspecting the same scope again for the next change does not affect it.
+
+To prove that unrelated work survived, the three methods hash every dirty or
+untracked, non-ignored file outside the scope. A large untracked directory that
+is not ignored makes them slower.
+
 ### Get and Set Config
 
 ```bash

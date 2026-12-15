@@ -126,9 +126,9 @@ Deno.test("globalArguments accepts full config", () => {
 // Resource declarations
 // ---------------------------------------------------------------------------
 
-Deno.test("all 20 resource specs exist", () => {
+Deno.test("all 23 resource specs exist", () => {
   const names = Object.keys(model.resources);
-  assertEquals(names.length, 20);
+  assertEquals(names.length, 23);
   for (
     const name of [
       "cloneResult",
@@ -151,6 +151,9 @@ Deno.test("all 20 resource specs exist", () => {
       "isAncestorResult",
       "removeWorktreeResult",
       "upstreamStateResult",
+      "selectionSnapshot",
+      "selectedCommitResult",
+      "selectedCommitVerification",
     ]
   ) {
     assertEquals(
@@ -176,9 +179,9 @@ Deno.test("resources have description and schema", () => {
 // Method declarations
 // ---------------------------------------------------------------------------
 
-Deno.test("all 20 methods exist", () => {
+Deno.test("all 23 methods exist", () => {
   const names = Object.keys(model.methods);
-  assertEquals(names.length, 20);
+  assertEquals(names.length, 23);
   for (
     const name of [
       "clone",
@@ -188,6 +191,9 @@ Deno.test("all 20 methods exist", () => {
       "status",
       "log",
       "commit",
+      "inspect_selected",
+      "commit_selected",
+      "verify_selected",
       "amend",
       "push",
       "pull",
@@ -5772,3 +5778,1288 @@ Deno.test("windows: remove_worktree matches paths across spellings", async () =>
     resetPathFlavor();
   }
 });
+
+// ---------------------------------------------------------------------------
+// inspect_selected / commit_selected / verify_selected (real git)
+// ---------------------------------------------------------------------------
+
+Deno.test("selected-scope methods are covered by both prerequisite checks", () => {
+  for (
+    const name of ["inspect_selected", "commit_selected", "verify_selected"]
+  ) {
+    assertEquals(model.checks["git-available"].appliesTo.includes(name), true);
+    assertEquals(
+      model.checks["repo-initialized"].appliesTo.includes(name),
+      true,
+    );
+  }
+});
+
+Deno.test("inspect_selected refuses paths outside the repository and bad scope names", () => {
+  const schema = model.methods.inspect_selected.arguments;
+  for (
+    const bad of [
+      "",
+      "/abs",
+      "\\abs",
+      "C:/x",
+      "../x",
+      "a/../b",
+      "a\\..\\b",
+      ".git",
+      "a/.git/config",
+    ]
+  ) {
+    assertEquals(
+      schema.safeParse({ paths: [bad] }).success,
+      false,
+      `accepted path ${JSON.stringify(bad)}`,
+    );
+  }
+  assertEquals(schema.safeParse({ paths: [] }).success, false);
+  for (const bad of ["a/b", "..", "a..b", "-x", "", "a\\b"]) {
+    assertEquals(
+      schema.safeParse({ paths: ["x"], scope: bad }).success,
+      false,
+      `accepted scope ${JSON.stringify(bad)}`,
+    );
+  }
+  assertEquals(
+    schema.safeParse({ paths: ["dir/x.txt", "."], scope: "work-1.a_b" })
+      .success,
+    true,
+  );
+});
+
+/** A harness whose readResource returns what writeResource stored last. */
+function storeHarness(
+  globalArgs: Record<string, unknown>,
+  store: Map<string, Record<string, unknown>>,
+): Harness {
+  const harness = makeHarness(globalArgs);
+  harness.ctx = {
+    ...harness.ctx,
+    writeResource: (specName, name, data, overrides) => {
+      harness.writes.push({ specName, name, data, tags: overrides?.tags });
+      store.set(name, structuredClone(data));
+      return Promise.resolve({ name, tags: overrides?.tags });
+    },
+    readResource: (name) => Promise.resolve(store.get(name) ?? null),
+  };
+  return harness;
+}
+
+interface Selected {
+  repo: string;
+  store: Map<string, Record<string, unknown>>;
+  globals: Record<string, unknown>;
+  inspect(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+  commit(args: Record<string, unknown>): Promise<Record<string, unknown>>;
+  verify(args?: Record<string, unknown>): Promise<Record<string, unknown>>;
+}
+
+function selected(
+  repo: string,
+  globals: Record<string, unknown> = {},
+): Selected {
+  const store = new Map<string, Record<string, unknown>>();
+  const all = { repoPath: repo, ...globals };
+  const run = async (
+    method: "inspect_selected" | "commit_selected" | "verify_selected",
+    args: Record<string, unknown>,
+  ) => {
+    const { ctx, writes } = storeHarness(all, store);
+    const m = model.methods;
+    switch (method) {
+      case "inspect_selected":
+        await m.inspect_selected.execute(
+          args as Parameters<typeof m.inspect_selected.execute>[0],
+          ctx,
+        );
+        break;
+      case "commit_selected":
+        await m.commit_selected.execute(
+          args as Parameters<typeof m.commit_selected.execute>[0],
+          ctx,
+        );
+        break;
+      case "verify_selected":
+        await m.verify_selected.execute(
+          args as Parameters<typeof m.verify_selected.execute>[0],
+          ctx,
+        );
+        break;
+    }
+    return writes[writes.length - 1].data;
+  };
+  return {
+    repo,
+    store,
+    globals: all,
+    inspect: (args) => run("inspect_selected", args),
+    commit: (args) => run("commit_selected", args),
+    verify: (args = {}) => run("verify_selected", args),
+  };
+}
+
+async function writeFile(repo: string, path: string, content: string) {
+  const full = `${repo}/${path}`;
+  await Deno.mkdir(full.slice(0, full.lastIndexOf("/")), { recursive: true });
+  await Deno.writeTextFile(full, content);
+}
+
+async function indexHash(repo: string): Promise<string> {
+  const bytes = await Deno.readFile(`${repo}/.git/index`);
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest)).map((b) =>
+    b.toString(16).padStart(2, "0")
+  ).join("");
+}
+
+async function leftoverIndexes(repo: string): Promise<string[]> {
+  const names: string[] = [];
+  for await (const entry of Deno.readDir(`${repo}/.git`)) {
+    if (entry.name.startsWith("swamp-selected-index-")) names.push(entry.name);
+  }
+  return names;
+}
+
+async function initRepo(prefix: string, commit = true): Promise<string> {
+  const repo = await Deno.makeTempDir({ prefix });
+  await rawGit(repo, "init", "-q", "-b", "main", ".");
+  await rawGit(repo, "config", "user.name", "Selected");
+  await rawGit(repo, "config", "user.email", "selected@example.com");
+  await rawGit(repo, "config", "commit.gpgsign", "false");
+  if (commit) {
+    for (const name of ["a.txt", "b.txt", "c.txt"]) {
+      await writeFile(repo, name, `${name} base\n`);
+    }
+    await rawGit(repo, "add", ".");
+    await rawGit(repo, "commit", "-q", "-m", "base");
+  }
+  return repo;
+}
+
+/** Runs a real-git selected-scope test in a fresh repo, cleaning up after. */
+function selectedTest(
+  name: string,
+  fn: (repo: string) => Promise<void>,
+  opts: { commit?: boolean } = {},
+) {
+  Deno.test(`real git: ${name}`, async () => {
+    const restoreEnv = withoutGitConfigEnv();
+    let repo: string | undefined;
+    try {
+      repo = await initRepo("swamp-git-selected-", opts.commit ?? true);
+      await fn(repo);
+    } finally {
+      restoreEnv();
+      if (repo) await Deno.remove(repo, { recursive: true });
+    }
+  });
+}
+
+selectedTest(
+  "commit_selected commits the scope and preserves unrelated staged and unstaged work",
+  async (repo) => {
+    const base = await rawGit(repo, "rev-parse", "HEAD");
+    await writeFile(repo, "a.txt", "a staged\n");
+    await rawGit(repo, "add", "a.txt");
+    await writeFile(repo, "b.txt", "b unstaged\n");
+    await writeFile(repo, "u.txt", "untracked\n");
+    await writeFile(repo, "c.txt", "c selected\n");
+    const statusBefore = await rawGit(
+      repo,
+      "status",
+      "--porcelain=v1",
+      "--",
+      "a.txt",
+      "b.txt",
+      "u.txt",
+    );
+
+    const sel = selected(repo);
+    const indexBefore = await indexHash(repo);
+    const snapshot = await sel.inspect({ paths: ["c.txt"] });
+    assertEquals(await indexHash(repo), indexBefore, "inspect wrote the index");
+    assertEquals(
+      (snapshot.changes as { path: string; status: string }[]).map((c) =>
+        `${c.status} ${c.path}`
+      ),
+      ["M c.txt"],
+    );
+    assertEquals(snapshot.unrelatedStaged, ["a.txt"]);
+    assertEquals(snapshot.head, base);
+    assertEquals(snapshot.empty, false);
+
+    const receipt = await sel.commit({ message: "selected change" });
+    assertEquals(receipt.status, "committed");
+    assertEquals(receipt.parent, base);
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    assertEquals(receipt.sha, head);
+    assertEquals(
+      await rawGit(repo, "show", "--format=", "--name-only", "HEAD"),
+      "c.txt",
+    );
+    assertEquals(await rawGit(repo, "show", "HEAD:c.txt"), "c selected");
+    assertEquals(
+      await rawGit(repo, "diff", "--cached", "--name-only"),
+      "a.txt",
+    );
+    assertEquals(await rawGit(repo, "diff", "--name-only"), "b.txt");
+    assertEquals(
+      await rawGit(
+        repo,
+        "status",
+        "--porcelain=v1",
+        "--",
+        "a.txt",
+        "b.txt",
+        "u.txt",
+      ),
+      statusBefore,
+    );
+    assertEquals(
+      await rawGit(repo, "status", "--porcelain=v1", "--", "c.txt"),
+      "",
+    );
+    assertEquals(await Deno.readTextFile(`${repo}/b.txt`), "b unstaged\n");
+    assertEquals(
+      await rawGit(repo, "log", "-1", "--format=%s"),
+      "selected change",
+    );
+    assertEquals(
+      (await rawGit(repo, "reflog", "-1", "--format=%gs")).startsWith(
+        "commit (selected): selected change",
+      ),
+      true,
+    );
+
+    const verification = await sel.verify();
+    assertEquals(verification.sha, head);
+    assertEquals(verification.headIsCommit, true);
+    assertEquals(await leftoverIndexes(repo), []);
+  },
+);
+
+selectedTest(
+  "commit_selected commits additions, deletions and directories",
+  async (repo) => {
+    await writeFile(repo, "dir/x.txt", "x\n");
+    await writeFile(repo, "dir/sub/y.txt", "y\n");
+    await Deno.remove(`${repo}/b.txt`);
+    await rawGit(repo, "rm", "-q", "a.txt");
+    await writeFile(repo, "other.txt", "not selected\n");
+
+    const sel = selected(repo);
+    const snapshot = await sel.inspect({ paths: ["dir", "b.txt", "a.txt"] });
+    assertEquals(
+      (snapshot.changes as { path: string; status: string }[]).map((c) =>
+        `${c.status} ${c.path}`
+      ),
+      ["D a.txt", "D b.txt", "A dir/sub/y.txt", "A dir/x.txt"],
+    );
+    const receipt = await sel.commit({ message: "add and delete" });
+    assertEquals(receipt.status, "committed");
+    assertEquals(
+      await rawGit(repo, "ls-tree", "-r", "--name-only", "HEAD"),
+      "c.txt\ndir/sub/y.txt\ndir/x.txt",
+    );
+    assertEquals(
+      await rawGit(repo, "status", "--porcelain=v1"),
+      "?? other.txt",
+    );
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "commit_selected refuses a stale snapshot and leaves HEAD and the index alone",
+  async (repo) => {
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    const cases: [string, () => Promise<void>, RegExp][] = [
+      [
+        "scope edited",
+        () => writeFile(repo, "c.txt", "edited again\n"),
+        /stale: the selected files changed/,
+      ],
+      [
+        "unrelated index changed",
+        async () => {
+          await writeFile(repo, "a.txt", "staged later\n");
+          await rawGit(repo, "add", "a.txt");
+        },
+        /stale: staged changes outside the scope changed/,
+      ],
+      [
+        "HEAD moved",
+        async () => {
+          await rawGit(repo, "commit", "-q", "--allow-empty", "-m", "moved");
+        },
+        /stale: HEAD moved/,
+      ],
+    ];
+    for (const [label, mutate, expected] of cases) {
+      await writeFile(repo, "c.txt", `c for ${label}\n`);
+      const sel = selected(repo);
+      await sel.inspect({ paths: ["c.txt"] });
+      await mutate();
+      const headBefore = await rawGit(repo, "rev-parse", "HEAD");
+      const indexBefore = await indexHash(repo);
+      await assertRejects(
+        () => sel.commit({ message: label }),
+        Error,
+        undefined,
+      ).then((error) => {
+        if (!expected.test(error.message)) {
+          throw new Error(`${label}: unexpected error ${error.message}`);
+        }
+      });
+      assertEquals(await rawGit(repo, "rev-parse", "HEAD"), headBefore, label);
+      assertEquals(await indexHash(repo), indexBefore, label);
+      assertEquals(await leftoverIndexes(repo), [], label);
+    }
+    // Only the test's own empty commit moved HEAD.
+    assertEquals(await rawGit(repo, "rev-parse", "HEAD~1"), head);
+  },
+);
+
+selectedTest(
+  "commit_selected returns a no-op receipt for an already committed scope",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c once\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    const first = await sel.commit({ message: "once" });
+    assertEquals(first.status, "committed");
+
+    const again = await sel.commit({ message: "twice" });
+    assertEquals(again.status, "noop");
+    assertEquals(again.sha, first.sha);
+    assertEquals(again.message, "once");
+    assertEquals(await rawGit(repo, "rev-parse", "HEAD"), first.sha);
+
+    // Still the first commit after unrelated work lands on top of it.
+    await writeFile(repo, "b.txt", "later\n");
+    await rawGit(repo, "commit", "-q", "-am", "later");
+    const later = await sel.commit({ message: "thrice" });
+    assertEquals(later.status, "noop");
+    assertEquals(later.sha, first.sha);
+    // verify_selected compares against the state at commit time, so the later
+    // unrelated commit shows up as changed staged work.
+    await assertRejects(
+      () => sel.verify(),
+      Error,
+      "staged changes outside the scope differ",
+    );
+
+    // A scope inspected when it already matches HEAD is a no-op too.
+    const clean = selected(repo);
+    const snapshot = await clean.inspect({ paths: ["a.txt"] });
+    assertEquals(snapshot.empty, true);
+    const noop = await clean.commit({ message: "nothing" });
+    assertEquals(noop.status, "noop");
+    assertEquals(noop.sha, await rawGit(repo, "rev-parse", "HEAD"));
+  },
+);
+
+selectedTest(
+  "commit_selected refuses partially staged paths unless allowed",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c staged\n");
+    await rawGit(repo, "add", "c.txt");
+    await writeFile(repo, "c.txt", "c worktree\n");
+    const sel = selected(repo);
+    const snapshot = await sel.inspect({ paths: ["c.txt"] });
+    assertEquals(snapshot.partiallyStaged, ["c.txt"]);
+    await assertRejects(
+      () => sel.commit({ message: "partial" }),
+      Error,
+      "allowPartiallyStaged",
+    );
+    const receipt = await sel.commit({
+      message: "partial",
+      allowPartiallyStaged: true,
+    });
+    assertEquals(receipt.status, "committed");
+    assertEquals(await rawGit(repo, "show", "HEAD:c.txt"), "c worktree");
+    assertEquals(await rawGit(repo, "status", "--porcelain=v1"), "");
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "commit_selected makes the first commit on an unborn branch",
+  async (repo) => {
+    await writeFile(repo, "f.txt", "first\n");
+    await writeFile(repo, "g.txt", "staged, unrelated\n");
+    await rawGit(repo, "add", "g.txt");
+    const sel = selected(repo);
+    const snapshot = await sel.inspect({ paths: ["f.txt"] });
+    assertEquals(/^0+$/.test(snapshot.head as string), true);
+    const receipt = await sel.commit({ message: "root" });
+    assertEquals(receipt.status, "committed");
+    assertEquals(receipt.parent, "");
+    assertEquals(
+      await rawGit(repo, "ls-tree", "-r", "--name-only", "HEAD"),
+      "f.txt",
+    );
+    assertEquals(
+      await rawGit(repo, "diff", "--cached", "--name-only"),
+      "g.txt",
+    );
+    await sel.verify();
+  },
+  { commit: false },
+);
+
+selectedTest(
+  "nested repositories are refused, and committed through their own instance",
+  async (repo) => {
+    const nested = `${repo}/sub`;
+    await Deno.mkdir(nested);
+    await rawGit(nested, "init", "-q", "-b", "main", ".");
+    await rawGit(nested, "config", "user.name", "Nested");
+    await rawGit(nested, "config", "user.email", "nested@example.com");
+    await rawGit(nested, "config", "commit.gpgsign", "false");
+    await writeFile(nested, "f.txt", "nested\n");
+    await rawGit(nested, "add", ".");
+    await rawGit(nested, "commit", "-q", "-m", "nested base");
+    await writeFile(nested, "f.txt", "nested change\n");
+
+    const vendored = `${repo}/vendor/lib`;
+    await Deno.mkdir(vendored, { recursive: true });
+    await rawGit(vendored, "init", "-q", "-b", "main", ".");
+    await writeFile(vendored, "l.txt", "lib\n");
+    await rawGit(vendored, "add", ".");
+    await rawGit(
+      vendored,
+      "-c",
+      "user.name=V",
+      "-c",
+      "user.email=v@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-q",
+      "-m",
+      "lib",
+    );
+
+    const outer = selected(repo);
+    const outerHead = await rawGit(repo, "rev-parse", "HEAD");
+    await assertRejects(
+      () => outer.inspect({ paths: ["sub/f.txt"] }),
+      Error,
+      "inside the nested repository sub",
+    );
+    await assertRejects(
+      () => outer.inspect({ paths: ["sub"] }),
+      Error,
+      "is a nested repository",
+    );
+    await assertRejects(
+      () => outer.inspect({ paths: ["vendor"] }),
+      Error,
+      "nested repositories (vendor/lib)",
+    );
+
+    const inner = selected(nested);
+    await inner.inspect({ paths: ["f.txt"] });
+    const receipt = await inner.commit({ message: "nested commit" });
+    assertEquals(receipt.status, "committed");
+    assertEquals(await rawGit(nested, "show", "HEAD:f.txt"), "nested change");
+    assertEquals(await rawGit(repo, "rev-parse", "HEAD"), outerHead);
+    await inner.verify();
+  },
+);
+
+selectedTest(
+  "inspect_selected refuses paths that match nothing and ignored paths",
+  async (repo) => {
+    await writeFile(repo, ".gitignore", "*.log\n");
+    await rawGit(repo, "add", ".gitignore");
+    await rawGit(repo, "commit", "-q", "-m", "ignore");
+    await writeFile(repo, "x.log", "ignored\n");
+    const sel = selected(repo);
+    await assertRejects(
+      () => sel.inspect({ paths: ["nope.txt"] }),
+      Error,
+      "match nothing",
+    );
+    await assertRejects(
+      () => sel.inspect({ paths: ["x.log"] }),
+      Error,
+      "ignored",
+    );
+    // An empty directory holds nothing git can stage.
+    await Deno.mkdir(`${repo}/empty`);
+    await assertRejects(() => sel.inspect({ paths: ["empty"] }), Error);
+    assertEquals(await leftoverIndexes(repo), []);
+  },
+);
+
+selectedTest(
+  "commit_selected honors the author identity and dates",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "dated\n");
+    const sel = selected(repo, {
+      authorName: "Bot Author",
+      authorEmail: "bot@example.com",
+    });
+    await sel.inspect({ paths: ["c.txt"] });
+    const receipt = await sel.commit({
+      message: "dated",
+      authorDate: "2001-02-03T04:05:06+00:00",
+      committerDate: "2011-12-13T14:15:16+00:00",
+    });
+    assertEquals(
+      await rawGit(repo, "log", "-1", "--format=%an <%ae>|%cn <%ce>"),
+      "Bot Author <bot@example.com>|Bot Author <bot@example.com>",
+    );
+    assertSameInstant(
+      receipt.authorDate as string,
+      "2001-02-03T04:05:06+00:00",
+    );
+    assertSameInstant(
+      receipt.committerDate as string,
+      "2011-12-13T14:15:16+00:00",
+    );
+  },
+);
+
+selectedTest("verify_selected lists every mismatch", async (repo) => {
+  await writeFile(repo, "a.txt", "a staged\n");
+  await rawGit(repo, "add", "a.txt");
+  await writeFile(repo, "c.txt", "c selected\n");
+  const sel = selected(repo);
+  await sel.inspect({ paths: ["c.txt"] });
+  const receipt = await sel.commit({ message: "selected" });
+
+  // A commit with the same parent that also changes an unrelated path, built
+  // on a throwaway index so the repository's own index is not involved.
+  const scratchIndex = `${repo}/.git/test-scratch-index`;
+  const env = { GIT_INDEX_FILE: scratchIndex };
+  const gitEnv = async (...args: string[]) => {
+    const out = await new Deno.Command("git", {
+      args,
+      cwd: repo,
+      env,
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    if (out.code !== 0) {
+      throw new Error(new TextDecoder().decode(out.stderr));
+    }
+    return new TextDecoder().decode(out.stdout).trim();
+  };
+  await gitEnv("read-tree", receipt.sha as string);
+  await Deno.writeTextFile(`${repo}/tampered.txt`, "tampered\n");
+  const blob = await gitEnv("hash-object", "-w", "tampered.txt");
+  await Deno.remove(`${repo}/tampered.txt`);
+  await gitEnv("update-index", "--add", "--cacheinfo", `100644,${blob},b.txt`);
+  const tree = await gitEnv("write-tree");
+  const forged = await gitEnv(
+    "-c",
+    "user.name=F",
+    "-c",
+    "user.email=f@example.com",
+    "commit-tree",
+    tree,
+    "-p",
+    receipt.parent as string,
+    "-m",
+    "forged",
+  );
+  await Deno.remove(scratchIndex);
+
+  sel.store.set("selected-commit-default", {
+    ...receipt,
+    sha: forged,
+    tree,
+  });
+  await rawGit(repo, "reset", "-q", "--", "a.txt");
+
+  const error = await assertRejects(() => sel.verify(), Error);
+  for (
+    const expected of [
+      "changes paths outside the scope: b.txt",
+      "is not HEAD",
+      "staged changes outside the scope differ",
+    ]
+  ) {
+    assertEquals(
+      error.message.includes(expected),
+      true,
+      `missing "${expected}" in: ${error.message}`,
+    );
+  }
+
+  sel.store.set("selected-commit-default", { ...receipt, parent: forged });
+  await assertRejects(() => sel.verify(), Error, "the receipt says");
+});
+
+selectedTest(
+  "commit_selected stages only in an isolated index and swaps HEAD with an expected old value",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    await writeFile(repo, "a.txt", "a staged\n");
+    await rawGit(repo, "add", "a.txt");
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    const calls: { argv: string[]; env?: Record<string, string> }[] = [];
+    setCommandExecutor(async (argv, opts) => {
+      calls.push({ argv, env: opts?.env });
+      const out = await new Deno.Command(argv[0], {
+        args: argv.slice(1),
+        cwd: opts?.cwd,
+        ...(opts?.env ? { env: opts.env } : {}),
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const decoder = new TextDecoder();
+      return {
+        stdout: decoder.decode(out.stdout),
+        stderr: decoder.decode(out.stderr),
+        exitCode: out.code,
+      };
+    });
+    try {
+      const sel = selected(repo);
+      await sel.inspect({ paths: ["c.txt"] });
+      const receipt = await sel.commit({ message: "isolated" });
+
+      for (const call of calls) {
+        const sub = call.argv[1];
+        if (["add", "read-tree", "write-tree"].includes(sub)) {
+          assertEquals(
+            typeof call.env?.GIT_INDEX_FILE,
+            "string",
+            `${call.argv.join(" ")} ran against the real index`,
+          );
+        }
+        assertEquals(sub === "commit", false, "plain git commit was used");
+      }
+      const commitTree = calls.find((c) => c.argv.includes("commit-tree"));
+      assertEquals(commitTree?.argv.includes("-S"), false, "signed unasked");
+      const updateRef = calls.find((c) => c.argv[1] === "update-ref");
+      assertEquals(updateRef?.argv.slice(-3), ["HEAD", receipt.sha, head]);
+      const shows = calls.filter((c) => c.argv[1] === "show");
+      assertEquals(shows.length > 0, true);
+      for (const call of shows) {
+        assertEquals(call.argv.includes("--no-show-signature"), true);
+      }
+      const status = calls.filter((c) => c.argv.includes("status"));
+      assertEquals(status.length > 0, true);
+      for (const call of status) {
+        assertEquals(call.argv[1], "--no-optional-locks", call.argv.join(" "));
+        assertEquals(call.argv.includes("--no-renames"), true);
+      }
+      const reset = calls.find((c) => c.argv[1] === "reset");
+      assertEquals(reset?.argv.slice(-2), ["--", "c.txt"]);
+      assertEquals(reset?.env?.GIT_INDEX_FILE, undefined);
+      assertEquals(reset?.env?.GIT_LITERAL_PATHSPECS, "1");
+    } finally {
+      resetCommandExecutor();
+    }
+  },
+);
+
+selectedTest(
+  "re-running commit_selected on a scope with deletions is a no-op",
+  async (repo) => {
+    await Deno.remove(`${repo}/b.txt`);
+    await rawGit(repo, "rm", "-q", "a.txt");
+    await writeFile(repo, "dir/x.txt", "x\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["dir", "b.txt", "a.txt"] });
+    const first = await sel.commit({ message: "deletions" });
+    assertEquals(first.status, "committed");
+
+    const again = await sel.commit({ message: "retry" });
+    assertEquals(again.status, "noop");
+    assertEquals(again.sha, first.sha);
+    await sel.verify();
+
+    // Inspecting a path that exists nowhere is still refused.
+    await assertRejects(
+      () => sel.inspect({ paths: ["b.txt"] }),
+      Error,
+      "match nothing",
+    );
+  },
+);
+
+selectedTest(
+  "a selected path un-tracked with git rm --cached counts as partially staged",
+  async (repo) => {
+    await rawGit(repo, "rm", "-q", "--cached", "c.txt");
+    // Unchanged content: HEAD already holds the scope, so nothing is written
+    // and the staged removal survives.
+    const unchanged = selected(repo);
+    await unchanged.inspect({ paths: ["c.txt"] });
+    assertEquals((await unchanged.commit({ message: "same" })).status, "noop");
+    assertEquals(
+      await rawGit(repo, "diff", "--cached", "--name-status"),
+      "D\tc.txt",
+    );
+
+    // Edited content: committing would silently re-track the file.
+    await writeFile(repo, "c.txt", "edited after untracking\n");
+    const sel = selected(repo);
+    const snapshot = await sel.inspect({ paths: ["c.txt"] });
+    assertEquals(snapshot.partiallyStaged, ["c.txt"]);
+    await assertRejects(
+      () => sel.commit({ message: "untrack" }),
+      Error,
+      "allowPartiallyStaged",
+    );
+    // `git add -N` is a marker, not staged content.
+    await writeFile(repo, "n.txt", "new\n");
+    await rawGit(repo, "add", "-N", "n.txt");
+    const marker = await selected(repo).inspect({ paths: ["n.txt"] });
+    assertEquals(marker.partiallyStaged, []);
+  },
+);
+
+selectedTest(
+  "a staged rename across the scope boundary does not fail verify_selected",
+  async (repo) => {
+    await Deno.mkdir(`${repo}/x`);
+    await rawGit(repo, "mv", "a.txt", "x/a.txt");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["x"] });
+    const receipt = await sel.commit({ message: "moved in" });
+    assertEquals(receipt.status, "committed");
+    assertEquals(
+      await rawGit(repo, "show", "--format=", "--name-only", "HEAD"),
+      "x/a.txt",
+    );
+    // a.txt's staged deletion is unrelated work and survives.
+    assertEquals(
+      await rawGit(repo, "diff", "--cached", "--name-status"),
+      "D\ta.txt",
+    );
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "verify_selected checks the receipt, not a later snapshot of the same scope",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "first unit\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    await sel.commit({ message: "first unit" });
+    await writeFile(repo, "c.txt", "second unit\n");
+    await sel.inspect({ paths: ["c.txt"] });
+    // The worktree changed after the commit, but only inside the scope.
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "a no-op receipt falls back to HEAD and reports the holding commit's message",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c content\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    // Someone else commits the same content first.
+    await rawGit(repo, "commit", "-q", "-am", "theirs");
+    const theirs = await rawGit(repo, "rev-parse", "HEAD");
+    const noop = await sel.commit({ message: "mine" });
+    assertEquals(noop.status, "noop");
+    assertEquals(noop.sha, theirs);
+    assertEquals(noop.message, "theirs");
+
+    // An earlier receipt naming a commit that no longer exists.
+    sel.store.set("selected-commit-default", {
+      ...noop,
+      sha: "f".repeat(40),
+    });
+    const fallback = await sel.commit({ message: "mine" });
+    assertEquals(fallback.status, "noop");
+    assertEquals(fallback.sha, theirs);
+  },
+);
+
+selectedTest(
+  "skip-worktree and assume-unchanged entries keep their index version",
+  async (repo) => {
+    await rawGit(repo, "update-index", "--skip-worktree", "c.txt");
+    await rawGit(repo, "update-index", "--assume-unchanged", "b.txt");
+    await writeFile(repo, "c.txt", "local secret\n");
+    await writeFile(repo, "b.txt", "local tweak\n");
+    await writeFile(repo, "a.txt", "real change\n");
+
+    const sel = selected(repo);
+    const snapshot = await sel.inspect({ paths: ["."] });
+    assertEquals(
+      (snapshot.changes as { path: string }[]).map((c) => c.path),
+      ["a.txt"],
+    );
+    await sel.commit({ message: "only a" });
+    assertEquals(
+      await rawGit(repo, "show", "--format=", "--name-only", "HEAD"),
+      "a.txt",
+    );
+    assertEquals(await rawGit(repo, "show", "HEAD:c.txt"), "c.txt base");
+    assertEquals(await rawGit(repo, "show", "HEAD:b.txt"), "b.txt base");
+    // The flags survive the index update, and so do the local edits.
+    assertEquals(
+      await rawGit(repo, "ls-files", "-v", "--", "a.txt", "b.txt", "c.txt"),
+      "H a.txt\nh b.txt\nS c.txt",
+    );
+    assertEquals(await Deno.readTextFile(`${repo}/c.txt`), "local secret\n");
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "a retry after a failed index update finishes the update",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+
+    // Fail only the index update, after HEAD has moved.
+    setCommandExecutor(async (argv, opts) => {
+      if (argv[1] === "reset") {
+        return { stdout: "", stderr: "index.lock exists", exitCode: 128 };
+      }
+      const out = await new Deno.Command(argv[0], {
+        args: argv.slice(1),
+        cwd: opts?.cwd,
+        ...(opts?.env ? { env: opts.env } : {}),
+        stdout: "piped",
+        stderr: "piped",
+      }).output();
+      const decoder = new TextDecoder();
+      return {
+        stdout: decoder.decode(out.stdout),
+        stderr: decoder.decode(out.stderr),
+        exitCode: out.code,
+      };
+    });
+    try {
+      await assertRejects(
+        () => sel.commit({ message: "half done" }),
+        Error,
+        "Re-run commit_selected to finish",
+      );
+    } finally {
+      resetCommandExecutor();
+    }
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    // The half-done state: the commit is in, the index still reverts it.
+    assertEquals(
+      await rawGit(repo, "diff", "--cached", "--name-only"),
+      "c.txt",
+    );
+
+    const retry = await sel.commit({ message: "half done" });
+    assertEquals(retry.status, "noop");
+    assertEquals(retry.sha, head);
+    assertEquals(retry.ownCommit, true);
+    assertEquals(await rawGit(repo, "status", "--porcelain=v1"), "");
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "a no-op re-run keeps the original commit's evidence",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    const first = await sel.commit({ message: "first" });
+
+    // Unrelated staged work changes after the commit, then a re-run.
+    await writeFile(repo, "a.txt", "staged afterwards\n");
+    await rawGit(repo, "add", "a.txt");
+    const again = await sel.commit({ message: "again" });
+    assertEquals(again.status, "noop");
+    assertEquals(again.ownCommit, true);
+    assertEquals(again.sha, first.sha);
+    assertEquals(again.unrelatedIndexDigest, first.unrelatedIndexDigest);
+    assertEquals(again.committedAt, first.committedAt);
+    // So verify still compares against commit time, and still sees the change.
+    await assertRejects(
+      () => sel.verify(),
+      Error,
+      "staged changes outside the scope differ",
+    );
+  },
+);
+
+selectedTest(
+  "a merge in progress or a held index lock is refused",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    const sel = selected(repo);
+
+    await Deno.writeTextFile(`${repo}/.git/index.lock`, "");
+    await assertRejects(
+      () => sel.inspect({ paths: ["c.txt"] }),
+      Error,
+      "index.lock exists",
+    );
+    await Deno.remove(`${repo}/.git/index.lock`);
+
+    await Deno.writeTextFile(`${repo}/.git/MERGE_HEAD`, `${head}\n`);
+    await assertRejects(
+      () => sel.inspect({ paths: ["c.txt"] }),
+      Error,
+      "a merge is in progress",
+    );
+    await Deno.remove(`${repo}/.git/MERGE_HEAD`);
+
+    // Starting one after inspect_selected is refused at commit time too.
+    await sel.inspect({ paths: ["c.txt"] });
+    await Deno.writeTextFile(`${repo}/.git/MERGE_HEAD`, `${head}\n`);
+    await assertRejects(
+      () => sel.commit({ message: "mid-merge" }),
+      Error,
+      "a merge is in progress",
+    );
+    assertEquals(await rawGit(repo, "rev-parse", "HEAD"), head);
+    assertEquals(await leftoverIndexes(repo), []);
+  },
+);
+
+selectedTest("a whole-repository scope commits everything", async (repo) => {
+  await writeFile(repo, "a.txt", "a staged\n");
+  await rawGit(repo, "add", "a.txt");
+  await writeFile(repo, "b.txt", "b unstaged\n");
+  await writeFile(repo, "dir/new.txt", "new\n");
+  await Deno.remove(`${repo}/c.txt`);
+  const sel = selected(repo);
+  const snapshot = await sel.inspect({ paths: ["."] });
+  assertEquals(snapshot.unrelatedStaged, []);
+  assertEquals(
+    (snapshot.changes as { path: string; status: string }[]).map((c) =>
+      `${c.status} ${c.path}`
+    ),
+    ["M a.txt", "M b.txt", "D c.txt", "A dir/new.txt"],
+  );
+  await sel.commit({ message: "everything" });
+  assertEquals(await rawGit(repo, "status", "--porcelain=v1"), "");
+  await sel.verify();
+});
+
+/** Runs real git, except argv for which `override` returns a result or throws. */
+function realGitExcept(
+  override: (argv: string[]) => ExecResult | undefined,
+): void {
+  setCommandExecutor(async (argv, opts) => {
+    const forced = override(argv);
+    if (forced) return forced;
+    const out = await new Deno.Command(argv[0], {
+      args: argv.slice(1),
+      cwd: opts?.cwd,
+      ...(opts?.env ? { env: opts.env } : {}),
+      stdout: "piped",
+      stderr: "piped",
+    }).output();
+    const decoder = new TextDecoder();
+    return {
+      stdout: decoder.decode(out.stdout),
+      stderr: decoder.decode(out.stderr),
+      exitCode: out.code,
+    };
+  });
+}
+
+selectedTest(
+  "commit_selected signs when commit.gpgSign is set",
+  async (repo) => {
+    // A stand-in for gpg: records that it ran and emits what git expects.
+    const program = `${repo}/.git/fake-gpg`;
+    await Deno.writeTextFile(
+      program,
+      [
+        "#!/bin/sh",
+        "cat >/dev/null",
+        'echo "[GNUPG:] SIG_CREATED " >&2',
+        "printf -- '-----BEGIN PGP SIGNATURE-----\\nfake\\n-----END PGP SIGNATURE-----\\n'",
+        "",
+      ].join("\n"),
+    );
+    await Deno.chmod(program, 0o755);
+    await rawGit(repo, "config", "commit.gpgsign", "true");
+    await rawGit(repo, "config", "gpg.program", program);
+
+    await writeFile(repo, "c.txt", "signed\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    const receipt = await sel.commit({ message: "signed" });
+    assertEquals(receipt.status, "committed");
+    const raw = await rawGit(repo, "cat-file", "commit", "HEAD");
+    assertEquals(raw.includes("gpgsig -----BEGIN PGP SIGNATURE-----"), true);
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "a retry after a failed index update keeps the commit-time evidence",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    realGitExcept((argv) =>
+      argv[1] === "reset"
+        ? { stdout: "", stderr: "index.lock exists", exitCode: 128 }
+        : undefined
+    );
+    try {
+      await assertRejects(() => sel.commit({ message: "half done" }), Error);
+    } finally {
+      resetCommandExecutor();
+    }
+
+    // Unrelated staging between the failure and the retry.
+    await writeFile(repo, "a.txt", "staged in between\n");
+    await rawGit(repo, "add", "a.txt");
+    const retry = await sel.commit({ message: "half done" });
+    assertEquals(retry.status, "noop");
+    await assertRejects(
+      () => sel.verify(),
+      Error,
+      "staged changes outside the scope differ",
+    );
+  },
+);
+
+selectedTest(
+  "a failure while looking up an earlier commit is not mistaken for a missing one",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    await sel.commit({ message: "first" });
+    await rawGit(repo, "commit", "-q", "--allow-empty", "-m", "later");
+
+    realGitExcept((argv) => {
+      if (argv[1] === "cat-file") throw new Error("spawn failed");
+      return undefined;
+    });
+    try {
+      await assertRejects(
+        () => sel.commit({ message: "again" }),
+        Error,
+        "spawn failed",
+      );
+    } finally {
+      resetCommandExecutor();
+    }
+  },
+);
+
+selectedTest(
+  "status.showStash with a stash does not break the selected-scope methods",
+  async (repo) => {
+    await writeFile(repo, "b.txt", "stashed\n");
+    await rawGit(repo, "stash", "-q");
+    await rawGit(repo, "config", "status.showStash", "true");
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    assertEquals(
+      (await sel.commit({ message: "with a stash" })).status,
+      "committed",
+    );
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "a retry's index update is refused during a merge",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    realGitExcept((argv) =>
+      argv[1] === "reset"
+        ? { stdout: "", stderr: "index.lock exists", exitCode: 128 }
+        : undefined
+    );
+    try {
+      await assertRejects(() => sel.commit({ message: "half done" }), Error);
+    } finally {
+      resetCommandExecutor();
+    }
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    await Deno.writeTextFile(`${repo}/.git/MERGE_HEAD`, `${head}\n`);
+    const indexBefore = await indexHash(repo);
+    await assertRejects(
+      () => sel.commit({ message: "half done" }),
+      Error,
+      "a merge is in progress",
+    );
+    assertEquals(await indexHash(repo), indexBefore);
+    await Deno.remove(`${repo}/.git/MERGE_HEAD`);
+    assertEquals((await sel.commit({ message: "half done" })).status, "noop");
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "an earlier receipt for different paths is not reused, even with equal content",
+  async (repo) => {
+    // Two deletion-only scopes have the same content digest.
+    await Deno.remove(`${repo}/a.txt`);
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["a.txt"] });
+    const first = await sel.commit({ message: "drop a" });
+
+    await Deno.remove(`${repo}/b.txt`);
+    await sel.inspect({ paths: ["b.txt"] });
+    realGitExcept((argv) =>
+      argv[1] === "reset"
+        ? { stdout: "", stderr: "index.lock exists", exitCode: 128 }
+        : undefined
+    );
+    try {
+      await assertRejects(() => sel.commit({ message: "drop b" }), Error);
+    } finally {
+      resetCommandExecutor();
+    }
+    const retry = await sel.commit({ message: "drop b" });
+    assertEquals(retry.status, "noop");
+    assertEquals(retry.sha === first.sha, false);
+    assertEquals(retry.sha, await rawGit(repo, "rev-parse", "HEAD"));
+    assertEquals(retry.paths, ["b.txt"]);
+    await sel.verify();
+  },
+);
+
+selectedTest("a stored snapshot with unsafe paths is refused", async (repo) => {
+  await writeFile(repo, "c.txt", "c selected\n");
+  const sel = selected(repo);
+  const snapshot = await sel.inspect({ paths: ["c.txt"] });
+  for (const bad of ["../outside", "/etc/passwd", ".git/config"]) {
+    sel.store.set("selection-default", { ...snapshot, paths: [bad] });
+    await assertRejects(
+      () => sel.commit({ message: "tampered" }),
+      Error,
+      "is malformed",
+    );
+  }
+  assertEquals(await rawGit(repo, "log", "-1", "--format=%s"), "base");
+});
+
+selectedTest(
+  "a re-run after a finished commit keeps staging done since",
+  async (repo) => {
+    // Working tree only: the index holds the old HEAD's c.txt at inspection.
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    const receipt = await sel.commit({ message: "c" });
+    assertEquals(receipt.status, "committed");
+
+    // The user stages the old version back on purpose (preparing a revert),
+    // which makes the index look exactly as it did at inspection.
+    await rawGit(repo, "reset", "-q", "HEAD~1", "--", "c.txt");
+    const staged = await indexHash(repo);
+
+    const again = await sel.commit({ message: "c" });
+    assertEquals(again.status, "noop");
+    assertEquals(again.sha, receipt.sha);
+    assertEquals(await indexHash(repo), staged);
+    assertEquals(
+      await rawGit(repo, "diff", "--cached", "--name-only"),
+      "c.txt",
+    );
+  },
+);
+
+selectedTest(
+  "a receipt is not reused after the scope changed and changed back",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "X\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    const first = await sel.commit({ message: "X" });
+
+    // Ordinary commits take the scope to Y and back to X.
+    await writeFile(repo, "c.txt", "Y\n");
+    await rawGit(repo, "commit", "-q", "-am", "Y");
+    await writeFile(repo, "c.txt", "X\n");
+    await rawGit(repo, "commit", "-q", "-am", "back to X");
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+
+    await sel.inspect({ paths: ["c.txt"] });
+    const again = await sel.commit({ message: "X" });
+    assertEquals(again.status, "noop");
+    assertEquals(again.sha === first.sha, false);
+    assertEquals(again.sha, head);
+    assertEquals(again.ownCommit, false);
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "a failed index update after the scope changed and changed back names the new commit",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "X\n");
+    const sel = selected(repo);
+    await sel.inspect({ paths: ["c.txt"] });
+    const first = await sel.commit({ message: "X" });
+    await writeFile(repo, "c.txt", "Y\n");
+    await rawGit(repo, "commit", "-q", "-am", "Y");
+
+    await writeFile(repo, "c.txt", "X\n");
+    await sel.inspect({ paths: ["c.txt"] });
+    realGitExcept((argv) =>
+      argv[1] === "reset"
+        ? { stdout: "", stderr: "index.lock exists", exitCode: 128 }
+        : undefined
+    );
+    try {
+      await assertRejects(() => sel.commit({ message: "X again" }), Error);
+    } finally {
+      resetCommandExecutor();
+    }
+    const head = await rawGit(repo, "rev-parse", "HEAD");
+    const retry = await sel.commit({ message: "X again" });
+    assertEquals(retry.status, "noop");
+    assertEquals(retry.sha === first.sha, false);
+    assertEquals(retry.sha, head);
+    assertEquals(retry.ownCommit, true);
+    assertEquals(await rawGit(repo, "diff", "--cached", "--name-only"), "");
+    await sel.verify();
+  },
+);
+
+selectedTest(
+  "stored object ids that are not hex ids are refused before reaching git",
+  async (repo) => {
+    await writeFile(repo, "c.txt", "c selected\n");
+    const sel = selected(repo);
+    const snapshot = await sel.inspect({ paths: ["c.txt"] });
+    const receipt = await sel.commit({ message: "c" });
+    const target = `${repo}/.git/written-by-git`;
+    const option = `--output=${target}`;
+
+    for (
+      const field of ["sha", "parent", "tree", "inspectedHead"] as const
+    ) {
+      sel.store.set("selected-commit-default", { ...receipt, [field]: option });
+      await assertRejects(() => sel.verify(), Error, "is malformed");
+    }
+    for (const field of ["head", "targetTree"] as const) {
+      sel.store.set("selection-default", { ...snapshot, [field]: option });
+      await assertRejects(
+        () => sel.commit({ message: "c" }),
+        Error,
+        "is malformed",
+      );
+    }
+    assertEquals(await exists(target), false);
+
+    // A root commit's empty parent is still accepted.
+    sel.store.set("selected-commit-default", { ...receipt, parent: "" });
+    await assertRejects(() => sel.verify(), Error, "parent");
+  },
+);

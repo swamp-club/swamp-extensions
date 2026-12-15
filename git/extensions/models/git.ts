@@ -11,6 +11,7 @@ import {
   CloneResultSchema,
   CommitArgsSchema,
   CommitResultSchema,
+  CommitSelectedArgsSchema,
   ConfigArgsSchema,
   ConfigResultSchema,
   DiffArgsSchema,
@@ -20,6 +21,7 @@ import {
   FetchArgsSchema,
   FetchResultSchema,
   GlobalArgsSchema,
+  InspectSelectedArgsSchema,
   IsAncestorArgsSchema,
   IsAncestorResultSchema,
   LogArgsSchema,
@@ -32,10 +34,14 @@ import {
   RemoteRefResultSchema,
   RemoveWorktreeArgsSchema,
   RemoveWorktreeResultSchema,
+  SelectedCommitResultSchema,
+  SelectedCommitVerificationSchema,
+  SelectionSnapshotSchema,
   StatusArgsSchema,
   StatusResultSchema,
   UpstreamStateArgsSchema,
   UpstreamStateResultSchema,
+  VerifySelectedArgsSchema,
   VerifyWorktreeArgsSchema,
   WorktreeDiffArgsSchema,
   WorktreeDiffResultSchema,
@@ -48,11 +54,13 @@ import {
   runCherryPick,
   runClone,
   runCommit,
+  runCommitSelected,
   runConfig,
   runDiff,
   runEnsureCheckout,
   runEnsureWorktree,
   runFetch,
+  runInspectSelected,
   runIsAncestor,
   runLog,
   runPull,
@@ -61,6 +69,7 @@ import {
   runRemoveWorktree,
   runStatus,
   runUpstreamState,
+  runVerifySelected,
   runVerifyWorktree,
   runWorktreeDiff,
 } from "./_lib/operations.ts";
@@ -73,10 +82,10 @@ import type { GitContext } from "./_lib/types.ts";
  * @module
  */
 
-/** Git model — clone, ensure_checkout, diff, worktree_diff, status, log, commit, amend, push, pull, fetch, cherry_pick, branch, config, remote_ref, upstream_state, is_ancestor, ensure_worktree, verify_worktree, remove_worktree. */
+/** Git model — clone, ensure_checkout, diff, worktree_diff, status, log, commit, inspect_selected, commit_selected, verify_selected, amend, push, pull, fetch, cherry_pick, branch, config, remote_ref, upstream_state, is_ancestor, ensure_worktree, verify_worktree, remove_worktree. */
 export const model = {
   type: "@swamp/git",
-  version: "2026.09.28.1",
+  version: "2026.12.15.1",
 
   globalArguments: GlobalArgsSchema,
 
@@ -177,6 +186,14 @@ export const model = {
         old: Record<string, unknown>,
       ): Record<string, unknown> => old,
     },
+    {
+      toVersion: "2026.12.15.1",
+      description:
+        "Add inspect_selected, commit_selected and verify_selected: commit an explicit working-tree scope through an isolated index while every staged and unstaged change outside the scope is left untouched. inspect_selected records a selectionSnapshot per scope name; commit_selected rejects a stale snapshot, writes the commit with a compare-and-swap HEAD update, returns a no-op receipt for an already committed scope, and records a selectedCommitResult; verify_selected checks the commit's parent, tree and scope-only diff and that unrelated work is preserved, recording selectedCommitVerification. commit_selected does not run commit hooks. No globalArguments changes.",
+      upgradeAttributes: (
+        old: Record<string, unknown>,
+      ): Record<string, unknown> => old,
+    },
   ],
 
   resources: {
@@ -232,6 +249,30 @@ export const model = {
       schema: CommitResultSchema,
       lifetime: "ephemeral" as const,
       garbageCollection: 10,
+    },
+    selectionSnapshot: {
+      description:
+        "Snapshot from inspect_selected: HEAD, the scope's entries and digest, target tree, partially staged paths, and digests of staged and unstaged work outside the scope",
+      schema: SelectionSnapshotSchema,
+      // Read back by later commit_selected and verify_selected runs, so it
+      // must outlive the invocation that wrote it.
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+    },
+    selectedCommitResult: {
+      description:
+        "Receipt from commit_selected: committed or noop, the commit that holds the scope, its parent and tree, and the unrelated-work digests at commit time",
+      schema: SelectedCommitResultSchema,
+      // Read back by verify_selected and by a re-run's no-op receipt.
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+    },
+    selectedCommitVerification: {
+      description:
+        "Result of a passing verify_selected: the commit, its parent and tree, HEAD, and the checks that ran",
+      schema: SelectedCommitVerificationSchema,
+      lifetime: "ephemeral" as const,
+      garbageCollection: 50,
     },
     amendResult: {
       description:
@@ -330,6 +371,9 @@ export const model = {
         "status",
         "log",
         "commit",
+        "inspect_selected",
+        "commit_selected",
+        "verify_selected",
         "amend",
         "push",
         "pull",
@@ -355,6 +399,9 @@ export const model = {
         "status",
         "log",
         "commit",
+        "inspect_selected",
+        "commit_selected",
+        "verify_selected",
         "amend",
         "push",
         "pull",
@@ -439,6 +486,33 @@ export const model = {
       arguments: CommitArgsSchema,
       execute: (args: z.input<typeof CommitArgsSchema>, ctx: GitContext) =>
         runCommit(CommitArgsSchema.parse(args), ctx),
+    },
+    inspect_selected: {
+      description:
+        "Record a snapshot of an explicit working-tree scope (additions, edits, deletions under the given paths) and of the staged and unstaged work outside it. Read-only for HEAD, the index and the working tree",
+      arguments: InspectSelectedArgsSchema,
+      execute: (
+        args: z.input<typeof InspectSelectedArgsSchema>,
+        ctx: GitContext,
+      ) => runInspectSelected(InspectSelectedArgsSchema.parse(args), ctx),
+    },
+    commit_selected: {
+      description:
+        "Commit only the scope recorded by inspect_selected, through an isolated index, leaving staged and unstaged work outside it untouched. Refuses a stale snapshot; returns a no-op receipt when the scope is already committed. Writes the commit with git commit-tree, so pre-commit and commit-msg hooks do not run",
+      arguments: CommitSelectedArgsSchema,
+      execute: (
+        args: z.input<typeof CommitSelectedArgsSchema>,
+        ctx: GitContext,
+      ) => runCommitSelected(CommitSelectedArgsSchema.parse(args), ctx),
+    },
+    verify_selected: {
+      description:
+        "Read-only, fail-closed check of a commit_selected result: parent, tree, scope-only diff, content, reachability from HEAD, and that staged and unstaged work outside the scope is preserved",
+      arguments: VerifySelectedArgsSchema,
+      execute: (
+        args: z.input<typeof VerifySelectedArgsSchema>,
+        ctx: GitContext,
+      ) => runVerifySelected(VerifySelectedArgsSchema.parse(args), ctx),
     },
     amend: {
       description:

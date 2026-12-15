@@ -1,6 +1,6 @@
 manifestVersion: 1
 name: "@swamp/git"
-version: "2026.10.23.1"
+version: "2026.12.15.1"
 license: "AGPL-3.0-or-later"
 description: |
   Git repository operations for swamp workflows. Wraps the git CLI
@@ -10,9 +10,10 @@ description: |
 
   Designed for CI automation: change detection via diff, dirty-tree
   checks via status, push/sync verification via upstream_state, bot
-  commits, branch management, re-runnable checkouts via
-  ensure_checkout, and per-work-item worktrees via ensure_worktree and
-  verify_worktree.
+  commits, scoped commits that leave unrelated staged and unstaged work
+  untouched via inspect_selected, commit_selected and verify_selected,
+  branch management, re-runnable checkouts via ensure_checkout, and
+  per-work-item worktrees via ensure_worktree and verify_worktree.
 
   ## Methods
 
@@ -28,6 +29,9 @@ description: |
   | `is_ancestor` | Check if one commit is an ancestor of another (read-only, via git merge-base --is-ancestor). |
   | `log`    | Commit history with structured entries (SHA, author, date, message). |
   | `commit` | Stage files and create a commit, optionally at a chosen author/committer date. |
+  | `inspect_selected` | Record a snapshot of an explicit working-tree scope and of the staged and unstaged work outside it. |
+  | `commit_selected` | Commit only that scope through an isolated index, preserving unrelated staging; refuses stale snapshots, returns a no-op receipt when already committed. Commit hooks do not run. |
+  | `verify_selected` | Read-only check of a selected commit's parent, tree, scope-only diff, and preserved unrelated work. |
   | `amend`  | Amend the most recent commit — rewrite message, staged content, and/or dates. Records old and new SHA. |
   | `push`   | Push commits to a remote (with optional force, force-with-lease, and set-upstream). |
   | `pull`   | Pull changes from a remote (with optional rebase and ff-only). |

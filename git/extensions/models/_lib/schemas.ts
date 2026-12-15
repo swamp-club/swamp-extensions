@@ -665,3 +665,193 @@ export const WorktreeDiffResultSchema = z.object({
   count: z.number().int(),
   base: z.string(),
 });
+
+// ---------------------------------------------------------------------------
+// inspect_selected / commit_selected / verify_selected
+// ---------------------------------------------------------------------------
+
+/**
+ * A repository-relative path in a selected scope. It is passed to git as a
+ * literal pathspec (GIT_LITERAL_PATHSPECS=1), so glob and `:(magic)` forms are
+ * plain names. Absolute paths and `..` are refused rather than resolved: a scope
+ * names paths in this repository and nothing else.
+ */
+const selectedPath = z.string().min(1).refine(
+  (v) => !/[\n\r\0]/.test(v),
+  { message: "must not contain control characters" },
+).refine(
+  (v) => !v.startsWith("/") && !v.startsWith("\\") && !/^[A-Za-z]:/.test(v),
+  { message: "must be relative to the repository root" },
+).refine(
+  (v) => !v.split(/[\\/]/).includes(".."),
+  { message: "must not contain a '..' segment" },
+).refine(
+  (v) => !v.split(/[\\/]/).some((s) => s.toLowerCase() === ".git"),
+  { message: "must not name .git or anything inside it" },
+);
+
+/**
+ * The scope name becomes part of data names (selection-<scope>,
+ * selected-commit-<scope>), which may not contain '/', '\', '..' or NUL.
+ */
+const selectionScope = z.string().regex(
+  /^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/,
+  {
+    message:
+      "must be 1-64 characters: letters, digits, '_', '.', '-', starting with a letter or digit",
+  },
+).refine((v) => !v.includes(".."), { message: "must not contain '..'" });
+
+export const InspectSelectedArgsSchema = z.object({
+  paths: z.array(selectedPath).min(1)
+    .describe(
+      "Repository-relative files or directories that make up the scope (literal, not globs). Additions, edits and deletions under them are all included",
+    ),
+  scope: selectionScope.default("default")
+    .describe(
+      "Name of the scope; commit_selected and verify_selected read the snapshot back by this name",
+    ),
+});
+
+export type InspectSelectedArgs = z.infer<typeof InspectSelectedArgsSchema>;
+
+export const CommitSelectedArgsSchema = z.object({
+  scope: selectionScope.default("default")
+    .describe("Scope recorded by inspect_selected"),
+  message: z.string().min(1)
+    .describe("Commit message"),
+  authorDate: gitDate
+    .describe(
+      "Author date (any git-parseable format). Also sets the committer date unless committerDate is given explicitly",
+    ),
+  committerDate: gitDate
+    .describe(
+      "Committer date (any git-parseable format). Defaults to authorDate when that is set",
+    ),
+  allowPartiallyStaged: z.boolean().default(false)
+    .describe(
+      "Commit even when a selected path has staged content that differs from both HEAD and the working tree; that staged version is replaced by the committed one",
+    ),
+});
+
+export type CommitSelectedArgs = z.infer<typeof CommitSelectedArgsSchema>;
+
+export const VerifySelectedArgsSchema = z.object({
+  scope: selectionScope.default("default")
+    .describe("Scope committed by commit_selected"),
+});
+
+export type VerifySelectedArgs = z.infer<typeof VerifySelectedArgsSchema>;
+
+const scopeEntry = z.object({
+  mode: z.string(),
+  oid: z.string(),
+  path: z.string(),
+});
+
+export type ScopeEntry = z.infer<typeof scopeEntry>;
+
+const scopeChange = z.object({
+  path: z.string(),
+  status: z.enum(["A", "M", "D", "T"]),
+  oldMode: z.string(),
+  newMode: z.string(),
+  oldOid: z.string(),
+  newOid: z.string(),
+});
+
+export type ScopeChange = z.infer<typeof scopeChange>;
+
+/**
+ * A full SHA-1 or SHA-256 object id. Ids read back from a stored snapshot or
+ * receipt are passed to git as arguments, so anything else (an option such as
+ * `--output=<file>`, say) is refused before it gets there.
+ */
+const objectId = z.string().regex(
+  /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/,
+  "must be a full hexadecimal object id",
+);
+
+export const SelectionSnapshotSchema = z.object({
+  repoRoot: z.string()
+    .describe("Canonical top-level directory of the repository"),
+  scope: z.string(),
+  objectFormat: z.enum(["sha1", "sha256"]),
+  head: objectId
+    .describe("HEAD at inspection; the all-zero id when the branch is unborn"),
+  // Re-validated when read back: these paths go to git and the filesystem.
+  paths: z.array(selectedPath).min(1),
+  changes: z.array(scopeChange)
+    .describe("How the selected working-tree content differs from HEAD"),
+  scopeEntries: z.array(scopeEntry)
+    .describe("Every entry the scope would commit (mode, object id, path)"),
+  scopeDigest: z.string()
+    .describe("sha256 over the sorted scope entries"),
+  targetTree: objectId
+    .describe("Tree of HEAD with the scope applied"),
+  scopeIndexDigest: z.string()
+    .describe("sha256 over the index's own entries under the scope"),
+  partiallyStaged: z.array(z.string())
+    .describe(
+      "Selected paths whose staged content differs from both HEAD and the working tree",
+    ),
+  unrelatedStaged: z.array(z.string())
+    .describe("Staged paths outside the scope, left untouched"),
+  unrelatedIndexDigest: z.string()
+    .describe("sha256 over the index entries outside the scope"),
+  unrelatedWorktreeDigest: z.string()
+    .describe(
+      "sha256 over the status and content of dirty or untracked files outside the scope",
+    ),
+  empty: z.boolean()
+    .describe("True when the scope already matches HEAD"),
+  inspectedAt: z.string(),
+});
+
+export type SelectionSnapshot = z.infer<typeof SelectionSnapshotSchema>;
+
+export const SelectedCommitResultSchema = z.object({
+  scope: z.string(),
+  repoRoot: z.string()
+    .describe("Canonical top-level directory of the repository"),
+  inspectedHead: objectId
+    .describe(
+      "HEAD when the scope was inspected; the all-zero id for an unborn branch",
+    ),
+  status: z.enum(["committed", "noop"])
+    .describe(
+      "committed: this run wrote a new commit; noop: the scope was already committed",
+    ),
+  ownCommit: z.boolean()
+    .describe(
+      "True when sha was made by commit_selected for this scope, so its parent and scope-only diff are checked by verify_selected",
+    ),
+  sha: objectId
+    .describe("The commit that holds the scope"),
+  parent: objectId.or(z.literal(""))
+    .describe("First parent of sha; empty for a root commit"),
+  tree: objectId,
+  paths: z.array(selectedPath).min(1),
+  scopeDigest: z.string(),
+  message: z.string(),
+  authorDate: z.string(),
+  committerDate: z.string(),
+  unrelatedIndexDigest: z.string(),
+  unrelatedWorktreeDigest: z.string(),
+  committedAt: z.string()
+    .describe("When the commit holding the scope was recorded"),
+});
+
+export type SelectedCommitResult = z.infer<typeof SelectedCommitResultSchema>;
+
+export const SelectedCommitVerificationSchema = z.object({
+  scope: z.string(),
+  sha: z.string(),
+  parent: z.string(),
+  tree: z.string(),
+  head: z.string(),
+  headIsCommit: z.boolean()
+    .describe("True when HEAD is the commit itself, not a descendant"),
+  checks: z.array(z.object({ name: z.string(), passed: z.boolean() })),
+  verifiedAt: z.string(),
+});

@@ -1,7 +1,22 @@
 import { execGit } from "./runner.ts";
 import { Attr, getTracer } from "./tracing.ts";
 import { SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
-import { GlobalArgsSchema } from "./schemas.ts";
+import {
+  GlobalArgsSchema,
+  SelectedCommitResultSchema,
+  SelectionSnapshotSchema,
+} from "./schemas.ts";
+import {
+  assertNoOperationInProgress,
+  canonicalScopeDigest,
+  git,
+  inScope,
+  isZeroOid,
+  readBaseline,
+  readRepoFacts,
+  readSelection,
+  readTreeScope,
+} from "./selection.ts";
 import {
   absolutePath,
   canonicalPath,
@@ -19,20 +34,25 @@ import type {
   CherryPickArgs,
   CloneArgs,
   CommitArgs,
+  CommitSelectedArgs,
   ConfigArgs,
   DiffArgs,
   EnsureCheckoutArgs,
   EnsureWorktreeArgs,
   FetchArgs,
   GlobalArgs,
+  InspectSelectedArgs,
   IsAncestorArgs,
   LogArgs,
   PullArgs,
   PushArgs,
   RemoteRefArgs,
   RemoveWorktreeArgs,
+  SelectedCommitResult,
+  SelectionSnapshot,
   StatusArgs,
   UpstreamStateArgs,
+  VerifySelectedArgs,
   VerifyWorktreeArgs,
   WorktreeDiffArgs,
 } from "./schemas.ts";
@@ -2937,6 +2957,771 @@ export async function runWorktreeDiff(
           },
         );
 
+        return { dataHandles: [handle] };
+      } catch (error) {
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
+}
+
+// ---------------------------------------------------------------------------
+// inspect_selected / commit_selected / verify_selected
+// ---------------------------------------------------------------------------
+
+function snapshotName(scope: string): string {
+  return `selection-${scope}`;
+}
+
+function receiptName(scope: string): string {
+  return `selected-commit-${scope}`;
+}
+
+interface CommitInfo {
+  sha: string;
+  parents: string[];
+  tree: string;
+  authorDate: string;
+  committerDate: string;
+  message: string;
+}
+
+async function readCommitInfo(
+  root: string,
+  sha: string,
+  signal?: AbortSignal,
+): Promise<CommitInfo> {
+  const out = await git(
+    // --no-show-signature: with log.showSignature set, a signed commit's
+    // verification output would come first and shift every field.
+    [
+      "show",
+      "-s",
+      "--no-show-signature",
+      "--format=%H%n%P%n%T%n%aI%n%cI%n%B",
+      sha,
+      "--",
+    ],
+    { cwd: root, signal },
+  );
+  const [full, parents, tree, authorDate, committerDate, ...body] = out.split(
+    "\n",
+  );
+  if (!full || !tree || !authorDate || !committerDate) {
+    throw new Error(
+      `git show returned unexpected output for ${sha}: ${JSON.stringify(out)}`,
+    );
+  }
+  return {
+    sha: full.trim(),
+    parents: (parents ?? "").trim().split(" ").filter((p) => p !== ""),
+    tree: tree.trim(),
+    authorDate: authorDate.trim(),
+    committerDate: committerDate.trim(),
+    message: body.join("\n").trimEnd(),
+  };
+}
+
+/** True when `sha` names a commit present in the repository. */
+async function commitExists(
+  root: string,
+  sha: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const result = await execGit(["cat-file", "-e", `${sha}^{commit}`], {
+    cwd: root,
+    signal,
+  });
+  return result.exitCode === 0;
+}
+
+/** Whether the repository's config asks for signed commits (commit.gpgSign). */
+async function wantsSignature(
+  root: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const result = await execGit(
+    ["config", "--type=bool", "--get", "commit.gpgsign"],
+    { cwd: root, signal },
+  );
+  if (result.exitCode === 1) return false; // not set
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `could not read commit.gpgsign (exit ${result.exitCode}): ${result.stderr.trim()}`,
+    );
+  }
+  return result.stdout.trim() === "true";
+}
+
+async function isAncestorOf(
+  root: string,
+  ancestor: string,
+  descendant: string,
+  signal?: AbortSignal,
+): Promise<boolean> {
+  const result = await execGit(
+    ["merge-base", "--is-ancestor", ancestor, descendant],
+    { cwd: root, signal },
+  );
+  if (result.exitCode === 0) return true;
+  if (result.exitCode === 1) return false;
+  throw new Error(
+    `git merge-base --is-ancestor failed (exit ${result.exitCode}): ${result.stderr.trim()}`,
+  );
+}
+
+async function readSnapshot(
+  ctx: GitContext,
+  scope: string,
+): Promise<SelectionSnapshot> {
+  const stored = await ctx.readResource(snapshotName(scope));
+  if (!stored) {
+    throw new Error(
+      `no selection snapshot for scope '${scope}': run inspect_selected first`,
+    );
+  }
+  const parsed = SelectionSnapshotSchema.safeParse(stored);
+  if (!parsed.success) {
+    throw new Error(
+      `the selection snapshot for scope '${scope}' is malformed: ${parsed.error.message}`,
+    );
+  }
+  return parsed.data;
+}
+
+async function readReceipt(
+  ctx: GitContext,
+  scope: string,
+): Promise<SelectedCommitResult | null> {
+  const stored = await ctx.readResource(receiptName(scope));
+  if (!stored) return null;
+  const parsed = SelectedCommitResultSchema.safeParse(stored);
+  if (!parsed.success) {
+    throw new Error(
+      `the commit receipt for scope '${scope}' is malformed: ${parsed.error.message}`,
+    );
+  }
+  return parsed.data;
+}
+
+function staleError(scope: string, why: string): Error {
+  return new Error(
+    `the selection snapshot for scope '${scope}' is stale: ${why}. Run inspect_selected again`,
+  );
+}
+
+/** True when no commit in `since..head` touches any scope path. */
+async function scopeUntouchedSince(
+  root: string,
+  since: string,
+  head: string,
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<boolean> {
+  if (since === head) return true;
+  const result = await execGit(
+    ["rev-list", "-1", `${since}..${head}`, "--", ...paths],
+    { cwd: root, signal, env: { GIT_LITERAL_PATHSPECS: "1" } },
+  );
+  if (result.exitCode !== 0) {
+    throw new Error(
+      `git rev-list failed (exit ${result.exitCode}): ${result.stderr.trim()}`,
+    );
+  }
+  return result.stdout.trim() === "";
+}
+
+/**
+ * Brings the repository's own index up to `sha` for the scope only, so the
+ * committed paths do not show as staged changes that revert the commit.
+ * Entries outside the scope are not touched.
+ */
+async function syncScopeIndex(
+  root: string,
+  sha: string,
+  paths: readonly string[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const sync = await execGit(["reset", "-q", sha, "--", ...paths], {
+    cwd: root,
+    signal,
+    env: { GIT_LITERAL_PATHSPECS: "1" },
+  });
+  if (sync.exitCode !== 0) {
+    throw new Error(
+      `HEAD is at ${sha}, but the index could not be updated for the scope (exit ${sync.exitCode}): ${sync.stderr.trim()}. ` +
+        `Re-run commit_selected to finish: it finds the scope committed and updates the index`,
+    );
+  }
+}
+
+export async function runInspectSelected(
+  args: InspectSelectedArgs,
+  ctx: GitContext,
+): Promise<{ dataHandles: DataHandle[] }> {
+  return await getTracer().startActiveSpan(
+    "git.inspect_selected",
+    async (span) => {
+      try {
+        const globals = resolveGlobalArgs(ctx.globalArgs);
+        const signal = ctx.signal;
+        const facts = await readRepoFacts(globals.repoPath, signal);
+        await assertNoOperationInProgress(facts.root, signal);
+
+        const { selection } = await readSelection(
+          facts.root,
+          facts.head,
+          args.paths,
+          { signal, requireMatch: true },
+        );
+        const baseline = await readBaseline(
+          facts.root,
+          facts.objectFormat,
+          args.paths,
+          selection,
+          signal,
+        );
+
+        const snapshot: SelectionSnapshot = {
+          repoRoot: realPathOrSelf(facts.root),
+          scope: args.scope,
+          objectFormat: facts.objectFormat,
+          head: facts.head,
+          paths: args.paths,
+          changes: selection.changes,
+          scopeEntries: selection.scopeEntries,
+          scopeDigest: selection.scopeDigest,
+          targetTree: selection.targetTree,
+          scopeIndexDigest: await canonicalScopeDigest(
+            baseline.scopeIndexEntries,
+          ),
+          partiallyStaged: baseline.partiallyStaged,
+          unrelatedStaged: baseline.unrelatedStaged,
+          unrelatedIndexDigest: baseline.unrelatedIndexDigest,
+          unrelatedWorktreeDigest: baseline.unrelatedWorktreeDigest,
+          empty: selection.changes.length === 0,
+          inspectedAt: new Date().toISOString(),
+        };
+
+        span.setAttribute(Attr.METHOD, "inspect_selected");
+        span.setAttribute(Attr.REPO_PATH, facts.root);
+
+        ctx.logger.info(
+          `scope '${args.scope}': ${selection.changes.length} change(s) to commit, ${baseline.unrelatedStaged.length} unrelated staged path(s) left alone`,
+        );
+
+        const handle = await ctx.writeResource(
+          "selectionSnapshot",
+          snapshotName(args.scope),
+          snapshot,
+          { tags: { method: "inspect_selected", scope: args.scope } },
+        );
+        return { dataHandles: [handle] };
+      } catch (error) {
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
+}
+
+export async function runCommitSelected(
+  args: CommitSelectedArgs,
+  ctx: GitContext,
+): Promise<{ dataHandles: DataHandle[] }> {
+  return await getTracer().startActiveSpan(
+    "git.commit_selected",
+    async (span) => {
+      try {
+        const globals = resolveGlobalArgs(ctx.globalArgs);
+        const signal = ctx.signal;
+        const scope = args.scope;
+        const snapshot = await readSnapshot(ctx, scope);
+        const facts = await readRepoFacts(globals.repoPath, signal);
+        const root = facts.root;
+        if (!samePath(realPathOrSelf(root), snapshot.repoRoot)) {
+          throw new Error(
+            `the selection snapshot for scope '${scope}' was taken in ${snapshot.repoRoot}, not ${root}`,
+          );
+        }
+        const paths = snapshot.paths;
+
+        const { result } = await readSelection(root, facts.head, paths, {
+          signal,
+          whileStaged: async (index, selection) => {
+            if (selection.scopeDigest !== snapshot.scopeDigest) {
+              throw staleError(
+                scope,
+                "the selected files changed in the working tree",
+              );
+            }
+            // The working tree still matches the snapshot and HEAD already
+            // holds it: an earlier run, or someone else, committed the scope.
+            if (selection.headDigest === snapshot.scopeDigest) {
+              return { kind: "noop" as const };
+            }
+            if (facts.head !== snapshot.head) {
+              throw staleError(
+                scope,
+                `HEAD moved from ${snapshot.head} to ${facts.head}`,
+              );
+            }
+            const baseline = await readBaseline(
+              root,
+              facts.objectFormat,
+              paths,
+              selection,
+              signal,
+            );
+            if (
+              baseline.unrelatedIndexDigest !== snapshot.unrelatedIndexDigest
+            ) {
+              throw staleError(
+                scope,
+                "staged changes outside the scope changed",
+              );
+            }
+            if (
+              baseline.partiallyStaged.length > 0 && !args.allowPartiallyStaged
+            ) {
+              throw new Error(
+                `selected paths have staged content that differs from both HEAD and the working tree, which committing would discard: ${
+                  baseline.partiallyStaged.join(", ")
+                }. Pass allowPartiallyStaged to commit the working-tree content anyway`,
+              );
+            }
+            await assertNoOperationInProgress(root, signal);
+            if (selection.targetTree !== snapshot.targetTree) {
+              throw staleError(scope, "the target tree changed");
+            }
+
+            const commitArgv: string[] = [];
+            if (globals.authorName) {
+              commitArgv.push("-c", `user.name=${globals.authorName}`);
+            }
+            if (globals.authorEmail) {
+              commitArgv.push("-c", `user.email=${globals.authorEmail}`);
+            }
+            commitArgv.push("commit-tree", selection.targetTree);
+            if (!isZeroOid(facts.head)) commitArgv.push("-p", facts.head);
+            // commit-tree ignores commit.gpgSign, which git commit (and the
+            // commit method) honour; ask for a signature explicitly.
+            if (await wantsSignature(root, signal)) commitArgv.push("-S");
+            commitArgv.push("-m", args.message);
+
+            const dates = resolveCommitDates(args);
+            const commitEnv: Record<string, string> = {};
+            if (dates.authorDate) commitEnv.GIT_AUTHOR_DATE = dates.authorDate;
+            if (dates.committerDate) {
+              commitEnv.GIT_COMMITTER_DATE = dates.committerDate;
+            }
+            const sha = (await git(commitArgv, {
+              cwd: root,
+              signal,
+              env: Object.keys(commitEnv).length > 0 ? commitEnv : undefined,
+            })).trim();
+
+            // The expected old value makes this a compare-and-swap: a HEAD that
+            // moved after the checks above is refused, not overwritten.
+            const subject = args.message.split("\n")[0];
+            await git(
+              [
+                "update-ref",
+                "-m",
+                `commit (selected): ${subject}`,
+                "HEAD",
+                sha,
+                facts.head,
+              ],
+              { cwd: index.call.cwd, signal },
+            );
+            return { kind: "committed" as const, sha, baseline };
+          },
+        });
+        if (!result) throw new Error("commit_selected produced no outcome");
+
+        let receipt: SelectedCommitResult;
+        if (result.kind === "committed") {
+          await syncScopeIndex(root, result.sha, paths, signal);
+          const info = await readCommitInfo(root, result.sha, signal);
+          receipt = {
+            scope,
+            repoRoot: snapshot.repoRoot,
+            inspectedHead: snapshot.head,
+            status: "committed",
+            ownCommit: true,
+            sha: info.sha,
+            parent: info.parents[0] ?? "",
+            tree: info.tree,
+            paths,
+            scopeDigest: snapshot.scopeDigest,
+            message: args.message,
+            authorDate: info.authorDate,
+            committerDate: info.committerDate,
+            unrelatedIndexDigest: result.baseline.unrelatedIndexDigest,
+            unrelatedWorktreeDigest: result.baseline.unrelatedWorktreeDigest,
+            committedAt: new Date().toISOString(),
+          };
+          ctx.logger.info(
+            `committed scope '${scope}' as ${info.sha.substring(0, 8)}`,
+          );
+        } else {
+          if (isZeroOid(facts.head)) {
+            throw new Error("commit_selected found nothing to commit");
+          }
+          const previous = await readReceipt(ctx, scope);
+          // The earlier receipt, when its commit still holds this content and
+          // is still in HEAD's history. A commit that was reset away and
+          // garbage-collected makes merge-base fail; fall back to HEAD then.
+          // Only a missing commit means "fall back"; any other failure
+          // (cancellation, git not starting) propagates.
+          const holdsIt = async (sha: string) =>
+            sha === facts.head ||
+            (await commitExists(root, sha, signal) &&
+              await isAncestorOf(root, sha, facts.head, signal));
+          // Same content, paths and repository: a content digest alone is
+          // shared by every deletion-only scope.
+          const samePaths = (a: readonly string[], b: readonly string[]) =>
+            a.length === b.length &&
+            [...a].sort().every((p, i) => p === [...b].sort()[i]);
+          const earlier = previous &&
+              previous.scopeDigest === snapshot.scopeDigest &&
+              samePaths(previous.paths, snapshot.paths) &&
+              previous.repoRoot === snapshot.repoRoot &&
+              await holdsIt(previous.sha) &&
+              // Same content can come back after the scope changed and changed
+              // back; then the earlier commit (and its evidence) is not the one
+              // HEAD's scope came from.
+              await scopeUntouchedSince(
+                root,
+                previous.sha,
+                facts.head,
+                paths,
+                signal,
+              )
+            ? previous
+            : null;
+          const info = await readCommitInfo(
+            root,
+            earlier?.sha ?? facts.head,
+            signal,
+          );
+          const { selection } = await readSelection(
+            root,
+            facts.head,
+            paths,
+            { signal },
+          );
+          const baseline = await readBaseline(
+            root,
+            facts.objectFormat,
+            paths,
+            selection,
+            signal,
+          );
+
+          // HEAD moved since inspection and now holds the scope, but the index
+          // still has the entries it had at inspection: an earlier run moved
+          // HEAD and then failed to update the index. Finish that update. When
+          // HEAD has not moved, any difference is the user's own staging (a
+          // git rm --cached, say) and is left alone, as it is when the index
+          // changed some other way since inspection. A receipt from this same
+          // inspection proves the update already finished (receipts are
+          // written only after it), so staging done since then is the user's
+          // too and is never reset.
+          const indexDigest = await canonicalScopeDigest(
+            baseline.scopeIndexEntries,
+          );
+          const alreadyUpdated = earlier !== null &&
+            earlier.inspectedHead === snapshot.head;
+          if (
+            !alreadyUpdated &&
+            facts.head !== snapshot.head &&
+            indexDigest !== selection.headDigest
+          ) {
+            if (indexDigest !== snapshot.scopeIndexDigest) {
+              throw new Error(
+                `HEAD already holds scope '${scope}', but the index differs from HEAD inside the scope and changed after inspect_selected; it was left alone. Run inspect_selected again`,
+              );
+            }
+            // The index is unchanged since inspection, so the snapshot's
+            // partially staged paths are exact. (Measured now, every scope path
+            // would look partially staged: the index still holds the old HEAD.)
+            if (
+              snapshot.partiallyStaged.length > 0 && !args.allowPartiallyStaged
+            ) {
+              throw new Error(
+                `HEAD already holds scope '${scope}', but updating the index would discard staged content that differs from both HEAD and the working tree: ${
+                  snapshot.partiallyStaged.join(", ")
+                }. Pass allowPartiallyStaged to update it anyway`,
+              );
+            }
+            // Writing the index mid-merge or mid-rebase is refused here too,
+            // as it is before a commit.
+            await assertNoOperationInProgress(root, signal);
+            await syncScopeIndex(root, facts.head, paths, signal);
+            ctx.logger.info(
+              `updated the index for scope '${scope}' to HEAD ${
+                facts.head.substring(0, 8)
+              }`,
+            );
+          }
+
+          // A commit this scope produced: recorded by an earlier receipt, or
+          // built from this very snapshot (a run whose index update failed
+          // wrote no receipt). Its evidence — the commit-time state of the
+          // unrelated work — is kept, so verify_selected still checks against
+          // it rather than against the state at this re-run.
+          const inspected = isZeroOid(snapshot.head) ? "" : snapshot.head;
+          const fromSnapshot = (info.parents[0] ?? "") === inspected &&
+            info.tree === snapshot.targetTree;
+          receipt = {
+            scope,
+            repoRoot: snapshot.repoRoot,
+            inspectedHead: earlier?.inspectedHead ?? snapshot.head,
+            status: "noop",
+            ownCommit: (earlier?.ownCommit ?? false) || fromSnapshot,
+            sha: info.sha,
+            parent: info.parents[0] ?? "",
+            tree: info.tree,
+            paths,
+            scopeDigest: snapshot.scopeDigest,
+            message: info.message,
+            authorDate: info.authorDate,
+            committerDate: info.committerDate,
+            // Without an earlier receipt, a commit built from this snapshot
+            // was checked against the snapshot's unrelated index digest, and
+            // the failed index update touched only the scope, so that digest
+            // is the commit-time one. The snapshot's worktree digest is the
+            // closest record of the working tree at commit time.
+            unrelatedIndexDigest: earlier?.unrelatedIndexDigest ??
+              (fromSnapshot
+                ? snapshot.unrelatedIndexDigest
+                : baseline.unrelatedIndexDigest),
+            unrelatedWorktreeDigest: earlier?.unrelatedWorktreeDigest ??
+              (fromSnapshot
+                ? snapshot.unrelatedWorktreeDigest
+                : baseline.unrelatedWorktreeDigest),
+            committedAt: earlier?.committedAt ?? new Date().toISOString(),
+          };
+          ctx.logger.info(
+            `scope '${scope}' is already committed in ${
+              info.sha.substring(0, 8)
+            }; nothing to do`,
+          );
+        }
+
+        span.setAttribute(Attr.METHOD, "commit_selected");
+        span.setAttribute(Attr.COMMIT_SHA, receipt.sha);
+
+        const handle = await ctx.writeResource(
+          "selectedCommitResult",
+          receiptName(scope),
+          receipt,
+          {
+            tags: {
+              method: "commit_selected",
+              scope,
+              status: receipt.status,
+              sha: receipt.sha,
+            },
+          },
+        );
+        return { dataHandles: [handle] };
+      } catch (error) {
+        span.setStatus({
+          code: SpanStatusCode.ERROR,
+          message: error instanceof Error ? error.message : String(error),
+        });
+        throw error;
+      } finally {
+        span.end();
+      }
+    },
+  );
+}
+
+export async function runVerifySelected(
+  args: VerifySelectedArgs,
+  ctx: GitContext,
+): Promise<{ dataHandles: DataHandle[] }> {
+  return await getTracer().startActiveSpan(
+    "git.verify_selected",
+    async (span) => {
+      try {
+        const globals = resolveGlobalArgs(ctx.globalArgs);
+        const signal = ctx.signal;
+        const scope = args.scope;
+        // The receipt alone: a later inspect_selected under the same scope
+        // name replaces the snapshot, but not what this commit was checked
+        // against.
+        const receipt = await readReceipt(ctx, scope);
+        if (!receipt) {
+          throw new Error(
+            `no commit receipt for scope '${scope}': run commit_selected first`,
+          );
+        }
+        const facts = await readRepoFacts(globals.repoPath, signal);
+        const root = facts.root;
+        if (!samePath(realPathOrSelf(root), receipt.repoRoot)) {
+          throw new Error(
+            `the commit receipt for scope '${scope}' was written in ${receipt.repoRoot}, not ${root}`,
+          );
+        }
+        const paths = receipt.paths;
+
+        let info: CommitInfo;
+        try {
+          info = await readCommitInfo(root, receipt.sha, signal);
+        } catch (error) {
+          throw new Error(
+            `scope '${scope}' failed verification: ${receipt.sha} is not a readable commit (${
+              error instanceof Error ? error.message : String(error)
+            })`,
+          );
+        }
+
+        // Every check runs, so one failure lists every mismatch at once.
+        const checks: { name: string; passed: boolean }[] = [];
+        const mismatches: string[] = [];
+        const check = (name: string, passed: boolean, why: string) => {
+          checks.push({ name, passed });
+          if (!passed) mismatches.push(why);
+        };
+
+        const parent = info.parents[0] ?? "";
+        check(
+          "parent",
+          parent === receipt.parent,
+          `${info.sha} has parent ${parent || "(none)"}, the receipt says ${
+            receipt.parent || "(none)"
+          }`,
+        );
+        check(
+          "tree",
+          info.tree === receipt.tree,
+          `${info.sha} has tree ${info.tree}, the receipt says ${receipt.tree}`,
+        );
+
+        if (receipt.ownCommit) {
+          const inspected = isZeroOid(receipt.inspectedHead)
+            ? ""
+            : receipt.inspectedHead;
+          check(
+            "parent-is-inspected-head",
+            parent === inspected,
+            `${info.sha} has parent ${
+              parent || "(none)"
+            }, but the scope was inspected at ${
+              inspected || "an unborn branch"
+            }`,
+          );
+          const diffArgv = [
+            "diff-tree",
+            "-r",
+            "-z",
+            "--name-only",
+            "--no-renames",
+            "--no-commit-id",
+          ];
+          if (parent === "") diffArgv.push("--root", info.sha);
+          else diffArgv.push(parent, info.sha);
+          const touched = (await git(diffArgv, { cwd: root, signal }))
+            .split("\0").filter((p) => p !== "");
+          const outside = touched.filter((p) => !inScope(p, paths));
+          check(
+            "scope-only",
+            outside.length === 0,
+            `${info.sha} changes paths outside the scope: ${
+              outside.join(", ")
+            }`,
+          );
+        }
+
+        const committed = await readTreeScope(root, info.sha, paths, signal);
+        check(
+          "scope-content",
+          committed.digest === receipt.scopeDigest,
+          `${info.sha} does not hold the inspected content of the scope`,
+        );
+
+        const headIsCommit = facts.head === info.sha;
+        check(
+          "reachable-from-head",
+          headIsCommit ||
+            (!isZeroOid(facts.head) &&
+              await isAncestorOf(root, info.sha, facts.head, signal)),
+          `${info.sha} is not HEAD (${facts.head}) or an ancestor of it`,
+        );
+
+        const baseline = await readBaseline(
+          root,
+          facts.objectFormat,
+          paths,
+          {
+            headEntries: committed.entries,
+            scopeEntries: committed.entries,
+            baseTree: info.tree,
+          },
+          signal,
+        );
+        check(
+          "index-matches-commit",
+          (await canonicalScopeDigest(baseline.scopeIndexEntries)) ===
+            committed.digest,
+          `the index does not match ${info.sha} inside the scope`,
+        );
+        check(
+          "unrelated-staged-preserved",
+          baseline.unrelatedIndexDigest === receipt.unrelatedIndexDigest,
+          "staged changes outside the scope differ from when the scope was committed",
+        );
+        check(
+          "unrelated-worktree-preserved",
+          baseline.unrelatedWorktreeDigest === receipt.unrelatedWorktreeDigest,
+          "working-tree changes outside the scope differ from when the scope was committed",
+        );
+
+        if (mismatches.length > 0) {
+          throw new Error(
+            `scope '${scope}' failed verification:\n- ${
+              mismatches.join("\n- ")
+            }`,
+          );
+        }
+
+        span.setAttribute(Attr.METHOD, "verify_selected");
+        span.setAttribute(Attr.COMMIT_SHA, info.sha);
+        ctx.logger.info(
+          `verified scope '${scope}' in ${info.sha.substring(0, 8)}`,
+        );
+
+        const handle = await ctx.writeResource(
+          "selectedCommitVerification",
+          `selected-verification-${scope}`,
+          {
+            scope,
+            sha: info.sha,
+            parent,
+            tree: info.tree,
+            head: facts.head,
+            headIsCommit,
+            checks,
+            verifiedAt: new Date().toISOString(),
+          },
+          { tags: { method: "verify_selected", scope } },
+        );
         return { dataHandles: [handle] };
       } catch (error) {
         span.setStatus({
