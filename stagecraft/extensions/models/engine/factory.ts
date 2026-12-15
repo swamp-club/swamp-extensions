@@ -48,6 +48,12 @@ import {
   stalePinsMethod,
   StalePinsSchema,
 } from "../_lib/engine/stale_pins.ts";
+import {
+  checkProductsMethod,
+  PRODUCT_CHECK_SPEC,
+  ProductCheckSchema,
+  type QueryContext,
+} from "../_lib/engine/product_check.ts";
 
 // ---------------------------------------------------------------------------
 // The factory: a model instance whose globalArguments hold a team's factory
@@ -128,7 +134,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. factory_test checks it equals FACTORY_TYPE.
   type: "@swamp/stagecraft/factory",
-  version: "2026.12.14.3",
+  version: "2026.12.14.4",
   globalArguments: FactoryArgumentsSchema,
   // Every entry runs the same function: it goes by the definition's own
   // schemaVersion, so it is right whichever typeVersion an instance is at,
@@ -229,6 +235,14 @@ export const model = {
       upgradeAttributes: (old: Record<string, unknown>) =>
         upgradeFactoryArguments(old),
     },
+    {
+      toVersion: "2026.12.14.4",
+      description: "Add check_products, which lists work items whose run " +
+        "record lost a product reference and writes the product-check " +
+        "record (#5548); the definition is unchanged",
+      upgradeAttributes: (old: Record<string, unknown>) =>
+        upgradeFactoryArguments(old),
+    },
   ],
   resources: {
     [DRIVER_TURN_SPEC]: {
@@ -258,6 +272,18 @@ export const model = {
         "where it stands, and whether repin would refuse it. The repin " +
         "workflow reads it.",
       schema: StalePinsSchema,
+      lifetime: "infinite" as const,
+      // A copy of a moment; nobody needs its history.
+      garbageCollection: 5,
+    },
+    [PRODUCT_CHECK_SPEC]: {
+      description:
+        "What the check_products method last read: every active work item " +
+        "of the factory whose run record and product payloads disagree " +
+        "(a payload version nothing references, an indexed version that " +
+        "cannot be read or whose stored digest differs), and what " +
+        "repair_products would do.",
+      schema: ProductCheckSchema,
       lifetime: "infinite" as const,
       // A copy of a moment; nobody needs its history.
       garbageCollection: 5,
@@ -348,6 +374,16 @@ export const model = {
           systemEnv,
           (ctx, name) => loadFactory(ctx, name),
         ),
+    },
+    check_products: {
+      description:
+        "List every active work item of this factory whose run record has lost a product reference (a payload version nothing in the run references), indexes a payload version that cannot be read, or indexes one whose stored digest differs; written as the product-check record, with the repair_products command for each",
+      // A read: it takes no lock, runs no work-item method, and writes only
+      // its own record.
+      kind: "read" as const,
+      arguments: z.object({}),
+      execute: (_args: Record<string, never>, context: QueryContext) =>
+        checkProductsMethod(context, systemEnv),
     },
   },
 };

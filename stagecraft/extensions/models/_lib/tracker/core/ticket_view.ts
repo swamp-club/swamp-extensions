@@ -166,6 +166,13 @@ export function commentFor(
     case "released":
       return `${item}: ${noticeActor(event.actor)} released the hold in ` +
         `**${event.stage}**.`;
+    case "repaired":
+      // A repair is rare and restores what a lost write recorded
+      // (swamp-club #5548): said on the ticket, so nobody wonders why a
+      // gate changed with no work done.
+      return `${item}: ${noticeActor(event.actor)} repaired its run record ` +
+        `in **${event.stage}**: ${event.kind} \`${event.name}\` version ` +
+        `${event.version} is referenced again.`;
     case "dispatched":
     case "usage":
     case "checkpoint":

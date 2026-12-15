@@ -40,6 +40,10 @@ import {
 import { DISPATCH_OUTCOMES } from "../_lib/engine/journal.ts";
 import { NextStepSchema } from "../_lib/engine/next_step.ts";
 import {
+  type QueryContext,
+  repairProductsMethod,
+} from "../_lib/engine/product_check.ts";
+import {
   ActorInputs,
   advanceMethod,
   decide,
@@ -154,7 +158,7 @@ export const model = {
   // A string literal: swamp reads the type from the source without running
   // it. work_item_test checks it equals WORK_ITEM_TYPE.
   type: "@swamp/stagecraft/work-item",
-  version: "2026.12.14.3",
+  version: "2026.12.14.4",
   // The work item has no globalArguments to upgrade; each entry moves an
   // instance's typeVersion to the version it runs at.
   upgrades: [
@@ -284,6 +288,13 @@ export const model = {
         "read; the next record gains resultRefused (#5746). Breaking for " +
         "drive only: a driverId with '..', '/' or '\\' is refused, since " +
         "swamp refuses it in a data name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.14.4",
+      description: "Add repair_products, which re-references a product " +
+        "version the run record lost (a dry run unless apply=true) and " +
+        "journals it as repaired (#5548); no change to existing arguments",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -863,6 +874,42 @@ export const model = {
         },
         context: MethodContextLike,
       ) => releaseMethod(context, args, writeEnv),
+    },
+    repair_products: {
+      description:
+        "Find product payload versions the run record has lost its reference to (an older swamp's v2 datastore could drop one), and with apply=true re-reference each one that fits the current era and its stage, in one commit journaled as a repair; a dry run by default, and nothing to repair writes nothing",
+      arguments: z.object({
+        apply: z.stringbool().optional().describe(
+          "true: re-reference what the dry run lists as repairable; " +
+            "omitted or false: a dry run that writes nothing",
+        ),
+        kind: z.enum(["artifact", "evidence"]).optional().describe(
+          "Only payloads of this kind",
+        ),
+        name: z.string().min(1).optional().describe(
+          "Only this product's payload",
+        ),
+        version: z.coerce.number().int().positive().optional().describe(
+          "Only this version of the named product's payload (with name)",
+        ),
+        ...HoldExpectedInputs,
+        ...ActorInputs,
+        ...OutputInputs,
+      }),
+      execute: (
+        args: {
+          apply?: boolean;
+          kind?: "artifact" | "evidence";
+          name?: string;
+          version?: number;
+          expectedStage?: string;
+          expectedCycle?: number;
+          expectedEra?: string;
+          onBehalfOf?: string;
+          detail?: OutputDetail;
+        },
+        context: QueryContext,
+      ) => repairProductsMethod(context, args, writeEnv),
     },
     rebind: {
       description:

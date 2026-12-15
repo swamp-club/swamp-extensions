@@ -444,7 +444,10 @@ export function runAsScenario(
       steps.push(s);
     };
     switch (e.type) {
-      case "recorded": {
+      // A repair restores a record a lost write made (swamp-club #5548), so
+      // a scenario plays it as that record.
+      case "recorded":
+      case "repaired": {
         const found = payloads.find((p) =>
           p.kind === e.kind && p.name === e.name && p.version === e.version
         );

@@ -231,6 +231,8 @@ export interface ModelDataRecord {
   name?: string;
   version: number;
   isLatest?: boolean;
+  /** When swamp stored the version; queryData gives it. */
+  createdAt?: string;
   attributes?: Record<string, unknown>;
   content?: unknown;
 }
@@ -379,7 +381,10 @@ function expectedFrom(args: {
   };
 }
 
-function actorOf(ctx: MethodContextLike, onBehalfOf?: string): Actor {
+export function actorOf(
+  ctx: MethodContextLike,
+  onBehalfOf?: string,
+): Actor {
   return actorFrom(ctx, onBehalfOf);
 }
 
@@ -388,7 +393,7 @@ function actorOf(ctx: MethodContextLike, onBehalfOf?: string): Actor {
  * output: the write stands, but the journal and the summary name only the
  * platform caller for it. Empty when a person is named.
  */
-function noPersonLine(
+export function noPersonLine(
   ctx: MethodContextLike,
   onBehalfOf: string | undefined,
   what: string,
@@ -1354,7 +1359,7 @@ export async function checkPinned(
   };
 }
 
-interface Session {
+export interface Session {
   /** Commits through committingStore: awaiting events and metrics. */
   store: RunStore;
   /** The plain store, for a commit under a different factory definition. */
@@ -1407,6 +1412,14 @@ function committing(
       });
     }
   });
+}
+
+/** Open a work item for a method: its stores, run and pinned definition. */
+export function openWorkItem(
+  ctx: MethodContextLike,
+  env: Env,
+): Promise<Session> {
+  return open(ctx, env);
 }
 
 async function open(ctx: MethodContextLike, env: Env): Promise<Session> {
@@ -3490,7 +3503,7 @@ export async function retargetMethod(
 /** The expectation a hold or release was given: all three of
  * expectedStage, expectedCycle and expectedEra, or none (a hold moves
  * nothing, so it may be written without reading status first). */
-function optionalExpected(args: {
+export function optionalExpected(args: {
   expectedStage?: string;
   expectedCycle?: number;
   expectedEra?: string;

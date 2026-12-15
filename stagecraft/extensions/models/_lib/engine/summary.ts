@@ -101,6 +101,9 @@ function detail(event: JournalEvent, run: RunRecord): string {
     case "recorded":
       return `${event.kind} '${event.name}' version ${event.version} ` +
         `(${event.digest.slice(0, 19)})`;
+    case "repaired":
+      return `${event.kind} '${event.name}' version ${event.version} ` +
+        `re-referenced by a repair (written ${event.writtenAt})`;
     case "rejected":
       return `${event.kind} '${event.name}' rejected: ${
         event.errors.join("; ")

@@ -458,6 +458,33 @@ reads each referenced version and checks it against the recorded digest, so a
 pruned version, or one changed outside the runtime, is an error rather than
 wrong data.
 
+### Lost references (swamp-club #5548)
+
+Before swamp-club #5519's fix, a v2 datastore could let another clone reuse a
+run record version number, so a committed run record version could be replaced
+by one that never saw a product write. The payload stays, its reference and the
+write's journal event are gone, and gates say the product has not been
+recorded. The datastore is consistent, so `datastore sync` cannot help; the
+divergence is the runtime's. Code: `_lib/engine/product_check.ts`.
+
+- **Found by reading, repaired by a write.** The factory's `check_products`
+  reads every active work item's latest payload versions through swamp's data
+  query and compares them with what the run references: its index, the journal
+  (`recorded` and `repaired`, every era) and approvals. Not other run record
+  versions: those are collected at 20, the journal is kept whole. The work
+  item's `repair_products` is a dry run by default; `apply=true` commits one
+  run record version re-referencing what fits, with a `repaired` event each.
+- **Placed by time, refused when it does not fit.** Nothing records which
+  stage a lost payload belonged to, so swamp's `createdAt` for it is placed in
+  the current era's stage entries from the journal. It is repaired only if
+  that stage declares the product and the payload passes its schema; anything
+  else is refused with its reason, never guessed. The reference takes the
+  stored payload's own digest, since the recorded one was lost with the event.
+- **Maintenance, not a decision.** A repair can make a gate pass, but it does
+  not advance, close a dispatch or touch approvals; those stay a driver's or a
+  person's acts. Indexed versions that cannot be read, or whose digest differs,
+  are reported and left alone.
+
 ## Format changes upgrade, they never break
 
 **Decision** (swamp-club #3194). A change to the factory definition format

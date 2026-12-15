@@ -542,6 +542,7 @@ Deno.test("factory: validate refuses a factory with no definition yet, saying wh
 
 Deno.test("factory: has no init or new_key method; the skill writes the definition in, and claim names work items", () => {
   assertEquals(Object.keys(factory.methods).sort(), [
+    "check_products",
     "driver_turn",
     "snapshot",
     "stale_pins",

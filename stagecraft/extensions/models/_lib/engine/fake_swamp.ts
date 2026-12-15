@@ -28,6 +28,7 @@ import {
   type DataReadingContext,
   FACTORY_TYPE,
   type ModelDataRecord,
+  WORK_ITEM_TYPE,
 } from "./work_item_ops.ts";
 import {
   DEFAULT_TRACKER_KIND,
@@ -275,6 +276,9 @@ export function fakeSwamp(): FakeSwamp {
   const logs: FakeSwamp["logs"] = [];
   // The spec each resource was written under, per instance.
   const specs = new Map<string, Map<string, string>>();
+  // When each version was written, as swamp's createdAt, per instance and
+  // record; a version written by a test straight into `resources` has none.
+  const created = new Map<string, Map<string, string[]>>();
   const of = (instance: string) => {
     let map = resources.get(instance);
     if (map === undefined) {
@@ -330,6 +334,11 @@ export function fakeSwamp(): FakeSwamp {
         const versions = map.get(resource) ?? [];
         versions.push(structuredClone(data));
         map.set(resource, versions);
+        if (!created.has(name)) created.set(name, new Map());
+        const times = created.get(name)!;
+        const at = times.get(resource) ?? [];
+        at[versions.length - 1] = new Date().toISOString();
+        times.set(resource, at);
         return Promise.resolve({ name: resource, version: versions.length });
       },
       readResource: (resource, version) => {
@@ -361,36 +370,57 @@ export function fakeSwamp(): FakeSwamp {
         return Promise.resolve(records);
       },
       // Like swamp's data query: a CEL predicate over every version of every
-      // record, by modelName, modelType, modelId, specName, name, version and
-      // isLatest. Reaches history (swamp restricts a predicate that names
-      // neither version nor isLatest to the latest; ask with isLatest).
+      // record, by modelName, modelType, modelId, specName, name, version,
+      // isLatest and attributes. As swamp does, a predicate that names
+      // neither version nor isLatest sees latest versions only.
       queryData: (predicate) => {
         const records: ModelDataRecord[] = [];
+        const history = /\b(version|isLatest)\b/.test(
+          predicate.replace(/"(?:[^"\\]|\\.)*"/g, '""'),
+        );
         for (const [modelName, map] of resources) {
           for (const [resource, versions] of map) {
             const specName = specs.get(modelName)?.get(resource) ?? "";
             const owner = definitions.get(modelName);
-            const modelType = owner?.type ?? "";
+            // Work items are not defined models in the fake: an instance
+            // holding a run record is one.
+            const modelType = owner?.type ??
+              (map.has("run") ? WORK_ITEM_TYPE : "");
             const modelId = owner?.id ?? "";
             versions.forEach((data, i) => {
+              if (!history && i !== versions.length - 1) return;
               // swamp's model("<name>") resolves a model in this
               // repository; the fake has one namespace, so it is the name.
-              const hit = evaluate(
-                predicate.replace(
-                  /model\(("(?:[^"\\]|\\.)*")\)/g,
-                  "modelName == $1",
-                ),
-                {
-                  modelName,
-                  modelType,
-                  modelId,
-                  specName,
-                  name: resource,
-                  version: i + 1,
-                  isLatest: i === versions.length - 1,
-                },
-              );
+              let hit: unknown;
+              try {
+                hit = evaluate(
+                  predicate.replace(
+                    /model\(("(?:[^"\\]|\\.)*")\)/g,
+                    "modelName == $1",
+                  ),
+                  {
+                    modelName,
+                    modelType,
+                    modelId,
+                    specName,
+                    name: resource,
+                    version: i + 1,
+                    isLatest: i === versions.length - 1,
+                    attributes: data,
+                  },
+                );
+              } catch (e) {
+                // Like swamp: a record without an attribute the predicate
+                // names does not match.
+                if (
+                  e instanceof Error && e.message.startsWith("No such key")
+                ) {
+                  return;
+                }
+                throw e;
+              }
               if (hit !== true) return;
+              const createdAt = created.get(modelName)?.get(resource)?.[i];
               records.push({
                 modelName,
                 modelType,
@@ -398,6 +428,7 @@ export function fakeSwamp(): FakeSwamp {
                 name: resource,
                 version: i + 1,
                 isLatest: i === versions.length - 1,
+                ...(createdAt === undefined ? {} : { createdAt }),
                 attributes: structuredClone(data),
                 content: structuredClone(data),
               });

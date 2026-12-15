@@ -394,6 +394,8 @@ export function journalText(e: JournalEvent): string {
       return `started in ${e.factory}`;
     case "recorded":
       return `${e.kind} ${e.name} v${e.version}`;
+    case "repaired":
+      return `${e.kind} ${e.name} v${e.version} re-referenced by a repair`;
     case "rejected":
       return `${e.kind} ${e.name} rejected: ${e.errors[0]}`;
     case "approval":

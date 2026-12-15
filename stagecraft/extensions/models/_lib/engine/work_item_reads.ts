@@ -117,8 +117,14 @@ function lastAt(run: RunRecord): string {
 export async function readRuns(
   query: QueryData,
   factory: string,
-): Promise<{ runs: RunRecord[]; problems: WorkItemProblem[] }> {
+): Promise<{
+  runs: RunRecord[];
+  problems: WorkItemProblem[];
+  /** Each kept run record's modelId, when the query gave one. */
+  modelIds: Map<string, string>;
+}> {
   const byKey = new Map<string, RunRecord>();
+  const modelIds = new Map<string, string>();
   const problems: WorkItemProblem[] = [];
   for (const record of await query(runsPredicate(factory))) {
     const data = recordObject(record);
@@ -136,12 +142,15 @@ export async function readRuns(
     const held = byKey.get(run.key);
     if (held === undefined || lastAt(run) > lastAt(held)) {
       byKey.set(run.key, run);
+      const id = (record as { modelId?: unknown } | null)?.modelId;
+      if (typeof id === "string" && id !== "") modelIds.set(run.key, id);
+      else modelIds.delete(run.key);
     }
   }
   const runs = [...byKey.values()].sort((a, b) =>
     a.key < b.key ? -1 : a.key > b.key ? 1 : 0
   );
-  return { runs, problems };
+  return { runs, problems, modelIds };
 }
 
 /**

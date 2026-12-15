@@ -1147,3 +1147,20 @@ Deno.test("ticket view: a hold and its release get a comment; a reason that coul
     `**${KEY}**: user:alice released the hold in **review**.`,
   );
 });
+
+Deno.test("commentFor: a repair names who re-referenced which product version (swamp-club #5548)", () => {
+  assertEquals(
+    commentFor(KEY, {
+      ...BASE,
+      stage: "write",
+      type: "repaired",
+      kind: "artifact",
+      name: "summary",
+      version: 3,
+      digest: "sha256:abc",
+      writtenAt: "2026-09-29T11:00:00.000Z",
+    }, definition()),
+    `**${KEY}**: user:alice repaired its run record in **write**: artifact ` +
+      "`summary` version 3 is referenced again.",
+  );
+});

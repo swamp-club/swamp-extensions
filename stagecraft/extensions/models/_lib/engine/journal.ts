@@ -228,6 +228,19 @@ export const JournalEventSchema = z.discriminatedUnion("type", [
   }),
   z.strictObject({
     ...EVENT_BASE,
+    type: z.literal("repaired"),
+    /** A payload version the run had lost its reference to, re-referenced
+     * by repair_products (swamp-club #5548). The event's stage and cycle
+     * are where the work item was at the repair; writtenAt is when swamp
+     * stored the payload. */
+    kind: ProductKindSchema,
+    name: z.string().min(1),
+    version: z.number().int().positive(),
+    digest: z.string().min(1),
+    writtenAt: z.string().min(1),
+  }),
+  z.strictObject({
+    ...EVENT_BASE,
     type: z.literal("rejected"),
     kind: ProductKindSchema,
     name: z.string().min(1),

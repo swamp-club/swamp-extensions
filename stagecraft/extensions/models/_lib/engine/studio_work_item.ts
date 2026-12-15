@@ -57,7 +57,9 @@ export async function productPayloads(
   const out: PayloadVersion[] = [];
   const seen = new Set<string>();
   for (const e of run.journal) {
-    if (e.type !== "recorded") continue;
+    // A repaired event re-references a payload a lost write had recorded
+    // (swamp-club #5548): it is shown as that record.
+    if (e.type !== "recorded" && e.type !== "repaired") continue;
     const id = `${e.kind}:${e.name}:${e.version}`;
     if (seen.has(id)) continue;
     seen.add(id);
@@ -175,7 +177,7 @@ export async function readWorkItem(
   const refs: PayloadRef[] = indexedRefs(run);
   if (options.payloads === true) {
     for (const e of run.journal) {
-      if (e.type !== "recorded") continue;
+      if (e.type !== "recorded" && e.type !== "repaired") continue;
       refs.push({ key, kind: e.kind, name: e.name, version: e.version });
     }
   }

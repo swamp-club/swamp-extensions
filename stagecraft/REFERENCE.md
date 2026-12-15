@@ -34,8 +34,9 @@ it works this way is in [DESIGN.md](DESIGN.md).
 - **factory**: a model of type `@swamp/stagecraft/factory`, created once and
   named, for example `team`. You run `validate` on it, start work items on it,
   ask it with `waiting` which of them wait on a person, with `driver_turn`
-  which of them wait on a driver, and with `stale_pins` which of them are
-  pinned to an older definition than its current one.
+  which of them wait on a driver, with `stale_pins` which of them are
+  pinned to an older definition than its current one, and with
+  `check_products` which of them have lost a product reference.
 - **factory definition**: the YAML document of a factory's stages, work,
   transitions and gates. It lives in the factory's own model definition,
   `models/@swamp/stagecraft/factory/<factory>.yaml`, under
@@ -1123,6 +1124,96 @@ methods can hold and release it without edit rights on its definition.
 The hold is kept in the journal as `held` and `released` events: the latest one
 decides. Wait metrics do not know about holds: a held work item at a human gate
 still counts as waiting on a person there.
+
+### Repairing a lost product reference
+
+The run record indexes the payload version of each artifact and evidence; a
+payload version it does not reference is ignored. Before swamp 20261208.220638.0,
+a v2 datastore could let another clone reuse a run record version number,
+so a run record version could be replaced by one that never saw a product
+write. The payload (`artifact-<name>` or `evidence-<name>`) is still stored,
+but the run no longer points at it, and a gate says the product `has not been
+recorded`. `swamp datastore sync` cannot help: the datastore is consistent; the
+run record is not.
+
+The factory's `check_products` read lists every active work item whose run
+record and payloads disagree, and writes the list as the factory's
+`product-check` record (five versions are kept):
+
+```bash
+swamp behavior run team check_products --json
+```
+
+```
+1 active work item(s) checked; 1 diverge from their payloads:
+team-4, at stage 'plan' cycle 1:
+  artifact 'plan' version 3 is referenced by nothing in the run: repairable, as recorded in stage 'plan' cycle 1 at 2026-12-08T14:02:11.418Z
+  repair: swamp behavior run @swamp/stagecraft/work-item repair_products 'team-4', then again with --input apply=true
+```
+
+It reports three things, per work item:
+
+- **referenced by nothing**: a payload record's latest version that nothing in
+  the run references (its products index, any `recorded` or `repaired`
+  journal event in any era, any approval's products) and that is newer than
+  the version the run indexes. `repair_products` can restore these.
+- **no such payload version**: a version the run indexes that cannot be read.
+- **digest differs**: a version the run indexes whose stored payload has
+  another digest than the one indexed.
+
+Only the first is repaired; the other two are reported for a person to look
+into. `check_products` is a read: it takes no lock, runs no work-item method,
+and writes only its record. `status`, `stage` and `waiting` do not look at
+payload records, so they stay as fast as before.
+
+The work item's `repair_products` method is a dry run unless given
+`apply=true`: it lists what it finds and what it would do, and writes nothing.
+With `apply=true` it re-references every repairable payload in one new run
+record version, with a `repaired` journal event per product. A second run finds
+nothing and writes nothing.
+
+```bash
+swamp behavior run @swamp/stagecraft/work-item repair_products team-4
+swamp behavior run @swamp/stagecraft/work-item repair_products team-4 \
+  --input apply=true --input onBehalfOf=sam
+```
+
+A payload is repairable when all of these hold, and otherwise the dry run says
+which does not:
+
+- swamp stored it (its `createdAt`) after the current era began: a repair
+  never brings back a product from before a `reset`.
+- The stage the journal says the work item was in at that moment declares the
+  product, and the payload passes that stage's schema. The re-referenced
+  product takes that stage and cycle, and `createdAt` as its time.
+- It is not older than the version the run indexes now.
+
+The lost write's journal event is gone with it, so there is no recorded digest
+to compare: the reference takes the stored payload's own digest. A review
+artifact (`reviews:`) takes its subject's current version only when that
+version was recorded before the review was stored; otherwise it takes none,
+and `artifact-fresh` asks for the review to be recorded again. A payload
+stored at the very moment of an advance belongs to the stage entered then; a
+clone with a slow clock can make that the wrong one, so read the stage the dry
+run names before applying.
+
+A write refused because swamp changed the payload as it stored it (`was not
+stored as received`, a vault expression's secret redacted) also leaves a
+payload version nothing references, and the check lists it the same way. That
+payload holds the redacted text: do not repair it; record the product again
+with `--literal-inputs`, which also clears it from the check.
+
+`kind`, `name` and `version` narrow a repair to one product (`version` with
+`name`). `expectedStage`, `expectedCycle` and `expectedEra` are optional (all
+three, or none), as on `hold`. A repair is maintenance, not a decision: it may
+make a gate such as `artifact-exists` pass, but it does not advance, close a
+dispatch or touch approvals; `onBehalfOf` is optional and kept on the event. It
+goes through while the work item is held, and is refused on a finished one. A
+tracker that publishes comments gets one naming the repaired product
+([Publishing after each write](#publishing-after-each-write)).
+
+A run record holding a `repaired` event cannot be read by a stagecraft older
+than the release that added it, as with every new journal event.
 
 ### What is waiting on a person
 
