@@ -189,3 +189,198 @@ Deno.test("report skips corrupted data handles", async () => {
   assertStringIncludes(markdown, "size-sensor");
   assertStringIncludes(markdown, "VULNERABLE");
 });
+
+function makeTreeContext(results: unknown[], summary: unknown) {
+  const ctx = makeContext("scanTree", results);
+  const encodedSummary = new TextEncoder().encode(JSON.stringify(summary));
+  const getContent = ctx.dataRepository.getContent;
+  ctx.dataHandles.push({
+    specName: "scanSummary",
+    name: "tree-summary",
+    version: "1",
+  });
+  ctx.dataRepository.getContent = (type, modelId, dataName, version) =>
+    dataName === "tree-summary"
+      ? Promise.resolve(encodedSummary)
+      : getContent(type, modelId, dataName, version);
+  return ctx;
+}
+
+function makeSummary(overrides: Record<string, unknown> = {}) {
+  return {
+    scanTimestamp: "2026-12-15T12:00:00.000Z",
+    roots: ["/srv"],
+    fileNames: ["package-lock.json", "deno.lock"],
+    maxDepth: null,
+    filesFound: 2,
+    filesScanned: 1,
+    filesFailed: 1,
+    totalPackages: 3,
+    totalCompromised: 0,
+    errorCount: 2,
+    files: [
+      {
+        path: "/project/deno.lock",
+        format: "deno.lock",
+        status: "scanned",
+        dataName: "project-deno-lock",
+        totalPackages: 3,
+        compromisedCount: 0,
+        error: null,
+      },
+      {
+        path: "/broken/package-lock.json",
+        format: "package-lock.json",
+        status: "error",
+        dataName: null,
+        totalPackages: null,
+        compromisedCount: null,
+        error: "Unexpected token",
+      },
+    ],
+    walkErrors: [{ path: "/srv/locked", error: "Permission denied" }],
+    ...overrides,
+  };
+}
+
+const CLEAN_RESULT = {
+  compromisedCount: 0,
+  cleanCount: 3,
+  packages: [
+    { name: "lodash", version: "4.17.21", status: "clean" },
+    { name: "zod", version: "4.3.6", status: "clean" },
+    { name: "react", version: "18.2.0", status: "clean" },
+  ],
+};
+
+Deno.test("report lists what a scanTree run could not scan", async () => {
+  const ctx = makeTreeContext([makeScanResult(CLEAN_RESULT)], makeSummary());
+  const { markdown, json } = await report.execute(ctx);
+
+  assertStringIncludes(markdown, "## Not scanned");
+  assertStringIncludes(
+    markdown,
+    "| /broken/package-lock.json | Unexpected token |",
+  );
+  assertStringIncludes(markdown, "| /srv/locked | Permission denied |");
+  assertStringIncludes(markdown, "## CLEAN");
+  assertStringIncludes(
+    markdown,
+    "**1** of **2** lockfile(s) scanned; **1** could not be scanned; **1** path(s) could not be searched. See **Not scanned** above.",
+  );
+
+  const j = json as {
+    lockfilePath?: string;
+    path?: string;
+    status: string;
+    error?: string;
+  }[];
+  assertEquals(j.map((r) => r.status), ["CLEAN", "ERROR", "NOT_SEARCHED"]);
+  assertEquals(j[1].lockfilePath, "/broken/package-lock.json");
+  assertEquals(j[2].path, "/srv/locked");
+  assertEquals(j[2].error, "Permission denied");
+});
+
+Deno.test("report on a scanTree run with no errors omits Not scanned", async () => {
+  const ctx = makeTreeContext(
+    [makeScanResult()],
+    makeSummary({
+      filesFound: 1,
+      filesFailed: 0,
+      totalCompromised: 1,
+      errorCount: 0,
+      files: [],
+      walkErrors: [],
+    }),
+  );
+  const { markdown } = await report.execute(ctx);
+  assert(!markdown.includes("Not scanned"));
+  assertStringIncludes(markdown, "## VULNERABLE");
+  assertStringIncludes(markdown, "**1** of **1** lockfile(s) scanned.");
+});
+
+Deno.test("report on a scanTree run that found no lockfiles", async () => {
+  const ctx = makeTreeContext(
+    [],
+    makeSummary({
+      filesFound: 0,
+      filesScanned: 0,
+      filesFailed: 0,
+      errorCount: 0,
+      files: [],
+      walkErrors: [],
+    }),
+  );
+  const { markdown, json } = await report.execute(ctx);
+  assertStringIncludes(markdown, "## CLEAN");
+  assertStringIncludes(markdown, "**0** of **0** lockfile(s) scanned.");
+  assertEquals(json, []);
+});
+
+Deno.test("report on a scan run has no lockfile count line", async () => {
+  const ctx = makeContext("scan", [makeScanResult()]);
+  const { markdown } = await report.execute(ctx);
+  assert(!markdown.includes("lockfile(s) scanned"));
+  assert(!markdown.includes("Not scanned"));
+});
+
+Deno.test("report escapes pipes and newlines in Not scanned cells", async () => {
+  const ctx = makeTreeContext(
+    [],
+    makeSummary({
+      filesFound: 1,
+      filesScanned: 0,
+      totalPackages: 0,
+      files: [{
+        path: "/odd|dir/deno.lock",
+        format: "deno.lock",
+        status: "error",
+        dataName: null,
+        totalPackages: null,
+        compromisedCount: null,
+        error: "line one\nline | two",
+      }],
+      walkErrors: [],
+    }),
+  );
+  const { markdown } = await report.execute(ctx);
+  assertStringIncludes(
+    markdown,
+    "| /odd\\|dir/deno.lock | line one line \\| two |\n",
+  );
+});
+
+Deno.test("report verdict uses the summary totals of a scanTree run", async () => {
+  // The compromised file was scanned but its record could not be saved, so
+  // only the summary knows about it.
+  const ctx = makeTreeContext(
+    [makeScanResult(CLEAN_RESULT)],
+    makeSummary({
+      filesFound: 2,
+      filesScanned: 1,
+      totalPackages: 5,
+      totalCompromised: 1,
+      files: [{
+        path: "/unsaved/deno.lock",
+        format: "deno.lock",
+        status: "error",
+        dataName: null,
+        totalPackages: 2,
+        compromisedCount: 1,
+        error: "scanned, but its record could not be saved: invalid name",
+      }],
+      walkErrors: [],
+    }),
+  );
+  const { markdown, json } = await report.execute(ctx);
+  assertStringIncludes(markdown, "## VULNERABLE");
+  assertStringIncludes(markdown, "**1** of **5** package(s) compromised");
+  const j = json as {
+    status: string;
+    compromisedCount: number | null;
+    error?: string;
+  }[];
+  assertEquals(j[1].status, "VULNERABLE");
+  assertEquals(j[1].compromisedCount, 1);
+  assertStringIncludes(j[1].error ?? "", "could not be saved");
+});

@@ -384,6 +384,71 @@ const ScanResultSchema = z.object({
   packages: z.array(PackageResultSchema),
 });
 
+type ScanResult = z.infer<typeof ScanResultSchema>;
+
+/** The lockfile names scanTree can look for, in its default order. */
+const LOCKFILE_NAMES = ["package-lock.json", "deno.lock"] as const;
+
+/** Directories scanTree never descends into. */
+const SKIPPED_DIRS = new Set(["node_modules", ".git"]);
+
+/** The data name of the record a scanTree run summarizes itself in. */
+const SUMMARY_NAME = "tree-summary";
+
+const ScanTreeArgsSchema = z.object({
+  roots: z
+    .array(
+      z.string().refine((p) => p.startsWith("/"), {
+        message: "each root must be an absolute path",
+      }),
+    )
+    .min(1)
+    .describe("Absolute directories to search for lockfiles"),
+  fileNames: z
+    .array(z.enum(LOCKFILE_NAMES))
+    .min(1)
+    .default([...LOCKFILE_NAMES])
+    .describe("Lockfile names to look for (default: both)"),
+  maxDepth: z
+    .number()
+    .int()
+    .min(0)
+    .optional()
+    .describe(
+      "How many directory levels below each root to search (0 = the root only; omit for no limit)",
+    ),
+});
+
+const TreeFileSchema = z.object({
+  path: z.string(),
+  format: z.enum(LOCKFILE_NAMES),
+  status: z.enum(["scanned", "error"]),
+  dataName: z.string().nullable(),
+  totalPackages: z.number().nullable(),
+  compromisedCount: z.number().nullable(),
+  error: z.string().nullable(),
+});
+
+const WalkErrorSchema = z.object({
+  path: z.string(),
+  error: z.string(),
+});
+
+const ScanSummarySchema = z.object({
+  scanTimestamp: z.string(),
+  roots: z.array(z.string()),
+  fileNames: z.array(z.enum(LOCKFILE_NAMES)),
+  maxDepth: z.number().nullable(),
+  filesFound: z.number(),
+  filesScanned: z.number(),
+  filesFailed: z.number(),
+  totalPackages: z.number(),
+  totalCompromised: z.number(),
+  errorCount: z.number(),
+  files: z.array(TreeFileSchema),
+  walkErrors: z.array(WalkErrorSchema),
+});
+
 // ---------------------------------------------------------------------------
 // Lockfile parsers
 // ---------------------------------------------------------------------------
@@ -469,12 +534,189 @@ function checkPackage(
   return versions.has(version) ? "COMPROMISED" : "clean";
 }
 
+/** Reads, parses and checks one lockfile, returning its scanResult attributes. */
+async function scanLockfile(lockfilePath: string): Promise<ScanResult> {
+  const raw = await Deno.readTextFile(lockfilePath);
+  const format = detectFormat(lockfilePath);
+  const entries = format === "deno.lock"
+    ? parseDenoLock(raw)
+    : parsePackageLock(raw);
+
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+
+  const packages = entries.map((e) => ({
+    name: e.name,
+    version: e.version,
+    status: checkPackage(e.name, e.version),
+  }));
+
+  const compromisedCount = packages.filter(
+    (p) => p.status === "COMPROMISED",
+  ).length;
+
+  return {
+    scanTimestamp: new Date().toISOString(),
+    lockfilePath,
+    lockfileFormat: format,
+    totalPackages: packages.length,
+    compromisedCount,
+    cleanCount: packages.length - compromisedCount,
+    packages,
+  };
+}
+
+/** The data name a lockfile's scanResult record is written under. */
+function lockfileLabel(lockfilePath: string): string {
+  return lockfilePath.replace(/[\/\\\.]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+interface WalkError {
+  path: string;
+  error: string;
+}
+
+interface FoundLockfiles {
+  files: string[];
+  errors: WalkError[];
+}
+
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Resolves `.`, `..` and repeated slashes in an absolute path, so roots that
+ * name the same directory differently find the same lockfile paths. It does
+ * not resolve symlinks: two roots that reach one directory through a symlink
+ * are still searched twice.
+ */
+function normalizeRoot(path: string): string {
+  const parts: string[] = [];
+  for (const part of path.split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
+function joinPath(dir: string, name: string): string {
+  return dir.endsWith("/") ? `${dir}${name}` : `${dir}/${name}`;
+}
+
+/**
+ * Finds every lockfile named in `fileNames` under `roots`. Skips
+ * node_modules and .git, never follows a symlink below a root, and searches
+ * at most `maxDepth` levels below each root (unlimited when omitted). A root
+ * that is missing or not a directory, and a directory that cannot be read,
+ * is recorded as an error and the walk goes on. A directory reached from
+ * overlapping roots is read once unless the later root can search deeper
+ * below it, and each path is returned once; both lists are sorted.
+ */
+async function findLockfiles(
+  roots: readonly string[],
+  fileNames: readonly string[],
+  maxDepth?: number,
+): Promise<FoundLockfiles> {
+  const wanted = new Set(fileNames);
+  const found = new Set<string>();
+  const errors = new Map<string, string>();
+  // Each directory searched so far, with how many levels below it the search
+  // could still go. A directory reached again (from an overlapping root) is
+  // searched again only with more levels to go than before.
+  const searched = new Map<string, number>();
+
+  const walk = async (dir: string, depth: number): Promise<void> => {
+    const levelsLeft = maxDepth === undefined ? Infinity : maxDepth - depth;
+    if ((searched.get(dir) ?? -1) >= levelsLeft) return;
+    searched.set(dir, levelsLeft);
+    let entries: Deno.DirEntry[];
+    try {
+      entries = await Array.fromAsync(Deno.readDir(dir));
+    } catch (e) {
+      errors.set(dir, errorMessage(e));
+      return;
+    }
+    entries.sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+    for (const entry of entries) {
+      if (entry.isSymlink) continue;
+      const path = joinPath(dir, entry.name);
+      if (entry.isFile) {
+        if (wanted.has(entry.name)) found.add(path);
+      } else if (
+        entry.isDirectory && !SKIPPED_DIRS.has(entry.name) &&
+        (maxDepth === undefined || depth < maxDepth)
+      ) {
+        await walk(path, depth + 1);
+      }
+    }
+  };
+
+  for (const raw of roots) {
+    const root = normalizeRoot(raw);
+    let info: Deno.FileInfo;
+    try {
+      info = await Deno.stat(root);
+    } catch (e) {
+      errors.set(root, errorMessage(e));
+      continue;
+    }
+    if (!info.isDirectory) {
+      errors.set(root, "not a directory");
+      continue;
+    }
+    await walk(root, 0);
+  }
+
+  return {
+    files: [...found].sort(),
+    errors: [...errors.entries()]
+      .map(([path, error]) => ({ path, error }))
+      .sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+  };
+}
+
+async function shortHash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(text),
+  );
+  return Array.from(new Uint8Array(digest).slice(0, 4))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/**
+ * Assigns each lockfile path a distinct data name. A path whose label is
+ * already taken in this run (or equals the summary name) gets a suffix from a
+ * hash of the full path. Paths are taken in sorted order, so the names are
+ * stable from run to run while the set of colliding paths stays the same; a
+ * new colliding path that sorts first takes the plain name.
+ */
+async function treeLabels(
+  paths: readonly string[],
+): Promise<Map<string, string>> {
+  const used = new Set<string>([SUMMARY_NAME]);
+  const labels = new Map<string, string>();
+  for (const path of paths) {
+    let label = lockfileLabel(path);
+    if (used.has(label)) label = `${label}-${await shortHash(path)}`;
+    used.add(label);
+    labels.set(path, label);
+  }
+  return labels;
+}
+
 export {
   checkPackage,
   detectFormat,
+  findLockfiles,
+  lockfileLabel,
   type PackageEntry,
   parseDenoLock,
   parsePackageLock,
+  scanLockfile,
+  SUMMARY_NAME,
 };
 
 // ---------------------------------------------------------------------------
@@ -493,7 +735,7 @@ type MethodContext = {
 
 export const model = {
   type: "@swamp/cve/mini-shai-hulud",
-  version: "2026.06.04.2",
+  version: "2026.12.15.1",
   globalArguments: GlobalArgsSchema,
   upgrades: [
     {
@@ -508,6 +750,13 @@ export const model = {
         "2026.06.04.1. No code, schema, or behavior change.",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.15.1",
+      description:
+        "Adds the scanTree method and the scanSummary resource; global " +
+        "arguments and scanResult attributes are unchanged.",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   reports: [
     "@swamp/cve/mini-shai-hulud-report",
@@ -517,6 +766,13 @@ export const model = {
       description:
         "Scan results for a lockfile checked against the Mini Shai-Hulud compromised package list",
       schema: ScanResultSchema,
+      lifetime: "infinite" as const,
+      garbageCollection: 20,
+    },
+    scanSummary: {
+      description:
+        "Summary of a scanTree run: every lockfile found, its compromised count or error, and directories that could not be searched",
+      schema: ScanSummarySchema,
       lifetime: "infinite" as const,
       garbageCollection: 20,
     },
@@ -544,48 +800,115 @@ export const model = {
             "lockfilePath is required. Pass --input lockfilePath=./deno.lock",
           );
         }
-        const raw = await Deno.readTextFile(lockfilePath);
-        const format = detectFormat(lockfilePath);
-        const entries = format === "deno.lock"
-          ? parseDenoLock(raw)
-          : parsePackageLock(raw);
-
-        entries.sort((a, b) => a.name.localeCompare(b.name));
-
-        const packages = entries.map((e) => ({
-          name: e.name,
-          version: e.version,
-          status: checkPackage(e.name, e.version) as "clean" | "COMPROMISED",
-        }));
-
-        const compromisedCount = packages.filter(
-          (p) => p.status === "COMPROMISED",
-        ).length;
-
-        const result = {
-          scanTimestamp: new Date().toISOString(),
-          lockfilePath,
-          lockfileFormat: format,
-          totalPackages: packages.length,
-          compromisedCount,
-          cleanCount: packages.length - compromisedCount,
-          packages,
-        };
+        const result = await scanLockfile(lockfilePath);
 
         context.logger.info(
-          `Scanned ${lockfilePath}: ${packages.length} packages, ${compromisedCount} compromised`,
+          `Scanned ${lockfilePath}: ${result.totalPackages} packages, ${result.compromisedCount} compromised`,
         );
 
-        const label = lockfilePath.replace(/[\/\\\.]+/g, "-").replace(
-          /^-+|-+$/g,
-          "",
-        );
         const handle = await context.writeResource(
           "scanResult",
-          label,
+          lockfileLabel(lockfilePath),
           result,
         );
         return { dataHandles: [handle] };
+      },
+    },
+    scanTree: {
+      description:
+        "Find every deno.lock and package-lock.json under a list of directories and scan each one, writing a record per lockfile and a tree-summary record",
+      arguments: ScanTreeArgsSchema,
+      execute: async (
+        args: z.input<typeof ScanTreeArgsSchema>,
+        context: MethodContext,
+      ) => {
+        const { roots, fileNames, maxDepth } = ScanTreeArgsSchema.parse(args);
+        const found = await findLockfiles(roots, fileNames, maxDepth);
+        const labels = await treeLabels(found.files);
+
+        const handles: unknown[] = [];
+        const files: z.infer<typeof TreeFileSchema>[] = [];
+        for (const path of found.files) {
+          const format = detectFormat(path);
+          let result: ScanResult;
+          try {
+            result = await scanLockfile(path);
+          } catch (e) {
+            files.push({
+              path,
+              format,
+              status: "error",
+              dataName: null,
+              totalPackages: null,
+              compromisedCount: null,
+              error: errorMessage(e),
+            });
+            continue;
+          }
+          const dataName = labels.get(path) ?? lockfileLabel(path);
+          try {
+            handles.push(
+              await context.writeResource("scanResult", dataName, result),
+            );
+          } catch (e) {
+            // The scan itself worked: keep its counts so totalCompromised
+            // still sees this file, but record that no record was saved.
+            files.push({
+              path,
+              format,
+              status: "error",
+              dataName: null,
+              totalPackages: result.totalPackages,
+              compromisedCount: result.compromisedCount,
+              error: `scanned, but its record could not be saved: ${
+                errorMessage(e)
+              }`,
+            });
+            continue;
+          }
+          files.push({
+            path,
+            format,
+            status: "scanned",
+            dataName,
+            totalPackages: result.totalPackages,
+            compromisedCount: result.compromisedCount,
+            error: null,
+          });
+        }
+
+        const scanned = files.filter((f) => f.status === "scanned");
+        const filesFailed = files.length - scanned.length;
+        const totalCompromised = files.reduce(
+          (sum, f) => sum + (f.compromisedCount ?? 0),
+          0,
+        );
+        const summary = {
+          scanTimestamp: new Date().toISOString(),
+          roots,
+          fileNames,
+          maxDepth: maxDepth ?? null,
+          filesFound: found.files.length,
+          filesScanned: scanned.length,
+          filesFailed,
+          totalPackages: files.reduce(
+            (sum, f) => sum + (f.totalPackages ?? 0),
+            0,
+          ),
+          totalCompromised,
+          errorCount: filesFailed + found.errors.length,
+          files,
+          walkErrors: found.errors,
+        };
+
+        context.logger.info(
+          `Scanned ${scanned.length} of ${found.files.length} lockfile(s) under ${roots.length} root(s): ${totalCompromised} compromised, ${summary.errorCount} error(s)`,
+        );
+
+        handles.push(
+          await context.writeResource("scanSummary", SUMMARY_NAME, summary),
+        );
+        return { dataHandles: handles };
       },
     },
   },

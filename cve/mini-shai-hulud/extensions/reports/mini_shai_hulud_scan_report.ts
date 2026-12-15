@@ -17,7 +17,8 @@
  * Report extension for Mini Shai-Hulud supply chain scan results.
  *
  * Renders a simple CSV-style table: package name, version, status
- * (clean / COMPROMISED).
+ * (clean / COMPROMISED). For a scanTree run it also lists the lockfiles and
+ * directories that could not be scanned, from the run's summary record.
  *
  * @module
  */
@@ -45,6 +46,23 @@ type ReportContext = {
   };
 };
 
+interface TreeFile {
+  path: string;
+  status: "scanned" | "error";
+  totalPackages: number | null;
+  compromisedCount: number | null;
+  error: string | null;
+}
+
+interface ScanSummary {
+  filesFound: number;
+  filesScanned: number;
+  totalPackages: number;
+  totalCompromised: number;
+  files: TreeFile[];
+  walkErrors: { path: string; error: string }[];
+}
+
 interface PackageResult {
   name: string;
   version: string;
@@ -61,6 +79,14 @@ interface ScanResult {
   packages: PackageResult[];
 }
 
+/** Makes text safe for one markdown table cell. */
+function cell(text: string): string {
+  return text.replace(/\\/g, "\\\\").replace(/\|/g, "\\|").replace(
+    /\r?\n/g,
+    " ",
+  );
+}
+
 export const report = {
   name: "@swamp/cve/mini-shai-hulud-report",
   description: "Reports on Mini Shai-Hulud npm supply chain scan results",
@@ -71,35 +97,42 @@ export const report = {
       return { markdown: "", json: {} };
     }
 
-    const handles = context.dataHandles.filter((h: DataHandle) =>
-      h.specName === "scanResult" ||
-      (h.metadata?.tags?.specName === "scanResult") ||
-      (h.tags?.specName === "scanResult")
-    );
-    if (handles.length === 0) {
-      return { markdown: "", json: {} };
-    }
-
-    const allResults: ScanResult[] = [];
-    for (const handle of handles) {
+    const isSpec = (h: DataHandle, specName: string) =>
+      h.specName === specName ||
+      h.metadata?.tags?.specName === specName ||
+      h.tags?.specName === specName;
+    const read = async <T>(handle: DataHandle): Promise<T | null> => {
       const raw = await context.dataRepository.getContent(
         context.modelType,
         context.modelId,
         handle.name,
         handle.version,
       );
-      if (raw) {
-        try {
-          allResults.push(
-            JSON.parse(new TextDecoder().decode(raw)) as ScanResult,
-          );
-        } catch {
-          // Skip corrupted data handles
-        }
+      if (!raw) return null;
+      try {
+        return JSON.parse(new TextDecoder().decode(raw)) as T;
+      } catch {
+        // Skip corrupted data handles
+        return null;
       }
+    };
+
+    const allResults: ScanResult[] = [];
+    for (const handle of context.dataHandles) {
+      if (!isSpec(handle, "scanResult")) continue;
+      const result = await read<ScanResult>(handle);
+      if (result) allResults.push(result);
     }
 
-    if (allResults.length === 0) {
+    // A scanTree run also writes a summary: the lockfiles and directories it
+    // could not scan are only in there.
+    let summary: ScanSummary | null = null;
+    for (const handle of context.dataHandles) {
+      if (!isSpec(handle, "scanSummary")) continue;
+      summary = await read<ScanSummary>(handle) ?? summary;
+    }
+
+    if (allResults.length === 0 && summary === null) {
       return { markdown: "", json: {} };
     }
 
@@ -115,14 +148,28 @@ export const report = {
       md += "\n";
     }
 
-    const totalCompromised = allResults.reduce(
-      (sum, r) => sum + r.compromisedCount,
-      0,
-    );
-    const totalPackages = allResults.reduce(
-      (sum, r) => sum + r.totalPackages,
-      0,
-    );
+    const failedFiles = summary?.files.filter((f) => f.status === "error") ??
+      [];
+    const walkErrors = summary?.walkErrors ?? [];
+    if (failedFiles.length > 0 || walkErrors.length > 0) {
+      md += `## Not scanned\n\n`;
+      md += `| Path | Error |\n`;
+      md += `| ---- | ----- |\n`;
+      for (const f of failedFiles) {
+        md += `| ${cell(f.path)} | ${cell(f.error ?? "unknown error")} |\n`;
+      }
+      for (const w of walkErrors) {
+        md += `| ${cell(w.path)} | ${cell(w.error)} |\n`;
+      }
+      md += "\n";
+    }
+
+    // A scanTree summary also counts files that were scanned but whose
+    // record could not be saved, so its totals win when it is present.
+    const totalCompromised = summary?.totalCompromised ??
+      allResults.reduce((sum, r) => sum + r.compromisedCount, 0);
+    const totalPackages = summary?.totalPackages ??
+      allResults.reduce((sum, r) => sum + r.totalPackages, 0);
 
     md += `---\n\n`;
 
@@ -141,15 +188,48 @@ export const report = {
         `## CLEAN\n\n**${totalPackages}** packages scanned. No compromised packages found.\n`;
     }
 
+    if (summary !== null) {
+      md +=
+        `\n**${summary.filesScanned}** of **${summary.filesFound}** lockfile(s) scanned`;
+      md += failedFiles.length > 0
+        ? `; **${failedFiles.length}** could not be scanned`
+        : "";
+      md += walkErrors.length > 0
+        ? `; **${walkErrors.length}** path(s) could not be searched`
+        : "";
+      md += ".";
+      if (failedFiles.length > 0 || walkErrors.length > 0) {
+        md += " See **Not scanned** above.";
+      }
+      md += "\n";
+    }
+
     return {
       markdown: md,
-      json: allResults.map((r) => ({
-        lockfilePath: r.lockfilePath,
-        totalPackages: r.totalPackages,
-        compromisedCount: r.compromisedCount,
-        cleanCount: r.cleanCount,
-        status: r.compromisedCount > 0 ? "VULNERABLE" : "CLEAN",
-      })),
+      json: [
+        ...allResults.map((r) => ({
+          lockfilePath: r.lockfilePath,
+          totalPackages: r.totalPackages,
+          compromisedCount: r.compromisedCount,
+          cleanCount: r.cleanCount,
+          status: r.compromisedCount > 0 ? "VULNERABLE" : "CLEAN",
+        })),
+        ...failedFiles.map((f) => ({
+          lockfilePath: f.path,
+          totalPackages: f.totalPackages,
+          compromisedCount: f.compromisedCount,
+          cleanCount: null,
+          // Scanned but not saved: a compromised file must still read as
+          // VULNERABLE to anything filtering on status.
+          status: (f.compromisedCount ?? 0) > 0 ? "VULNERABLE" : "ERROR",
+          error: f.error,
+        })),
+        ...walkErrors.map((w) => ({
+          path: w.path,
+          status: "NOT_SEARCHED",
+          error: w.error,
+        })),
+      ],
     };
   },
 };

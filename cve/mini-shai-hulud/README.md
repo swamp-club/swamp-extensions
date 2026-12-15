@@ -39,6 +39,7 @@ Supports two lockfile formats:
 | Method | Description |
 |---|---|
 | `scan` | Scan a lockfile and report each package as `clean` or `COMPROMISED` |
+| `scanTree` | Find and scan every lockfile under a list of directories in one run |
 
 ## Usage
 
@@ -63,7 +64,8 @@ Full paths work -- the lockfile does not need to be local to the swamp repo.
 
 ### Scan with a named instance
 
-If you want to keep results around or scan multiple lockfiles:
+If you want to keep results around or scan a few lockfiles by hand (for many
+lockfiles, use [`scanTree`](#scan-many-projects-at-once)):
 
 ```bash
 swamp model create @swamp/cve/mini-shai-hulud npm-check \
@@ -75,6 +77,65 @@ swamp model method run npm-check scan
 swamp model method run npm-check scan \
   --input lockfilePath=/other/project/deno.lock
 ```
+
+### Scan many projects at once
+
+`scanTree` searches a list of directories for lockfiles and scans every one it
+finds, in a single run against one model instance, so a machine whose set of
+projects changes needs no behavior per lockfile and no loop of `scan` runs
+contending on the model lock:
+
+```bash
+swamp model @swamp/cve/mini-shai-hulud method run scanTree all-projects \
+  --input roots='["/home/me/code","/srv/apps"]'
+```
+
+| Input | Default | Meaning |
+|---|---|---|
+| `roots` | (required) | Absolute directories to search; relative paths are rejected |
+| `fileNames` | `["package-lock.json","deno.lock"]` | Lockfile names to look for |
+| `maxDepth` | no limit | Directory levels to search below each root (`0` = the root only) |
+
+- `node_modules` and `.git` directories are never searched.
+- Symlinks below a root, to files or directories, are skipped without being
+  recorded. A root that is itself a symlink is followed.
+- Roots are cleaned up before searching (`.`, `..`, repeated and trailing
+  slashes), and a directory under two overlapping roots is read once, so each
+  lockfile is scanned once. Symlinks are not
+  resolved: two roots that reach the same directory through a symlink scan it
+  twice.
+- With no `maxDepth`, the whole tree under each root is searched: point
+  `roots` at your project directories, not at `/` or your home directory.
+- A lockfile that cannot be read or parsed, a lockfile whose record cannot be
+  saved, a root that is missing or not a directory, and a directory that
+  cannot be read are recorded as errors; the run still scans everything else,
+  writes the summary, and succeeds. A lockfile that was scanned but not saved
+  still counts toward `totalCompromised`.
+
+Each scanned lockfile gets a `scanResult` record, named as `scan` names it. Two
+paths that would get the same name in one run (`/srv/app.v2` and `/srv/app-v2`)
+are told apart by a short hash of the path: the path that sorts first keeps the
+plain name, so a new colliding path that sorts earlier takes it over. Use each
+file's `dataName` in the summary rather than working the name out yourself.
+
+The run also writes one `scanSummary` record named `tree-summary`:
+
+| Field | Meaning |
+|---|---|
+| `filesFound`, `filesScanned`, `filesFailed` | Lockfiles found; scanned and saved; not scanned or not saved |
+| `totalPackages`, `totalCompromised` | Packages checked and found compromised, across every file that could be read |
+| `errorCount` | Lockfiles not scanned plus directories not searched |
+| `files[]` | Per lockfile: `path`, `format`, `status` (`scanned` or `error`), `dataName`, `totalPackages`, `compromisedCount`, `error` |
+| `walkErrors[]` | Roots and directories that could not be searched: `path`, `error` |
+
+A workflow can alert on one field, for example with the CEL expression
+`data.latest("all-projects", "tree-summary").attributes.totalCompromised > 0`,
+and on `errorCount > 0` to catch lockfiles that were never checked.
+
+`tree-summary` is written last. If a run fails before writing it (invalid
+inputs, or the summary itself cannot be saved), `data.latest` still returns the
+previous run's summary, so a workflow that alerts on the summary should also
+fail when the `scanTree` step fails.
 
 ### View results
 
@@ -114,6 +175,34 @@ A clean scan shows:
 
 **935** packages scanned. No compromised packages found.
 ```
+
+A `scanTree` run adds a **Not scanned** section when any lockfile or directory
+could not be scanned, and a count line under the verdict, so a clean verdict
+never hides lockfiles that were not checked:
+
+```
+## Not scanned
+
+| Path | Error |
+| ---- | ----- |
+| /srv/apps/legacy/package-lock.json | Unexpected token } in JSON at position 812 |
+| /srv/apps/private | Permission denied (os error 13) |
+
+---
+
+## CLEAN
+
+**2104** packages scanned. No compromised packages found.
+
+**11** of **12** lockfile(s) scanned; **1** could not be scanned; **1** path(s) could not be searched. See **Not scanned** above.
+```
+
+The report's JSON output is one entry per lockfile with `status` `CLEAN` or
+`VULNERABLE`; a `scanTree` run adds an entry with an `error` for each lockfile
+that could not be scanned or saved (`ERROR`, or `VULNERABLE` when it was scanned
+and has compromised packages but its record could not be saved) and
+`NOT_SEARCHED` entries (`path`, `error`) for roots and directories that could
+not be searched.
 
 ## Scope
 
