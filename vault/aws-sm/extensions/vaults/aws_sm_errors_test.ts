@@ -383,7 +383,7 @@ Deno.test("wrapAwsSmError: falls back to AWS_PROFILE when no profile is configur
 // calls it credentials-unavailable, which is accurate but generic; a vault
 // pinned to a profile can say which source failed.
 // The message text is the SDK's own, verified against
-// @aws-sdk/credential-providers@3.1177.0.
+// @aws-sdk/credential-providers@3.1190.0.
 Deno.test("wrapAwsSmError: unresolvable profile reports profile-not-found", () => {
   const original = new Error(
     "Could not resolve credentials using profile: [missing-profile] in configuration/credentials file(s).",

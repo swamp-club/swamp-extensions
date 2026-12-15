@@ -38,8 +38,8 @@ import {
   PutObjectCommand,
   type PutObjectCommandOutput,
   S3Client as AwsS3Client,
-} from "npm:@aws-sdk/client-s3@3.1177.0";
-import { defaultProvider } from "npm:@aws-sdk/credential-provider-node@3.972.99";
+} from "npm:@aws-sdk/client-s3@3.1190.0";
+import { defaultProvider } from "npm:@aws-sdk/credential-provider-node@3.973.0";
 import { Readable } from "node:stream";
 import { SpanStatusCode } from "npm:@opentelemetry/api@1.9.0";
 import { Attr, getTracer } from "./tracing.ts";
@@ -156,7 +156,7 @@ export function sharedCredentialProvider(opts: {
     });
     provider = Object.assign(
       (options?: Parameters<CredentialProvider>[0]) => chain(options),
-      { memoized: true },
+      { memoized: true as const },
     );
     sharedCredentialProviders.set(key, provider);
   }

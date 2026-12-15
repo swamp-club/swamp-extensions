@@ -43,9 +43,9 @@ async function importCredentialLib(): Promise<CredentialLib> {
 const lib = await importCredentialLib();
 
 // Error messages copied verbatim from the SDK versions locked by the
-// extensions (@aws-sdk/credential-provider-sso 3.973.30,
-// @aws-sdk/token-providers 3.1177.0, @aws-sdk/credential-provider-node
-// 3.972.99). A rewording in a later SDK fails here instead of silently
+// extensions (@aws-sdk/credential-provider-sso 3.974.0,
+// @aws-sdk/token-providers 3.1190.0, @aws-sdk/credential-provider-node
+// 3.973.0). A rewording in a later SDK fails here instead of silently
 // changing which hint users see.
 const SSO_REFRESH =
   "To refresh this SSO session run aws sso login with the corresponding profile.";
@@ -55,6 +55,8 @@ const TOKEN_REFRESH =
 const SSO_SESSION_MESSAGES = [
   `The SSO session associated with this profile has expired. ${SSO_REFRESH}`,
   `The SSO session associated with this profile is invalid. ${SSO_REFRESH}`,
+  `The SSO token has expired and could not be refreshed. ${SSO_REFRESH}`,
+  `The SSO token has expired and could not be refreshed. Token is expired. ${TOKEN_REFRESH}`,
   `The SSO session token associated with profile=dev was not found or is invalid. ${TOKEN_REFRESH}`,
   `Token is expired. ${TOKEN_REFRESH}`,
 ];

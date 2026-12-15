@@ -192,7 +192,9 @@ const GlobalArgsSchema = z.object({
     AcceleratorMemorySize: z.number().int().describe(
       "The minimum amount of memory (in GB) of each accelerator device exposed to the execution environment. Lambda might allocate more, depending on the accelerator instance types available. Valid values: 3, 6, 12, 16, 24, 48.",
     ),
-  }).optional(),
+  }).describe(
+    "The accelerator resource settings for a Lambda execution environment, including the amount of accelerator memory to allocate. To use an accelerator, the function must also have a capacity provider configuration ( CapacityProviderConfig) for Lambda Managed Instances.",
+  ).optional(),
   Runtime: z.string().describe(
     "The identifier of the function's [runtime](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html). Runtime is required if the deployment package is a.zip file archive. Specifying a runtime results in an error if you're deploying a function using a container image. The following list includes deprecated runtimes. Lambda blocks creating new functions and updating existing functions shortly after each runtime is deprecated. For more information, see [Runtime use after deprecation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtime-deprecation-levels). For a list of all currently supported runtimes, see [Supported runtimes](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtimes-supported).",
   ).optional(),
@@ -251,7 +253,7 @@ const GlobalArgsSchema = z.object({
     "A dead-letter queue configuration that specifies the queue or topic where Lambda sends asynchronous events when they fail processing. For more information, see [Dead-letter queues](https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html#invocation-dlq).",
   ).optional(),
   Timeout: z.number().int().min(1).describe(
-    "The amount of time (in seconds) that Lambda allows a function to run before stopping it. The default is 3 seconds, and the maximum allowed value is 900 seconds. For functions using Lambda Managed Instances, asynchronous invocations and event source mapping invocations (except Amazon MQ and Amazon DocumentDB) support a maximum allowed value of 5,400 seconds (90 minutes). For more information, see [Lambda execution environment](https://docs.aws.amazon.com/lambda/latest/dg/runtimes-context.html).",
+    "The amount of time (in seconds) that Lambda allows a function to run before stopping it. The default is 3 seconds, and the maximum allowed value is 1,800 seconds. For functions using Lambda Managed Instances, asynchronous invocations and event source mapping invocations (except Amazon MQ and Amazon DocumentDB) support a maximum allowed value of 5,400 seconds (90 minutes). For more information, see [Lambda execution environment](https://docs.aws.amazon.com/lambda/latest/dg/runtimes-context.html).",
   ).optional(),
   CapacityProviderConfig: z.object({
     LambdaManagedInstancesCapacityProviderConfig:
@@ -336,21 +338,19 @@ const GlobalArgsSchema = z.object({
   RuntimeConfig: z.object({
     RuntimeAlias: z.string().max(128).regex(
       new RegExp("^[A-Za-z0-9_]([A-Za-z0-9_.-]{0,126}[A-Za-z0-9_])?$"),
-    ).describe(
-      "The name of the runtime alias that controls the function's runtime update cadence (for example, stable or latest).",
     ),
     RuntimeArn: z.string().max(2048).regex(
       new RegExp("^arn:[a-z-]+:lambda:[a-z0-9-]+:\\d{12}:runtime/.+$"),
-    ).describe(
-      "The Amazon Resource Name (ARN) of the runtime that the function uses.",
     ),
-  }).optional(),
+  }).describe(
+    "The customer-managed runtime configuration for your function. Specifies the customer-managed runtime and the runtime alias that your function uses.",
+  ).optional(),
   EphemeralStorage: z.object({
     Size: z.number().int().min(512).max(32768).describe(
       "The size of the function's /tmp directory.",
     ),
   }).describe(
-    "The size of the function's /tmp directory in MB. The default value is 512, but it can be any whole number between 512 and 10,240 MB.",
+    "The size of the function's /tmp directory in MB. The default value is 512, but it can be any whole number between 512 and 10,240 MB. For functions that use AcceleratorConfig, the maximum is 32,768 MB.",
   ).optional(),
   Architectures: z.array(z.enum(["x86_64", "arm64"])).describe(
     "The instruction set architecture that the function supports. Enter a string array with one of the valid values (arm64 or x86_64). The default value is x86_64.",
@@ -531,7 +531,9 @@ const InputsSchema = z.object({
     AcceleratorMemorySize: z.number().int().describe(
       "The minimum amount of memory (in GB) of each accelerator device exposed to the execution environment. Lambda might allocate more, depending on the accelerator instance types available. Valid values: 3, 6, 12, 16, 24, 48.",
     ).optional(),
-  }).optional(),
+  }).describe(
+    "The accelerator resource settings for a Lambda execution environment, including the amount of accelerator memory to allocate. To use an accelerator, the function must also have a capacity provider configuration ( CapacityProviderConfig) for Lambda Managed Instances.",
+  ).optional(),
   Runtime: z.string().describe(
     "The identifier of the function's [runtime](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html). Runtime is required if the deployment package is a.zip file archive. Specifying a runtime results in an error if you're deploying a function using a container image. The following list includes deprecated runtimes. Lambda blocks creating new functions and updating existing functions shortly after each runtime is deprecated. For more information, see [Runtime use after deprecation](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtime-deprecation-levels). For a list of all currently supported runtimes, see [Supported runtimes](https://docs.aws.amazon.com/lambda/latest/dg/lambda-runtimes.html#runtimes-supported).",
   ).optional(),
@@ -590,7 +592,7 @@ const InputsSchema = z.object({
     "A dead-letter queue configuration that specifies the queue or topic where Lambda sends asynchronous events when they fail processing. For more information, see [Dead-letter queues](https://docs.aws.amazon.com/lambda/latest/dg/invocation-async.html#invocation-dlq).",
   ).optional(),
   Timeout: z.number().int().min(1).describe(
-    "The amount of time (in seconds) that Lambda allows a function to run before stopping it. The default is 3 seconds, and the maximum allowed value is 900 seconds. For functions using Lambda Managed Instances, asynchronous invocations and event source mapping invocations (except Amazon MQ and Amazon DocumentDB) support a maximum allowed value of 5,400 seconds (90 minutes). For more information, see [Lambda execution environment](https://docs.aws.amazon.com/lambda/latest/dg/runtimes-context.html).",
+    "The amount of time (in seconds) that Lambda allows a function to run before stopping it. The default is 3 seconds, and the maximum allowed value is 1,800 seconds. For functions using Lambda Managed Instances, asynchronous invocations and event source mapping invocations (except Amazon MQ and Amazon DocumentDB) support a maximum allowed value of 5,400 seconds (90 minutes). For more information, see [Lambda execution environment](https://docs.aws.amazon.com/lambda/latest/dg/runtimes-context.html).",
   ).optional(),
   CapacityProviderConfig: z.object({
     LambdaManagedInstancesCapacityProviderConfig:
@@ -675,21 +677,19 @@ const InputsSchema = z.object({
   RuntimeConfig: z.object({
     RuntimeAlias: z.string().max(128).regex(
       new RegExp("^[A-Za-z0-9_]([A-Za-z0-9_.-]{0,126}[A-Za-z0-9_])?$"),
-    ).describe(
-      "The name of the runtime alias that controls the function's runtime update cadence (for example, stable or latest).",
     ).optional(),
     RuntimeArn: z.string().max(2048).regex(
       new RegExp("^arn:[a-z-]+:lambda:[a-z0-9-]+:\\d{12}:runtime/.+$"),
-    ).describe(
-      "The Amazon Resource Name (ARN) of the runtime that the function uses.",
     ).optional(),
-  }).optional(),
+  }).describe(
+    "The customer-managed runtime configuration for your function. Specifies the customer-managed runtime and the runtime alias that your function uses.",
+  ).optional(),
   EphemeralStorage: z.object({
     Size: z.number().int().min(512).max(32768).describe(
       "The size of the function's /tmp directory.",
     ).optional(),
   }).describe(
-    "The size of the function's /tmp directory in MB. The default value is 512, but it can be any whole number between 512 and 10,240 MB.",
+    "The size of the function's /tmp directory in MB. The default value is 512, but it can be any whole number between 512 and 10,240 MB. For functions that use AcceleratorConfig, the maximum is 32,768 MB.",
   ).optional(),
   Architectures: z.array(z.enum(["x86_64", "arm64"])).describe(
     "The instruction set architecture that the function supports. Enter a string array with one of the valid values (arm64 or x86_64). The default value is x86_64.",
@@ -715,7 +715,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Lambda Function. Registered at `@swamp/aws/lambda/function`. */
 export const model = {
   type: "@swamp/aws/lambda/function",
-  version: "2026.11.15.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -845,6 +845,11 @@ export const model = {
     {
       toVersion: "2026.11.15.1",
       description: "Added: AcceleratorConfig, RuntimeConfig",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

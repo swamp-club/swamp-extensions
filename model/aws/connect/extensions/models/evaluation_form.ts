@@ -98,11 +98,14 @@ const NumericQuestionPropertyValueAutomationSchema = z.object({
     "AI_TOOL_SELECTION_ACCURACY",
     "AI_TOOL_PARAMETER_ACCURACY",
     "AI_TOOL_UTILIZATION_ACCURACY",
+    "AI_AGENT_CONVERSATION_TURNS",
+    "AI_AGENT_CONTEXT_FIDELITY_SCORE",
+    "LEX_BOT_INTENTS_SUCCESS_RATE",
   ]).describe("The property label of the automation."),
 });
 
 const EvaluationFormQuestionAutomationAnswerSourceSchema = z.object({
-  SourceType: z.enum(["CONTACT_LENS_DATA", "GEN_AI"]).describe(
+  SourceType: z.enum(["CONTACT_LENS_DATA", "GEN_AI", "CONDITION"]).describe(
     "The automation answer source type.",
   ),
 });
@@ -362,6 +365,8 @@ const EvaluationFormItemEnablementSourceSchema = z.object({
     "AI_SESSION_COMPLETENESS_SCORE",
     "AI_SESSION_FAITHFULNESS_SCORE",
     "AI_AGENT_MAX_PROMPT_LATENCY",
+    "AI_AGENT_INVOCATION_SUCCESS",
+    "AI_AGENT_GOAL_SUCCESS",
     "AI_TOOL_MAX_LATENCY",
     "AI_TOOL_SELECTION_ACCURACY",
     "AI_TOOL_PARAMETER_ACCURACY",
@@ -810,6 +815,8 @@ const GlobalArgsSchema = z.object({
     ContactInteractionType: z.enum(["AGENT", "AUTOMATED", "CUSTOMER"]).describe(
       "The contact interaction type for this evaluation form.",
     ),
+    AutomatedParticipantRole: z.enum(["LEX_BOT", "AI_AGENT", "SYSTEM"])
+      .optional(),
   }).describe(
     "Configuration that specifies the target for this evaluation form.",
   ).optional(),
@@ -961,6 +968,7 @@ const StateSchema = z.object({
   Status: z.string().optional(),
   TargetConfiguration: z.object({
     ContactInteractionType: z.string(),
+    AutomatedParticipantRole: z.string(),
   }).partial().optional(),
   LanguageConfiguration: z.object({
     FormLanguage: z.string(),
@@ -1016,6 +1024,8 @@ const InputsSchema = z.object({
     ContactInteractionType: z.enum(["AGENT", "AUTOMATED", "CUSTOMER"]).describe(
       "The contact interaction type for this evaluation form.",
     ).optional(),
+    AutomatedParticipantRole: z.enum(["LEX_BOT", "AI_AGENT", "SYSTEM"])
+      .optional(),
   }).describe(
     "Configuration that specifies the target for this evaluation form.",
   ).optional(),
@@ -1169,7 +1179,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect EvaluationForm. Registered at `@swamp/aws/connect/evaluation-form`. */
 export const model = {
   type: "@swamp/aws/connect/evaluation-form",
-  version: "2026.12.05.1",
+  version: "2026.12.15.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1283,6 +1293,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.15.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
