@@ -247,6 +247,53 @@ const InvokeLambdaActionSchema = z.object({
   RetryTimeMinutes: z.number().int().min(0).max(2160).optional(),
 });
 
+const LambdaReplyEngineSchema = z.object({
+  FunctionArn: z.string().min(20).max(2048).regex(
+    new RegExp("^[a-zA-Z0-9:_/+=,@.#-]+$"),
+  ),
+});
+
+const AgentCoreRuntimeReplyEngineSchema = z.object({
+  AgentRuntimeArn: z.string().min(20).max(2048).regex(
+    new RegExp(
+      "^arn:aws[a-zA-Z-]*:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:runtime/[a-zA-Z0-9_-]+$",
+    ),
+  ),
+  RuntimeQualifier: z.string().min(1).max(100).regex(
+    new RegExp("^[a-zA-Z0-9_-]+$"),
+  ).optional(),
+});
+
+const AgentCoreHarnessReplyEngineSchema = z.object({
+  AgentHarnessArn: z.string().min(20).max(2048).regex(
+    new RegExp(
+      "^arn:aws[a-zA-Z-]*:bedrock-agentcore:[a-z0-9-]+:[0-9]{12}:harness/[a-zA-Z][a-zA-Z0-9_]{0,39}-[a-zA-Z0-9]{10}$",
+    ),
+  ),
+  HarnessQualifier: z.string().min(1).max(48).regex(
+    new RegExp("^[a-zA-Z][a-zA-Z0-9_]{0,47}$"),
+  ).optional(),
+});
+
+const ReplyActionSchema = z.object({
+  ActionFailurePolicy: z.enum(["CONTINUE", "DROP"]).optional(),
+  RoleArn: z.string().min(20).max(2048).regex(
+    new RegExp("^[a-zA-Z0-9:_/+=,@.#-]+$"),
+  ),
+  Engine: z.object({
+    Lambda: LambdaReplyEngineSchema.optional(),
+    AgentCoreRuntime: AgentCoreRuntimeReplyEngineSchema.optional(),
+    AgentCoreHarness: AgentCoreHarnessReplyEngineSchema.optional(),
+  }),
+  FromEmailAddress: z.string().min(1).max(998).regex(
+    new RegExp("^[^\\r\\n]*$"),
+  ),
+  RetryTimeMinutes: z.number().int().min(0).max(2160).optional(),
+  ConfigurationSetName: z.string().min(1).max(64).regex(
+    new RegExp("^[a-zA-Z0-9_-]+$"),
+  ).optional(),
+});
+
 const RuleSchema = z.object({
   Name: z.string().min(1).max(32).regex(new RegExp("^[a-zA-Z0-9_.-]+$"))
     .optional(),
@@ -279,6 +326,7 @@ const RuleSchema = z.object({
     PublishToSns: SnsActionSchema.optional(),
     Bounce: BounceActionSchema.optional(),
     InvokeLambda: InvokeLambdaActionSchema.optional(),
+    Reply: ReplyActionSchema.optional(),
   })),
 });
 
@@ -419,6 +467,33 @@ const InvokeLambdaActionStateSchema = z.object({
   RetryTimeMinutes: z.number(),
 }).partial();
 
+const LambdaReplyEngineStateSchema = z.object({
+  FunctionArn: z.string(),
+}).partial();
+
+const AgentCoreRuntimeReplyEngineStateSchema = z.object({
+  AgentRuntimeArn: z.string(),
+  RuntimeQualifier: z.string(),
+}).partial();
+
+const AgentCoreHarnessReplyEngineStateSchema = z.object({
+  AgentHarnessArn: z.string(),
+  HarnessQualifier: z.string(),
+}).partial();
+
+const ReplyActionStateSchema = z.object({
+  ActionFailurePolicy: z.string(),
+  RoleArn: z.string(),
+  Engine: z.object({
+    Lambda: LambdaReplyEngineStateSchema,
+    AgentCoreRuntime: AgentCoreRuntimeReplyEngineStateSchema,
+    AgentCoreHarness: AgentCoreHarnessReplyEngineStateSchema,
+  }).partial(),
+  FromEmailAddress: z.string(),
+  RetryTimeMinutes: z.number(),
+  ConfigurationSetName: z.string(),
+}).partial();
+
 const RuleStateSchema = z.object({
   Name: z.string(),
   Conditions: z.array(
@@ -455,6 +530,7 @@ const RuleStateSchema = z.object({
       PublishToSns: SnsActionStateSchema,
       Bounce: BounceActionStateSchema,
       InvokeLambda: InvokeLambdaActionStateSchema,
+      Reply: ReplyActionStateSchema,
     }).partial(),
   ),
 }).partial();
@@ -527,7 +603,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SES MailManagerRuleSet. Registered at `@swamp/aws/ses/mail-manager-rule-set`. */
 export const model = {
   type: "@swamp/aws/ses/mail-manager-rule-set",
-  version: "2026.12.08.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -626,6 +702,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

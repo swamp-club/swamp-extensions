@@ -208,7 +208,7 @@ function _buildGcpCredentials(
 export const model = {
   type:
     "@swamp/gcp/networkmanagement/networkmonitoringproviders-monitoringpoints",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -252,6 +252,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -548,7 +553,9 @@ export const model = {
     download_recreate_install_script: {
       description: "download recreate install script",
       arguments: z.object({
+        cloudDeploymentType: z.any().optional(),
         hostname: z.any().optional(),
+        privateConnectivityEnabled: z.any().optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
         const g = context.globalArgs;
@@ -563,8 +570,16 @@ export const model = {
             String(g["name"]),
           );
         }
+        if (args["cloudDeploymentType"] !== undefined) {
+          params["cloudDeploymentType"] = String(args["cloudDeploymentType"]);
+        }
         if (args["hostname"] !== undefined) {
           params["hostname"] = String(args["hostname"]);
+        }
+        if (args["privateConnectivityEnabled"] !== undefined) {
+          params["privateConnectivityEnabled"] = String(
+            args["privateConnectivityEnabled"],
+          );
         }
         const result = await createResource(
           baseUrl,
@@ -575,8 +590,10 @@ export const model = {
             "httpMethod": "GET",
             "parameterOrder": ["name"],
             "parameters": {
+              "cloudDeploymentType": { "location": "query" },
               "hostname": { "location": "query" },
               "name": { "location": "path", "required": true },
+              "privateConnectivityEnabled": { "location": "query" },
             },
           },
           params,

@@ -142,9 +142,6 @@ const LIST_CONFIG = {
 } as const;
 
 const GlobalArgsSchema = z.object({
-  name: z.string().describe(
-    "Instance name for this resource (used as the unique identifier in the factory pattern)",
-  ),
   accessToken: z.string().meta({ sensitive: true }).describe(
     "GCP OAuth2 access token; overrides GCP_ACCESS_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -165,6 +162,9 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Resource labels to represent user provided metadata.",
+  ).optional(),
+  name: z.string().describe(
+    "Identifier. The unique name of the Backup in the form of `projects/{project_id}/locations/global/domains/{domain_name}/backups/{name}`",
   ).optional(),
   backupId: z.string().describe(
     "Required. Backup Id, unique name to identify the backups with the following restrictions: * Must be lowercase letters, numbers, and hyphens * Must start with a letter. * Must contain between 1-63 characters. * Must end with a number or a letter. * Must be unique within the domain.",
@@ -190,7 +190,6 @@ const StateSchema = z.object({
 type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
-  name: z.string().optional(),
   accessToken: z.string().meta({ sensitive: true }).optional(),
   credentialsJson: z.string().meta({ sensitive: true }).optional(),
   project: z.string().optional(),
@@ -199,6 +198,9 @@ const InputsSchema = z.object({
   apiEndpoint: z.string().optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. Resource labels to represent user provided metadata.",
+  ).optional(),
+  name: z.string().describe(
+    "Identifier. The unique name of the Backup in the form of `projects/{project_id}/locations/global/domains/{domain_name}/backups/{name}`",
   ).optional(),
   backupId: z.string().describe(
     "Required. Backup Id, unique name to identify the backups with the following restrictions: * Must be lowercase letters, numbers, and hyphens * Must start with a letter. * Must contain between 1-63 characters. * Must end with a number or a letter. * Must be unique within the domain.",
@@ -237,7 +239,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Managed Service for Microsoft Active Directory Global.Domains.Backups. Registered at `@swamp/gcp/managedidentities/global-domains-backups`. */
 export const model = {
   type: "@swamp/gcp/managedidentities/global-domains-backups",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -394,6 +396,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.16.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -423,6 +430,7 @@ export const model = {
         if (g["parent"] !== undefined) params["parent"] = String(g["parent"]);
         const body: Record<string, unknown> = {};
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
+        if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["backupId"] !== undefined) {
           params["backupId"] = String(g["backupId"]);
         }
@@ -445,13 +453,18 @@ export const model = {
               "failedValues": ["FAILED"],
             }
             : undefined,
-          undefined,
+          {
+            listConfig: LIST_CONFIG,
+            listParams: {
+              "parent": String(body["parent"] ?? g["parent"] ?? ""),
+            },
+            matchField: "name",
+            matchValue: String(g["name"] ?? ""),
+          },
           credentials,
         ) as StateData;
-        const instanceName = (g.name?.toString() ?? "current").replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
         const handle = await context.writeResource(
           "state",
           instanceName,
@@ -482,10 +495,11 @@ export const model = {
           params,
           credentials,
         ) as StateData;
-        const instanceName = (g.name?.toString() ?? args.identifier).replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const instanceName =
+          ((g.name ?? result.name)?.toString() ?? args.identifier).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
         const handle = await context.writeResource(
           "state",
           instanceName,

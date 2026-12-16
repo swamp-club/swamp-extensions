@@ -471,10 +471,13 @@ const GlobalArgsSchema = z.object({
       "The ID of the file that this shortcut points to. Can only be set on `files.create` requests.",
     ).optional(),
     targetMimeType: z.string().describe(
-      "Output only. The MIME type of the file that this shortcut points to. The value of this field is a snapshot of the target's MIME type, captured when the shortcut is created.",
+      "Output only. The MIME type of the file that this shortcut points to. The value of this field is a snapshot of the target's MIME type, captured when the shortcut is created. For external shortcuts, the MIME type of the linked resource, such as `text/x-url`. You can't search for external shortcuts by `targetMimeType`.",
     ).optional(),
     targetResourceKey: z.string().describe(
       "Output only. The `resourceKey` for the target file.",
+    ).optional(),
+    targetUrl: z.string().describe(
+      "Output only. The URL that this shortcut points to. Only populated for shortcuts with the MIME type `application/vnd.google-apps.external-shortcut`. Never set together with `targetId`.",
     ).optional(),
   }).describe("Information about a shortcut file.").optional(),
   starred: z.boolean().describe("Whether the user has starred the file.")
@@ -1490,6 +1493,7 @@ const StateSchema = z.object({
     targetId: z.string(),
     targetMimeType: z.string(),
     targetResourceKey: z.string(),
+    targetUrl: z.string(),
   }).partial().optional(),
   size: z.string().optional(),
   spaces: z.array(z.string()).optional(),
@@ -1735,10 +1739,13 @@ const InputsSchema = z.object({
       "The ID of the file that this shortcut points to. Can only be set on `files.create` requests.",
     ).optional(),
     targetMimeType: z.string().describe(
-      "Output only. The MIME type of the file that this shortcut points to. The value of this field is a snapshot of the target's MIME type, captured when the shortcut is created.",
+      "Output only. The MIME type of the file that this shortcut points to. The value of this field is a snapshot of the target's MIME type, captured when the shortcut is created. For external shortcuts, the MIME type of the linked resource, such as `text/x-url`. You can't search for external shortcuts by `targetMimeType`.",
     ).optional(),
     targetResourceKey: z.string().describe(
       "Output only. The `resourceKey` for the target file.",
+    ).optional(),
+    targetUrl: z.string().describe(
+      "Output only. The URL that this shortcut points to. Only populated for shortcuts with the MIME type `application/vnd.google-apps.external-shortcut`. Never set together with `targetId`.",
     ).optional(),
   }).describe("Information about a shortcut file.").optional(),
   starred: z.boolean().describe("Whether the user has starred the file.")
@@ -1810,7 +1817,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Drive Files. Registered at `@swamp/gcp/drive/files`. */
 export const model = {
   type: "@swamp/gcp/drive/files",
-  version: "2026.11.13.2",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2012,6 +2019,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

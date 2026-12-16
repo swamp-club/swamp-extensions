@@ -266,6 +266,9 @@ const GlobalArgsSchema = z.object({
       enableEntityExtraction: z.boolean().optional(),
       enableSentimentAnalysis: z.boolean().optional(),
       enableSentimentAnalysisV3: z.boolean().optional(),
+      sentimentAnalysisConfig: z.object({
+        version: z.enum(["VERSION_UNSPECIFIED", "V3", "V4"]).optional(),
+      }).optional(),
     }).optional(),
     notificationConfig: z.object({
       messageFormat: z.enum(["MESSAGE_FORMAT_UNSPECIFIED", "PROTO", "JSON"])
@@ -496,6 +499,9 @@ const StateSchema = z.object({
       enableEntityExtraction: z.boolean(),
       enableSentimentAnalysis: z.boolean(),
       enableSentimentAnalysisV3: z.boolean(),
+      sentimentAnalysisConfig: z.object({
+        version: z.string(),
+      }).partial(),
     }).partial(),
     notificationConfig: z.object({
       messageFormat: z.string(),
@@ -705,6 +711,9 @@ const InputsSchema = z.object({
       enableEntityExtraction: z.boolean().optional(),
       enableSentimentAnalysis: z.boolean().optional(),
       enableSentimentAnalysisV3: z.boolean().optional(),
+      sentimentAnalysisConfig: z.object({
+        version: z.enum(["VERSION_UNSPECIFIED", "V3", "V4"]).optional(),
+      }).optional(),
     }).optional(),
     notificationConfig: z.object({
       messageFormat: z.enum(["MESSAGE_FORMAT_UNSPECIFIED", "PROTO", "JSON"])
@@ -853,7 +862,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dialogflow ConversationProfiles. Registered at `@swamp/gcp/dialogflow/conversationprofiles`. */
 export const model = {
   type: "@swamp/gcp/dialogflow/conversationprofiles",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -912,6 +921,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

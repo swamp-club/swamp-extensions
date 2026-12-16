@@ -54,7 +54,7 @@ const GlobalArgsSchema = z.object({
     "advanced_pg",
     "advanced_mysql",
   ]).describe(
-    'A slug representing the database engine used for the cluster. The possible values are: "pg" for PostgreSQL, "mysql" for MySQL, "redis" for Caching, "mongodb" for MongoDB, "kafka" for Kafka, "opensearch" for OpenSearch, "valkey" for Valkey, "advanced_pg" for PostgreSQL Advanced Edition, and "advanced_mysql" for MySQL Advanced Edition. Advanced Edition engines are currently in public preview.',
+    'A slug representing the database engine used for the cluster. The possible values are: "pg" for PostgreSQL, "mysql" for MySQL, "redis" for Caching, "mongodb" for MongoDB, "kafka" for Kafka, "opensearch" for OpenSearch, "valkey" for Valkey, "advanced_pg" for PostgreSQL Advanced Edition, and "advanced_mysql" for MySQL Advanced Edition.',
   ).optional(),
   version: z.string().describe(
     "A string representing the version of the database engine in use for the cluster.",
@@ -172,7 +172,7 @@ const GlobalArgsSchema = z.object({
     description: z.string().optional(),
   })).optional(),
   storage_size_mib: z.number().int().describe(
-    "Additional storage added to the cluster, in MiB. If null, no additional storage is added to the cluster, beyond what is provided as a base amount from the 'size' and any previously added additional storage.",
+    "Total storage allocated to the cluster, in MiB, including the base amount provided by the 'size'. The value must fall within the storage range for the cluster's plan.",
   ).optional(),
   storage_autoscale: z.object({
     enabled: z.boolean(),
@@ -464,7 +464,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean database cluster. Registered at `@swamp/digitalocean/database-cluster`. */
 export const model = {
   type: "@swamp/digitalocean/database-cluster",
-  version: "2026.12.15.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -566,6 +566,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -1096,7 +1101,7 @@ export const model = {
           "The number of nodes in the database cluster. Valid values are are 1-3. In addition to the primary node, up to two standby nodes may be added for highly available configurations.",
         ),
         storage_size_mib: z.number().int().describe(
-          "Additional storage added to the cluster, in MiB. If null, no additional storage is added to the cluster, beyond what is provided as a base amount from the 'size' and any previously added additional storage.",
+          "Total storage allocated to the cluster, in MiB, including the base amount provided by the 'size'. The value must fall within the storage range for the cluster's plan.",
         ).optional(),
       }),
       execute: async (

@@ -584,11 +584,6 @@ const GlobalArgsSchema = z.object({
         "E2_STANDARD_2",
       ]).describe("Compute Engine machine type on which to run the build.")
         .optional(),
-      metrics: z.object({
-        samplingInterval: z.string().describe(
-          "Optional. Configures the rate at which metrics are sampled during a build. Valid values are between 5s to 60s.",
-        ).optional(),
-      }).describe("Optional. Custom build metrics configuration.").optional(),
       pool: z.object({
         name: z.string().describe(
           "The `WorkerPool` resource to execute the build on. You must have `cloudbuild.workerpools.use` on the project hosting the WorkerPool. Format projects/{project}/locations/{location}/workerPools/{workerPoolId}",
@@ -1645,9 +1640,6 @@ const StateSchema = z.object({
       logStreamingOption: z.string(),
       logging: z.string(),
       machineType: z.string(),
-      metrics: z.object({
-        samplingInterval: z.string(),
-      }).partial(),
       pool: z.object({
         name: z.string(),
         resolvedWorkerRelease: z.string(),
@@ -2416,11 +2408,6 @@ const InputsSchema = z.object({
         "E2_STANDARD_2",
       ]).describe("Compute Engine machine type on which to run the build.")
         .optional(),
-      metrics: z.object({
-        samplingInterval: z.string().describe(
-          "Optional. Configures the rate at which metrics are sampled during a build. Valid values are between 5s to 60s.",
-        ).optional(),
-      }).describe("Optional. Custom build metrics configuration.").optional(),
       pool: z.object({
         name: z.string().describe(
           "The `WorkerPool` resource to execute the build on. You must have `cloudbuild.workerpools.use` on the project hosting the WorkerPool. Format projects/{project}/locations/{location}/workerPools/{workerPoolId}",
@@ -3329,7 +3316,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Build Triggers. Registered at `@swamp/gcp/cloudbuild/triggers`. */
 export const model = {
   type: "@swamp/gcp/cloudbuild/triggers",
-  version: "2026.12.15.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -3418,6 +3405,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.15.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -142,6 +142,9 @@ const GlobalArgsSchema = z.object({
   app_launcher_visible: z.boolean().describe(
     "Displays the application in the App Launcher.",
   ).optional(),
+  assertion_alg: z.enum(["RS256", "ML-DSA-44"]).describe(
+    "The algorithm Access uses to sign the JWT sent to the origin. Uses `RS256` when omitted. Setting a value requires post-quantum signing keys to be provisioned for the account.",
+  ).optional(),
   auto_redirect_to_identity: z.boolean().describe(
     "When set to `true`, users skip the identity provider selection step during login. You must specify only one identity provider in allowed_idps.",
   ).optional(),
@@ -1065,6 +1068,7 @@ const ResourceSchema = z.object({
     allow_authenticate_via_warp: z.boolean().optional(),
     allow_iframe: z.boolean().optional(),
     app_launcher_visible: z.boolean().optional(),
+    assertion_alg: z.string().optional(),
     auto_redirect_to_identity: z.boolean().optional(),
     cors_headers: z.object({
       allow_all_headers: z.boolean().optional(),
@@ -1870,6 +1874,7 @@ const InputsSchema = z.object({
   allow_authenticate_via_warp: z.boolean().optional(),
   allow_iframe: z.boolean().optional(),
   app_launcher_visible: z.boolean().optional(),
+  assertion_alg: z.enum(["RS256", "ML-DSA-44"]).optional(),
   auto_redirect_to_identity: z.boolean().optional(),
   cors_headers: z.object({
     allow_all_headers: z.boolean().optional(),
@@ -2664,7 +2669,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Apps. Registered at `@swamp/cloudflare/access/apps`. */
 export const model = {
   type: "@swamp/cloudflare/access/apps",
-  version: "2026.12.03.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -2787,6 +2792,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.16.1",
+      description: "Added: assertion_alg",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -2851,6 +2861,7 @@ export const model = {
         if (g.app_launcher_visible !== undefined) {
           body.app_launcher_visible = g.app_launcher_visible;
         }
+        if (g.assertion_alg !== undefined) body.assertion_alg = g.assertion_alg;
         if (g.auto_redirect_to_identity !== undefined) {
           body.auto_redirect_to_identity = g.auto_redirect_to_identity;
         }
@@ -3008,6 +3019,9 @@ export const model = {
             "app_launcher_visible",
             String(g.app_launcher_visible),
           ]);
+        }
+        if (g.assertion_alg !== undefined) {
+          filters.push(["assertion_alg", String(g.assertion_alg)]);
         }
         if (g.auto_redirect_to_identity !== undefined) {
           filters.push([
@@ -3265,6 +3279,7 @@ export const model = {
         if (g.app_launcher_visible !== undefined) {
           body.app_launcher_visible = g.app_launcher_visible;
         }
+        if (g.assertion_alg !== undefined) body.assertion_alg = g.assertion_alg;
         if (g.auto_redirect_to_identity !== undefined) {
           body.auto_redirect_to_identity = g.auto_redirect_to_identity;
         }

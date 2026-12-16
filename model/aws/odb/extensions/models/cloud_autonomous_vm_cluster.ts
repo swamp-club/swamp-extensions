@@ -44,7 +44,7 @@ const TagSchema = z.object({
   ),
   Value: z.string().min(0).max(256).describe(
     "The value for the tag. You can specify a value that's 1 to 256 characters in length. You can use any of the following characters: the set of Unicode letters, digits, whitespace, _,., /, =, +, and -.",
-  ).optional(),
+  ),
 });
 
 const IamRoleSchema = z.object({
@@ -356,7 +356,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ODB CloudAutonomousVmCluster. Registered at `@swamp/aws/odb/cloud-autonomous-vm-cluster`. */
 export const model = {
   type: "@swamp/aws/odb/cloud-autonomous-vm-cluster",
-  version: "2026.11.08.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -420,6 +420,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

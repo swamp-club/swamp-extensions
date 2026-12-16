@@ -54,6 +54,7 @@ const GlobalArgsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       conditional_access_enabled: z.boolean().optional(),
@@ -64,6 +65,7 @@ const GlobalArgsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       centrify_account: z.string().optional(),
@@ -107,6 +109,7 @@ const GlobalArgsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       authorization_server_id: z.string().optional(),
@@ -115,6 +118,7 @@ const GlobalArgsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       onelogin_account: z.string().optional(),
@@ -122,6 +126,7 @@ const GlobalArgsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       ping_env_id: z.string().optional(),
@@ -244,6 +249,7 @@ const ResourceSchema = z.object({
       z.looseObject({
         client_id: z.string().optional(),
         client_secret: z.string().meta({ sensitive: true }).optional(),
+        scopes: z.array(z.string()).optional(),
         claims: z.array(z.string()).optional(),
         email_claim_name: z.string().optional(),
         conditional_access_enabled: z.boolean().optional(),
@@ -254,6 +260,7 @@ const ResourceSchema = z.object({
       z.looseObject({
         client_id: z.string().optional(),
         client_secret: z.string().meta({ sensitive: true }).optional(),
+        scopes: z.array(z.string()).optional(),
         claims: z.array(z.string()).optional(),
         email_claim_name: z.string().optional(),
         centrify_account: z.string().optional(),
@@ -297,6 +304,7 @@ const ResourceSchema = z.object({
       z.looseObject({
         client_id: z.string().optional(),
         client_secret: z.string().meta({ sensitive: true }).optional(),
+        scopes: z.array(z.string()).optional(),
         claims: z.array(z.string()).optional(),
         email_claim_name: z.string().optional(),
         authorization_server_id: z.string().optional(),
@@ -305,6 +313,7 @@ const ResourceSchema = z.object({
       z.looseObject({
         client_id: z.string().optional(),
         client_secret: z.string().meta({ sensitive: true }).optional(),
+        scopes: z.array(z.string()).optional(),
         claims: z.array(z.string()).optional(),
         email_claim_name: z.string().optional(),
         onelogin_account: z.string().optional(),
@@ -312,6 +321,7 @@ const ResourceSchema = z.object({
       z.looseObject({
         client_id: z.string().optional(),
         client_secret: z.string().meta({ sensitive: true }).optional(),
+        scopes: z.array(z.string()).optional(),
         claims: z.array(z.string()).optional(),
         email_claim_name: z.string().optional(),
         ping_env_id: z.string().optional(),
@@ -382,6 +392,7 @@ const InputsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       conditional_access_enabled: z.boolean().optional(),
@@ -392,6 +403,7 @@ const InputsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       centrify_account: z.string().optional(),
@@ -435,6 +447,7 @@ const InputsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       authorization_server_id: z.string().optional(),
@@ -443,6 +456,7 @@ const InputsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       onelogin_account: z.string().optional(),
@@ -450,6 +464,7 @@ const InputsSchema = z.object({
     z.strictObject({
       client_id: z.string().optional(),
       client_secret: z.string().meta({ sensitive: true }).optional(),
+      scopes: z.array(z.string()).optional(),
       claims: z.array(z.string()).optional(),
       email_claim_name: z.string().optional(),
       ping_env_id: z.string().optional(),
@@ -534,7 +549,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Identity Providers. Registered at `@swamp/cloudflare/access/identity-providers`. */
 export const model = {
   type: "@swamp/cloudflare/access/identity-providers",
-  version: "2026.11.16.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -615,6 +630,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: config.client_secret, result.config.client_secret, result.scim_config.secret, scim_config.secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one. A PUT update still copies config whole from the live resource; set it in full, with its secrets from a vault, so a masked value is not sent back",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

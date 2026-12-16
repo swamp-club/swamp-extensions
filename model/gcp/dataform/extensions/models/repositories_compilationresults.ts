@@ -159,6 +159,9 @@ const GlobalArgsSchema = z.object({
     defaultSchema: z.string().describe(
       "Optional. The default schema (BigQuery dataset ID).",
     ).optional(),
+    lineageEnabled: z.boolean().describe(
+      "Output only. Whether OpenLineage events are emitted for actions in this workflow. Reflects the `lineage.enabled` setting from `workflow_settings.yaml`.",
+    ).optional(),
     pipelineConfig: z.object({
       path: z.string().describe(
         "Required. The relative path within the Git repository where the pipeline is defined. For example, for a Dataform pipeline, it is a path to the folder where `workflow_settings.yaml` or `dataform.json` is located.",
@@ -216,6 +219,7 @@ const StateSchema = z.object({
       }).partial(),
     }).partial(),
     defaultSchema: z.string(),
+    lineageEnabled: z.boolean(),
     pipelineConfig: z.object({
       path: z.string(),
       pipelineType: z.string(),
@@ -301,6 +305,9 @@ const InputsSchema = z.object({
     defaultSchema: z.string().describe(
       "Optional. The default schema (BigQuery dataset ID).",
     ).optional(),
+    lineageEnabled: z.boolean().describe(
+      "Output only. Whether OpenLineage events are emitted for actions in this workflow. Reflects the `lineage.enabled` setting from `workflow_settings.yaml`.",
+    ).optional(),
     pipelineConfig: z.object({
       path: z.string().describe(
         "Required. The relative path within the Git repository where the pipeline is defined. For example, for a Dataform pipeline, it is a path to the folder where `workflow_settings.yaml` or `dataform.json` is located.",
@@ -369,7 +376,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataform Repositories.CompilationResults. Registered at `@swamp/gcp/dataform/repositories-compilationresults`. */
 export const model = {
   type: "@swamp/gcp/dataform/repositories-compilationresults",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -560,6 +567,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

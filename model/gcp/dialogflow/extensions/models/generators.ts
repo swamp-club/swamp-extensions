@@ -173,6 +173,10 @@ const GlobalArgsSchema = z.object({
           summarySections: z.unknown().optional(),
         }).optional(),
         toolCallInfo: z.array(z.unknown()).optional(),
+        translationSuggestion: z.object({
+          originalMessage: z.unknown().optional(),
+          translatedMessage: z.unknown().optional(),
+        }).optional(),
       }).optional(),
       summarizationSectionList: z.object({
         summarizationSections: z.array(z.unknown()).optional(),
@@ -214,6 +218,17 @@ const GlobalArgsSchema = z.object({
     reactiveEnabled: z.boolean().optional(),
     toolset: z.string().optional(),
   })).optional(),
+  translationContext: z.object({
+    agentLanguageCode: z.string().optional(),
+    customerLanguageCode: z.string().optional(),
+    translationCustomization: z.object({
+      glossaryTerms: z.array(z.object({
+        agentLanguageGlossary: z.string().optional(),
+        customerLanguageGlossary: z.string().optional(),
+      })).optional(),
+    }).optional(),
+    version: z.string().optional(),
+  }).optional(),
   triggerEvent: z.enum([
     "TRIGGER_EVENT_UNSPECIFIED",
     "END_OF_UTTERANCE",
@@ -308,6 +323,10 @@ const StateSchema = z.object({
             summarySections: z.unknown(),
           }).partial(),
           toolCallInfo: z.array(z.unknown()),
+          translationSuggestion: z.object({
+            originalMessage: z.unknown(),
+            translatedMessage: z.unknown(),
+          }).partial(),
         }).partial(),
         summarizationSectionList: z.object({
           summarizationSections: z.array(z.unknown()),
@@ -341,6 +360,19 @@ const StateSchema = z.object({
       toolset: z.string(),
     }).partial(),
   ).optional(),
+  translationContext: z.object({
+    agentLanguageCode: z.string(),
+    customerLanguageCode: z.string(),
+    translationCustomization: z.object({
+      glossaryTerms: z.array(
+        z.object({
+          agentLanguageGlossary: z.string(),
+          customerLanguageGlossary: z.string(),
+        }).partial(),
+      ),
+    }).partial(),
+    version: z.string(),
+  }).partial().optional(),
   triggerEvent: z.string().optional(),
   updateTime: z.string().optional(),
 }).passthrough();
@@ -428,6 +460,10 @@ const InputsSchema = z.object({
           summarySections: z.unknown().optional(),
         }).optional(),
         toolCallInfo: z.array(z.unknown()).optional(),
+        translationSuggestion: z.object({
+          originalMessage: z.unknown().optional(),
+          translatedMessage: z.unknown().optional(),
+        }).optional(),
       }).optional(),
       summarizationSectionList: z.object({
         summarizationSections: z.array(z.unknown()).optional(),
@@ -469,6 +505,17 @@ const InputsSchema = z.object({
     reactiveEnabled: z.boolean().optional(),
     toolset: z.string().optional(),
   })).optional(),
+  translationContext: z.object({
+    agentLanguageCode: z.string().optional(),
+    customerLanguageCode: z.string().optional(),
+    translationCustomization: z.object({
+      glossaryTerms: z.array(z.object({
+        agentLanguageGlossary: z.string().optional(),
+        customerLanguageGlossary: z.string().optional(),
+      })).optional(),
+    }).optional(),
+    version: z.string().optional(),
+  }).optional(),
   triggerEvent: z.enum([
     "TRIGGER_EVENT_UNSPECIFIED",
     "END_OF_UTTERANCE",
@@ -510,7 +557,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dialogflow Generators. Registered at `@swamp/gcp/dialogflow/generators`. */
 export const model = {
   type: "@swamp/gcp/dialogflow/generators",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -558,6 +605,11 @@ export const model = {
     {
       toVersion: "2026.11.13.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "Added: translationContext",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -616,6 +668,9 @@ export const model = {
         if (g["tools"] !== undefined) body["tools"] = g["tools"];
         if (g["toolsetTools"] !== undefined) {
           body["toolsetTools"] = g["toolsetTools"];
+        }
+        if (g["translationContext"] !== undefined) {
+          body["translationContext"] = g["translationContext"];
         }
         if (g["triggerEvent"] !== undefined) {
           body["triggerEvent"] = g["triggerEvent"];

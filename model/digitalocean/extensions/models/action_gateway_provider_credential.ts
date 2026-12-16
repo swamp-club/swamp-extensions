@@ -69,7 +69,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   kind: z.enum(["PROVIDER_CREDENTIAL_KIND_NONE"]).optional(),
   redirect_url: z.string().max(1024).describe(
-    "OAuth clients only. Optional absolute HTTPS redirect URI registered at the provider, with no user information or fragment. Requires custom OAuth redirects to be enabled for the account. Omit to use DigitalOcean's callback. Cannot be changed after registration.",
+    "OAuth clients only. Optional absolute HTTPS redirect URI registered at the provider, with no user information or fragment. Omit to use DigitalOcean's callback. Cannot be changed after registration.",
   ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -121,11 +121,16 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway provider credential. Registered at `@swamp/digitalocean/action-gateway-provider-credential`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-provider-credential",
-  version: "2026.12.12.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.12.12.1",
       description: "Added: skip_api_key_verification",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

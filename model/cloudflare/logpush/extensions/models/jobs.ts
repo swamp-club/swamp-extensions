@@ -157,6 +157,7 @@ const GlobalArgsSchema = z.object({
     "workers_trace_events",
     "zaraz_events",
     "zero_trust_network_sessions",
+    "zero_trust_risk_events",
   ]).describe(
     "Name of the dataset. A list of supported datasets can be found on the [Developer Docs](https://developers.cloudflare.com/logs/reference/log-fields/).",
   ).optional(),
@@ -293,6 +294,7 @@ const InputsSchema = z.object({
     "workers_trace_events",
     "zaraz_events",
     "zero_trust_network_sessions",
+    "zero_trust_risk_events",
   ]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
@@ -302,7 +304,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Jobs. Registered at `@swamp/cloudflare/logpush/jobs`. */
 export const model = {
   type: "@swamp/cloudflare/logpush/jobs",
-  version: "2026.11.16.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -403,6 +405,11 @@ export const model = {
       toVersion: "2026.11.16.1",
       description:
         "Marks sensitive: destination_conf, ownership_challenge. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one. A PUT update no longer copies ownership_challenge from the live resource, so set it on every update or Cloudflare may clear it. A PUT update no longer copies destination_conf from the live resource and fails unless it is set",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

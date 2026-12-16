@@ -117,9 +117,27 @@ const GlobalArgsSchema = z.object({
   depth: z.number().min(1).max(100000).describe(
     "Maximum number of levels deep the crawler will traverse from the starting URL.",
   ).optional(),
+  elements: z.array(z.object({
+    selector: z.string().min(1).max(500),
+  })).describe("CSS selectors to extract when `formats` includes `scrape`.")
+    .optional(),
   emulateMediaType: z.string().optional(),
-  formats: z.array(z.enum(["html", "markdown", "json"])).describe(
-    "Formats to return. Default is `html`.",
+  formats: z.union([
+    z.array(
+      z.enum([
+        "html",
+        "markdown",
+        "json",
+        "links",
+        "screenshot",
+        "pdf",
+        "scrape",
+        "accessibilityTree",
+      ]),
+    ),
+    z.array(z.enum(["html", "markdown", "json", "links"])),
+  ]).describe(
+    "Formats to return. Default is `html`. `links` returns the links found on the page that the crawler can follow. Browser captures (screenshot, pdf, scrape, accessibilityTree) require `render`.",
   ).optional(),
   gotoOptions: z.object({
     referer: z.string().optional(),
@@ -133,6 +151,7 @@ const GlobalArgsSchema = z.object({
     ]).optional(),
   }).describe("Check [options](https://pptr.dev/api/puppeteer.gotooptions).")
     .optional(),
+  interestingOnly: z.boolean().optional(),
   jsonOptions: z.object({
     custom_ai: z.array(z.object({
       authorization: z.string().optional(),
@@ -159,6 +178,59 @@ const GlobalArgsSchema = z.object({
     includePatterns: z.array(z.string().min(1).max(500)).optional(),
     includeSubdomains: z.boolean().optional(),
   }).describe("Additional options for the crawler.").optional(),
+  pdfOptions: z.object({
+    displayHeaderFooter: z.boolean().optional(),
+    footerTemplate: z.string().optional(),
+    format: z.enum([
+      "letter",
+      "legal",
+      "tabloid",
+      "ledger",
+      "a0",
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "a5",
+      "a6",
+    ]).optional(),
+    headerTemplate: z.string().optional(),
+    height: z.union([
+      z.string(),
+      z.number(),
+    ]).optional(),
+    landscape: z.boolean().optional(),
+    margin: z.object({
+      bottom: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      left: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      right: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      top: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+    }).optional(),
+    omitBackground: z.boolean().optional(),
+    outline: z.boolean().optional(),
+    pageRanges: z.string().optional(),
+    preferCSSPageSize: z.boolean().optional(),
+    printBackground: z.boolean().optional(),
+    scale: z.number().min(0.1).max(2).optional(),
+    tagged: z.boolean().optional(),
+    timeout: z.number().optional(),
+    width: z.union([
+      z.string(),
+      z.number(),
+    ]).optional(),
+  }).optional(),
   rejectRequestPattern: z.array(z.string()).describe(
     "Block undesired requests that match the provided regex patterns, eg. '/^.*\\.(css)'.",
   ).optional(),
@@ -189,6 +261,25 @@ const GlobalArgsSchema = z.object({
   render: z.boolean().describe(
     "Whether to render the page or fetch static content. True by default.",
   ).optional(),
+  root: z.string().optional(),
+  screenshotOptions: z.object({
+    captureBeyondViewport: z.boolean().optional(),
+    clip: z.object({
+      height: z.number(),
+      scale: z.number().optional(),
+      width: z.number(),
+      x: z.number(),
+      y: z.number(),
+    }).optional(),
+    fromSurface: z.boolean().optional(),
+    fullPage: z.boolean().optional(),
+    omitBackground: z.boolean().optional(),
+    optimizeForSpeed: z.boolean().optional(),
+    quality: z.number().optional(),
+    type: z.enum(["png", "jpeg", "webp"]).optional(),
+  }).optional(),
+  scrollPage: z.boolean().optional(),
+  selector: z.string().optional(),
   setExtraHTTPHeaders: z.record(z.string(), z.unknown()).optional(),
   setJavaScriptEnabled: z.boolean().optional(),
   source: z.enum(["sitemaps", "links", "all"]).optional(),
@@ -232,6 +323,43 @@ const ResourceSchema = z.object({
   finished: z.number().optional(),
   id: z.string(),
   records: z.array(z.object({
+    accessibilityTree: z.object({
+      autocomplete: z.string().optional(),
+      checked: z.union([
+        z.boolean(),
+        z.string(),
+      ]).optional(),
+      children: z.array(z.record(z.string(), z.unknown())).optional(),
+      description: z.string().optional(),
+      disabled: z.boolean().optional(),
+      expanded: z.boolean().optional(),
+      focused: z.boolean().optional(),
+      haspopup: z.string().optional(),
+      invalid: z.string().optional(),
+      keyshortcuts: z.string().optional(),
+      level: z.number().optional(),
+      modal: z.boolean().optional(),
+      multiline: z.boolean().optional(),
+      multiselectable: z.boolean().optional(),
+      name: z.string().optional(),
+      orientation: z.string().optional(),
+      pressed: z.union([
+        z.boolean(),
+        z.string(),
+      ]).optional(),
+      readonly: z.boolean().optional(),
+      required: z.boolean().optional(),
+      role: z.string().optional(),
+      roledescription: z.string().optional(),
+      selected: z.boolean().optional(),
+      value: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      valuemax: z.number().optional(),
+      valuemin: z.number().optional(),
+      valuetext: z.string().optional(),
+    }).optional(),
     html: z.string().optional(),
     id: z.number().optional(),
     json: z.union([
@@ -245,6 +373,7 @@ const ResourceSchema = z.object({
       ])),
       z.string(),
     ]).optional(),
+    links: z.array(z.string()).optional(),
     markdown: z.string().optional(),
     metadata: z.object({
       lastModified: z.string().optional(),
@@ -258,6 +387,29 @@ const ResourceSchema = z.object({
       url: z.string().optional(),
     }).optional(),
     outcome: z.string().optional(),
+    pdf: z.object({
+      contentType: z.string().optional(),
+      size: z.number().optional(),
+    }).optional(),
+    scrape: z.array(z.object({
+      results: z.array(z.object({
+        attributes: z.array(z.object({
+          name: z.string().optional(),
+          value: z.string().optional(),
+        })).optional(),
+        height: z.number().optional(),
+        html: z.string().optional(),
+        left: z.number().optional(),
+        text: z.string().optional(),
+        top: z.number().optional(),
+        width: z.number().optional(),
+      })).optional(),
+      selector: z.string().optional(),
+    })).optional(),
+    screenshot: z.object({
+      contentType: z.string().optional(),
+      size: z.number().optional(),
+    }).optional(),
     status: z.string().optional(),
     url: z.string().optional(),
   })).optional(),
@@ -335,8 +487,25 @@ const InputsSchema = z.object({
   })).optional(),
   crawlPurposes: z.array(z.enum(["search", "ai-input", "ai-train"])).optional(),
   depth: z.number().min(1).max(100000).optional(),
+  elements: z.array(z.object({
+    selector: z.string().min(1).max(500),
+  })).optional(),
   emulateMediaType: z.string().optional(),
-  formats: z.array(z.enum(["html", "markdown", "json"])).optional(),
+  formats: z.union([
+    z.array(
+      z.enum([
+        "html",
+        "markdown",
+        "json",
+        "links",
+        "screenshot",
+        "pdf",
+        "scrape",
+        "accessibilityTree",
+      ]),
+    ),
+    z.array(z.enum(["html", "markdown", "json", "links"])),
+  ]).optional(),
   gotoOptions: z.object({
     referer: z.string().optional(),
     referrerPolicy: z.string().optional(),
@@ -348,6 +517,7 @@ const InputsSchema = z.object({
       ),
     ]).optional(),
   }).optional(),
+  interestingOnly: z.boolean().optional(),
   jsonOptions: z.object({
     custom_ai: z.array(z.object({
       authorization: z.string().optional(),
@@ -367,6 +537,59 @@ const InputsSchema = z.object({
     includeExternalLinks: z.boolean().optional(),
     includePatterns: z.array(z.string().min(1).max(500)).optional(),
     includeSubdomains: z.boolean().optional(),
+  }).optional(),
+  pdfOptions: z.object({
+    displayHeaderFooter: z.boolean().optional(),
+    footerTemplate: z.string().optional(),
+    format: z.enum([
+      "letter",
+      "legal",
+      "tabloid",
+      "ledger",
+      "a0",
+      "a1",
+      "a2",
+      "a3",
+      "a4",
+      "a5",
+      "a6",
+    ]).optional(),
+    headerTemplate: z.string().optional(),
+    height: z.union([
+      z.string(),
+      z.number(),
+    ]).optional(),
+    landscape: z.boolean().optional(),
+    margin: z.object({
+      bottom: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      left: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      right: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+      top: z.union([
+        z.string(),
+        z.number(),
+      ]).optional(),
+    }).optional(),
+    omitBackground: z.boolean().optional(),
+    outline: z.boolean().optional(),
+    pageRanges: z.string().optional(),
+    preferCSSPageSize: z.boolean().optional(),
+    printBackground: z.boolean().optional(),
+    scale: z.number().min(0.1).max(2).optional(),
+    tagged: z.boolean().optional(),
+    timeout: z.number().optional(),
+    width: z.union([
+      z.string(),
+      z.number(),
+    ]).optional(),
   }).optional(),
   rejectRequestPattern: z.array(z.string()).optional(),
   rejectResourceTypes: z.array(
@@ -392,6 +615,25 @@ const InputsSchema = z.object({
     ]),
   ).optional(),
   render: z.boolean().optional(),
+  root: z.string().optional(),
+  screenshotOptions: z.object({
+    captureBeyondViewport: z.boolean().optional(),
+    clip: z.object({
+      height: z.number(),
+      scale: z.number().optional(),
+      width: z.number(),
+      x: z.number(),
+      y: z.number(),
+    }).optional(),
+    fromSurface: z.boolean().optional(),
+    fullPage: z.boolean().optional(),
+    omitBackground: z.boolean().optional(),
+    optimizeForSpeed: z.boolean().optional(),
+    quality: z.number().optional(),
+    type: z.enum(["png", "jpeg", "webp"]).optional(),
+  }).optional(),
+  scrollPage: z.boolean().optional(),
+  selector: z.string().optional(),
   setExtraHTTPHeaders: z.record(z.string(), z.unknown()).optional(),
   setJavaScriptEnabled: z.boolean().optional(),
   source: z.enum(["sitemaps", "links", "all"]).optional(),
@@ -419,7 +661,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Crawl. Registered at `@swamp/cloudflare/browser-rendering/crawl`. */
 export const model = {
   type: "@swamp/cloudflare/browser-rendering/crawl",
-  version: "2026.12.14.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.08.15.1",
@@ -492,6 +734,12 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.16.1",
+      description:
+        "Added: elements, interestingOnly, pdfOptions, root, screenshotOptions, scrollPage, selector",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -544,16 +792,21 @@ export const model = {
         if (g.cookies !== undefined) body.cookies = g.cookies;
         if (g.crawlPurposes !== undefined) body.crawlPurposes = g.crawlPurposes;
         if (g.depth !== undefined) body.depth = g.depth;
+        if (g.elements !== undefined) body.elements = g.elements;
         if (g.emulateMediaType !== undefined) {
           body.emulateMediaType = g.emulateMediaType;
         }
         if (g.formats !== undefined) body.formats = g.formats;
         if (g.gotoOptions !== undefined) body.gotoOptions = g.gotoOptions;
+        if (g.interestingOnly !== undefined) {
+          body.interestingOnly = g.interestingOnly;
+        }
         if (g.jsonOptions !== undefined) body.jsonOptions = g.jsonOptions;
         if (g.limit !== undefined) body.limit = g.limit;
         if (g.maxAge !== undefined) body.maxAge = g.maxAge;
         if (g.modifiedSince !== undefined) body.modifiedSince = g.modifiedSince;
         if (g.options !== undefined) body.options = g.options;
+        if (g.pdfOptions !== undefined) body.pdfOptions = g.pdfOptions;
         if (g.rejectRequestPattern !== undefined) {
           body.rejectRequestPattern = g.rejectRequestPattern;
         }
@@ -561,6 +814,12 @@ export const model = {
           body.rejectResourceTypes = g.rejectResourceTypes;
         }
         if (g.render !== undefined) body.render = g.render;
+        if (g.root !== undefined) body.root = g.root;
+        if (g.screenshotOptions !== undefined) {
+          body.screenshotOptions = g.screenshotOptions;
+        }
+        if (g.scrollPage !== undefined) body.scrollPage = g.scrollPage;
+        if (g.selector !== undefined) body.selector = g.selector;
         if (g.setExtraHTTPHeaders !== undefined) {
           body.setExtraHTTPHeaders = g.setExtraHTTPHeaders;
         }
@@ -646,12 +905,22 @@ export const model = {
         if (g.emulateMediaType !== undefined) {
           filters.push(["emulateMediaType", String(g.emulateMediaType)]);
         }
+        if (g.interestingOnly !== undefined) {
+          filters.push(["interestingOnly", String(g.interestingOnly)]);
+        }
         if (g.limit !== undefined) filters.push(["limit", String(g.limit)]);
         if (g.maxAge !== undefined) filters.push(["maxAge", String(g.maxAge)]);
         if (g.modifiedSince !== undefined) {
           filters.push(["modifiedSince", String(g.modifiedSince)]);
         }
         if (g.render !== undefined) filters.push(["render", String(g.render)]);
+        if (g.root !== undefined) filters.push(["root", String(g.root)]);
+        if (g.scrollPage !== undefined) {
+          filters.push(["scrollPage", String(g.scrollPage)]);
+        }
+        if (g.selector !== undefined) {
+          filters.push(["selector", String(g.selector)]);
+        }
         if (g.setJavaScriptEnabled !== undefined) {
           filters.push([
             "setJavaScriptEnabled",

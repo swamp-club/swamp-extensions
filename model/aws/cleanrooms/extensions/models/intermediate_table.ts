@@ -43,6 +43,14 @@ const PopulationAnalysisSqlParametersSchema = z.object({
   AnalysisTemplateArn: z.string().max(256).optional(),
 });
 
+const PopulationAnalysisJobParametersSchema = z.object({
+  AnalysisTemplateArn: z.string().min(0).max(200).regex(
+    new RegExp(
+      "arn:aws[-a-z]*:cleanrooms:[\\w]{2}-[\\w]{4,9}-[\\d]:[\\d]{12}:membership/[\\d\\w-]+/analysistemplate/[\\d\\w-]+",
+    ),
+  ),
+});
+
 const DifferentialPrivacyColumnSchema = z.object({
   Name: z.string(),
 });
@@ -126,6 +134,10 @@ const TagSchema = z.object({
 
 const PopulationAnalysisSqlParametersStateSchema = z.object({
   QueryString: z.string(),
+  AnalysisTemplateArn: z.string(),
+}).partial();
+
+const PopulationAnalysisJobParametersStateSchema = z.object({
   AnalysisTemplateArn: z.string(),
 }).partial();
 
@@ -215,6 +227,7 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   PopulationAnalysisConfiguration: z.object({
     SqlParameters: PopulationAnalysisSqlParametersSchema.optional(),
+    JobParameters: PopulationAnalysisJobParametersSchema.optional(),
   }).optional(),
   KmsKeyArn: z.string().min(4).max(2048).optional(),
   AnalysisRules: z.array(IntermediateTableAnalysisRuleSchema).optional(),
@@ -232,6 +245,7 @@ const StateSchema = z.object({
   Description: z.string().optional(),
   PopulationAnalysisConfiguration: z.object({
     SqlParameters: PopulationAnalysisSqlParametersStateSchema,
+    JobParameters: PopulationAnalysisJobParametersStateSchema,
   }).partial().optional(),
   Status: z.string().optional(),
   KmsKeyArn: z.string().optional(),
@@ -264,6 +278,7 @@ const InputsSchema = z.object({
   ).optional(),
   PopulationAnalysisConfiguration: z.object({
     SqlParameters: PopulationAnalysisSqlParametersSchema.optional(),
+    JobParameters: PopulationAnalysisJobParametersSchema.optional(),
   }).optional(),
   KmsKeyArn: z.string().min(4).max(2048).optional(),
   AnalysisRules: z.array(IntermediateTableAnalysisRuleSchema).optional(),
@@ -289,7 +304,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for CleanRooms IntermediateTable. Registered at `@swamp/aws/cleanrooms/intermediate-table`. */
 export const model = {
   type: "@swamp/aws/cleanrooms/intermediate-table",
-  version: "2026.11.08.2",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.08.17.1",
@@ -323,6 +338,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

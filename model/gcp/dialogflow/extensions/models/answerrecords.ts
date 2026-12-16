@@ -282,6 +282,30 @@ const GlobalArgsSchema = z.object({
           tool: z.unknown().optional(),
         }).optional(),
       })).optional(),
+      translationSuggestion: z.object({
+        originalMessage: z.object({
+          createTime: z.string().optional(),
+          languageCode: z.string().optional(),
+          role: z.enum([
+            "ROLE_UNSPECIFIED",
+            "HUMAN_AGENT",
+            "AUTOMATED_AGENT",
+            "END_USER",
+          ]).optional(),
+          text: z.string().optional(),
+        }).optional(),
+        translatedMessage: z.object({
+          createTime: z.string().optional(),
+          languageCode: z.string().optional(),
+          role: z.enum([
+            "ROLE_UNSPECIFIED",
+            "HUMAN_AGENT",
+            "AUTOMATED_AGENT",
+            "END_USER",
+          ]).optional(),
+          text: z.string().optional(),
+        }).optional(),
+      }).optional(),
     }).optional(),
     reactiveCompanionSuggestion: z.object({
       groundingMetadata: z.object({
@@ -551,6 +575,20 @@ const StateSchema = z.object({
           }).partial(),
         }).partial(),
       ),
+      translationSuggestion: z.object({
+        originalMessage: z.object({
+          createTime: z.string(),
+          languageCode: z.string(),
+          role: z.string(),
+          text: z.string(),
+        }).partial(),
+        translatedMessage: z.object({
+          createTime: z.string(),
+          languageCode: z.string(),
+          role: z.string(),
+          text: z.string(),
+        }).partial(),
+      }).partial(),
     }).partial(),
     reactiveCompanionSuggestion: z.object({
       groundingMetadata: z.object({
@@ -802,6 +840,30 @@ const InputsSchema = z.object({
           tool: z.unknown().optional(),
         }).optional(),
       })).optional(),
+      translationSuggestion: z.object({
+        originalMessage: z.object({
+          createTime: z.string().optional(),
+          languageCode: z.string().optional(),
+          role: z.enum([
+            "ROLE_UNSPECIFIED",
+            "HUMAN_AGENT",
+            "AUTOMATED_AGENT",
+            "END_USER",
+          ]).optional(),
+          text: z.string().optional(),
+        }).optional(),
+        translatedMessage: z.object({
+          createTime: z.string().optional(),
+          languageCode: z.string().optional(),
+          role: z.enum([
+            "ROLE_UNSPECIFIED",
+            "HUMAN_AGENT",
+            "AUTOMATED_AGENT",
+            "END_USER",
+          ]).optional(),
+          text: z.string().optional(),
+        }).optional(),
+      }).optional(),
     }).optional(),
     reactiveCompanionSuggestion: z.object({
       groundingMetadata: z.object({
@@ -904,7 +966,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dialogflow AnswerRecords. Registered at `@swamp/gcp/dialogflow/answerrecords`. */
 export const model = {
   type: "@swamp/gcp/dialogflow/answerrecords",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -953,6 +1015,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

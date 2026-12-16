@@ -38,6 +38,20 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const TagSchema = z.object({
+  Key: z.string().min(1).max(128).describe(
+    "The key name of the tag. You can specify a value that is 1 to 128 Unicode characters in length and cannot be prefixed with aws:.",
+  ),
+  Value: z.string().min(0).max(256).describe(
+    "The value for the tag. You can specify a value that is 0 to 256 Unicode characters in length and cannot be prefixed with aws:.",
+  ),
+});
+
+const TagStateSchema = z.object({
+  Key: z.string(),
+  Value: z.string(),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   accessKeyId: z.string().meta({ sensitive: true }).describe(
     "AWS access key ID; overrides AWS_ACCESS_KEY_ID environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -148,6 +162,9 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "This object specifies metadata for your organization's AWS Config Custom Policy rule.",
   ).optional(),
+  Tags: z.array(TagSchema).describe(
+    "The tags for the organization config rule.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -187,6 +204,7 @@ const StateSchema = z.object({
     InputParameters: z.string(),
   }).partial().optional(),
   OrganizationConfigRuleArn: z.string().optional(),
+  Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -294,6 +312,9 @@ const InputsSchema = z.object({
   }).describe(
     "This object specifies metadata for your organization's AWS Config Custom Policy rule.",
   ).optional(),
+  Tags: z.array(TagSchema).describe(
+    "The tags for the organization config rule.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -315,7 +336,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Config OrganizationConfigRule. Registered at `@swamp/aws/config/organization-config-rule`. */
 export const model = {
   type: "@swamp/aws/config/organization-config-rule",
-  version: "2026.11.08.2",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -335,6 +356,11 @@ export const model = {
     {
       toVersion: "2026.11.08.2",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "Added: Tags",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

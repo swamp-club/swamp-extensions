@@ -165,6 +165,15 @@ const InstanceRequirementsSchema = z.object({
   ),
 });
 
+const DrainPolicySchema = z.object({
+  OnDrainTimeout: z.enum(["Skip", "Force"]).describe(
+    "The action to take if the pods on an instance don't drain within DrainTimeoutInSeconds. Skip leaves the instance on the previous AMI version. Force deletes the remaining pods without respecting Pod Disruption Budgets, and then patches the instance. The default is Skip.",
+  ).optional(),
+  DrainTimeoutInSeconds: z.number().int().min(0).max(5400).describe(
+    "The maximum time, in seconds, to wait for the pods on an instance to drain. The default is 3600 (1 hour).",
+  ).optional(),
+});
+
 const PatchScheduleSchema = z.object({
   NextPatchDate: z.string().describe(
     "The date and time of the next scheduled patch, set by the system when a patch AMI is detected.",
@@ -172,9 +181,15 @@ const PatchScheduleSchema = z.object({
 });
 
 const AutoPatchConfigSchema = z.object({
-  PatchingStrategy: z.enum(["WhenIdle", "WhenAllIdle"]).describe(
-    "The patching strategy that determines when and how instances are patched. WhenIdle patches instances as they become idle. WhenAllIdle patches all instances when they are all idle.",
+  PatchingStrategy: z.enum(["WhenIdle", "WhenAllIdle", "DrainFirst"]).describe(
+    "The patching strategy that determines when and how instances are patched. WhenIdle patches instances as they become idle. WhenAllIdle patches all instances when they are all idle. DrainFirst evicts the running pods and then patches instances in batches; it requires MaximumBatchSize in DeploymentConfig and is available only for clusters that use Amazon EKS as the orchestrator.",
   ),
+  IdleWaitWindowInSeconds: z.number().int().min(3600).max(2160000).describe(
+    "The maximum time, in seconds, that automatic patching waits for instances to become idle after a scheduled patch starts. Applies only to the WhenIdle and WhenAllIdle strategies. The default is 86400 (24 hours).",
+  ).optional(),
+  DrainPolicy: DrainPolicySchema.describe(
+    "Specifies how pods are evicted from an instance before it is patched with the DrainFirst strategy. Valid only when PatchingStrategy is DrainFirst.",
+  ).optional(),
   PatchSchedule: PatchScheduleSchema.describe(
     "The schedule configuration for automatic patching.",
   ).optional(),
@@ -246,6 +261,9 @@ const ClusterInstanceGroupSchema = z.object({
   ).optional(),
   InstanceType: z.string().describe(
     "The instance type of the instance group of a SageMaker HyperPod cluster.",
+  ).optional(),
+  DeploymentConfig: DeploymentConfigSchema.describe(
+    "The deployment configuration that SageMaker uses to update the instance group when its ImageId or ImageReleaseVersion changes in a stack update. It is passed to the UpdateClusterSoftware call, which then updates instances in batches and can roll back on CloudWatch alarms. Without it, all instances in the group are updated at once. Instance groups whose AMI changes in the same stack update must use the same DeploymentConfig. Not applied when the cluster or instance group is created.",
   ).optional(),
   AutoPatchConfig: AutoPatchConfigSchema.describe(
     "The configuration for automatic patching of the instance group. Enables workload-aware, patch-level AMI updates.",
@@ -411,12 +429,19 @@ const InstanceRequirementsStateSchema = z.object({
   InstanceTypes: z.array(z.string()),
 }).partial();
 
+const DrainPolicyStateSchema = z.object({
+  OnDrainTimeout: z.string(),
+  DrainTimeoutInSeconds: z.number(),
+}).partial();
+
 const PatchScheduleStateSchema = z.object({
   NextPatchDate: z.string(),
 }).partial();
 
 const AutoPatchConfigStateSchema = z.object({
   PatchingStrategy: z.string(),
+  IdleWaitWindowInSeconds: z.number(),
+  DrainPolicy: DrainPolicyStateSchema,
   PatchSchedule: PatchScheduleStateSchema,
   DeploymentConfig: DeploymentConfigStateSchema,
 }).partial();
@@ -439,6 +464,7 @@ const ClusterInstanceGroupStateSchema = z.object({
   ScheduledUpdateConfig: ScheduledUpdateConfigStateSchema,
   InstanceRequirements: InstanceRequirementsStateSchema,
   InstanceType: z.string(),
+  DeploymentConfig: DeploymentConfigStateSchema,
   AutoPatchConfig: AutoPatchConfigStateSchema,
   ImageReleaseVersion: z.string(),
   ExecutionRole: z.string(),
@@ -679,7 +705,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SageMaker Cluster. Registered at `@swamp/aws/sagemaker/cluster`. */
 export const model = {
   type: "@swamp/aws/sagemaker/cluster",
-  version: "2026.11.24.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -803,6 +829,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.24.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

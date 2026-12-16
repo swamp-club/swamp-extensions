@@ -43,6 +43,15 @@ const TagSchema = z.object({
   Key: z.string().describe("The tag key."),
 });
 
+const CopyIntervalSchema = z.object({
+  Interval: z.number().int().min(1).describe(
+    "The interval between cross-Region copies. The minimum is 1.",
+  ),
+  IntervalUnit: z.string().describe(
+    "The unit of time in which to measure the **Interval**. For example, to copy snapshots every 4 hours, specify `Interval=4` and `IntervalUnit=HOURS`.",
+  ),
+});
+
 const CrossRegionCopyTargetSchema = z.object({
   TargetRegion: z.string().describe(
     "The target Region, for example `us-east-1`.",
@@ -316,6 +325,11 @@ const TagStateSchema = z.object({
   Key: z.string(),
 }).partial();
 
+const CopyIntervalStateSchema = z.object({
+  Interval: z.number(),
+  IntervalUnit: z.string(),
+}).partial();
+
 const CrossRegionCopyTargetStateSchema = z.object({
   TargetRegion: z.string(),
 }).partial();
@@ -451,6 +465,11 @@ const EventSourceStateSchema = z.object({
   Parameters: EventParametersStateSchema,
 }).partial();
 
+const CrossRegionCopyConfigurationStateSchema = z.object({
+  CopyInterval: CopyIntervalStateSchema,
+  Destinations: z.array(CrossRegionCopyTargetStateSchema),
+}).partial();
+
 const GlobalArgsSchema = z.object({
   name: z.string().describe(
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
@@ -497,6 +516,19 @@ const GlobalArgsSchema = z.object({
   ).optional(),
   DefaultPolicy: z.string().describe(
     "**[Default policies only]** Specify the type of default policy to create.",
+  ).optional(),
+  PolicyClass: z.string().describe(
+    "The policy classification. Currently supported values: * `MULTI_AVAILABILITY_ZONE_POLICY` — Creates a Multi-Availability Zone (Multi-AZ) policy that takes a snapshot every 15 minutes of each eligible Multi-AZ volume in the Region and retains only the most recent snapshot. Only one Multi-AZ policy can exist per Region. Cannot be combined with `PolicyDetails` or `DefaultPolicy`.",
+  ).optional(),
+  CrossRegionCopyConfiguration: z.object({
+    CopyInterval: CopyIntervalSchema.describe(
+      "**[Multi-Availability Zone policies only]** Specifies how often the policy copies snapshots to the destination Regions.",
+    ).optional(),
+    Destinations: z.array(CrossRegionCopyTargetSchema).describe(
+      "The destination Regions for the snapshot copies. You can specify up to 3 destination Regions. Each Region can be specified only once.",
+    ).optional(),
+  }).describe(
+    "**[Multi-Availability Zone policies only]** Cross-Region copy configuration. Both `CopyInterval` and `Destinations` are required when set. Specify `{}` to disable cross-Region copying; omit to keep the current setting.",
   ).optional(),
   State: z.string().describe("The activation state of the lifecycle policy.")
     .optional(),
@@ -573,6 +605,11 @@ const StateSchema = z.object({
   RetainInterval: z.number().optional(),
   ExecutionRoleArn: z.string().optional(),
   DefaultPolicy: z.string().optional(),
+  PolicyClass: z.string().optional(),
+  CrossRegionCopyConfiguration: z.object({
+    CopyInterval: CopyIntervalStateSchema,
+    Destinations: z.array(CrossRegionCopyTargetStateSchema),
+  }).partial().optional(),
   State: z.string().optional(),
   CrossRegionCopyTargets: z.array(CrossRegionCopyTargetStateSchema).optional(),
   PolicyDetails: z.object({
@@ -589,6 +626,7 @@ const StateSchema = z.object({
     RetainInterval: z.number(),
     EventSource: EventSourceStateSchema,
     CrossRegionCopyTargets: z.array(CrossRegionCopyTargetStateSchema),
+    CrossRegionCopyConfiguration: CrossRegionCopyConfigurationStateSchema,
     TargetTags: z.array(TagStateSchema),
     ResourceLocations: z.array(z.string()),
     CopyTags: z.boolean(),
@@ -637,6 +675,19 @@ const InputsSchema = z.object({
   ).optional(),
   DefaultPolicy: z.string().describe(
     "**[Default policies only]** Specify the type of default policy to create.",
+  ).optional(),
+  PolicyClass: z.string().describe(
+    "The policy classification. Currently supported values: * `MULTI_AVAILABILITY_ZONE_POLICY` — Creates a Multi-Availability Zone (Multi-AZ) policy that takes a snapshot every 15 minutes of each eligible Multi-AZ volume in the Region and retains only the most recent snapshot. Only one Multi-AZ policy can exist per Region. Cannot be combined with `PolicyDetails` or `DefaultPolicy`.",
+  ).optional(),
+  CrossRegionCopyConfiguration: z.object({
+    CopyInterval: CopyIntervalSchema.describe(
+      "**[Multi-Availability Zone policies only]** Specifies how often the policy copies snapshots to the destination Regions.",
+    ).optional(),
+    Destinations: z.array(CrossRegionCopyTargetSchema).describe(
+      "The destination Regions for the snapshot copies. You can specify up to 3 destination Regions. Each Region can be specified only once.",
+    ).optional(),
+  }).describe(
+    "**[Multi-Availability Zone policies only]** Cross-Region copy configuration. Both `CopyInterval` and `Destinations` are required when set. Specify `{}` to disable cross-Region copying; omit to keep the current setting.",
   ).optional(),
   State: z.string().describe("The activation state of the lifecycle policy.")
     .optional(),
@@ -720,7 +771,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for DLM LifecyclePolicy. Registered at `@swamp/aws/dlm/lifecycle-policy`. */
 export const model = {
   type: "@swamp/aws/dlm/lifecycle-policy",
-  version: "2026.11.08.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -735,6 +786,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "Added: PolicyClass, CrossRegionCopyConfiguration",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -844,7 +900,7 @@ export const model = {
           identifier,
           currentState,
           desiredState,
-          undefined,
+          ["PolicyClass"],
           credentials,
         );
         const handle = await context.writeResource(

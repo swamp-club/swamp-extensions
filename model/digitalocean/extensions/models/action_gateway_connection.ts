@@ -147,6 +147,8 @@ const ResourceSchema = z.object({
     status: z.string().optional(),
     connect_url: z.string().optional(),
     verification_code: z.string().optional(),
+    authorization_url: z.string().optional(),
+    state: z.string().optional(),
     expires_at: z.string().optional(),
   }).nullable().optional(),
 }).passthrough();
@@ -189,7 +191,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway connection. Registered at `@swamp/digitalocean/action-gateway-connection`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-connection",
-  version: "2026.12.12.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.10.01.1",
@@ -228,6 +230,11 @@ export const model = {
       toVersion: "2026.12.12.1",
       description:
         "Added: update_mask, deletion_protected, api_key, reusable_by_team",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

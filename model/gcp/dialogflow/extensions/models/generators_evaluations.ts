@@ -254,6 +254,7 @@ const GlobalArgsSchema = z.object({
           freeFormSuggestion: z.unknown().optional(),
           summarySuggestion: z.unknown().optional(),
           toolCallInfo: z.unknown().optional(),
+          translationSuggestion: z.unknown().optional(),
         }).optional(),
         summarizationSectionList: z.object({
           summarizationSections: z.unknown().optional(),
@@ -295,6 +296,17 @@ const GlobalArgsSchema = z.object({
       reactiveEnabled: z.boolean().optional(),
       toolset: z.string().optional(),
     })).optional(),
+    translationContext: z.object({
+      agentLanguageCode: z.string().optional(),
+      customerLanguageCode: z.string().optional(),
+      translationCustomization: z.object({
+        glossaryTerms: z.array(z.object({
+          agentLanguageGlossary: z.unknown().optional(),
+          customerLanguageGlossary: z.unknown().optional(),
+        })).optional(),
+      }).optional(),
+      version: z.string().optional(),
+    }).optional(),
     triggerEvent: z.enum([
       "TRIGGER_EVENT_UNSPECIFIED",
       "END_OF_UTTERANCE",
@@ -470,6 +482,7 @@ const StateSchema = z.object({
             freeFormSuggestion: z.unknown(),
             summarySuggestion: z.unknown(),
             toolCallInfo: z.unknown(),
+            translationSuggestion: z.unknown(),
           }).partial(),
           summarizationSectionList: z.object({
             summarizationSections: z.unknown(),
@@ -503,6 +516,19 @@ const StateSchema = z.object({
         toolset: z.string(),
       }).partial(),
     ),
+    translationContext: z.object({
+      agentLanguageCode: z.string(),
+      customerLanguageCode: z.string(),
+      translationCustomization: z.object({
+        glossaryTerms: z.array(
+          z.object({
+            agentLanguageGlossary: z.unknown(),
+            customerLanguageGlossary: z.unknown(),
+          }).partial(),
+        ),
+      }).partial(),
+      version: z.string(),
+    }).partial(),
     triggerEvent: z.string(),
     updateTime: z.string(),
   }).partial().optional(),
@@ -709,6 +735,7 @@ const InputsSchema = z.object({
           freeFormSuggestion: z.unknown().optional(),
           summarySuggestion: z.unknown().optional(),
           toolCallInfo: z.unknown().optional(),
+          translationSuggestion: z.unknown().optional(),
         }).optional(),
         summarizationSectionList: z.object({
           summarizationSections: z.unknown().optional(),
@@ -750,6 +777,17 @@ const InputsSchema = z.object({
       reactiveEnabled: z.boolean().optional(),
       toolset: z.string().optional(),
     })).optional(),
+    translationContext: z.object({
+      agentLanguageCode: z.string().optional(),
+      customerLanguageCode: z.string().optional(),
+      translationCustomization: z.object({
+        glossaryTerms: z.array(z.object({
+          agentLanguageGlossary: z.unknown().optional(),
+          customerLanguageGlossary: z.unknown().optional(),
+        })).optional(),
+      }).optional(),
+      version: z.string().optional(),
+    }).optional(),
     triggerEvent: z.enum([
       "TRIGGER_EVENT_UNSPECIFIED",
       "END_OF_UTTERANCE",
@@ -843,7 +881,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dialogflow Generators.Evaluations. Registered at `@swamp/gcp/dialogflow/generators-evaluations`. */
 export const model = {
   type: "@swamp/gcp/dialogflow/generators-evaluations",
-  version: "2026.11.13.1",
+  version: "2026.12.16.1",
   upgrades: [
     {
       toVersion: "2026.07.29.1",
@@ -877,6 +915,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.16.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
