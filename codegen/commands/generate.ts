@@ -2,6 +2,7 @@
 
 import { typeNameToServiceName } from "../aws/extensionModelGenerator.ts";
 import { generateAwsModels } from "../aws/pipeline.ts";
+import { generateAzureModels } from "../azure/pipeline.ts";
 import { generateCloudflareModels } from "../cloudflare/pipeline.ts";
 import { generateDigitalOceanModels } from "../digitalocean/pipeline.ts";
 import { generateGcpModels, SKIP_APIS } from "../gcp/pipeline.ts";
@@ -132,6 +133,9 @@ export async function generateModels(options: {
     case "aws":
       await generateAwsProvider(options);
       break;
+    case "azure":
+      await generateAzureProvider(options);
+      break;
     case "cloudflare":
       await generateCloudflareProvider(options);
       break;
@@ -152,7 +156,7 @@ export async function generateModels(options: {
       break;
     default:
       throw new Error(
-        `Unsupported provider: ${options.provider}. Supported: "aws", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale".`,
+        `Unsupported provider: ${options.provider}. Supported: "aws", "azure", "cloudflare", "gcp", "hetzner", "digitalocean", "vercel", "tailscale".`,
       );
   }
 }
@@ -1171,4 +1175,128 @@ async function generateTailscaleProvider(options: {
   }
   console.log(`  Version: ${version}`);
   console.log(`  Output directory: ${outputDir}`);
+}
+
+async function generateAzureProvider(options: {
+  outputDir: string;
+  services?: string[];
+  schemaPath?: string;
+}): Promise<void> {
+  console.log(`Generating azure models...`);
+  console.log(`Output directory: ${options.outputDir}`);
+  if (options.services && options.services.length > 0) {
+    console.log(`Namespace filter: ${options.services.join(", ")}`);
+  }
+
+  const { datePrefix, specsCommit, namespaces, skipped, errors, reports } =
+    await generateAzureModels({
+      services: options.services,
+      outputDir: options.outputDir,
+      schemaPath: options.schemaPath,
+    });
+
+  let totalModelsChanged = 0;
+  let totalModelsUnchanged = 0;
+
+  for (const [namespace, result] of namespaces) {
+    const outDir = `${options.outputDir}/azure/${namespace}`;
+
+    for (const file of [result.libFile, ...result.models]) {
+      const path = `${outDir}/${file.filePath}`;
+      await Deno.mkdir(path.substring(0, path.lastIndexOf("/")), {
+        recursive: true,
+      });
+      await Deno.writeTextFile(path, file.sourceCode);
+    }
+
+    // Remove model files generation no longer produces (resource dropped
+    // upstream). Models of a namespace whose project failed are kept.
+    const keep = new Set([
+      ...modelFileNames(result.models),
+      ...result.keptModelFileNames,
+    ]);
+    const modelsDir = `${outDir}/extensions/models`;
+    for await (const entry of Deno.readDir(modelsDir)) {
+      if (entry.isFile && entry.name.endsWith(".ts") && !keep.has(entry.name)) {
+        await Deno.remove(`${modelsDir}/${entry.name}`);
+        console.log(`  [${namespace}] removed orphan model: ${entry.name}`);
+      }
+    }
+
+    for (
+      const file of [
+        result.readmeFile,
+        result.licenseFile,
+        result.denoConfigFile,
+      ]
+    ) {
+      await Deno.writeTextFile(`${outDir}/${file.filePath}`, file.sourceCode);
+    }
+
+    // Write the manifest only when it differs, ignoring release notes, so a
+    // run with no model changes doesn't wipe the previous notes.
+    const manifestPath = `${outDir}/${result.manifest.filePath}`;
+    let manifestChanged = true;
+    try {
+      manifestChanged =
+        stripReleaseNotes(await Deno.readTextFile(manifestPath)) !==
+          stripReleaseNotes(result.manifest.sourceCode);
+    } catch {
+      // New namespace.
+    }
+    if (manifestChanged) {
+      await Deno.writeTextFile(manifestPath, result.manifest.sourceCode);
+    }
+
+    const fmt = await new Deno.Command("deno", {
+      args: ["fmt", "--no-config", outDir],
+    }).output();
+    if (!fmt.success) {
+      console.warn(
+        `  Warning: deno fmt failed for ${namespace}: ${
+          new TextDecoder().decode(fmt.stderr)
+        }`,
+      );
+    }
+
+    // Create or refresh deno.lock when anything changed.
+    if (result.hasChanges) {
+      const install = await new Deno.Command("deno", {
+        args: ["install"],
+        cwd: outDir,
+      }).output();
+      if (!install.success) {
+        console.warn(
+          `  Warning: deno install failed for ${namespace}: ${
+            new TextDecoder().decode(install.stderr)
+          }`,
+        );
+      }
+    }
+
+    const changed = result.modelChanges.filter((c) =>
+      c.status !== "unchanged"
+    ).length;
+    totalModelsChanged += changed;
+    totalModelsUnchanged += result.modelChanges.length - changed;
+  }
+
+  const secretActions = reports.flatMap((r) =>
+    r.secretResultActions.map((a) => `${r.modelType} ${a}`)
+  );
+  console.log(`\nGeneration complete!`);
+  console.log(`  azure-rest-api-specs: ${specsCommit ?? "(unknown commit)"}`);
+  console.log(`  Namespaces: ${namespaces.size}`);
+  console.log(
+    `  Models: ${totalModelsChanged} changed, ${totalModelsUnchanged} unchanged`,
+  );
+  console.log(`  Resource types skipped: ${skipped.length}`);
+  console.log(`  Actions storing results in a vault: ${secretActions.length}`);
+  if (errors.length > 0) {
+    console.log(`  Errors: ${errors.length}`);
+    for (const err of errors) console.log(`    ${err}`);
+    // Exit code 2: the run finished and its output can be kept.
+    Deno.exitCode = 2;
+  }
+  console.log(`  Date prefix: ${datePrefix}`);
 }

@@ -1,0 +1,630 @@
+// Azure provider pipeline: azure-rest-api-specs -> swamp extension models,
+// one extension per ARM namespace (codegen/designs/azure.md).
+//
+//   fetchAzureSchema    sparse clone of the specs repo + TypeSpec libraries
+//   generateAzureModels compile each ARM TypeSpec project (typespec/extract.ts),
+//                       read older Swagger versions for history, emit models
+
+import { join } from "@std/path";
+import {
+  FIRST_PARTY_LICENSE,
+  generateLicense,
+} from "../shared/licenseGenerator.ts";
+import { generateManifest } from "../shared/manifestGenerator.ts";
+import { generateAzureDenoConfig } from "../shared/denoConfigGenerator.ts";
+import { generateAzureReadme } from "../shared/readmeGenerator.ts";
+import { computeUpgradesBlock } from "../shared/upgradesGenerator.ts";
+import {
+  computeManifestVersion,
+  computeModelVersion,
+  formatCode,
+  formatFile,
+} from "../shared/version.ts";
+import {
+  type AzureModelReport,
+  buildAzureModel,
+} from "./extensionModelGenerator.ts";
+import type { IrProject } from "./ir.ts";
+import { AZURE_LIB_PATH, generateAzureLibFile } from "./libGenerator.ts";
+import { namespaceSlug } from "./naming.ts";
+import { SwaggerHistory } from "./swagger.ts";
+import { swaggerToIr } from "./swaggerIr.ts";
+import { ModelMerger } from "./merge.ts";
+
+export const AZURE_SPECS_REPO =
+  "https://github.com/Azure/azure-rest-api-specs.git";
+const SPECS_DIR = "azure-rest-api-specs";
+const DEFAULT_SCHEMA_PATH =
+  new URL("../schemas/azure", import.meta.url).pathname;
+const TYPESPEC_DIR = new URL("./typespec", import.meta.url).pathname;
+const EXTRACT_CONCURRENCY = 6;
+
+/** Paths checked out of the specs repo: ARM TypeSpec, ARM Swagger, common types. */
+const SPARSE_PATTERNS = [
+  "/specification/common-types/",
+  "/specification/*/resource-manager/**/*.tsp",
+  "/specification/*/resource-manager/**/tspconfig.yaml",
+  "/specification/*/resource-manager/**/*.json",
+  // Some ARM Swagger refers to a service's own shared definitions
+  // (synapse/common/v1/types.json).
+  "/specification/*/common/**/*.json",
+  "!/specification/*/resource-manager/**/examples/",
+];
+
+async function run(cmd: string, args: string[], cwd?: string): Promise<string> {
+  const out = await new Deno.Command(cmd, {
+    args,
+    cwd,
+    stdout: "piped",
+    stderr: "piped",
+  })
+    .output();
+  if (!out.success) {
+    throw new Error(
+      `${cmd} ${args.join(" ")} failed: ${
+        new TextDecoder().decode(out.stderr).trim()
+      }`,
+    );
+  }
+  return new TextDecoder().decode(out.stdout).trim();
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await Deno.lstat(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Links <specs>/node_modules to the extractor's node_modules: the TypeSpec
+ * compiler resolves `import "@typespec/..."` from the spec files' location.
+ */
+async function linkTypespecLibraries(specsRoot: string): Promise<void> {
+  // Every run: cheap when up to date, and picks up a version bump in
+  // package.json / deno.lock for an existing checkout.
+  await run(Deno.execPath(), ["install", "--frozen"], TYPESPEC_DIR);
+  const link = join(specsRoot, "node_modules");
+  if (await exists(link)) await Deno.remove(link);
+  await Deno.symlink(join(TYPESPEC_DIR, "node_modules"), link);
+}
+
+export async function fetchAzureSchema(
+  options?: { outputPath?: string },
+): Promise<void> {
+  const root = options?.outputPath ?? DEFAULT_SCHEMA_PATH;
+  const repo = join(root, SPECS_DIR);
+  await Deno.mkdir(root, { recursive: true });
+  if (!(await exists(join(repo, ".git")))) {
+    console.log(`Cloning ${AZURE_SPECS_REPO} (sparse, blobless)...`);
+    await run("git", [
+      "clone",
+      "--depth",
+      "1",
+      "--filter=blob:none",
+      "--sparse",
+      AZURE_SPECS_REPO,
+      repo,
+    ]);
+  } else {
+    console.log("Updating azure-rest-api-specs...");
+    await run("git", ["-C", repo, "fetch", "--depth", "1", "origin", "main"]);
+    await run("git", ["-C", repo, "reset", "--hard", "FETCH_HEAD"]);
+  }
+  await run("git", [
+    "-C",
+    repo,
+    "sparse-checkout",
+    "set",
+    "--no-cone",
+    ...SPARSE_PATTERNS,
+  ]);
+  const commit = await run("git", ["-C", repo, "rev-parse", "HEAD"]);
+  await Deno.writeTextFile(join(root, "COMMIT"), commit + "\n");
+  await linkTypespecLibraries(repo);
+  console.log(`azure-rest-api-specs at ${commit}`);
+}
+
+// ---------------------------------------------------------------- discovery
+
+interface Project {
+  /** Entry file (main.tsp, else client.tsp). */
+  entry: string;
+  /** resource-manager/<Folder> root, for Swagger history. */
+  namespaceRoot: string;
+  /** Namespace slug of the folder, used for --services filtering. */
+  folderSlug: string;
+}
+
+async function walk(
+  dir: string,
+  visit: (path: string, entry: Deno.DirEntry) => void,
+): Promise<void> {
+  let entries: Deno.DirEntry[];
+  try {
+    entries = [];
+    for await (const e of Deno.readDir(dir)) entries.push(e);
+  } catch {
+    return;
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  for (const e of entries) {
+    if (
+      e.name === "examples" || e.name === "node_modules" ||
+      e.name.startsWith(".")
+    ) continue;
+    const p = join(dir, e.name);
+    visit(p, e);
+    if (e.isDirectory) await walk(p, visit);
+  }
+}
+
+export async function findProjects(specsRoot: string): Promise<Project[]> {
+  const projects: Project[] = [];
+  const spec = join(specsRoot, "specification");
+  for await (const service of Deno.readDir(spec)) {
+    if (!service.isDirectory) continue;
+    const rm = join(spec, service.name, "resource-manager");
+    const configs: string[] = [];
+    await walk(rm, (p, e) => {
+      if (e.isFile && e.name === "tspconfig.yaml") configs.push(p);
+    });
+    for (const config of configs) {
+      const dir = config.slice(0, -"/tspconfig.yaml".length);
+      const entry = ["main.tsp", "client.tsp"].map((f) => join(dir, f))
+        .find((f) => {
+          try {
+            return Deno.statSync(f).isFile;
+          } catch {
+            return false;
+          }
+        });
+      if (!entry) continue;
+      const folder = dir.slice(rm.length + 1).split("/")[0];
+      projects.push({
+        entry,
+        namespaceRoot: join(rm, folder),
+        folderSlug: namespaceSlug(folder),
+      });
+    }
+  }
+  return projects.sort((a, b) => a.entry.localeCompare(b.entry));
+}
+
+/** Every resource-manager/<Folder> of the specs, with its namespace slug. */
+async function namespaceFolders(
+  specsRoot: string,
+): Promise<{ namespaceRoot: string; folderSlug: string }[]> {
+  const out: { namespaceRoot: string; folderSlug: string }[] = [];
+  const spec = join(specsRoot, "specification");
+  for await (const service of Deno.readDir(spec)) {
+    if (!service.isDirectory) continue;
+    const rm = join(spec, service.name, "resource-manager");
+    try {
+      for await (const f of Deno.readDir(rm)) {
+        if (f.isDirectory && !f.name.startsWith(".")) {
+          out.push({
+            namespaceRoot: join(rm, f.name),
+            folderSlug: namespaceSlug(f.name),
+          });
+        }
+      }
+    } catch {
+      // No resource-manager folder.
+    }
+  }
+  return out.sort((a, b) => a.namespaceRoot.localeCompare(b.namespaceRoot));
+}
+
+/** The namespace's dated Swagger folders: stable/ and preview/. */
+async function versionDirs(namespaceRoot: string): Promise<string[]> {
+  const dirs: string[] = [];
+  await walk(namespaceRoot, (p, e) => {
+    if (e.isDirectory && (e.name === "stable" || e.name === "preview")) {
+      dirs.push(p);
+    }
+  });
+  return dirs;
+}
+
+async function extract(project: Project, outFile: string): Promise<IrProject> {
+  await run(Deno.execPath(), [
+    "run",
+    "--allow-read",
+    "--allow-write",
+    "--allow-env",
+    "--allow-sys",
+    "--config",
+    join(TYPESPEC_DIR, "deno.json"),
+    join(TYPESPEC_DIR, "extract.ts"),
+    project.entry,
+    outFile,
+  ], TYPESPEC_DIR);
+  return JSON.parse(await Deno.readTextFile(outFile)) as IrProject;
+}
+
+async function pool<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return results;
+}
+
+// ---------------------------------------------------------------- generation
+
+export interface AzureGeneratedFile {
+  filePath: string;
+  sourceCode: string;
+}
+
+export interface AzureModelChange {
+  fileName: string;
+  status: "new" | "changed" | "unchanged";
+}
+
+export interface AzureNamespaceResult {
+  namespace: string;
+  models: AzureGeneratedFile[];
+  libFile: AzureGeneratedFile;
+  manifest: AzureGeneratedFile;
+  readmeFile: AzureGeneratedFile;
+  licenseFile: AzureGeneratedFile;
+  denoConfigFile: AzureGeneratedFile;
+  modelChanges: AzureModelChange[];
+  /** Existing models kept as they are because their project failed this run. */
+  keptModelFileNames: string[];
+  hasChanges: boolean;
+}
+
+export interface AzureGenerationResult {
+  datePrefix: string;
+  specsCommit: string | null;
+  namespaces: Map<string, AzureNamespaceResult>;
+  skipped: { resource: string; reason: string }[];
+  errors: string[];
+  reports: AzureModelReport[];
+}
+
+export async function generateAzureModels(options: {
+  services?: string[];
+  outputDir: string;
+  schemaPath?: string;
+}): Promise<AzureGenerationResult> {
+  const root = options.schemaPath ?? DEFAULT_SCHEMA_PATH;
+  const specsRoot = join(root, SPECS_DIR);
+  if (!(await exists(join(specsRoot, "specification")))) {
+    throw new Error(
+      `No specs checkout at ${specsRoot}; run deno task fetch-schema:azure first`,
+    );
+  }
+  let specsCommit: string | null = null;
+  try {
+    specsCommit = (await Deno.readTextFile(join(root, "COMMIT"))).trim();
+  } catch {
+    // Fixture checkouts in tests have no COMMIT file.
+  }
+
+  const filter = options.services?.length
+    ? new Set(options.services.map((s) => s.toLowerCase()))
+    : null;
+  // Every project and Swagger folder is read even for a filtered run: a
+  // namespace's types can come from another folder, and generating it from
+  // part of its sources would prune the rest as orphans. The filter applies
+  // to the namespaces written.
+  const projects = await findProjects(specsRoot);
+  console.log(`Compiling ${projects.length} TypeSpec project(s)...`);
+  if (projects.length > 0) await linkTypespecLibraries(specsRoot);
+
+  const errors: string[] = [];
+  const skipped: { resource: string; reason: string }[] = [];
+  const failedNamespaces = new Set<string>();
+  let anyCompileFailure = false;
+  const tmp = await Deno.makeTempDir({ prefix: "azure-ir-" });
+  const irs = await pool(projects, EXTRACT_CONCURRENCY, async (p) => {
+    const out = join(tmp, `${projects.indexOf(p)}.json`);
+    try {
+      return await extract(p, out);
+    } catch (e) {
+      return { compileError: String(e), project: p.entry } as IrProject;
+    }
+  });
+  await Deno.remove(tmp, { recursive: true });
+
+  const histories = new Map<string, SwaggerHistory>();
+  const historyFor = async (namespaceRoot: string) => {
+    if (!histories.has(namespaceRoot)) {
+      histories.set(
+        namespaceRoot,
+        SwaggerHistory.load(await versionDirs(namespaceRoot)),
+      );
+    }
+    return histories.get(namespaceRoot)!;
+  };
+
+  // Build every model, grouped by namespace. TypeSpec first; then Swagger,
+  // which only adds resource types TypeSpec doesn't declare.
+  const merger = new ModelMerger(filter, failedNamespaces);
+  const build = (
+    resource: IrProject["resources"][number],
+    ir: IrProject,
+    history: SwaggerHistory,
+    source: "typespec" | "swagger",
+    folderSlug: string,
+  ) => {
+    let built;
+    try {
+      built = buildAzureModel({
+        resource,
+        types: ir.types,
+        namespaceVersions: ir.namespaceVersions,
+        history,
+      });
+    } catch (e) {
+      errors.push(`${resource.provider}/${resource.types.join("/")}: ${e}`);
+      failedNamespaces.add(folderSlug);
+      failedNamespaces.add(namespaceSlug(resource.provider));
+      return;
+    }
+    if ("skipped" in built) {
+      skipped.push({ resource: built.key, reason: built.skipped });
+      return;
+    }
+    merger.add(built, source);
+  };
+
+  for (let i = 0; i < projects.length; i++) {
+    const p = projects[i];
+    const ir = irs[i];
+    if (ir.compileError) {
+      errors.push(
+        `${ir.project ?? p.entry}: ${ir.compileError.split("\n")[0]}`,
+      );
+      failedNamespaces.add(p.folderSlug);
+      // Its resources (and so their namespaces) are unknown: keep every
+      // namespace's existing models this run rather than prune any.
+      anyCompileFailure = true;
+      continue;
+    }
+    // A warning means the project's resources may be incomplete: keep the
+    // namespace's existing models rather than pruning them as orphans.
+    for (const w of ir.warnings) console.warn(`  Warning: ${ir.project}: ${w}`);
+    if (ir.warnings.length) {
+      failedNamespaces.add(p.folderSlug);
+      for (const r of ir.resources) {
+        failedNamespaces.add(namespaceSlug(r.provider));
+      }
+    }
+    const history = await historyFor(p.namespaceRoot);
+    for (const resource of ir.resources) {
+      build(resource, ir, history, "typespec", p.folderSlug);
+    }
+  }
+
+  // Swagger: every namespace folder, including ones with TypeSpec (for types
+  // only older Swagger describes).
+  const folders = await namespaceFolders(specsRoot);
+  console.log(`Reading Swagger for ${folders.length} namespace folder(s)...`);
+  for (const f of folders) {
+    const history = await historyFor(f.namespaceRoot);
+    if (history.versions.size === 0) continue;
+    const ir = swaggerToIr(
+      history,
+      f.namespaceRoot.split("/specification/")[1] ?? f.namespaceRoot,
+    );
+    for (const resource of ir.resources) {
+      build(resource, ir, history, "swagger", f.folderSlug);
+    }
+    // Types the converter dropped are reported like any other skip.
+    for (const w of ir.warnings) {
+      skipped.push({
+        resource: w.split(":")[0],
+        reason: w.split(": ").slice(1).join(": "),
+      });
+    }
+    if (history.unresolved.size) {
+      console.warn(
+        `  Warning: ${ir.project}: ${history.unresolved.size} unresolved Swagger reference(s), e.g. ${
+          [...history.unresolved][0]
+        }`,
+      );
+    }
+  }
+  skipped.push(...merger.skipped);
+  errors.push(...merger.errors);
+  const byNamespace = merger.byNamespace;
+  // A filter naming no namespace that exists is a typo, not an empty run.
+  const unknown = [...filter ?? []].filter((ns) => !merger.seen.has(ns));
+  if (unknown.length) {
+    throw new Error(
+      `No Azure namespace named ${
+        unknown.join(", ")
+      } (slugs drop "Microsoft." and are lowercase, e.g. compute)`,
+    );
+  }
+  const sources = { typespec: 0, swagger: 0 };
+  for (const models of byNamespace.values()) {
+    for (const m of models.values()) {
+      if (m.report.source === "swagger") sources.swagger++;
+      else sources.typespec++;
+    }
+  }
+  console.log(
+    `Models from TypeSpec: ${sources.typespec}, from Swagger: ${sources.swagger}`,
+  );
+
+  const now = new Date();
+  const datePrefix = `${now.getFullYear()}.${
+    String(now.getMonth() + 1).padStart(2, "0")
+  }.${String(now.getDate()).padStart(2, "0")}`;
+  const placeholder = "VERSION_PLACEHOLDER";
+  const libSource = await formatCode(generateAzureLibFile());
+
+  const namespaces = new Map<string, AzureNamespaceResult>();
+  const reports: AzureModelReport[] = [];
+  for (
+    const [ns, modelMap] of [...byNamespace].sort(([a], [b]) =>
+      a.localeCompare(b)
+    )
+  ) {
+    const outDir = join(options.outputDir, "azure", ns);
+    const extensionName = `@swamp/azure/${ns}`;
+    let libChanged = true;
+    try {
+      libChanged =
+        (await Deno.readTextFile(join(outDir, AZURE_LIB_PATH))) !== libSource;
+    } catch {
+      // New namespace.
+    }
+
+    const models: AzureGeneratedFile[] = [];
+    const modelChanges: AzureModelChange[] = [];
+    const sorted = [...modelMap.values()].sort((a, b) =>
+      a.fileName.localeCompare(b.fileName)
+    );
+    for (const m of sorted) {
+      const filePath = `extensions/models/${m.fileName}`;
+      const result = await computeModelVersion(
+        outDir,
+        filePath,
+        datePrefix,
+        m.render(placeholder),
+        placeholder,
+      );
+      let { version, status } = result;
+      if (libChanged && status === "unchanged" && result.existingContent) {
+        const existing = result.existingContent.match(
+          /version:\s*"(\d{4}\.\d{2}\.\d{2})\.(\d+)"/,
+        );
+        version = existing && existing[1] === datePrefix
+          ? `${datePrefix}.${parseInt(existing[2], 10) + 1}`
+          : `${datePrefix}.1`;
+        status = "changed";
+      }
+      const upgrades = computeUpgradesBlock(
+        status,
+        version,
+        result.existingContent,
+        m.globalArgNames,
+      );
+      models.push({ filePath, sourceCode: m.render(version, upgrades) });
+      modelChanges.push({ fileName: m.fileName, status });
+      reports.push(m.report);
+    }
+
+    // A namespace whose project failed keeps the models it can't regenerate.
+    const keptModelFileNames: string[] = [];
+    if (failedNamespaces.has(ns) || anyCompileFailure) {
+      const generated = new Set(sorted.map((m) => m.fileName));
+      try {
+        for await (const e of Deno.readDir(join(outDir, "extensions/models"))) {
+          if (e.isFile && e.name.endsWith(".ts") && !generated.has(e.name)) {
+            keptModelFileNames.push(e.name);
+          }
+        }
+      } catch {
+        // Nothing on disk yet.
+      }
+      keptModelFileNames.sort();
+    }
+
+    const armNamespace = sorted[0].key.split("/")[0];
+    const readmeFile = {
+      filePath: "README.md",
+      sourceCode: generateAzureReadme(
+        armNamespace,
+        extensionName,
+        sorted[0].modelType,
+      ),
+    };
+    const licenseFile = {
+      filePath: "LICENSE.txt",
+      sourceCode: generateLicense(),
+    };
+    let readmeChanged = true;
+    let licenseChanged = true;
+    try {
+      readmeChanged = (await Deno.readTextFile(join(outDir, "README.md"))) !==
+        await formatFile(readmeFile.sourceCode, ".md");
+    } catch {
+      // New namespace.
+    }
+    try {
+      licenseChanged =
+        (await Deno.readTextFile(join(outDir, "LICENSE.txt"))) !==
+          licenseFile.sourceCode;
+    } catch {
+      // New namespace.
+    }
+
+    const added = modelChanges.filter((c) => c.status === "new").map((c) =>
+      c.fileName.replace(".ts", "")
+    );
+    const updated = modelChanges.filter((c) => c.status === "changed").map((
+      c,
+    ) => c.fileName.replace(".ts", ""));
+    const notes: string[] = [];
+    if (added.length) notes.push(`- Added: ${added.join(", ")}`);
+    if (updated.length) notes.push(`- Updated: ${updated.join(", ")}`);
+
+    const manifestInput = {
+      name: extensionName,
+      version: placeholder,
+      license: FIRST_PARTY_LICENSE,
+      description: `Azure ${armNamespace} infrastructure models`,
+      labels: ["azure", "microsoft-azure", ns, "cloud", "infrastructure"],
+      modelFiles: [...sorted.map((m) => m.fileName), ...keptModelFileNames]
+        .sort(),
+      additionalFiles: ["LICENSE.txt", "README.md"],
+      releaseNotes: notes.join("\n"),
+      repository: "https://github.com/swamp-club/swamp-extensions",
+      platforms: [],
+    };
+    const hasChangedModels = modelChanges.some((c) => c.status !== "unchanged");
+    const manifestVersion = await computeManifestVersion(
+      outDir,
+      "manifest.yaml",
+      datePrefix,
+      generateManifest(manifestInput),
+      placeholder,
+      hasChangedModels,
+    );
+
+    namespaces.set(ns, {
+      namespace: ns,
+      models,
+      libFile: { filePath: AZURE_LIB_PATH, sourceCode: libSource },
+      manifest: {
+        filePath: "manifest.yaml",
+        sourceCode: generateManifest({
+          ...manifestInput,
+          version: manifestVersion,
+        }),
+      },
+      readmeFile,
+      licenseFile,
+      denoConfigFile: {
+        filePath: "deno.json",
+        sourceCode: generateAzureDenoConfig(),
+      },
+      modelChanges,
+      keptModelFileNames,
+      hasChanges: hasChangedModels || libChanged || readmeChanged ||
+        licenseChanged,
+    });
+  }
+
+  return { datePrefix, specsCommit, namespaces, skipped, errors, reports };
+}

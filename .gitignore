@@ -1,6 +1,9 @@
 # Fetched schemas (large files, regenerated on demand)
 codegen/schemas/*.json
 codegen/schemas/gcp/
+codegen/schemas/azure/
+# TypeSpec libraries for codegen/azure (installed from its package.json)
+codegen/azure/typespec/node_modules/
 
 # Claude Code git worktrees (nested checkouts, not part of main working tree)
 .claude/worktrees/

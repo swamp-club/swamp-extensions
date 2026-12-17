@@ -73,18 +73,21 @@ recent swamp).
 ```bash
 cd codegen
 deno task fetch-schema:aws
+deno task fetch-schema:azure
 deno task fetch-schema:gcp
 deno task fetch-schema:hetzner
 deno task fetch-schema:digitalocean
 deno task fetch-schema:tailscale
 deno task generate:aws
+deno task generate:azure
 deno task generate:gcp
 deno task generate:hetzner
 deno task generate:digitalocean
 deno task generate:tailscale
 ```
 
-AWS and GCP support service filtering: `deno task generate:aws ec2 s3 lambda`
+AWS and GCP support service filtering: `deno task generate:aws ec2 s3 lambda`.
+Azure filters by ARM namespace: `deno task generate:azure compute network`.
 
 ```bash
 deno task generate:aws-credentials
@@ -97,6 +100,8 @@ auto-generated — do not hand-edit.
 
 **Note:** AWS and GCP models live under `model/aws/<service>/` and
 `model/gcp/<service>/` (one directory per service, ~249 AWS / ~260 GCP).
+Azure models are generated under `model/azure/<namespace>/`, one directory per
+ARM namespace (`Microsoft.Compute` → `compute`).
 Hetzner, DigitalOcean and Tailscale each have a single directory. Each service
 directory has its own `deno.json`, `deno.lock`, and `manifest.yaml`.
 
@@ -148,6 +153,8 @@ Shared code in `codegen/shared/` handles:
 Design documents explain each provider's schema-to-model mapping decisions:
 
 - [AWS](codegen/designs/aws.md) — CloudFormation schema → CloudControl models
+- [Azure](codegen/designs/azure.md) — azure-rest-api-specs TypeSpec and Swagger
+  → ARM models
 - [GCP](codegen/designs/gcp.md) — Cloud Asset Inventory schema → GCP models
 - [Hetzner Cloud](codegen/designs/hetzner.md) — OpenAPI → Hetzner models
 - [DigitalOcean](codegen/designs/digitalocean.md) — OpenAPI → DigitalOcean models

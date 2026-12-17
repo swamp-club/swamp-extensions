@@ -137,3 +137,16 @@ export function generateTailscaleDenoConfig(): string {
     2,
   ) + "\n";
 }
+
+export function generateAzureDenoConfig(): string {
+  return JSON.stringify(
+    {
+      lint: LINT_CONFIG,
+      imports: {
+        "zod": "npm:zod@4.6.7",
+      },
+    },
+    null,
+    2,
+  ) + "\n";
+}

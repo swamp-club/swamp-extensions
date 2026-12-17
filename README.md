@@ -268,12 +268,14 @@ Model extensions are regenerated from provider schemas:
 ```bash
 cd codegen
 deno task fetch-schema:aws
+deno task fetch-schema:azure
 deno task fetch-schema:cloudflare
 deno task fetch-schema:gcp
 deno task fetch-schema:hetzner
 deno task fetch-schema:digitalocean
 deno task fetch-schema:tailscale
 deno task generate:aws
+deno task generate:azure
 deno task generate:cloudflare
 deno task generate:gcp
 deno task generate:hetzner
@@ -284,11 +286,13 @@ deno task generate:tailscale
 AWS, Cloudflare, and GCP support service filtering:
 `deno task generate:aws ec2 s3 lambda`
 `deno task generate:cloudflare dns workers r2`
+`deno task generate:azure compute network storage`
 
 Generation is idempotent — versions only bump when content changes.
 
 Design documents explain how each provider's schema is mapped to swamp models:
 - [AWS](codegen/designs/aws.md)
+- [Azure](codegen/designs/azure.md)
 - [Cloudflare](codegen/designs/cloudflare.md)
 - [GCP](codegen/designs/gcp.md)
 - [Hetzner Cloud](codegen/designs/hetzner.md)
