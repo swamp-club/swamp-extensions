@@ -378,6 +378,7 @@ const GlobalArgsSchema = z.object({
       "AWS::BedrockAgentCore::WorkloadIdentity",
       "AWS::BedrockAgentCore::PaymentManager",
       "AWS::XRay::TransactionSearchConfig",
+      "AWS::CloudWatchOmni",
     ]).describe("Resource Type associated with the Telemetry Rule"),
     TelemetryType: z.enum(["Logs", "Traces", "Metrics", "Insights"]).describe(
       "Telemetry Type associated with the Telemetry Rule",
@@ -464,6 +465,7 @@ const InputsSchema = z.object({
       "AWS::BedrockAgentCore::WorkloadIdentity",
       "AWS::BedrockAgentCore::PaymentManager",
       "AWS::XRay::TransactionSearchConfig",
+      "AWS::CloudWatchOmni",
     ]).describe("Resource Type associated with the Telemetry Rule").optional(),
     TelemetryType: z.enum(["Logs", "Traces", "Metrics", "Insights"]).describe(
       "Telemetry Type associated with the Telemetry Rule",
@@ -519,7 +521,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ObservabilityAdmin TelemetryRule. Registered at `@swamp/aws/observabilityadmin/telemetry-rule`. */
 export const model = {
   type: "@swamp/aws/observabilityadmin/telemetry-rule",
-  version: "2026.12.10.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.09.11.1",
@@ -563,6 +565,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -136,9 +136,6 @@ const LIST_CONFIG = {
 } as const;
 
 const GlobalArgsSchema = z.object({
-  name: z.string().describe(
-    "Instance name for this resource (used as the unique identifier in the factory pattern)",
-  ),
   accessToken: z.string().meta({ sensitive: true }).describe(
     "GCP OAuth2 access token; overrides GCP_ACCESS_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -457,6 +454,9 @@ const GlobalArgsSchema = z.object({
     .optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. The labels to associate with this template. These labels will be propagated to all jobs and clusters created by the workflow instance.Label keys must contain 1 to 63 characters, and must conform to RFC 1035 (https://www.ietf.org/rfc/rfc1035.txt).Label values may be empty, but, if present, must contain 1 to 63 characters, and must conform to RFC 1035 (https://www.ietf.org/rfc/rfc1035.txt).No more than 32 labels can be associated with a template.",
+  ).optional(),
+  name: z.string().describe(
+    "Identifier. The resource name of the workflow template, as described in https://cloud.google.com/apis/design/resource_names. For projects.regions.workflowTemplates, the resource name of the template has the following format: projects/{project_id}/regions/{region}/workflowTemplates/{template_id} For projects.locations.workflowTemplates, the resource name of the template has the following format: projects/{project_id}/locations/{location}/workflowTemplates/{template_id}",
   ).optional(),
   parameters: z.array(z.object({
     description: z.string().describe(
@@ -1570,7 +1570,6 @@ const StateSchema = z.object({
 type StateData = Record<string, unknown>;
 
 const InputsSchema = z.object({
-  name: z.string().optional(),
   accessToken: z.string().meta({ sensitive: true }).optional(),
   credentialsJson: z.string().meta({ sensitive: true }).optional(),
   project: z.string().optional(),
@@ -1877,6 +1876,9 @@ const InputsSchema = z.object({
     .optional(),
   labels: z.record(z.string(), z.string()).describe(
     "Optional. The labels to associate with this template. These labels will be propagated to all jobs and clusters created by the workflow instance.Label keys must contain 1 to 63 characters, and must conform to RFC 1035 (https://www.ietf.org/rfc/rfc1035.txt).Label values may be empty, but, if present, must contain 1 to 63 characters, and must conform to RFC 1035 (https://www.ietf.org/rfc/rfc1035.txt).No more than 32 labels can be associated with a template.",
+  ).optional(),
+  name: z.string().describe(
+    "Identifier. The resource name of the workflow template, as described in https://cloud.google.com/apis/design/resource_names. For projects.regions.workflowTemplates, the resource name of the template has the following format: projects/{project_id}/regions/{region}/workflowTemplates/{template_id} For projects.locations.workflowTemplates, the resource name of the template has the following format: projects/{project_id}/locations/{location}/workflowTemplates/{template_id}",
   ).optional(),
   parameters: z.array(z.object({
     description: z.string().describe(
@@ -2604,7 +2606,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataproc WorkflowTemplates. Registered at `@swamp/gcp/dataproc/workflowtemplates`. */
 export const model = {
   type: "@swamp/gcp/dataproc/workflowtemplates",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2866,6 +2868,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -2900,6 +2907,7 @@ export const model = {
         if (g["id"] !== undefined) body["id"] = g["id"];
         if (g["jobs"] !== undefined) body["jobs"] = g["jobs"];
         if (g["labels"] !== undefined) body["labels"] = g["labels"];
+        if (g["name"] !== undefined) body["name"] = g["name"];
         if (g["parameters"] !== undefined) body["parameters"] = g["parameters"];
         if (g["placement"] !== undefined) body["placement"] = g["placement"];
         if (g["version"] !== undefined) body["version"] = g["version"];
@@ -2918,13 +2926,21 @@ export const model = {
           body,
           GET_CONFIG,
           undefined,
-          undefined,
+          {
+            listConfig: LIST_CONFIG,
+            listParams: {
+              "parent":
+                String(g["location"] ?? "") === "global" || !g["location"]
+                  ? `projects/${projectId}`
+                  : `projects/${projectId}/locations/${String(g["location"])}`,
+            },
+            matchField: "name",
+            matchValue: String(g["name"] ?? ""),
+          },
           credentials,
         ) as StateData;
-        const instanceName = (g.name?.toString() ?? "current").replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const instanceName = ((g.name ?? result.name)?.toString() ?? "current")
+          .replace(/[\/\\]/g, "_").replace(/\.\./g, "_").replace(/\0/g, "");
         const handle = await context.writeResource(
           "state",
           instanceName,
@@ -2957,10 +2973,11 @@ export const model = {
           params,
           credentials,
         ) as StateData;
-        const instanceName = (g.name?.toString() ?? args.identifier).replace(
-          /[\/\\]/g,
-          "_",
-        ).replace(/\.\./g, "_").replace(/\0/g, "");
+        const instanceName =
+          ((g.name ?? result.name)?.toString() ?? args.identifier).replace(
+            /[\/\\]/g,
+            "_",
+          ).replace(/\.\./g, "_").replace(/\0/g, "");
         const handle = await context.writeResource(
           "state",
           instanceName,

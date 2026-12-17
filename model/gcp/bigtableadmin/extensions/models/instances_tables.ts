@@ -191,7 +191,7 @@ const GlobalArgsSchema = z.object({
         "How long the change stream should be retained. Change stream data older than the retention period will not be returned when reading the change stream from the table. Values must be at least 1 day and at most 7 days, and will be truncated to microsecond granularity.",
       ).optional(),
     }).describe(
-      "If specified, enable the change stream on this table. Otherwise, the change stream is disabled and the change stream is not retained.",
+      "If specified, enables the change stream on every cluster of this table with the given retention. If unset, no table-level change stream is configured.",
     ).optional(),
     clusterStates: z.record(
       z.string(),
@@ -510,7 +510,7 @@ const GlobalArgsSchema = z.object({
       "How long the change stream should be retained. Change stream data older than the retention period will not be returned when reading the change stream from the table. Values must be at least 1 day and at most 7 days, and will be truncated to microsecond granularity.",
     ).optional(),
   }).describe(
-    "If specified, enable the change stream on this table. Otherwise, the change stream is disabled and the change stream is not retained.",
+    "If specified, enables the change stream on every cluster of this table with the given retention. If unset, no table-level change stream is configured.",
   ).optional(),
   clusterStates: z.record(
     z.string(),
@@ -1066,7 +1066,7 @@ const InputsSchema = z.object({
         "How long the change stream should be retained. Change stream data older than the retention period will not be returned when reading the change stream from the table. Values must be at least 1 day and at most 7 days, and will be truncated to microsecond granularity.",
       ).optional(),
     }).describe(
-      "If specified, enable the change stream on this table. Otherwise, the change stream is disabled and the change stream is not retained.",
+      "If specified, enables the change stream on every cluster of this table with the given retention. If unset, no table-level change stream is configured.",
     ).optional(),
     clusterStates: z.record(
       z.string(),
@@ -1385,7 +1385,7 @@ const InputsSchema = z.object({
       "How long the change stream should be retained. Change stream data older than the retention period will not be returned when reading the change stream from the table. Values must be at least 1 day and at most 7 days, and will be truncated to microsecond granularity.",
     ).optional(),
   }).describe(
-    "If specified, enable the change stream on this table. Otherwise, the change stream is disabled and the change stream is not retained.",
+    "If specified, enables the change stream on every cluster of this table with the given retention. If unset, no table-level change stream is configured.",
   ).optional(),
   clusterStates: z.record(
     z.string(),
@@ -1819,7 +1819,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Bigtable Admin Instances.Tables. Registered at `@swamp/gcp/bigtableadmin/instances-tables`. */
 export const model = {
   type: "@swamp/gcp/bigtableadmin/instances-tables",
-  version: "2026.12.12.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -2048,6 +2048,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

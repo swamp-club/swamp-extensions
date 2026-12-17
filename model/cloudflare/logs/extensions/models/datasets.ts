@@ -60,7 +60,7 @@ const GlobalArgsSchema = z.object({
     "Controls which fields the API ingests. Defaults to all available\nfields when absent.\n",
   ).optional(),
   filter: z.string().describe(
-    "Optional Logpush filter predicate to restrict which events are ingested.\nSee [Logpush filters](https://developers.cloudflare.com/logs/reference/filters/)\nfor syntax and examples.\n",
+    "Optional Logpush filter predicate to restrict which events are ingested.\nDeprecated from 2027-01-01T00:00:00Z onwards: setting a non-empty filter\non dataset creation is rejected with HTTP 400.\nSee [Logpush filters](https://developers.cloudflare.com/logs/reference/filters/)\nfor syntax and examples.\n",
   ).optional(),
   filter_attack_traffic: z.boolean().describe(
     "Whether to filter attack traffic from the Logpush job. Defaults to\n`true` for supported datasets when omitted. Supported datasets are\n`http_requests`, `firewall_events`, and `network_analytics_logs`.\n",
@@ -120,7 +120,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Datasets. Registered at `@swamp/cloudflare/logs/datasets`. */
 export const model = {
   type: "@swamp/cloudflare/logs/datasets",
-  version: "2026.10.23.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -189,6 +189,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

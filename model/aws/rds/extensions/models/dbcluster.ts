@@ -163,6 +163,8 @@ const GlobalArgsSchema = z.object({
   EnableLocalWriteForwarding: z.boolean().describe(
     "Specifies whether read replicas can forward write operations to the writer DB instance in the DB cluster. By default, write operations aren't allowed on reader DB instances. Valid for: Aurora DB clusters only",
   ).optional(),
+  EnableInternetAccessGateway: z.boolean().optional(),
+  EnableVPCNetworking: z.boolean().optional(),
   Engine: z.string().describe(
     "The name of the database engine to be used for this DB cluster. Valid Values: aurora-mysql aurora-postgresql mysql postgres Valid for: Aurora DB clusters and Multi-AZ DB clusters",
   ).optional(),
@@ -175,7 +177,9 @@ const GlobalArgsSchema = z.object({
   EngineVersion: z.string().describe(
     'The version number of the database engine to use. Don\'t use this property if your DB cluster is a member of a global database cluster. Instead, specify the EngineVersion property on the [AWS::RDS::GlobalCluster](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rds-globalcluster.html) resource. Major version upgrades aren\'t supported for individual members of a global cluster. Use ModifyGlobalCluster to upgrade all members of the global cluster. To list all of the available engine versions for Aurora MySQL version 2 (5.7-compatible) and version 3 (8.0-compatible), use the following command: aws rds describe-db-engine-versions --engine aurora-mysql --query "DBEngineVersions[].EngineVersion" You can supply either 5.7 or 8.0 to use the default engine version for Aurora MySQL version 2 or version 3, respectively. To list all of the available engine versions for Aurora PostgreSQL, use the following command: aws rds describe-db-engine-versions --engine aurora-postgresql --query "DBEngineVersions[].EngineVersion" To list all of the available engine versions for RDS for MySQL, use the following command: aws rds describe-db-engine-versions --engine mysql --query "DBEngineVersions[].EngineVersion" To list all of the available engine versions for RDS for PostgreSQL, use the following command: aws rds describe-db-engine-versions --engine postgres --query "DBEngineVersions[].EngineVersion" *Aurora MySQL* For information, see [Database engine updates for Amazon Aurora MySQL](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Updates.html) in the *Amazon Aurora User Guide*. *Aurora PostgreSQL* For information, see [Amazon Aurora PostgreSQL releases and engine versions](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Updates.20180305.html) in the *Amazon Aurora User Guide*. *MySQL* For information, see [Amazon RDS for MySQL](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_MySQL.html#MySQL.Concepts.VersionMgmt) in the *Amazon RDS User Guide*. *PostgreSQL* For information, see [Amazon RDS for PostgreSQL](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html#PostgreSQL.Concepts) in the *Amazon RDS User Guide*. Valid for: Aurora DB clusters and Multi-AZ DB clusters',
   ).optional(),
-  WithExpressConfiguration: z.boolean().optional(),
+  WithExpressConfiguration: z.boolean().describe(
+    "Specifies whether Amazon RDS creates the DB cluster with express configuration. Valid for Cluster Type: Aurora DB clusters Express configuration creates a writer DB instance and sets defaults for the remaining properties. For more information about express configuration, see [Create with express configuration](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_GettingStartedAurora.AuroraPostgreSQL.ExpressConfig.html) in the *Amazon Aurora User Guide*. CloudFormation doesn't manage the writer DB instance. To manage it, import it into your stack as an AWS::RDS::DBInstance resource. For more information about importing resources, see [Import existing resources into a CloudFormation stack](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/import-resources.html) in the *CloudFormation User Guide*. Only Aurora PostgreSQL DB clusters support this setting. When CloudFormation deletes the DB cluster, it also deletes the writer DB instance.",
+  ).optional(),
   ManageMasterUserPassword: z.boolean().describe(
     "Specifies whether to manage the master user password with AWS Secrets Manager. For more information, see [Password management with Secrets Manager](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html) in the *Amazon RDS User Guide* and [Password management with Secrets Manager](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/rds-secrets-manager.html) in the *Amazon Aurora User Guide.* Valid for Cluster Type: Aurora DB clusters and Multi-AZ DB clusters Constraints: Can't manage the master user password with AWS Secrets Manager if MasterUserPassword is specified.",
   ).optional(),
@@ -508,6 +512,8 @@ const StateSchema = z.object({
   EnableHttpEndpoint: z.boolean().optional(),
   EnableIAMDatabaseAuthentication: z.boolean().optional(),
   EnableLocalWriteForwarding: z.boolean().optional(),
+  EnableInternetAccessGateway: z.boolean().optional(),
+  EnableVPCNetworking: z.boolean().optional(),
   Engine: z.string().optional(),
   EngineLifecycleSupport: z.string().optional(),
   EngineMode: z.string().optional(),
@@ -650,6 +656,8 @@ const InputsSchema = z.object({
   EnableLocalWriteForwarding: z.boolean().describe(
     "Specifies whether read replicas can forward write operations to the writer DB instance in the DB cluster. By default, write operations aren't allowed on reader DB instances. Valid for: Aurora DB clusters only",
   ).optional(),
+  EnableInternetAccessGateway: z.boolean().optional(),
+  EnableVPCNetworking: z.boolean().optional(),
   Engine: z.string().describe(
     "The name of the database engine to be used for this DB cluster. Valid Values: aurora-mysql aurora-postgresql mysql postgres Valid for: Aurora DB clusters and Multi-AZ DB clusters",
   ).optional(),
@@ -662,7 +670,9 @@ const InputsSchema = z.object({
   EngineVersion: z.string().describe(
     'The version number of the database engine to use. Don\'t use this property if your DB cluster is a member of a global database cluster. Instead, specify the EngineVersion property on the [AWS::RDS::GlobalCluster](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/aws-resource-rds-globalcluster.html) resource. Major version upgrades aren\'t supported for individual members of a global cluster. Use ModifyGlobalCluster to upgrade all members of the global cluster. To list all of the available engine versions for Aurora MySQL version 2 (5.7-compatible) and version 3 (8.0-compatible), use the following command: aws rds describe-db-engine-versions --engine aurora-mysql --query "DBEngineVersions[].EngineVersion" You can supply either 5.7 or 8.0 to use the default engine version for Aurora MySQL version 2 or version 3, respectively. To list all of the available engine versions for Aurora PostgreSQL, use the following command: aws rds describe-db-engine-versions --engine aurora-postgresql --query "DBEngineVersions[].EngineVersion" To list all of the available engine versions for RDS for MySQL, use the following command: aws rds describe-db-engine-versions --engine mysql --query "DBEngineVersions[].EngineVersion" To list all of the available engine versions for RDS for PostgreSQL, use the following command: aws rds describe-db-engine-versions --engine postgres --query "DBEngineVersions[].EngineVersion" *Aurora MySQL* For information, see [Database engine updates for Amazon Aurora MySQL](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Updates.html) in the *Amazon Aurora User Guide*. *Aurora PostgreSQL* For information, see [Amazon Aurora PostgreSQL releases and engine versions](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Updates.20180305.html) in the *Amazon Aurora User Guide*. *MySQL* For information, see [Amazon RDS for MySQL](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_MySQL.html#MySQL.Concepts.VersionMgmt) in the *Amazon RDS User Guide*. *PostgreSQL* For information, see [Amazon RDS for PostgreSQL](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html#PostgreSQL.Concepts) in the *Amazon RDS User Guide*. Valid for: Aurora DB clusters and Multi-AZ DB clusters',
   ).optional(),
-  WithExpressConfiguration: z.boolean().optional(),
+  WithExpressConfiguration: z.boolean().describe(
+    "Specifies whether Amazon RDS creates the DB cluster with express configuration. Valid for Cluster Type: Aurora DB clusters Express configuration creates a writer DB instance and sets defaults for the remaining properties. For more information about express configuration, see [Create with express configuration](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/CHAP_GettingStartedAurora.AuroraPostgreSQL.ExpressConfig.html) in the *Amazon Aurora User Guide*. CloudFormation doesn't manage the writer DB instance. To manage it, import it into your stack as an AWS::RDS::DBInstance resource. For more information about importing resources, see [Import existing resources into a CloudFormation stack](https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/import-resources.html) in the *CloudFormation User Guide*. Only Aurora PostgreSQL DB clusters support this setting. When CloudFormation deletes the DB cluster, it also deletes the writer DB instance.",
+  ).optional(),
   ManageMasterUserPassword: z.boolean().describe(
     "Specifies whether to manage the master user password with AWS Secrets Manager. For more information, see [Password management with Secrets Manager](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-secrets-manager.html) in the *Amazon RDS User Guide* and [Password management with Secrets Manager](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/rds-secrets-manager.html) in the *Amazon Aurora User Guide.* Valid for Cluster Type: Aurora DB clusters and Multi-AZ DB clusters Constraints: Can't manage the master user password with AWS Secrets Manager if MasterUserPassword is specified.",
   ).optional(),
@@ -812,7 +822,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for RDS DBCluster. Registered at `@swamp/aws/rds/dbcluster`. */
 export const model = {
   type: "@swamp/aws/rds/dbcluster",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -967,6 +977,11 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: EnableInternetAccessGateway, EnableVPCNetworking",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

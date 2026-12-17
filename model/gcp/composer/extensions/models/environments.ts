@@ -394,6 +394,22 @@ const GlobalArgsSchema = z.object({
       .describe(
         "Optional. Resilience mode of the Cloud Composer Environment. This field is supported for Cloud Composer environments in versions composer-2.2.0-airflow-*.*.* and newer.",
       ).optional(),
+    scheduledHibernationConfig: z.object({
+      enabled: z.boolean().describe(
+        "Optional. Whether hibernating and resuming the environment on a schedule is enabled.",
+      ).optional(),
+      hibernationSchedules: z.array(z.string()).describe(
+        "Optional. The cron expressions representing the times when the environment will automatically hibernate, entering the `HIBERNATED` state.",
+      ).optional(),
+      resumptionSchedules: z.array(z.string()).describe(
+        "Optional. The cron expressions representing the times when the environment will automatically resume, entering the `RUNNING` state.",
+      ).optional(),
+      timeZone: z.string().describe(
+        'Optional. Time zone that sets the context to interpret the schedule expressions. Expected format is "UTC+05", "UTC-03", etc.',
+      ).optional(),
+    }).describe(
+      "Optional. The configuration for hibernating and resuming the environment on a schedule. Supported for environments that have `mode` set to `DEVELOPMENT`.",
+    ).optional(),
     softwareConfig: z.object({
       airflowConfigOverrides: z.record(z.string(), z.string()).describe(
         'Optional. Apache Airflow configuration properties to override. Property keys contain the section and property names, separated by a hyphen, for example "core-dags_are_paused_at_creation". Section names must not contain hyphens ("-"), opening square brackets ("["), or closing square brackets ("]"). The property name must not be empty and must not contain an equals sign ("=") or semicolon (";"). Section and property names must not contain a period ("."). Apache Airflow configuration property names must be written in [snake_case](https://en.wikipedia.org/wiki/Snake_case). Property values can contain any character, and can be written in any lower/upper case format. Certain Apache Airflow configuration property values are [blocked](/composer/docs/concepts/airflow-configurations), and cannot be overridden.',
@@ -460,6 +476,20 @@ const GlobalArgsSchema = z.object({
       ).optional(),
     }).describe(
       "Optional. The configuration settings for software inside the environment.",
+    ).optional(),
+    userWorkloadsConfig: z.object({
+      serviceAccounts: z.array(z.object({
+        googleServiceAccount: z.string().describe(
+          "Required. The email address of the Google Service Account that will be used by the Kubernetes Service Account.",
+        ).optional(),
+        kubernetesServiceAccount: z.string().describe(
+          "Required. The name of the Kubernetes Service Account to be created in the Kubernetes cluster.",
+        ).optional(),
+      })).describe(
+        "Optional. A list of service accounts used by user workloads. Currently, only KubernetesPodOperator workloads support usage of custom service accounts different from the environment service account. There is a limit of 100 user workloads service accounts per Composer environment. Only used in Composer 3.",
+      ).optional(),
+    }).describe(
+      "Optional. The configuration for the user workloads (Kubernetes pods started using KubernetesPodOperator) running in the composer-user-workloads namespace. This field is supported for Cloud Composer environments in versions `composer-3-airflow-*.*.*` and newer.",
     ).optional(),
     webServerConfig: z.object({
       machineType: z.string().describe(
@@ -670,6 +700,12 @@ const StateSchema = z.object({
       }).partial(),
     }).partial(),
     resilienceMode: z.string(),
+    scheduledHibernationConfig: z.object({
+      enabled: z.boolean(),
+      hibernationSchedules: z.array(z.string()),
+      resumptionSchedules: z.array(z.string()),
+      timeZone: z.string(),
+    }).partial(),
     softwareConfig: z.object({
       airflowConfigOverrides: z.record(z.string(), z.unknown()),
       airflowRbacConfig: z.object({
@@ -696,6 +732,14 @@ const StateSchema = z.object({
       pythonVersion: z.string(),
       schedulerCount: z.number(),
       webServerPluginsMode: z.string(),
+    }).partial(),
+    userWorkloadsConfig: z.object({
+      serviceAccounts: z.array(
+        z.object({
+          googleServiceAccount: z.string(),
+          kubernetesServiceAccount: z.string(),
+        }).partial(),
+      ),
     }).partial(),
     webServerConfig: z.object({
       machineType: z.string(),
@@ -1006,6 +1050,22 @@ const InputsSchema = z.object({
       .describe(
         "Optional. Resilience mode of the Cloud Composer Environment. This field is supported for Cloud Composer environments in versions composer-2.2.0-airflow-*.*.* and newer.",
       ).optional(),
+    scheduledHibernationConfig: z.object({
+      enabled: z.boolean().describe(
+        "Optional. Whether hibernating and resuming the environment on a schedule is enabled.",
+      ).optional(),
+      hibernationSchedules: z.array(z.string()).describe(
+        "Optional. The cron expressions representing the times when the environment will automatically hibernate, entering the `HIBERNATED` state.",
+      ).optional(),
+      resumptionSchedules: z.array(z.string()).describe(
+        "Optional. The cron expressions representing the times when the environment will automatically resume, entering the `RUNNING` state.",
+      ).optional(),
+      timeZone: z.string().describe(
+        'Optional. Time zone that sets the context to interpret the schedule expressions. Expected format is "UTC+05", "UTC-03", etc.',
+      ).optional(),
+    }).describe(
+      "Optional. The configuration for hibernating and resuming the environment on a schedule. Supported for environments that have `mode` set to `DEVELOPMENT`.",
+    ).optional(),
     softwareConfig: z.object({
       airflowConfigOverrides: z.record(z.string(), z.string()).describe(
         'Optional. Apache Airflow configuration properties to override. Property keys contain the section and property names, separated by a hyphen, for example "core-dags_are_paused_at_creation". Section names must not contain hyphens ("-"), opening square brackets ("["), or closing square brackets ("]"). The property name must not be empty and must not contain an equals sign ("=") or semicolon (";"). Section and property names must not contain a period ("."). Apache Airflow configuration property names must be written in [snake_case](https://en.wikipedia.org/wiki/Snake_case). Property values can contain any character, and can be written in any lower/upper case format. Certain Apache Airflow configuration property values are [blocked](/composer/docs/concepts/airflow-configurations), and cannot be overridden.',
@@ -1072,6 +1132,20 @@ const InputsSchema = z.object({
       ).optional(),
     }).describe(
       "Optional. The configuration settings for software inside the environment.",
+    ).optional(),
+    userWorkloadsConfig: z.object({
+      serviceAccounts: z.array(z.object({
+        googleServiceAccount: z.string().describe(
+          "Required. The email address of the Google Service Account that will be used by the Kubernetes Service Account.",
+        ).optional(),
+        kubernetesServiceAccount: z.string().describe(
+          "Required. The name of the Kubernetes Service Account to be created in the Kubernetes cluster.",
+        ).optional(),
+      })).describe(
+        "Optional. A list of service accounts used by user workloads. Currently, only KubernetesPodOperator workloads support usage of custom service accounts different from the environment service account. There is a limit of 100 user workloads service accounts per Composer environment. Only used in Composer 3.",
+      ).optional(),
+    }).describe(
+      "Optional. The configuration for the user workloads (Kubernetes pods started using KubernetesPodOperator) running in the composer-user-workloads namespace. This field is supported for Cloud Composer environments in versions `composer-3-airflow-*.*.*` and newer.",
     ).optional(),
     webServerConfig: z.object({
       machineType: z.string().describe(
@@ -1221,7 +1295,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Composer Environments. Registered at `@swamp/gcp/composer/environments`. */
 export const model = {
   type: "@swamp/gcp/composer/environments",
-  version: "2026.12.03.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1405,6 +1479,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.03.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -83,6 +83,9 @@ const INSERT_CONFIG = {
     "space": {
       "location": "query",
     },
+    "treatResourceFileValidationErrorsAsWarnings": {
+      "location": "query",
+    },
   },
 } as const;
 
@@ -160,6 +163,9 @@ const GlobalArgsSchema = z.object({
   space: z.string().describe(
     "Optional. The ID of the space to associated with this shared flow. Any IAM policies applied to the space will affect access to this shared flow. Note that this field is only respected when creating a new shared flow. It has no effect when creating a new revision for an existing shared flow.",
   ).optional(),
+  treatResourceFileValidationErrorsAsWarnings: z.string().describe(
+    "Optional. If true, OpenAPI spec validation findings that are returned in `resource_file_validation_errors` don't reject the request. They're saved in that field of the created revision, each with its original severity. Validation still runs. Not every validation error is covered: other bundle and spec errors, including some OpenAPI spec errors, still reject the request. If validation can't run, the request fails.",
+  ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
   ).optional(),
@@ -202,6 +208,9 @@ const InputsSchema = z.object({
   space: z.string().describe(
     "Optional. The ID of the space to associated with this shared flow. Any IAM policies applied to the space will affect access to this shared flow. Note that this field is only respected when creating a new shared flow. It has no effect when creating a new revision for an existing shared flow.",
   ).optional(),
+  treatResourceFileValidationErrorsAsWarnings: z.string().describe(
+    "Optional. If true, OpenAPI spec validation findings that are returned in `resource_file_validation_errors` don't reject the request. They're saved in that field of the created revision, each with its original severity. Validation still runs. Not every validation error is covered: other bundle and spec errors, including some OpenAPI spec errors, still reject the request. If validation can't run, the request fails.",
+  ).optional(),
   parent: z.string().describe(
     "The parent resource name (e.g., projects/my-project/locations/us-central1, organizations/123, folders/456)",
   ).optional(),
@@ -233,7 +242,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Sharedflows. Registered at `@swamp/gcp/apigee/sharedflows`. */
 export const model = {
   type: "@swamp/gcp/apigee/sharedflows",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -375,6 +384,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: treatResourceFileValidationErrorsAsWarnings",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -407,6 +421,11 @@ export const model = {
         if (g["action"] !== undefined) params["action"] = String(g["action"]);
         if (g["name"] !== undefined) params["name"] = String(g["name"]);
         if (g["space"] !== undefined) params["space"] = String(g["space"]);
+        if (g["treatResourceFileValidationErrorsAsWarnings"] !== undefined) {
+          params["treatResourceFileValidationErrorsAsWarnings"] = String(
+            g["treatResourceFileValidationErrorsAsWarnings"],
+          );
+        }
         if (g["parent"] !== undefined && g["name"] !== undefined) {
           params["name"] = buildResourceName(
             String(g["parent"]),

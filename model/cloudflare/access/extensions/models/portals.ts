@@ -130,6 +130,7 @@ const ResourceSchema = z.object({
     }).optional(),
     auth_type: z.string().optional(),
     authentication_status: z.string().optional(),
+    automatic_xaa_enabled: z.boolean().optional(),
     created_at: z.string().optional(),
     created_by: z.string().optional(),
     default_disabled: z.boolean().optional(),
@@ -177,6 +178,9 @@ const ResourceSchema = z.object({
       server_description: z.string().optional(),
       server_enabled: z.boolean().optional(),
     })).optional(),
+    xaa_last_checked_at: z.string().optional(),
+    xaa_mode: z.string().optional(),
+    xaa_support: z.string().optional(),
   })).optional(),
 }).passthrough();
 
@@ -228,7 +232,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Portals. Registered at `@swamp/cloudflare/access/portals`. */
 export const model = {
   type: "@swamp/cloudflare/access/portals",
-  version: "2026.11.12.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -322,6 +326,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -156,12 +156,27 @@ const UpdateCaseActionSchema = z.object({
   Fields: z.array(FieldSchema),
 });
 
+const AutoEvaluationParticipantSelectionSchema = z.object({
+  ParticipantType: z.enum(["AI_AGENT", "LEX_BOT"]).describe(
+    "The type of automated participant to evaluate.",
+  ),
+  SelectionMode: z.enum(["ALL", "SPECIFIC"]).describe(
+    "Whether to evaluate all participants of the given type (ALL) or only the participants listed in ParticipantIdentifiers (SPECIFIC).",
+  ),
+  ParticipantIdentifiers: z.array(
+    z.string().min(1).max(500).regex(new RegExp("^[^:/]+$")),
+  ).describe(
+    "The identifiers of the participants to evaluate. Required for SPECIFIC and not allowed for ALL. Use the AI agent ID or the Lex bot alias ID, without a version qualifier.",
+  ).optional(),
+});
+
 const SubmitAutoEvaluationActionSchema = z.object({
   EvaluationFormArn: z.string().regex(
     new RegExp(
       "^$|arn:aws[-a-z0-9]*:connect:[-a-z0-9]*:[0-9]{12}:instance/[-a-zA-Z0-9]*/evaluation-form/[-a-zA-Z0-9]*$",
     ),
   ),
+  ParticipantSelection: AutoEvaluationParticipantSelectionSchema.optional(),
 });
 
 const SlaTargetFieldValueSchema = z.object({
@@ -284,8 +299,15 @@ const UpdateCaseActionStateSchema = z.object({
   Fields: z.array(FieldStateSchema),
 }).partial();
 
+const AutoEvaluationParticipantSelectionStateSchema = z.object({
+  ParticipantType: z.string(),
+  SelectionMode: z.string(),
+  ParticipantIdentifiers: z.array(z.string()),
+}).partial();
+
 const SubmitAutoEvaluationActionStateSchema = z.object({
   EvaluationFormArn: z.string(),
+  ParticipantSelection: AutoEvaluationParticipantSelectionStateSchema,
 }).partial();
 
 const SlaTargetFieldValueStateSchema = z.object({
@@ -358,6 +380,7 @@ const GlobalArgsSchema = z.object({
       "OnSchedulePublish",
       "OnScheduleUpdate",
       "OnScheduleTimeOffRequestActivity",
+      "OnAIAgentLogAvailable",
     ]).describe("The name of the event source."),
     IntegrationAssociationArn: z.string().regex(
       new RegExp(
@@ -473,6 +496,7 @@ const InputsSchema = z.object({
       "OnSchedulePublish",
       "OnScheduleUpdate",
       "OnScheduleTimeOffRequestActivity",
+      "OnAIAgentLogAvailable",
     ]).describe("The name of the event source.").optional(),
     IntegrationAssociationArn: z.string().regex(
       new RegExp(
@@ -542,7 +566,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for Connect Rule. Registered at `@swamp/aws/connect/rule`. */
 export const model = {
   type: "@swamp/aws/connect/rule",
-  version: "2026.12.09.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -646,6 +670,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.09.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

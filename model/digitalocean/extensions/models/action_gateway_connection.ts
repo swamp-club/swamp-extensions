@@ -39,10 +39,13 @@ import {
 
 const GlobalArgsSchema = z.object({
   update_mask: z.string().describe(
-    'Fields to update: `connection_parameters`, `network`, `deletion_protected`, `name`, or `api_key` (comma-separated string, array of strings, or `{"paths": [...]}`). Omitted defaults to `connection_parameters`. Pass `"status"` alone with no other fields to check credential health.',
+    'Fields to update: `connection_parameters`, `network`, `deletion_protected`, `name`, `api_key`, or `is_default` (comma-separated string, array of strings, or `{"paths": [...]}`). Omitted defaults to `connection_parameters`. Pass `"status"` alone with no other fields to check credential health. Pass `is_default` alone.',
   ).optional(),
   name: z.string().min(1).max(128).describe(
     "Optional editable label (1-128 characters after trimming). Requires multiple connections to be enabled for your account (400 otherwise).",
+  ).optional(),
+  is_default: z.boolean().describe(
+    "Set to `true` with `is_default` as the only `update_mask` path to make this active connection your default for its provider and `user_id`. The new default applies to every `single` endpoint version for that actor. Clearing the default is not supported. Requires a connection you own and multiple connections enabled for your account. Team-shared connections cannot be the default.",
   ).optional(),
   connection_parameters: z.record(z.string(), z.unknown()).describe(
     "Values for the provider's `connection_parameters`, validated against their specifications.",
@@ -158,6 +161,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 const InputsSchema = z.object({
   update_mask: z.string().optional(),
   name: z.string().min(1).max(128).optional(),
+  is_default: z.boolean().optional(),
   connection_parameters: z.record(z.string(), z.unknown()).optional(),
   network: z.object({
     vpc: z.object({
@@ -191,7 +195,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway connection. Registered at `@swamp/digitalocean/action-gateway-connection`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-connection",
-  version: "2026.12.16.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.10.01.1",
@@ -235,6 +239,11 @@ export const model = {
     {
       toVersion: "2026.12.16.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: is_default",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -363,6 +372,7 @@ export const model = {
         const body: Record<string, unknown> = {};
         if (g.update_mask !== undefined) body.update_mask = g.update_mask;
         if (g.name !== undefined) body.name = g.name;
+        if (g.is_default !== undefined) body.is_default = g.is_default;
         if (g.connection_parameters !== undefined) {
           body.connection_parameters = g.connection_parameters;
         }

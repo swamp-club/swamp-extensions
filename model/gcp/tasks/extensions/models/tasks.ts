@@ -217,7 +217,7 @@ const GlobalArgsSchema = z.object({
       "Optional. The deadline date: a calendar date without a time zone.",
     ).optional(),
   }).describe(
-    "Optional. The date by which the task should be completed. Not permitted to be set on recurring tasks. Clearing or omitting it never fails.",
+    "Optional. The date by which the task should be completed. Not permitted to be set on recurring tasks. In `tasks.update`, omitting `deadline` leaves an existing deadline unchanged; to clear it, pass an empty `deadline` object (`{}`). Clearing or omitting it never fails.",
   ).optional(),
   deleted: z.boolean().describe(
     "Optional. Flag indicating whether the task has been deleted. For assigned tasks this field is read-only. They can only be deleted by calling tasks.delete, in which case both the assigned task and the original task (in Docs or Chat Spaces) are deleted. To delete the assigned task only, navigate to the assignment surface and unassign the task from there. The default is False.",
@@ -315,7 +315,7 @@ const InputsSchema = z.object({
       "Optional. The deadline date: a calendar date without a time zone.",
     ).optional(),
   }).describe(
-    "Optional. The date by which the task should be completed. Not permitted to be set on recurring tasks. Clearing or omitting it never fails.",
+    "Optional. The date by which the task should be completed. Not permitted to be set on recurring tasks. In `tasks.update`, omitting `deadline` leaves an existing deadline unchanged; to clear it, pass an empty `deadline` object (`{}`). Clearing or omitting it never fails.",
   ).optional(),
   deleted: z.boolean().describe(
     "Optional. Flag indicating whether the task has been deleted. For assigned tasks this field is read-only. They can only be deleted by calling tasks.delete, in which case both the assigned task and the original task (in Docs or Chat Spaces) are deleted. To delete the assigned task only, navigate to the assignment surface and unassign the task from there. The default is False.",
@@ -368,7 +368,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Google Tasks Tasks. Registered at `@swamp/gcp/tasks/tasks`. */
 export const model = {
   type: "@swamp/gcp/tasks/tasks",
-  version: "2026.12.15.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -541,6 +541,11 @@ export const model = {
     {
       toVersion: "2026.12.15.1",
       description: "Added: deadline",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

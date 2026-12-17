@@ -50,8 +50,9 @@ const GlobalArgsSchema = z.object({
   version: z.object({
     actor_id: z.string().regex(new RegExp("^([A-Za-z0-9._-]{1,64})?$"))
       .optional(),
-    connection_selection: z.enum(["single", "multiple"]).optional(),
+    connection_selection: z.enum(["single", "multiple", "selected"]).optional(),
     additional_connection_ids: z.array(z.string()).optional(),
+    selected_connection_ids: z.array(z.string()).optional(),
     policy: z.object({
       defaultAction: z.enum([
         "allow",
@@ -108,6 +109,7 @@ const ResourceSchema = z.object({
     actor_id: z.string().optional(),
     connection_selection: z.string().optional(),
     additional_connection_ids: z.array(z.string()).optional(),
+    selected_connection_ids: z.array(z.string()).optional(),
     connection_access_contract_version: z.number().optional(),
     policy: z.object({
       defaultAction: z.string().optional(),
@@ -167,6 +169,7 @@ const ResourceSchema = z.object({
     actor_id: z.string().optional(),
     connection_selection: z.string().optional(),
     additional_connection_ids: z.array(z.string()).optional(),
+    selected_connection_ids: z.array(z.string()).optional(),
     connection_access_contract_version: z.number().optional(),
     policy: z.object({
       defaultAction: z.string().optional(),
@@ -224,8 +227,9 @@ const InputsSchema = z.object({
   version: z.object({
     actor_id: z.string().regex(new RegExp("^([A-Za-z0-9._-]{1,64})?$"))
       .optional(),
-    connection_selection: z.enum(["single", "multiple"]).optional(),
+    connection_selection: z.enum(["single", "multiple", "selected"]).optional(),
     additional_connection_ids: z.array(z.string()).optional(),
+    selected_connection_ids: z.array(z.string()).optional(),
     policy: z.object({
       defaultAction: z.enum([
         "allow",
@@ -267,10 +271,15 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean action gateway endpoint. Registered at `@swamp/digitalocean/action-gateway-endpoint`. */
 export const model = {
   type: "@swamp/digitalocean/action-gateway-endpoint",
-  version: "2026.12.12.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.12.12.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

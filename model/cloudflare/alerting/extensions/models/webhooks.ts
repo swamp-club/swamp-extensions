@@ -39,10 +39,14 @@ import {
 
 // Sensitive fields:
 //   args "secret"
+//   state "headers[].value"
 //   state "secret"
 
 const GlobalArgsSchema = z.object({
   account_id: z.string().describe("Cloudflare account ID"),
+  headers: z.array(z.unknown()).describe(
+    "Custom HTTP headers sent on every delivery attempt, retries included. Only supported for `generic` webhooks. At most 10 headers with at most 8 KiB of names and values combined. When custom headers are set, redirects are not followed and a 3xx response is a failed delivery.",
+  ).optional(),
   name: z.string().describe(
     "The name of the webhook destination. This will be included in the request body when you receive a webhook notification.",
   ).optional(),
@@ -65,6 +69,11 @@ const GlobalArgsSchema = z.object({
 
 const ResourceSchema = z.object({
   created_at: z.string().optional(),
+  headers: z.array(z.object({
+    name: z.string().optional(),
+    secret: z.boolean().optional(),
+    value: z.string().meta({ sensitive: true }).optional(),
+  })).optional(),
   id: z.string(),
   last_failure: z.string().optional(),
   last_success: z.string().optional(),
@@ -78,6 +87,7 @@ type ResourceData = z.infer<typeof ResourceSchema>;
 
 const InputsSchema = z.object({
   account_id: z.string().optional(),
+  headers: z.array(z.unknown()).optional(),
   name: z.string().optional(),
   secret: z.string().meta({ sensitive: true }).optional(),
   url: z.string().optional(),
@@ -89,7 +99,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Webhooks. Registered at `@swamp/cloudflare/alerting/webhooks`. */
 export const model = {
   type: "@swamp/cloudflare/alerting/webhooks",
-  version: "2026.11.16.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -147,6 +157,11 @@ export const model = {
         "Marks sensitive: secret. A literal value in one of these global arguments now fails when the definition is saved; set it with a vault.get(...) expression. Stored values are written to a vault, so writing state needs one",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: headers. Marks sensitive: headers[].value",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -183,6 +198,7 @@ export const model = {
         const endpoint = "/accounts/" + g.account_id +
           "/alerting/v3/destinations/webhooks";
         const body: Record<string, unknown> = {};
+        if (g.headers !== undefined) body.headers = g.headers;
         if (g.name !== undefined) body.name = g.name;
         if (g.secret !== undefined) body.secret = g.secret;
         if (g.url !== undefined) body.url = g.url;
@@ -367,6 +383,7 @@ export const model = {
         }
         const existing = JSON.parse(new TextDecoder().decode(content));
         const body: Record<string, unknown> = {};
+        if (g.headers !== undefined) body.headers = g.headers;
         if (g.name !== undefined) body.name = g.name;
         const unset = ["name"].filter((k) => body[k] === undefined);
         if (unset.length > 0) {

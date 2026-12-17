@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/gcp/apigee"
-version: "2026.12.06.1"
+version: "2026.12.17.1"
 license: "AGPL-3.0-or-later"
 description: "Google Cloud apigee infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,7 +12,8 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: apps
+  - Added: authproviders
+  - Updated: apiproducts, apis, apis_revisions, environments_flowhooks, sharedflows, sharedflows_revisions
 models:
   - analytics_datastores.ts
   - apimserviceextensions.ts
@@ -31,6 +32,7 @@ models:
   - appgroups_apps_keys.ts
   - appgroups_subscriptions.ts
   - apps.ts
+  - authproviders.ts
   - datacollectors.ts
   - deployments.ts
   - developers.ts

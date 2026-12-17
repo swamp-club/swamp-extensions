@@ -108,7 +108,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Monitor Groups. Registered at `@swamp/cloudflare/load-balancing/monitor-groups`. */
 export const model = {
   type: "@swamp/cloudflare/load-balancing/monitor-groups",
-  version: "2026.10.23.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -147,6 +147,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -264,7 +269,7 @@ export const model = {
             "At least one global argument must be set to filter by",
           );
         }
-        const items = await listAll(endpoint, "none", undefined, {
+        const items = await listAll(endpoint, "page", undefined, {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
           email: g.email,

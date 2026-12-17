@@ -99,6 +99,7 @@ const ResourceSchema = z.object({
     vpc_uuid: z.string().optional(),
     subnet_uuid: z.string().optional(),
     gateway_ip: z.string().optional(),
+    default_gateway: z.boolean().optional(),
   })).optional(),
   egresses: z.object({
     public_gateways: z.array(z.object({
@@ -155,7 +156,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean vpc nat gateway. Registered at `@swamp/digitalocean/vpc-nat-gateway`. */
 export const model = {
   type: "@swamp/digitalocean/vpc-nat-gateway",
-  version: "2026.10.23.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -239,6 +240,11 @@ export const model = {
     },
     {
       toVersion: "2026.10.23.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

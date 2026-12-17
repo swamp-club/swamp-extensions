@@ -157,6 +157,9 @@ const GlobalArgsSchema = z.object({
   TargetControlPort: z.number().int().describe(
     "The port that the target control agent uses to communicate the available capacity of targets to the load balancer.",
   ).optional(),
+  QuicCidEncryptionEnabled: z.boolean().describe(
+    "Indicates whether QUIC CID encryption is enabled for the target group. Applies to QUIC and TCP_QUIC target groups only. Set at target group creation and can't be changed afterward.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -187,6 +190,11 @@ const StateSchema = z.object({
   TargetGroupName: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
   TargetControlPort: z.number().optional(),
+  QuicCidEncryptionEnabled: z.boolean().optional(),
+  QuicCidEncryption: z.object({
+    SecretArn: z.string(),
+    SecretStatus: z.string(),
+  }).partial().optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -258,6 +266,9 @@ const InputsSchema = z.object({
   TargetControlPort: z.number().int().describe(
     "The port that the target control agent uses to communicate the available capacity of targets to the load balancer.",
   ).optional(),
+  QuicCidEncryptionEnabled: z.boolean().describe(
+    "Indicates whether QUIC CID encryption is enabled for the target group. Applies to QUIC and TCP_QUIC target groups only. Set at target group creation and can't be changed afterward.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -279,7 +290,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ElasticLoadBalancingV2 TargetGroup. Registered at `@swamp/aws/elasticloadbalancingv2/target-group`. */
 export const model = {
   type: "@swamp/aws/elasticloadbalancingv2/target-group",
-  version: "2026.11.08.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -344,6 +355,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: QuicCidEncryptionEnabled",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -461,6 +477,7 @@ export const model = {
             "VpcId",
             "Protocol",
             "IpAddressType",
+            "QuicCidEncryptionEnabled",
           ],
           credentials,
         );

@@ -154,7 +154,7 @@ const GlobalArgsSchema = z.object({
     "Immutable. A unique key for this connector. This key is internal to the OVA connector and is supplied with its creation during the registration process and can not be modified.",
   ).optional(),
   serviceAccount: z.string().describe(
-    "The service account to use in the connector when communicating with the cloud.",
+    "The service account to use in the connector when communicating with the cloud. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
   ).optional(),
   version: z.string().describe(
     "The version running in the DatacenterConnector. This is supplied by the OVA connector during the registration process and can not be modified.",
@@ -231,7 +231,7 @@ const InputsSchema = z.object({
     "Immutable. A unique key for this connector. This key is internal to the OVA connector and is supplied with its creation during the registration process and can not be modified.",
   ).optional(),
   serviceAccount: z.string().describe(
-    "The service account to use in the connector when communicating with the cloud.",
+    "The service account to use in the connector when communicating with the cloud. The caller must have the `iam.serviceAccounts.actAs` permission on this service account.",
   ).optional(),
   version: z.string().describe(
     "The version running in the DatacenterConnector. This is supplied by the OVA connector during the registration process and can not be modified.",
@@ -276,7 +276,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud VM Migration Sources.DatacenterConnectors. Registered at `@swamp/gcp/vmmigration/sources-datacenterconnectors`. */
 export const model = {
   type: "@swamp/gcp/vmmigration/sources-datacenterconnectors",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -428,6 +428,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

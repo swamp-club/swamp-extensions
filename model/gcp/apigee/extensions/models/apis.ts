@@ -84,6 +84,9 @@ const INSERT_CONFIG = {
     "space": {
       "location": "query",
     },
+    "treatResourceFileValidationErrorsAsWarnings": {
+      "location": "query",
+    },
     "validate": {
       "location": "query",
     },
@@ -207,6 +210,9 @@ const GlobalArgsSchema = z.object({
   action: z.string().describe(
     "Action to perform when importing an API proxy configuration bundle. Set this parameter to one of the following values: * `import` to import the API proxy configuration bundle. * `validate` to validate the API proxy configuration bundle without importing it.",
   ).optional(),
+  treatResourceFileValidationErrorsAsWarnings: z.string().describe(
+    "Optional. If true, OpenAPI spec validation findings that are returned in `resource_file_validation_errors` don't reject the request. They're saved in that field of the created revision, each with its original severity. Validation still runs. Not every validation error is covered: other bundle and spec errors, including some OpenAPI spec errors, still reject the request. If validation can't run, the request fails.",
+  ).optional(),
   validate: z.string().describe(
     "Ignored. All uploads are validated regardless of the value of this field. Maintained for compatibility with Apigee Edge API.",
   ).optional(),
@@ -280,6 +286,9 @@ const InputsSchema = z.object({
   action: z.string().describe(
     "Action to perform when importing an API proxy configuration bundle. Set this parameter to one of the following values: * `import` to import the API proxy configuration bundle. * `validate` to validate the API proxy configuration bundle without importing it.",
   ).optional(),
+  treatResourceFileValidationErrorsAsWarnings: z.string().describe(
+    "Optional. If true, OpenAPI spec validation findings that are returned in `resource_file_validation_errors` don't reject the request. They're saved in that field of the created revision, each with its original severity. Validation still runs. Not every validation error is covered: other bundle and spec errors, including some OpenAPI spec errors, still reject the request. If validation can't run, the request fails.",
+  ).optional(),
   validate: z.string().describe(
     "Ignored. All uploads are validated regardless of the value of this field. Maintained for compatibility with Apigee Edge API.",
   ).optional(),
@@ -314,7 +323,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Apis. Registered at `@swamp/gcp/apigee/apis`. */
 export const model = {
   type: "@swamp/gcp/apigee/apis",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -461,6 +470,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: treatResourceFileValidationErrorsAsWarnings",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -491,6 +505,11 @@ export const model = {
         if (g["data"] !== undefined) body["data"] = g["data"];
         if (g["extensions"] !== undefined) body["extensions"] = g["extensions"];
         if (g["action"] !== undefined) params["action"] = String(g["action"]);
+        if (g["treatResourceFileValidationErrorsAsWarnings"] !== undefined) {
+          params["treatResourceFileValidationErrorsAsWarnings"] = String(
+            g["treatResourceFileValidationErrorsAsWarnings"],
+          );
+        }
         if (g["validate"] !== undefined) {
           params["validate"] = String(g["validate"]);
         }

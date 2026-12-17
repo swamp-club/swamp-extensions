@@ -107,6 +107,9 @@ const DELETE_CONFIG = {
     "name",
   ],
   "parameters": {
+    "force": {
+      "location": "query",
+    },
     "name": {
       "location": "path",
       "required": true,
@@ -288,7 +291,14 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Observability Reports. Registered at `@swamp/gcp/observability/reports`. */
 export const model = {
   type: "@swamp/gcp/observability/reports",
-  version: "2026.11.19.1",
+  version: "2026.12.17.1",
+  upgrades: [
+    {
+      toVersion: "2026.12.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+  ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {

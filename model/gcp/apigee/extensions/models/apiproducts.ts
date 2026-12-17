@@ -258,6 +258,16 @@ const GlobalArgsSchema = z.object({
   }).describe(
     "Optional. Configuration used to group Apigee proxies with gRPC services and method names. This grouping allows us to set quota for a particular proxy with the gRPC service name and method. If a method name is not set, this implies quota and authorization are applied to all gRPC methods implemented by that proxy for that particular gRPC service.",
   ).optional(),
+  identityBindings: z.array(z.object({
+    authProvider: z.string().describe(
+      "Required. Resource name of an AuthProvider in the organization's project. Use the following structure in your request: `projects/{project}/locations/{location}/authProviders/{auth_provider}` Apigee does not check that the AuthProvider exists. A binding that names an AuthProvider that does not exist never matches.",
+    ).optional(),
+    match: z.string().describe(
+      'Required. CEL expression that returns a boolean. The only variable is `identity`, which has the fields `principal`, `clientId`, `displayName`, `provider`, `issuer`, `team`, `groups`, `scopes`, and `custom`. For example: `"admins" in identity.groups` The expression can have a maximum of 4,096 characters and a maximum nesting depth of 32.',
+    ).optional(),
+  })).describe(
+    'Optional. Grants this API product to callers that an AuthProvider verifies, without a developer app. Each binding names an AuthProvider in the organization\'s project and a CEL expression over `identity`. The API product is granted when any binding evaluates to true. Once any API product in the organization names an AuthProvider, every API proxy that uses that AuthProvider requires a matching API product ("enforced"). Until then, the AuthProvider only verifies callers ("verify-only"). AuthProviders with an API key binding are always enforced. You can specify a maximum of 10 bindings. An update replaces the whole list: an empty or omitted list removes all bindings from the API product.',
+  ).optional(),
   lastModifiedAt: z.string().describe(
     "Response only. Modified time of this environment as milliseconds since epoch.",
   ).optional(),
@@ -482,6 +492,12 @@ const StateSchema = z.object({
       }).partial(),
     ),
   }).partial().optional(),
+  identityBindings: z.array(
+    z.object({
+      authProvider: z.string(),
+      match: z.string(),
+    }).partial(),
+  ).optional(),
   lastModifiedAt: z.string().optional(),
   llmOperationGroup: z.object({
     operationConfigs: z.array(
@@ -678,6 +694,16 @@ const InputsSchema = z.object({
   }).describe(
     "Optional. Configuration used to group Apigee proxies with gRPC services and method names. This grouping allows us to set quota for a particular proxy with the gRPC service name and method. If a method name is not set, this implies quota and authorization are applied to all gRPC methods implemented by that proxy for that particular gRPC service.",
   ).optional(),
+  identityBindings: z.array(z.object({
+    authProvider: z.string().describe(
+      "Required. Resource name of an AuthProvider in the organization's project. Use the following structure in your request: `projects/{project}/locations/{location}/authProviders/{auth_provider}` Apigee does not check that the AuthProvider exists. A binding that names an AuthProvider that does not exist never matches.",
+    ).optional(),
+    match: z.string().describe(
+      'Required. CEL expression that returns a boolean. The only variable is `identity`, which has the fields `principal`, `clientId`, `displayName`, `provider`, `issuer`, `team`, `groups`, `scopes`, and `custom`. For example: `"admins" in identity.groups` The expression can have a maximum of 4,096 characters and a maximum nesting depth of 32.',
+    ).optional(),
+  })).describe(
+    'Optional. Grants this API product to callers that an AuthProvider verifies, without a developer app. Each binding names an AuthProvider in the organization\'s project and a CEL expression over `identity`. The API product is granted when any binding evaluates to true. Once any API product in the organization names an AuthProvider, every API proxy that uses that AuthProvider requires a matching API product ("enforced"). Until then, the AuthProvider only verifies callers ("verify-only"). AuthProviders with an API key binding are always enforced. You can specify a maximum of 10 bindings. An update replaces the whole list: an empty or omitted list removes all bindings from the API product.',
+  ).optional(),
   lastModifiedAt: z.string().describe(
     "Response only. Modified time of this environment as milliseconds since epoch.",
   ).optional(),
@@ -869,7 +895,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Apiproducts. Registered at `@swamp/gcp/apigee/apiproducts`. */
 export const model = {
   type: "@swamp/gcp/apigee/apiproducts",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1031,6 +1057,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: identityBindings",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1078,6 +1109,9 @@ export const model = {
         }
         if (g["grpcOperationGroup"] !== undefined) {
           body["grpcOperationGroup"] = g["grpcOperationGroup"];
+        }
+        if (g["identityBindings"] !== undefined) {
+          body["identityBindings"] = g["identityBindings"];
         }
         if (g["lastModifiedAt"] !== undefined) {
           body["lastModifiedAt"] = g["lastModifiedAt"];
@@ -1243,6 +1277,9 @@ export const model = {
         if (g["grpcOperationGroup"] !== undefined) {
           body["grpcOperationGroup"] = g["grpcOperationGroup"];
         }
+        if (g["identityBindings"] !== undefined) {
+          body["identityBindings"] = g["identityBindings"];
+        }
         if (g["lastModifiedAt"] !== undefined) {
           body["lastModifiedAt"] = g["lastModifiedAt"];
         }
@@ -1286,6 +1323,7 @@ export const model = {
           "environments",
           "graphqlOperationGroup",
           "grpcOperationGroup",
+          "identityBindings",
           "lastModifiedAt",
           "llmOperationGroup",
           "llmQuota",

@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Apigee Environments.Flowhooks.
  *
- * Returns the name of the shared flow attached to the specified flow hook. If there's no shared flow attached to the flow hook, the API does not return an error; it simply does not return a name in the response.
+ * A flow hook point in an environment, and the shared flow attached to it. Every environment has all four flow hook points.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -124,7 +124,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Environments.Flowhooks. Registered at `@swamp/gcp/apigee/environments-flowhooks`. */
 export const model = {
   type: "@swamp/gcp/apigee/environments-flowhooks",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -251,13 +251,18 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
   resources: {
     state: {
       description:
-        "Returns the name of the shared flow attached to the specified flow hook. If t...",
+        "A flow hook point in an environment, and the shared flow attached to it. Ever...",
       schema: StateSchema,
       lifetime: "infinite",
       garbageCollection: 10,

@@ -106,6 +106,7 @@ const ResourceSchema = z.object({
     components: z.record(z.string(), z.unknown()).optional(),
     link: z.string().optional(),
   }).optional(),
+  can_remediate: z.boolean().optional(),
   config: z.object({
     gitlab: z.object({
       groups: z.array(z.object({
@@ -181,7 +182,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Integrations. Registered at `@swamp/cloudflare/one/integrations`. */
 export const model = {
   type: "@swamp/cloudflare/one/integrations",
-  version: "2026.12.05.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.07.16.1",
@@ -250,6 +251,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.05.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

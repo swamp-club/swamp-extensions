@@ -104,6 +104,7 @@ const StateSchema = z.object({
   RepositoryPolicyText: z.union([z.string(), z.record(z.string(), z.unknown())])
     .optional(),
   Arn: z.string().optional(),
+  RepositoryUri: z.string().optional(),
   RepositoryCatalogData: z.object({
     RepositoryDescription: z.string(),
     Architectures: z.array(z.string()),
@@ -174,7 +175,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ECR PublicRepository. Registered at `@swamp/aws/ecr/public-repository`. */
 export const model = {
   type: "@swamp/aws/ecr/public-repository",
-  version: "2026.11.08.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -248,6 +249,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

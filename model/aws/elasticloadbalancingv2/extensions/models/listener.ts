@@ -38,6 +38,13 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const ClientCertificateIdentityFilterSchema = z.object({
+  Field: z.string(),
+  Action: z.string(),
+  MatchType: z.string(),
+  Value: z.string(),
+});
+
 const ListenerAttributeSchema = z.object({
   Value: z.string().describe("The value of the attribute.").optional(),
   Key: z.string().describe(
@@ -220,6 +227,13 @@ const TagSchema = z.object({
   Key: z.string().describe("The key of the tag."),
 });
 
+const ClientCertificateIdentityFilterStateSchema = z.object({
+  Field: z.string(),
+  Action: z.string(),
+  MatchType: z.string(),
+  Value: z.string(),
+}).partial();
+
 const ListenerAttributeStateSchema = z.object({
   Value: z.string(),
   Key: z.string(),
@@ -334,6 +348,9 @@ const GlobalArgsSchema = z.object({
     IgnoreClientCertificateExpiry: z.boolean().describe(
       "Indicates whether expired client certificates are ignored.",
     ).optional(),
+    ClientCertificateIdentityFilters: z.array(
+      ClientCertificateIdentityFilterSchema,
+    ).optional(),
     Mode: z.string().describe(
       "The client certificate handling method. Options are off, passthrough or verify. The default value on initial resource creation is off. After mutual authentication is turned on, you must explicitly set the Mode to off to turn it off; removing the property from your template will not turn it off.",
     ).optional(),
@@ -376,6 +393,9 @@ const StateSchema = z.object({
   ListenerArn: z.string(),
   MutualAuthentication: z.object({
     IgnoreClientCertificateExpiry: z.boolean(),
+    ClientCertificateIdentityFilters: z.array(
+      ClientCertificateIdentityFilterStateSchema,
+    ),
     Mode: z.string(),
     TrustStoreArn: z.string(),
     AdvertiseTrustStoreCaNames: z.string(),
@@ -402,6 +422,9 @@ const InputsSchema = z.object({
   MutualAuthentication: z.object({
     IgnoreClientCertificateExpiry: z.boolean().describe(
       "Indicates whether expired client certificates are ignored.",
+    ).optional(),
+    ClientCertificateIdentityFilters: z.array(
+      ClientCertificateIdentityFilterSchema,
     ).optional(),
     Mode: z.string().describe(
       "The client certificate handling method. Options are off, passthrough or verify. The default value on initial resource creation is off. After mutual authentication is turned on, you must explicitly set the Mode to off to turn it off; removing the property from your template will not turn it off.",
@@ -460,7 +483,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ElasticLoadBalancingV2 Listener. Registered at `@swamp/aws/elasticloadbalancingv2/listener`. */
 export const model = {
   type: "@swamp/aws/elasticloadbalancingv2/listener",
-  version: "2026.11.08.2",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -549,6 +572,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -72,6 +72,9 @@ const GlobalArgsSchema = z.object({
   gpu_operator_ready: z.boolean().describe(
     "A boolean value indicating whether GPU nodes in the cluster are launched with images that do not include pre-installed GPU drivers, allowing GPU drivers to be managed by a GPU operator instead. Mutually exclusive with other GPU-related cluster options, such as `nvidia_gpu_dra_driver` and `amd_gpu_dra_driver`. When omitted on create, the default value is false.",
   ).optional(),
+  disable_managed_gateway_api: z.boolean().describe(
+    "A boolean value indicating whether the managed Gateway API is disabled for the cluster. Set to `true` to opt out of the managed Gateway API. Once a cluster has opted out, DOKS stops reconciling the Gateway API CRDs, and you become responsible for installing, upgrading, and maintaining them. While you run your own versions of the Gateway API CRDs, using Gateway API with the `cilium` GatewayClass is not supported. This cannot be set back to `false`. When omitted, the current value is left unchanged.",
+  ).optional(),
   control_plane_firewall: z.object({
     enabled: z.boolean().optional(),
     allowed_addresses: z.array(z.string()).optional(),
@@ -278,6 +281,7 @@ const ResourceSchema = z.object({
   isolated_workers: z.boolean().optional(),
   max_pods_per_node: z.number().optional(),
   gpu_operator_ready: z.boolean().optional(),
+  disable_managed_gateway_api: z.boolean().optional(),
   status: z.object({
     state: z.string().optional(),
     message: z.string().optional(),
@@ -358,6 +362,7 @@ const InputsSchema = z.object({
   surge_upgrade: z.boolean().optional(),
   ha: z.boolean().optional(),
   gpu_operator_ready: z.boolean().optional(),
+  disable_managed_gateway_api: z.boolean().optional(),
   control_plane_firewall: z.object({
     enabled: z.boolean().optional(),
     allowed_addresses: z.array(z.string()).optional(),
@@ -471,7 +476,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for DigitalOcean kubernetes cluster. Registered at `@swamp/digitalocean/kubernetes-cluster`. */
 export const model = {
   type: "@swamp/digitalocean/kubernetes-cluster",
-  version: "2026.12.09.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.03.27.1",
@@ -596,6 +601,11 @@ export const model = {
     {
       toVersion: "2026.12.09.1",
       description: "Added: max_pods_per_node",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
+      description: "Added: disable_managed_gateway_api",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -809,6 +819,9 @@ export const model = {
         if (g.gpu_operator_ready !== undefined) {
           body.gpu_operator_ready = g.gpu_operator_ready;
         }
+        if (g.disable_managed_gateway_api !== undefined) {
+          body.disable_managed_gateway_api = g.disable_managed_gateway_api;
+        }
         if (g.control_plane_firewall !== undefined) {
           body.control_plane_firewall = g.control_plane_firewall;
         }
@@ -854,6 +867,7 @@ export const model = {
           "cluster_autoscaler_configuration",
           "control_plane_firewall",
           "coredns_autoscaler",
+          "disable_managed_gateway_api",
           "gpu_operator_ready",
           "ha",
           "maintenance_policy",

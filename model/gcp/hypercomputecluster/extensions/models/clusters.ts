@@ -245,7 +245,7 @@ const GlobalArgsSchema = z.object({
             "Required. Immutable. Name of the network to import, in the format `projects/{project}/global/networks/{network}`.",
           ).optional(),
           subnetwork: z.string().describe(
-            "Required. Immutable. Particular subnetwork to use, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`.",
+            "Optional. Immutable. Particular subnetwork to use, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`. Required unless `subnetworks` is set; `subnetwork` and `subnetworks` are mutually exclusive.",
           ).optional(),
         }).describe(
           "Optional. Immutable. If set, indicates that an existing network should be imported.",
@@ -268,7 +268,7 @@ const GlobalArgsSchema = z.object({
           "Output only. Name of the network, in the format `projects/{project}/global/networks/{network}`.",
         ).optional(),
         subnetwork: z.string().describe(
-          "Output only. Name of the particular subnetwork being used by the cluster, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`.",
+          "Output only. Name of the particular subnetwork being used by the cluster, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`. If the cluster uses multiple subnetworks of this network, this is the primary subnetwork.",
         ).optional(),
       }).describe(
         "Output only. A reference to a network in Google Compute Engine.",
@@ -696,7 +696,7 @@ const InputsSchema = z.object({
             "Required. Immutable. Name of the network to import, in the format `projects/{project}/global/networks/{network}`.",
           ).optional(),
           subnetwork: z.string().describe(
-            "Required. Immutable. Particular subnetwork to use, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`.",
+            "Optional. Immutable. Particular subnetwork to use, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`. Required unless `subnetworks` is set; `subnetwork` and `subnetworks` are mutually exclusive.",
           ).optional(),
         }).describe(
           "Optional. Immutable. If set, indicates that an existing network should be imported.",
@@ -719,7 +719,7 @@ const InputsSchema = z.object({
           "Output only. Name of the network, in the format `projects/{project}/global/networks/{network}`.",
         ).optional(),
         subnetwork: z.string().describe(
-          "Output only. Name of the particular subnetwork being used by the cluster, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`.",
+          "Output only. Name of the particular subnetwork being used by the cluster, in the format `projects/{project}/regions/{region}/subnetworks/{subnetwork}`. If the cluster uses multiple subnetworks of this network, this is the primary subnetwork.",
         ).optional(),
       }).describe(
         "Output only. A reference to a network in Google Compute Engine.",
@@ -1016,7 +1016,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Cluster Director Clusters. Registered at `@swamp/gcp/hypercomputecluster/clusters`. */
 export const model = {
   type: "@swamp/gcp/hypercomputecluster/clusters",
-  version: "2026.12.10.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1240,6 +1240,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.10.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

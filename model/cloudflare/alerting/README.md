@@ -64,9 +64,9 @@ environment variables for the legacy path, while `apiToken` remains available.
 
 These fields hold secrets and are marked sensitive:
 
-| Model                                 | Global arguments | Stored state |
-| ------------------------------------- | ---------------- | ------------ |
-| `@swamp/cloudflare/alerting/webhooks` | `secret`         | `secret`     |
+| Model                                 | Global arguments | Stored state                |
+| ------------------------------------- | ---------------- | --------------------------- |
+| `@swamp/cloudflare/alerting/webhooks` | `secret`         | `headers[].value`, `secret` |
 
 Set a sensitive global argument with a `vault.get(...)` expression, as for
 `apiToken`. swamp refuses a literal value in one when it saves the model
@@ -77,6 +77,10 @@ swamp writes sensitive stored values to a vault and keeps a `vault.get(...)`
 reference in the model's data. It uses the repository's default vault, or the
 first vault configured, so a method that writes state for these models fails in
 a repository with no vault: create one with `swamp vault create` first.
+
+Fields inside array items or alternative shapes (`headers[].value`) are marked,
+but swamp does not yet vault values there, so they are still stored in clear
+until a swamp release that does.
 
 Earlier versions of these models stored these values in clear, and upgrading
 does not rewrite data already written. Run `sync` to write a version with the

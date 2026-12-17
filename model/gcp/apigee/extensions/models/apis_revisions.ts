@@ -142,7 +142,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Apigee Apis.Revisions. Registered at `@swamp/gcp/apigee/apis-revisions`. */
 export const model = {
   type: "@swamp/gcp/apigee/apis-revisions",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -271,6 +271,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -418,6 +423,7 @@ export const model = {
         contentType: z.any().optional(),
         data: z.any().optional(),
         extensions: z.any().optional(),
+        treatResourceFileValidationErrorsAsWarnings: z.any().optional(),
         validate: z.any().optional(),
       }),
       execute: async (args: Record<string, unknown>, context: any) => {
@@ -428,6 +434,11 @@ export const model = {
         const projectId = await getProjectId(credentials);
         const params: Record<string, string> = { project: projectId };
         if (g["name"] !== undefined) params["name"] = String(g["name"]);
+        if (args["treatResourceFileValidationErrorsAsWarnings"] !== undefined) {
+          params["treatResourceFileValidationErrorsAsWarnings"] = String(
+            args["treatResourceFileValidationErrorsAsWarnings"],
+          );
+        }
         if (args["validate"] !== undefined) {
           params["validate"] = String(args["validate"]);
         }
@@ -448,6 +459,9 @@ export const model = {
             "parameterOrder": ["name"],
             "parameters": {
               "name": { "location": "path", "required": true },
+              "treatResourceFileValidationErrorsAsWarnings": {
+                "location": "query",
+              },
               "validate": { "location": "query" },
             },
           },

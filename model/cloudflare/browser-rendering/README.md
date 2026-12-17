@@ -17,7 +17,7 @@ that reflect the live state in Cloudflare. Available methods:
 - **delete** — remove the resource from Cloudflare
 - **sync** — refresh all resource properties from the API
 
-Use `swamp model type describe @swamp/cloudflare/browser-rendering/crawl` to see
+Use `swamp model type describe @swamp/cloudflare/browser-rendering/batch` to see
 the full list of configurable properties and available methods for this model.
 
 ## Authentication
@@ -64,9 +64,10 @@ environment variables for the legacy path, while `apiToken` remains available.
 
 These fields hold secrets and are marked sensitive:
 
-| Model                                       | Global arguments        | Stored state |
-| ------------------------------------------- | ----------------------- | ------------ |
-| `@swamp/cloudflare/browser-rendering/crawl` | `authenticate.password` | —            |
+| Model                                       | Global arguments                                                        | Stored state |
+| ------------------------------------------- | ----------------------------------------------------------------------- | ------------ |
+| `@swamp/cloudflare/browser-rendering/batch` | `options.authenticate.password`, `urls[].options.authenticate.password` | —            |
+| `@swamp/cloudflare/browser-rendering/crawl` | `authenticate.password`                                                 | —            |
 
 Set a sensitive global argument with a `vault.get(...)` expression, as for
 `apiToken`. swamp refuses a literal value in one when it saves the model
@@ -76,17 +77,17 @@ save until the value is moved to a vault.
 ## Usage
 
 ```bash
-# Create a new crawl model
-swamp model create @swamp/cloudflare/browser-rendering/crawl my-crawl
+# Create a new batch model
+swamp model create @swamp/cloudflare/browser-rendering/batch my-batch
 
 # Edit the model to configure its properties
-swamp model edit my-crawl
+swamp model edit my-batch
 
 # Create the resource in Cloudflare
-swamp model method run my-crawl create
+swamp model method run my-batch create
 
 # Sync current state from Cloudflare
-swamp model method run my-crawl sync
+swamp model method run my-batch sync
 ```
 
 ## License

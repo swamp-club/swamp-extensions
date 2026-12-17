@@ -98,6 +98,7 @@ const GlobalArgsSchema = z.object({
       auth_url: z.string().optional(),
       certs_url: z.string().optional(),
       pkce_enabled: z.boolean().optional(),
+      public_client: z.boolean().optional(),
       scopes: z.array(z.string()).optional(),
       token_url: z.string().optional(),
     }),
@@ -293,6 +294,7 @@ const ResourceSchema = z.object({
         auth_url: z.string().optional(),
         certs_url: z.string().optional(),
         pkce_enabled: z.boolean().optional(),
+        public_client: z.boolean().optional(),
         scopes: z.array(z.string()).optional(),
         token_url: z.string().optional(),
       }),
@@ -436,6 +438,7 @@ const InputsSchema = z.object({
       auth_url: z.string().optional(),
       certs_url: z.string().optional(),
       pkce_enabled: z.boolean().optional(),
+      public_client: z.boolean().optional(),
       scopes: z.array(z.string()).optional(),
       token_url: z.string().optional(),
     }),
@@ -549,7 +552,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Identity Providers. Registered at `@swamp/cloudflare/access/identity-providers`. */
 export const model = {
   type: "@swamp/cloudflare/access/identity-providers",
-  version: "2026.12.16.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -634,6 +637,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.16.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -111,6 +111,9 @@ const LIST_CONFIG = {
     "pageToken": {
       "location": "query",
     },
+    "returnAccessibleResources": {
+      "location": "query",
+    },
   },
 } as const;
 
@@ -240,7 +243,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Identity Policies. Registered at `@swamp/gcp/cloudidentity/policies`. */
 export const model = {
   type: "@swamp/gcp/cloudidentity/policies",
-  version: "2026.11.13.1",
+  version: "2026.12.17.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -404,6 +407,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.17.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -661,6 +669,9 @@ export const model = {
         pageSize: z.number().describe(
           "Optional. The maximum number of results to return. The service can return fewer than this number. If omitted or set to `0`, the default is `50` results per page. The maximum allowed value is `100`. `page_size` values greater than `100` default to `100`.",
         ).optional(),
+        returnAccessibleResources: z.boolean().describe(
+          "Optional. Whether to return only the policies that the caller has access to. If `true`, the response contains only those policies, which can be all or a subset of the customer's policies. If `false`, the request fails with a `PERMISSION_DENIED` error when the caller doesn't have access to all of the requested policies. Default: `false`.",
+        ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",
         ).optional(),
@@ -677,6 +688,11 @@ export const model = {
         }
         if (args["pageSize"] !== undefined) {
           params["pageSize"] = String(args["pageSize"]);
+        }
+        if (args["returnAccessibleResources"] !== undefined) {
+          params["returnAccessibleResources"] = String(
+            args["returnAccessibleResources"],
+          );
         }
         const { items, nextPageToken } = await listResources(
           baseUrl,
