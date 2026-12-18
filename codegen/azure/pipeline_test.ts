@@ -11,7 +11,11 @@ import {
 import { join } from "@std/path";
 import type { AzureModel } from "./extensionModelGenerator.ts";
 import { ModelMerger } from "./merge.ts";
-import { findProjects, generateAzureModels } from "./pipeline.ts";
+import {
+  findProjects,
+  generateAzureModels,
+  SPARSE_PATTERNS,
+} from "./pipeline.ts";
 
 function model(over: {
   key: string;
@@ -460,5 +464,51 @@ Deno.test("a record that is not valid JSON stops generation instead of being re-
   } finally {
     await Deno.remove(schemaPath, { recursive: true });
     await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("the sparse patterns check out specs and leave example files out", async () => {
+  const dir = await Deno.makeTempDir();
+  const git = async (cwd: string, ...args: string[]) => {
+    const out = await new Deno.Command("git", { args, cwd }).output();
+    assert(out.success, new TextDecoder().decode(out.stderr));
+  };
+  try {
+    const src = join(dir, "src");
+    const files = [
+      "specification/widget/resource-manager/Microsoft.Widget/stable/2026-01-01/widget.json",
+      "specification/widget/resource-manager/Microsoft.Widget/stable/2026-01-01/examples/Widget_Create.json",
+      "specification/widget/resource-manager/Microsoft.Widget/Widget/main.tsp",
+      "specification/widget/resource-manager/Microsoft.Widget/Widget/examples/2026-01-01/Widget_Get.json",
+      "specification/common-types/resource-management/v5/types.json",
+      "specification/widget/data-plane/widget.json",
+    ];
+    for (const f of files) {
+      await Deno.mkdir(join(src, f, ".."), { recursive: true });
+      await Deno.writeTextFile(join(src, f), "{}\n");
+    }
+    await git(src, "init", "-q");
+    await git(src, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".");
+    await git(
+      src,
+      "-c",
+      "user.email=t@t",
+      "-c",
+      "user.name=t",
+      "commit",
+      "-qm",
+      "specs",
+    );
+    const clone = join(dir, "clone");
+    await git(dir, "clone", "-q", "--sparse", `file://${src}`, clone);
+    await git(clone, "sparse-checkout", "set", "--no-cone", ...SPARSE_PATTERNS);
+    const present = (f: string) =>
+      Deno.stat(join(clone, f)).then(() => true, () => false);
+    assertEquals(
+      await Promise.all(files.map(present)),
+      [true, false, true, false, true, false],
+    );
+  } finally {
+    await Deno.remove(dir, { recursive: true });
   }
 });

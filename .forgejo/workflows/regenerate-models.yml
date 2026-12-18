@@ -273,6 +273,11 @@ jobs:
       - name: Fetch and generate Azure models
         id: azure
         continue-on-error: true
+        # A hang fails this step, not the job, so the later steps still run:
+        # the next one discards partial output, the last reports the failure.
+        # Fetch and generation take ~20 minutes; with the other providers this
+        # stays inside the job's 120.
+        timeout-minutes: 45
         if: >-
           github.event_name == 'schedule' ||
           inputs.provider == 'all' ||
@@ -283,16 +288,36 @@ jobs:
         # the pull request step puts it in the description.
         env:
           AZURE_REPORT: ${{ runner.temp }}/azure-regeneration-report.md
+          AZURE_COMPLETE: ${{ runner.temp }}/azure-output-complete
         run: |
+          # Disk and memory before and after, so a resource failure shows.
+          resources() {
+            echo "::group::Runner resources ($1)"
+            df -h . "$RUNNER_TEMP" 2>/dev/null || true
+            free -m 2>/dev/null || true
+            echo "::endgroup::"
+          }
+          resources "before Azure"
+          # No marker from an earlier run may vouch for this one's output.
+          rm -f "$AZURE_COMPLETE"
           rc=0
+          # Each command has its own limit inside the step's 45 minutes
+          # (10 + 30, plus a minute's grace each: 42), so a hang ends the
+          # process itself (exit 124) before the step times out, and nothing
+          # writes after the cleanup step. Locally the fetch takes ~2 minutes
+          # and generation ~15.
           echo "::group::Fetch Azure specs"
-          deno task fetch-schema:azure || rc=$?
+          timeout --kill-after=60 10m deno task fetch-schema:azure || rc=$?
           echo "::endgroup::"
           if [ "$rc" -eq 0 ]; then
             echo "::group::Generate Azure models"
-            deno task generate:azure --report-file "$AZURE_REPORT" || rc=$?
+            timeout --kill-after=60 30m deno task generate:azure --report-file "$AZURE_REPORT" || rc=$?
             echo "::endgroup::"
           fi
+          if [ "$rc" -eq 124 ] || [ "$rc" -eq 137 ]; then
+            echo "::error::Azure timed out (exit $rc)"
+          fi
+          resources "after Azure"
           if [ -f "$AZURE_REPORT" ]; then
             # The full report, always in the log; the PR description may be
             # cut to fit.
@@ -300,21 +325,40 @@ jobs:
             cat "$AZURE_REPORT"
             echo "::endgroup::"
           fi
+          # Output is kept only when generation finished: 0, or 2 (errors
+          # reported, output complete: a new model whose name is published for
+          # another, say). Anything else, a timeout included, leaves no marker
+          # and the next step discards it.
+          if [ "$rc" -eq 0 ] || [ "$rc" -eq 2 ]; then
+            touch "$AZURE_COMPLETE"
+          fi
           if [ "$rc" -eq 2 ]; then
-            # The generator finished but reported errors (a new model whose
-            # name is published for another, say): its output is complete,
-            # so keep it for the PR.
             echo "::error::Azure generation reported errors (see above)"
             exit 1
           elif [ "$rc" -ne 0 ]; then
-            # A crash or fetch failure can leave partial output; drop it, and
-            # the published-name record it may have updated.
-            echo "::error::Azure failed (exit $rc); discarding its model/ changes"
-            git checkout -- ../model/azure azure/model-names.json
-            git clean -fdq -- ../model/azure
-            rm -f "$AZURE_REPORT"
+            echo "::error::Azure failed (exit $rc); its partial output is discarded"
             exit 1
           fi
+
+      - name: Discard partial Azure output
+        # Its own step, so a timed-out or killed Azure step can't skip it.
+        if: >-
+          always() &&
+          steps.azure.outcome != 'success' &&
+          steps.azure.outcome != 'skipped'
+        working-directory: codegen
+        env:
+          AZURE_REPORT: ${{ runner.temp }}/azure-regeneration-report.md
+          AZURE_COMPLETE: ${{ runner.temp }}/azure-output-complete
+        run: |
+          if [ -f "$AZURE_COMPLETE" ]; then
+            echo "Azure generation finished; keeping its output for the PR"
+            exit 0
+          fi
+          echo "::warning::Azure did not finish; discarding its model/ changes and the name record"
+          git checkout -- ../model/azure azure/model-names.json
+          git clean -fdq -- ../model/azure
+          rm -f "$AZURE_REPORT"
 
       - name: Update lockfiles for changed directories
         run: |
@@ -498,9 +542,11 @@ jobs:
         run: |
           failed=""
           for provider in AWS GCP CLOUDFLARE HETZNER DIGITALOCEAN VERCEL TAILSCALE AZURE; do
-            if [ "${!provider}" = "failure" ]; then
-              failed="$failed $provider"
-            fi
+            # Not just "failure": a step that timed out can end "cancelled".
+            case "${!provider}" in
+              success|skipped|"") ;;
+              *) failed="$failed $provider(${!provider})" ;;
+            esac
           done
           if [ -n "$failed" ]; then
             echo "::error::Regeneration failed for:$failed (see that step's log)"

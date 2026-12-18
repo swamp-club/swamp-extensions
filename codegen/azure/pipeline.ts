@@ -59,7 +59,7 @@ const DEFAULT_NAMES_PATH =
   new URL("./model-names.json", import.meta.url).pathname;
 
 /** Paths checked out of the specs repo: ARM TypeSpec, ARM Swagger, common types. */
-const SPARSE_PATTERNS = [
+export const SPARSE_PATTERNS = [
   "/specification/common-types/",
   "/specification/*/resource-manager/**/*.tsp",
   "/specification/*/resource-manager/**/tspconfig.yaml",
@@ -67,7 +67,10 @@ const SPARSE_PATTERNS = [
   // Some ARM Swagger refers to a service's own shared definitions
   // (synapse/common/v1/types.json).
   "/specification/*/common/**/*.json",
-  "!/specification/*/resource-manager/**/examples/",
+  // Example requests (94% of the files, ~1.8 GB) are not read. Non-cone
+  // sparse patterns match file paths: excluding the directory (examples/)
+  // left every example the **/*.json include matched; examples/** does not.
+  "!/specification/*/resource-manager/**/examples/**",
 ];
 
 async function run(cmd: string, args: string[], cwd?: string): Promise<string> {
