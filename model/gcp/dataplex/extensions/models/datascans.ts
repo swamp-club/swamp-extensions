@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Dataplex DataScans.
  *
- * Represents a user-visible job which provides the insights for the related data source.For example: Data quality: generates queries based on the rules and runs against the data to get data quality check results. For more information, see Auto data quality overview (https://cloud.google.com/dataplex/docs/auto-data-quality-overview). Data profile: analyzes the data in tables and generates insights about the structure, content and relationships (such as null percent, cardinality, min/max/mean, etc). For more information, see About data profiling (https://cloud.google.com/dataplex/docs/data-profiling-overview). Data discovery: scans data in Cloud Storage buckets to extract and then catalog metadata. For more information, see Discover and catalog Cloud Storage data (https://cloud.google.com/bigquery/docs/automatic-discovery). Data documentation: analyzes the table or dataset metadata and generates insights. For tables, insights include descriptions and sample SQL queries. For datasets, insights include descriptions, schema relationships and sample SQL queries. For more information, see Generate data insights in BigQuery (https://cloud.google.com/bigquery/docs/data-insights).
+ * Represents a user-visible job which provides the insights for the related data source.For example: Data quality: generates queries based on the rules and runs against the data to get data quality check results. For more information, see Auto data quality overview (https://cloud.google.com/dataplex/docs/auto-data-quality-overview). Data profile: analyzes the data in tables and generates insights about the structure, content and relationships (such as null percent, cardinality, min/max/mean, etc). For more information, see About data profiling (https://cloud.google.com/dataplex/docs/data-profiling-overview). Data discovery: scans data in Cloud Storage buckets to extract and then catalog metadata. For more information, see Discover and catalog Cloud Storage data (https://cloud.google.com/bigquery/docs/automatic-discovery). Data documentation: analyzes the table or dataset metadata and generates insights. For tables, insights include descriptions and sample SQL queries. For datasets, insights include descriptions, schema relationships and sample SQL queries. For more information, see Generate data insights in BigQuery (https://cloud.google.com/bigquery/docs/data-insights). Data quality rollup: computes overall and per-dimension data quality scores for a data product and evaluates them against the configured thresholds.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -180,7 +180,7 @@ const GlobalArgsSchema = z.object({
       "Immutable. The Dataplex Universal Catalog entity that represents the data source (e.g. BigQuery table) for DataScan, of the form: projects/{project_number}/locations/{location_id}/lakes/{lake_id}/zones/{zone_id}/entities/{entity_id}.",
     ).optional(),
     resource: z.string().describe(
-      'Immutable. The service-qualified full resource name of the cloud resource for a DataScan job to scan against. The field could either be: Cloud Storage bucket for DataDiscoveryScan Format: //storage.googleapis.com/projects/PROJECT_ID/buckets/BUCKET_ID or BigQuery table of type "TABLE" for DataProfileScan/DataQualityScan/DataDocumentationScan Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID/tables/TABLE_ID or BigQuery dataset for DataDocumentationScan only Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID',
+      'Immutable. The service-qualified full resource name of the cloud resource for a DataScan job to scan against. The field could either be: Cloud Storage bucket for DataDiscoveryScan Format: //storage.googleapis.com/projects/PROJECT_ID/buckets/BUCKET_ID or BigQuery table of type "TABLE" for DataProfileScan/DataQualityScan/DataDocumentationScan Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID/tables/TABLE_ID or BigQuery dataset for DataDocumentationScan only Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID or Data product for DataQualityRollupScan only Format: //dataplex.googleapis.com/projects/PROJECT_ID/locations/LOCATION_ID/dataProducts/DATA_PRODUCT_ID',
     ).optional(),
   }).describe("Required. The data source for DataScan.").optional(),
   dataDiscoverySpec: z.object({
@@ -293,6 +293,24 @@ const GlobalArgsSchema = z.object({
       "Optional. The percentage of the records to be selected from the dataset for DataScan. Value can range between 0.0 and 100.0 with up to 3 significant decimal digits. Sampling is not applied if sampling_percent is not specified, 0 or 100.",
     ).optional(),
   }).describe("Settings for a data profile scan.").optional(),
+  dataQualityRollupSpec: z.object({
+    catalogPublishingEnabled: z.boolean().describe(
+      "Optional. If set, the latest DataScan job result will be published as Dataplex Universal Catalog metadata.",
+    ).optional(),
+    dimensionThresholds: z.array(z.object({
+      name: z.string().describe(
+        "Required. The name of the dimension. Only predefined dimensions are supported. Allowed values are: COMPLETENESS, ACCURACY, CONSISTENCY, VALIDITY, UNIQUENESS, FRESHNESS, and VOLUME.",
+      ).optional(),
+      threshold: z.number().describe(
+        "Required. The minimum passing quality score threshold in 0.0, 100.0.",
+      ).optional(),
+    })).describe(
+      "Optional. The dimension thresholds for the data quality rollup scan.",
+    ).optional(),
+    overallScoreThreshold: z.number().describe(
+      "Optional. The minimum passing quality score threshold in 0.0, 100.0.",
+    ).optional(),
+  }).describe("Optional. Settings for a data quality rollup scan.").optional(),
   dataQualitySpec: z.object({
     catalogPublishingEnabled: z.boolean().describe(
       "Optional. If set, the latest DataScan job result will be published as Dataplex Universal Catalog metadata.",
@@ -832,6 +850,34 @@ const StateSchema = z.object({
     }).partial(),
     score: z.number(),
   }).partial().optional(),
+  dataQualityRollupResult: z.object({
+    catalogPublishingStatus: z.object({
+      state: z.string(),
+    }).partial(),
+    dimensionResults: z.array(
+      z.object({
+        dimension: z.object({
+          name: z.string(),
+          threshold: z.number(),
+        }).partial(),
+        evaluatedAssetCount: z.number(),
+        passed: z.boolean(),
+        score: z.number(),
+      }).partial(),
+    ),
+    passed: z.boolean(),
+    score: z.number(),
+  }).partial().optional(),
+  dataQualityRollupSpec: z.object({
+    catalogPublishingEnabled: z.boolean(),
+    dimensionThresholds: z.array(
+      z.object({
+        name: z.string(),
+        threshold: z.number(),
+      }).partial(),
+    ),
+    overallScoreThreshold: z.number(),
+  }).partial().optional(),
   dataQualitySpec: z.object({
     catalogPublishingEnabled: z.boolean(),
     enableCatalogBasedRules: z.boolean(),
@@ -966,7 +1012,7 @@ const InputsSchema = z.object({
       "Immutable. The Dataplex Universal Catalog entity that represents the data source (e.g. BigQuery table) for DataScan, of the form: projects/{project_number}/locations/{location_id}/lakes/{lake_id}/zones/{zone_id}/entities/{entity_id}.",
     ).optional(),
     resource: z.string().describe(
-      'Immutable. The service-qualified full resource name of the cloud resource for a DataScan job to scan against. The field could either be: Cloud Storage bucket for DataDiscoveryScan Format: //storage.googleapis.com/projects/PROJECT_ID/buckets/BUCKET_ID or BigQuery table of type "TABLE" for DataProfileScan/DataQualityScan/DataDocumentationScan Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID/tables/TABLE_ID or BigQuery dataset for DataDocumentationScan only Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID',
+      'Immutable. The service-qualified full resource name of the cloud resource for a DataScan job to scan against. The field could either be: Cloud Storage bucket for DataDiscoveryScan Format: //storage.googleapis.com/projects/PROJECT_ID/buckets/BUCKET_ID or BigQuery table of type "TABLE" for DataProfileScan/DataQualityScan/DataDocumentationScan Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID/tables/TABLE_ID or BigQuery dataset for DataDocumentationScan only Format: //bigquery.googleapis.com/projects/PROJECT_ID/datasets/DATASET_ID or Data product for DataQualityRollupScan only Format: //dataplex.googleapis.com/projects/PROJECT_ID/locations/LOCATION_ID/dataProducts/DATA_PRODUCT_ID',
     ).optional(),
   }).describe("Required. The data source for DataScan.").optional(),
   dataDiscoverySpec: z.object({
@@ -1079,6 +1125,24 @@ const InputsSchema = z.object({
       "Optional. The percentage of the records to be selected from the dataset for DataScan. Value can range between 0.0 and 100.0 with up to 3 significant decimal digits. Sampling is not applied if sampling_percent is not specified, 0 or 100.",
     ).optional(),
   }).describe("Settings for a data profile scan.").optional(),
+  dataQualityRollupSpec: z.object({
+    catalogPublishingEnabled: z.boolean().describe(
+      "Optional. If set, the latest DataScan job result will be published as Dataplex Universal Catalog metadata.",
+    ).optional(),
+    dimensionThresholds: z.array(z.object({
+      name: z.string().describe(
+        "Required. The name of the dimension. Only predefined dimensions are supported. Allowed values are: COMPLETENESS, ACCURACY, CONSISTENCY, VALIDITY, UNIQUENESS, FRESHNESS, and VOLUME.",
+      ).optional(),
+      threshold: z.number().describe(
+        "Required. The minimum passing quality score threshold in 0.0, 100.0.",
+      ).optional(),
+    })).describe(
+      "Optional. The dimension thresholds for the data quality rollup scan.",
+    ).optional(),
+    overallScoreThreshold: z.number().describe(
+      "Optional. The minimum passing quality score threshold in 0.0, 100.0.",
+    ).optional(),
+  }).describe("Optional. Settings for a data quality rollup scan.").optional(),
   dataQualitySpec: z.object({
     catalogPublishingEnabled: z.boolean().describe(
       "Optional. If set, the latest DataScan job result will be published as Dataplex Universal Catalog metadata.",
@@ -1361,7 +1425,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataplex DataScans. Registered at `@swamp/gcp/dataplex/datascans`. */
 export const model = {
   type: "@swamp/gcp/dataplex/datascans",
-  version: "2026.11.13.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1706,6 +1770,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: dataQualityRollupSpec",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -1746,6 +1815,9 @@ export const model = {
         }
         if (g["dataProfileSpec"] !== undefined) {
           body["dataProfileSpec"] = g["dataProfileSpec"];
+        }
+        if (g["dataQualityRollupSpec"] !== undefined) {
+          body["dataQualityRollupSpec"] = g["dataQualityRollupSpec"];
         }
         if (g["dataQualitySpec"] !== undefined) {
           body["dataQualitySpec"] = g["dataQualitySpec"];
@@ -1898,6 +1970,9 @@ export const model = {
         }
         if (g["dataProfileSpec"] !== undefined) {
           body["dataProfileSpec"] = g["dataProfileSpec"];
+        }
+        if (g["dataQualityRollupSpec"] !== undefined) {
+          body["dataQualityRollupSpec"] = g["dataQualityRollupSpec"];
         }
         if (g["dataQualitySpec"] !== undefined) {
           body["dataQualitySpec"] = g["dataQualitySpec"];

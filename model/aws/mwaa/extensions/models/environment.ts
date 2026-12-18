@@ -39,9 +39,21 @@ import {
 import type { AwsCredentials } from "./_lib/aws.ts";
 
 const ModuleLoggingConfigurationSchema = z.object({
-  Enabled: z.boolean().optional(),
-  LogLevel: z.enum(["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"])
-    .optional(),
+  Enabled: z.boolean(),
+  LogLevel: z.enum(["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"]),
+});
+
+const TeamConfigSchema = z.object({
+  SourceBucketArn: z.string().min(1).max(1224).regex(
+    new RegExp(
+      "^arn:(aws|aws-us-gov|aws-cn|aws-iso|aws-iso-b)(-[a-z]+)?:s3:::[a-z0-9.\\-]+$",
+    ),
+  ).describe(
+    "ARN for the AWS S3 bucket to use as the source of DAGs and plugins for the environment.",
+  ),
+  DagS3Path: z.string().max(1024).regex(new RegExp(".*")).describe(
+    "Represents an S3 prefix relative to the root of an S3 bucket.",
+  ),
 });
 
 const ModuleLoggingConfigurationStateSchema = z.object({
@@ -177,6 +189,22 @@ const GlobalArgsSchema = z.object({
   WorkerReplacementStrategy: z.enum(["FORCED", "GRACEFUL"]).describe(
     "The worker replacement strategy to use when updating the environment. Valid values: `FORCED`, `GRACEFUL`. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced.",
   ).optional(),
+  IdentityCenterConfiguration: z.object({
+    StartUrl: z.string().min(1).max(512).regex(new RegExp("^https://.+$"))
+      .describe("The AWS IAM Identity Center (IdC) access portal start URL."),
+    IdentityStoreId: z.string().min(1).max(36).regex(
+      new RegExp(
+        "^(d-[0-9a-f]{10}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      ),
+    ).describe(
+      "The ID of the AWS IAM Identity Center (IdC) identity store, either in the form d-xxxxxxxxxx or as a UUID.",
+    ),
+  }).describe(
+    "The AWS IAM Identity Center (IdC) configuration for the environment.",
+  ).optional(),
+  Teams: z.record(z.string(), TeamConfigSchema).describe(
+    "A map of team names to their configuration, for multi-team environments (1 to 20 teams). Team names must be 3 to 50 characters, alphanumeric with hyphens and underscores.",
+  ).optional(),
 });
 
 const StateSchema = z.object({
@@ -220,6 +248,11 @@ const StateSchema = z.object({
   DatabaseVpcEndpointService: z.string().optional(),
   WebserverVpcEndpointService: z.string().optional(),
   WorkerReplacementStrategy: z.string().optional(),
+  IdentityCenterConfiguration: z.object({
+    StartUrl: z.string(),
+    IdentityStoreId: z.string(),
+  }).partial().optional(),
+  Teams: z.record(z.string(), z.unknown()).optional(),
 }).passthrough();
 
 type StateData = Record<string, unknown>;
@@ -343,6 +376,23 @@ const InputsSchema = z.object({
   WorkerReplacementStrategy: z.enum(["FORCED", "GRACEFUL"]).describe(
     "The worker replacement strategy to use when updating the environment. Valid values: `FORCED`, `GRACEFUL`. FORCED means Apache Airflow workers will be stopped and replaced without waiting for tasks to complete before an update. GRACEFUL means Apache Airflow workers will be able to complete running tasks for up to 12 hours during an update before being stopped and replaced.",
   ).optional(),
+  IdentityCenterConfiguration: z.object({
+    StartUrl: z.string().min(1).max(512).regex(new RegExp("^https://.+$"))
+      .describe("The AWS IAM Identity Center (IdC) access portal start URL.")
+      .optional(),
+    IdentityStoreId: z.string().min(1).max(36).regex(
+      new RegExp(
+        "^(d-[0-9a-f]{10}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$",
+      ),
+    ).describe(
+      "The ID of the AWS IAM Identity Center (IdC) identity store, either in the form d-xxxxxxxxxx or as a UUID.",
+    ).optional(),
+  }).describe(
+    "The AWS IAM Identity Center (IdC) configuration for the environment.",
+  ).optional(),
+  Teams: z.record(z.string(), TeamConfigSchema).describe(
+    "A map of team names to their configuration, for multi-team environments (1 to 20 teams). Team names must be 3 to 50 characters, alphanumeric with hyphens and underscores.",
+  ).optional(),
 });
 
 const _credentialKeys = new Set([
@@ -364,7 +414,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for MWAA Environment. Registered at `@swamp/aws/mwaa/environment`. */
 export const model = {
   type: "@swamp/aws/mwaa/environment",
-  version: "2026.12.15.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -456,6 +506,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: IdentityCenterConfiguration, Teams",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -473,7 +528,13 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
-        const missing = ["Name"].filter((k) => g[k] === undefined);
+        const missing = [
+          "DagS3Path",
+          "ExecutionRoleArn",
+          "Name",
+          "NetworkConfiguration",
+          "SourceBucketArn",
+        ].filter((k) => g[k] === undefined);
         if (missing.length > 0) {
           throw new Error(
             "create requires global arguments: " + missing.join(", "),

@@ -381,7 +381,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase Crashlytics Apps.Events. Registered at `@swamp/gcp/firebasecrashlytics/apps-events`. */
 export const model = {
   type: "@swamp/gcp/firebasecrashlytics/apps-events",
-  version: "2026.11.20.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.07.17.1",
@@ -470,6 +470,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.20.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
@@ -605,22 +610,22 @@ export const model = {
           "Optional. Inclusive start of the interval. If specified, a Timestamp matching this interval will have to be the same or after the start.",
         ).optional(),
         filter_issue_content: z.string().describe(
-          'Optional. A space separated list of filter terms matched against the contents of the issue. Contents include the title and the stack trace. Matches must begin at alphanumeric tokens, i.e., \'util.Sorted\' matches \'java.util.SortedSet\' but not \'myutil.SortedArray\'. The filter matches if all filter terms match. All non-alphanumeric characters are ignored for matching. Filtering is assumed to be prefix-search and order-independent unless phrases are surrounded by "". Any terms contained in quotes are searched using exact-match (given filter term "foo", we will not return "foobar"), and must appear in the order given exactly. To get order-dependence but prefix-search, use a * within the quotes ("abc foo*" will match "abc foobar", but not "foo abc" "abcd foobar", or "abc xyz foobar").',
+          'Optional. Only available for `topIssues` reports; ignored on other reports and `ListEvents`. For mobile apps, matches substrings of the issue title and subtitle. For web apps, a space-separated list of filter terms matched against the contents of the issue (including the title and the stack trace): Matches must begin at alphanumeric tokens, i.e., \'util.Sorted\' matches \'java.util.SortedSet\' but not \'myutil.SortedArray\'. The filter matches if all filter terms match. All non-alphanumeric characters are ignored for matching. Filtering is assumed to be prefix-search and order-independent unless phrases are surrounded by "". Any terms contained in quotes are searched using exact-match (given filter term "foo", we will not return "foobar"), and must appear in the order given exactly. To get order-dependence but prefix-search, use a * within the quotes ("abc foo*" will match "abc foobar", but not "foo abc" "abcd foobar", or "abc xyz foobar").',
         ).optional(),
         filter_issue_errorTypes: z.string().describe(
-          "Optional. Only counts events of the given error types. This field matches [Issue.error_type].",
+          "Optional. Only counts events of the given error types. Mobile apps only; rejected with `INVALID_ARGUMENT` for web apps. This field matches Issue.error_type.",
         ).optional(),
         filter_issue_id: z.string().describe(
-          "Optional. Only counts events in the given issue ID. This field matches [Issue.id].",
+          "Optional. Only counts events in the given issue ID. This field matches Issue.id.",
         ).optional(),
         filter_issue_signals: z.string().describe(
-          "Optional. Only returns issues currently marked with the given signals. This field matches [Issue.signals.signal].",
+          "Optional. Only returns issues currently marked with the given signals. Mobile `topIssues` reports only; ignored on other mobile reports and mobile `ListEvents`, and rejected with `INVALID_ARGUMENT` for web apps. This field matches IssueSignals.signal.",
         ).optional(),
         filter_issue_states: z.string().describe(
-          "Optional. Only includes events for issues with the given issue states. Only available for `topIssues` reports.",
+          "Optional. Only includes events for issues with the given issue states. Only available for `topIssues` reports; ignored on other reports and `ListEvents`. If omitted on `topIssues`: mobile apps default to `OPEN` issues only (specify `OPEN`, `CLOSED`, and `MUTED` to include all states), while web apps include all issue states by default.",
         ).optional(),
         filter_issue_variantId: z.string().describe(
-          "Optional. Only counts events for the given issue variant ID. This field matches [IssueVariant.id].",
+          "Optional. Only counts events for the given issue variant ID. Mobile apps only; rejected with `INVALID_ARGUMENT` for web apps. This field matches IssueVariant.id.",
         ).optional(),
         filter_operatingSystem_displayNames: z.string().describe(
           'Only counts events in the given operating system and version. This string matches OperatingSystem.display_name. Format: "osName (osVersion)" e.g. "Android (11)". or just "osName" for all versions, e.g. simply "iPadOS".',
@@ -629,13 +634,13 @@ export const model = {
           'Only counts events in the given app version. This string matches Version.display_name. Format: "display_version (build_version)" e.g. "1.2.3 (456)".',
         ).optional(),
         filterExpression: z.string().describe(
-          'Optional. Filters events by `crashlytics_session_id` and/or `custom_keys` (https://firebase.google.com/docs/crashlytics/customize-crash-reports#add-keys). Supported fields and forms: * `crashlytics_session_id` (mobile apps only; matches Event.crashlytics_session_id): * Equality: `crashlytics_session_id = "abc"` * Has: `crashlytics_session_id:"abc"` (matches the same events as equality) * OR across session IDs: `crashlytics_session_id = "abc" OR crashlytics_session_id = "def"` * `custom_keys.` (matches Event.custom_keys): * Equality: `custom_keys.level = "vip"` * Has: `custom_keys.level:"vip"` (matches the same events as equality) * Presence: `custom_keys.level:*` * OR across values of one key: `custom_keys.level = "vip" OR custom_keys.level = "enterprise"` * AND across different fields or custom keys: * `(crashlytics_session_id = "abc" OR crashlytics_session_id = "def") AND custom_keys.level = "vip"` * `custom_keys.level = "vip" AND custom_keys.region = "us"` Filtering by `crashlytics_session_id` is supported only for mobile apps; requests for web apps that specify `crashlytics_session_id` are rejected with INVALID_ARGUMENT. Custom keys and values are case-sensitive. Keys and values containing spaces must be double-quoted, for example `custom_keys."app state" = "background"`. Empty `crashlytics_session_id` values, OR across different fields or keys, repeating the same field or key within an AND, NOT, and comparators other than `=` and `:` are rejected with INVALID_ARGUMENT. Wildcards are not supported in values; for custom keys, use `custom_keys.:*` to match events that set a key to any value. This filter expression applies in addition to the `filter` field above. The syntax is a subset of AIP-160 (https://google.aip.dev/160).',
+          'Optional. Filters events by `crashlytics_session_id` and/or [`custom_keys`](https://firebase.google.com/docs/crashlytics/customize-crash-reports#add-keys). Supported fields and forms: * `crashlytics_session_id` (mobile apps only; matches Event.crashlytics_session_id): * Equality: `crashlytics_session_id = "abc"` * Has: `crashlytics_session_id:"abc"` (matches the same events as equality) * OR across session IDs: `crashlytics_session_id = "abc" OR crashlytics_session_id = "def"` * `custom_keys.` (matches Event.custom_keys): * Equality: `custom_keys.level = "vip"` * Has: `custom_keys.level:"vip"` (matches the same events as equality) * Presence: `custom_keys.level:*` * OR across values of one key: `custom_keys.level = "vip" OR custom_keys.level = "enterprise"` * AND across different fields or custom keys: * `(crashlytics_session_id = "abc" OR crashlytics_session_id = "def") AND custom_keys.level = "vip"` * `custom_keys.level = "vip" AND custom_keys.region = "us"` Filtering by `crashlytics_session_id` is supported only for mobile apps; requests for web apps that specify `crashlytics_session_id` are rejected with INVALID_ARGUMENT. Custom keys and values are case-sensitive. Keys and values containing spaces must be double-quoted, for example `custom_keys."app state" = "background"`. Empty `crashlytics_session_id` values, OR across different fields or keys, repeating the same field or key within an AND, NOT, and comparators other than `=` and `:` are rejected with INVALID_ARGUMENT. Wildcards are not supported in values; for custom keys, use `custom_keys.:*` to match events that set a key to any value. This filter expression applies in addition to the `filter` field above. The syntax is a subset of [AIP-160](https://google.aip.dev/160).',
         ).optional(),
         pageSize: z.number().describe(
-          "Optional. The maximum number of events per page. If omitted, defaults to 10.",
+          "Optional. The maximum number of events per page. If omitted, defaults to 25 for mobile apps and 10 for web apps.",
         ).optional(),
         readMask: z.string().describe(
-          "Optional. The list of Event fields to include in the response. If omitted, the full event is returned.",
+          "Optional. The list of Event fields to include in the response (mobile apps only; ignored for web apps). If omitted, the full event is returned.",
         ).optional(),
         maxPages: z.number().describe(
           "Maximum number of pages to fetch (default: 10)",

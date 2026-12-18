@@ -135,6 +135,9 @@ const GlobalArgsSchema = z.object({
   command: z.array(z.string().min(1).max(4096)).describe(
     "Replaces the container image's `CMD`, the arguments passed to the entrypoint. Set it alone to keep the image's `ENTRYPOINT`. Follows the same rules and limits as `entrypoint`.",
   ).optional(),
+  privileged: z.boolean().describe(
+    "Whether the workload runs under the privileged profile, which an image\nthat runs its own container engine, such as Docker, needs. A privileged\nworkload has every Linux capability, access to the MicroVM's devices,\nand a writable `/sys`. Fixed at create.\n\nOmit it to use your team's default: privileged when Docker workloads\nare enabled for your team, and unprivileged otherwise. Set it to\n`false` to run this MicroVM unprivileged on a team that has Docker\nworkloads enabled. `true` is rejected for a team that does not.\n\nOnly valid with `source.oci_ref`. With `source.checkpoint_id`, setting\nit at all is rejected: a MicroVM restored from a checkpoint captured\nfrom a MicroVM keeps its origin's value, and a MicroVM created from a\ncheckpoint prepared from an image is unprivileged.\n",
+  ).optional(),
   token: z.string().meta({ sensitive: true }).describe(
     "DigitalOcean API token; overrides the DO_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
   ).optional(),
@@ -178,6 +181,7 @@ const ResourceSchema = z.object({
     idle_timeout: z.string().optional(),
   }).optional(),
   auto_resume: z.boolean().optional(),
+  privileged: z.boolean().optional(),
   http_protocol: z.string().nullable().optional(),
   ports: z.array(z.number()).optional(),
   urls: z.array(z.object({
@@ -255,13 +259,14 @@ const InputsSchema = z.object({
   environment: z.record(z.string(), z.unknown()).optional(),
   entrypoint: z.array(z.string().min(1).max(4096)).optional(),
   command: z.array(z.string().min(1).max(4096)).optional(),
+  privileged: z.boolean().optional(),
   token: z.string().meta({ sensitive: true }).optional(),
 });
 
 /** Swamp extension model for DigitalOcean microvm. Registered at `@swamp/digitalocean/microvm`. */
 export const model = {
   type: "@swamp/digitalocean/microvm",
-  version: "2026.12.11.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -301,6 +306,11 @@ export const model = {
     {
       toVersion: "2026.12.11.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: privileged",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -363,6 +373,7 @@ export const model = {
         if (g.environment !== undefined) body.environment = g.environment;
         if (g.entrypoint !== undefined) body.entrypoint = g.entrypoint;
         if (g.command !== undefined) body.command = g.command;
+        if (g.privileged !== undefined) body.privileged = g.privileged;
         if (g.tags !== undefined) body.tags = g.tags;
         const result = await create(
           "/v2/microvms",

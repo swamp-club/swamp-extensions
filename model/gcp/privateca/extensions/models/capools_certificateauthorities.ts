@@ -212,7 +212,7 @@ const GlobalArgsSchema = z.object({
             "Attributes describes the attribute value assertions in the RDN.",
           ).optional(),
         })).describe(
-          "This field can be used in place of the named subject fields.",
+          "This field can be used in place of the named subject fields. Note: `rdn_sequence` is not supported with CEL expressions in CertificateIdentityConstraints or conditional IAM policies that inspect the certificate subject; requests that combine them will be rejected.",
         ).optional(),
         streetAddress: z.string().describe("The street address of the subject.")
           .optional(),
@@ -740,7 +740,7 @@ const InputsSchema = z.object({
             "Attributes describes the attribute value assertions in the RDN.",
           ).optional(),
         })).describe(
-          "This field can be used in place of the named subject fields.",
+          "This field can be used in place of the named subject fields. Note: `rdn_sequence` is not supported with CEL expressions in CertificateIdentityConstraints or conditional IAM policies that inspect the certificate subject; requests that combine them will be rejected.",
         ).optional(),
         streetAddress: z.string().describe("The street address of the subject.")
           .optional(),
@@ -1022,7 +1022,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Certificate Authority CaPools.CertificateAuthorities. Registered at `@swamp/gcp/privateca/capools-certificateauthorities`. */
 export const model = {
   type: "@swamp/gcp/privateca/capools-certificateauthorities",
-  version: "2026.12.11.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -1184,6 +1184,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.11.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

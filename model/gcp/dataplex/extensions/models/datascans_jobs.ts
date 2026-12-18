@@ -397,6 +397,34 @@ const StateSchema = z.object({
     }).partial(),
     score: z.number(),
   }).partial().optional(),
+  dataQualityRollupResult: z.object({
+    catalogPublishingStatus: z.object({
+      state: z.string(),
+    }).partial(),
+    dimensionResults: z.array(
+      z.object({
+        dimension: z.object({
+          name: z.string(),
+          threshold: z.number(),
+        }).partial(),
+        evaluatedAssetCount: z.number(),
+        passed: z.boolean(),
+        score: z.number(),
+      }).partial(),
+    ),
+    passed: z.boolean(),
+    score: z.number(),
+  }).partial().optional(),
+  dataQualityRollupSpec: z.object({
+    catalogPublishingEnabled: z.boolean(),
+    dimensionThresholds: z.array(
+      z.object({
+        name: z.string(),
+        threshold: z.number(),
+      }).partial(),
+    ),
+    overallScoreThreshold: z.number(),
+  }).partial().optional(),
   dataQualitySpec: z.object({
     catalogPublishingEnabled: z.boolean(),
     enableCatalogBasedRules: z.boolean(),
@@ -536,7 +564,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Dataplex DataScans.Jobs. Registered at `@swamp/gcp/dataplex/datascans-jobs`. */
 export const model = {
   type: "@swamp/gcp/dataplex/datascans-jobs",
-  version: "2026.11.13.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -755,6 +783,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

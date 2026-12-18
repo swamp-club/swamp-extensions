@@ -43,7 +43,7 @@ const GlobalArgsSchema = z.object({
     "Instance name for this resource (used as the unique identifier in the factory pattern)",
   ),
   hostname: z.string().describe(
-    "A non-unique field that refers to a target. Case insensitive, maximum\nlength of 255 characters, supports the use of special characters dash\nand period, does not support spaces, and must start and end with an\nalphanumeric character.",
+    "For an IP target, a non-unique label for the target. Case\ninsensitive, maximum length of 255 characters, supports the use of\nspecial characters dash and period, does not support spaces, and must\nstart and end with an alphanumeric character.\n\nFor a hostname target, the fully qualified domain name that\nidentifies the target, unique in the account. It must be in canonical\nform: lowercase, without a trailing dot, with internationalized names\nin Punycode, and without wildcards. A name that is not canonical is\nrejected, and the error includes its canonical form.",
   ).optional(),
   ip: z.object({
     ipv4: z.object({
@@ -58,6 +58,9 @@ const GlobalArgsSchema = z.object({
     .optional(),
   tags: z.record(z.string(), z.unknown()).describe(
     "Optional tags to associate with the target. Keys and values are\nuser-defined strings.",
+  ).optional(),
+  target_type: z.enum(["ip", "hostname"]).describe(
+    "The type of target. `ip` (the default) targets a server by its IP addresses and requires `ip`. `hostname` targets a server by its fully qualified domain name, which a Cloudflare Tunnel hostname route makes reachable, and must not include `ip`. The type of an existing target cannot be changed.",
   ).optional(),
   apiToken: z.string().meta({ sensitive: true }).describe(
     "Cloudflare API token; overrides the CLOUDFLARE_API_TOKEN environment variable. Wire with a vault.get(...) expression to source it from a vault.",
@@ -86,6 +89,7 @@ const ResourceSchema = z.object({
   }).optional(),
   modified_at: z.string().optional(),
   tags: z.record(z.string(), z.unknown()).optional(),
+  target_type: z.string().optional(),
 }).passthrough();
 
 type ResourceData = z.infer<typeof ResourceSchema>;
@@ -105,6 +109,7 @@ const InputsSchema = z.object({
     }).optional(),
   }).optional(),
   tags: z.record(z.string(), z.unknown()).optional(),
+  target_type: z.enum(["ip", "hostname"]).optional(),
   apiToken: z.string().meta({ sensitive: true }).optional(),
   apiKey: z.string().meta({ sensitive: true }).optional(),
   email: z.string().meta({ sensitive: true }).optional(),
@@ -113,7 +118,7 @@ const InputsSchema = z.object({
 /** Swamp extension model for Cloudflare Targets. Registered at `@swamp/cloudflare/infrastructure/targets`. */
 export const model = {
   type: "@swamp/cloudflare/infrastructure/targets",
-  version: "2026.10.23.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.05.29.1",
@@ -165,6 +170,11 @@ export const model = {
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: target_type",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
   ],
   globalArguments: GlobalArgsSchema,
   inputsSchema: InputsSchema,
@@ -192,7 +202,7 @@ export const model = {
       arguments: z.object({}),
       execute: async (_args: Record<string, never>, context: any) => {
         const g = context.globalArgs;
-        const missing = ["hostname", "ip"].filter((k) => g[k] === undefined);
+        const missing = ["hostname"].filter((k) => g[k] === undefined);
         if (missing.length > 0) {
           throw new Error(
             "create requires global arguments: " + missing.join(", "),
@@ -204,6 +214,7 @@ export const model = {
         if (g.hostname !== undefined) body.hostname = g.hostname;
         if (g.ip !== undefined) body.ip = g.ip;
         if (g.tags !== undefined) body.tags = g.tags;
+        if (g.target_type !== undefined) body.target_type = g.target_type;
         const result = await create(endpoint, body, {
           apiToken: g.apiToken,
           apiKey: g.apiKey,
@@ -260,6 +271,9 @@ export const model = {
         const filters: [string, string][] = [];
         if (g.hostname !== undefined) {
           filters.push(["hostname", String(g.hostname)]);
+        }
+        if (g.target_type !== undefined) {
+          filters.push(["target_type", String(g.target_type)]);
         }
         if (filters.length === 0) {
           throw new Error(
@@ -386,7 +400,8 @@ export const model = {
         if (g.hostname !== undefined) body.hostname = g.hostname;
         if (g.ip !== undefined) body.ip = g.ip;
         if (g.tags !== undefined) body.tags = g.tags;
-        const unset = ["hostname", "ip", "tags"].filter((k) =>
+        if (g.target_type !== undefined) body.target_type = g.target_type;
+        const unset = ["hostname", "ip", "tags", "target_type"].filter((k) =>
           body[k] === undefined
         );
         if (unset.length > 0) {
@@ -399,7 +414,7 @@ export const model = {
             if (live[k] !== undefined && live[k] !== null) body[k] = live[k];
           }
         }
-        const missingForUpdate = ["hostname", "ip"].filter((k) =>
+        const missingForUpdate = ["hostname"].filter((k) =>
           body[k] === undefined
         );
         if (missingForUpdate.length > 0) {

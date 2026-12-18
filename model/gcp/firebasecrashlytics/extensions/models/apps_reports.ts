@@ -21,7 +21,7 @@
 /**
  * Swamp extension model for Google Cloud Firebase Crashlytics Apps.Reports.
  *
- * Response message for the GetReport method. A report consists of the results of a query over an application's events. The events may be filtered by various criteria defined in the filters proto. The result will consist of a number of paginated groups, of a type relevant to the report such as issues or device models.
+ * Response message for the GetReport method. A report consists of the results of a query over an application's events. The events may be filtered by various criteria defined in the filters proto. The result will consist of a number of paginated groups, of a type relevant to the report such as issues or device models. On mobile apps, `events_count` is an exact count across all processed events matching the filters, while distinct user and session counts (`impacted_users_count`, `total_users_count`, `impacted_sessions_count`, and `total_sessions_count`) are approximate.
  *
  * Wraps the GCP resource as a swamp model so create, get, update,
  * delete, and sync can be driven through `swamp model`.
@@ -313,7 +313,7 @@ function _buildGcpCredentials(
 /** Swamp extension model for Google Cloud Firebase Crashlytics Apps.Reports. Registered at `@swamp/gcp/firebasecrashlytics/apps-reports`. */
 export const model = {
   type: "@swamp/gcp/firebasecrashlytics/apps-reports",
-  version: "2026.11.13.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.07.17.1",
@@ -392,6 +392,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.13.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

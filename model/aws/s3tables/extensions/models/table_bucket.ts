@@ -38,10 +38,19 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const ReplicationMetricsSchema = z.object({
+  Status: z.enum(["enabled", "disabled"]).describe(
+    "The status of the replication metrics configuration.",
+  ),
+});
+
 const ReplicationDestinationSchema = z.object({
   DestinationTableBucketARN: z.string().describe(
     "The ARN of the destination table bucket",
   ),
+  Metrics: ReplicationMetricsSchema.describe(
+    "The replication metrics configuration for the destination. If you don't specify Metrics, Amazon S3 Tables doesn't publish replication metrics for the destination.",
+  ).optional(),
 });
 
 const ReplicationRuleSchema = z.object({
@@ -71,8 +80,13 @@ const TagSchema = z.object({
   ),
 });
 
+const ReplicationMetricsStateSchema = z.object({
+  Status: z.string(),
+}).partial();
+
 const ReplicationDestinationStateSchema = z.object({
   DestinationTableBucketARN: z.string(),
+  Metrics: ReplicationMetricsStateSchema,
 }).partial();
 
 const ReplicationRuleStateSchema = z.object({
@@ -285,7 +299,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for S3Tables TableBucket. Registered at `@swamp/aws/s3tables/table-bucket`. */
 export const model = {
   type: "@swamp/aws/s3tables/table-bucket",
-  version: "2026.11.12.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -365,6 +379,11 @@ export const model = {
     {
       toVersion: "2026.11.12.1",
       description: "Added: LoggingConfiguration",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

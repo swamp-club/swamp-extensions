@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/aws/iam"
-version: "2026.12.15.2"
+version: "2026.12.18.1"
 license: "AGPL-3.0-or-later"
 description: "AWS IAM infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -11,7 +11,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Updated: user
+  - Added: workload_identity_provider, workload_identity_template
 models:
   - group.ts
   - group_policy.ts
@@ -26,6 +26,8 @@ models:
   - user.ts
   - user_policy.ts
   - virtual_mfadevice.ts
+  - workload_identity_provider.ts
+  - workload_identity_template.ts
 additionalFiles:
   - LICENSE.txt
   - README.md

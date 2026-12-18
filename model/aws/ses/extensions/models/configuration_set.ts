@@ -38,6 +38,26 @@ import {
 } from "./_lib/aws.ts";
 import type { AwsCredentials } from "./_lib/aws.ts";
 
+const MessageThreadingSchema = z.object({
+  Status: z.enum(["ENABLED", "DISABLED"]).describe(
+    "Specifies whether message threading is enabled for the configuration set.",
+  ),
+  ReplyRuleSetArn: z.string().min(20).max(1011).regex(
+    new RegExp(
+      "^arn:(aws|aws-[a-z-]+):ses:[a-z]{2,4}-[a-z-]+-[0-9]:[0-9]{1,20}:mailmanager-rule-set/rs-[a-z0-9]{24,62}$",
+    ),
+  ).describe(
+    "The ARN of the Mail Manager rule set that processes the replies. This value is required when Status is ENABLED.",
+  ).optional(),
+  ReplyToLocalPartPrefix: z.string().max(16).regex(
+    new RegExp("^([A-Za-z0-9]([A-Za-z0-9_-]*[A-Za-z0-9])?)?$"),
+  ).describe(
+    "The prefix of the local part of the Reply-To address. It must start and end with a letter or digit.",
+  ).optional(),
+  ReplyToDisplayName: z.string().max(64).regex(new RegExp('^[^\\r\\n"\\\\]*$'))
+    .describe("The display name of the Reply-To address.").optional(),
+});
+
 const DashboardOptionsSchema = z.object({
   EngagementMetrics: z.string().regex(new RegExp("ENABLED|DISABLED")).describe(
     "Whether emails sent with this configuration set have engagement tracking enabled.",
@@ -55,6 +75,13 @@ const TagSchema = z.object({
   Key: z.string().min(1).max(128),
   Value: z.string().min(0).max(256),
 });
+
+const MessageThreadingStateSchema = z.object({
+  Status: z.string(),
+  ReplyRuleSetArn: z.string(),
+  ReplyToLocalPartPrefix: z.string(),
+  ReplyToDisplayName: z.string(),
+}).partial();
 
 const DashboardOptionsStateSchema = z.object({
   EngagementMetrics: z.string(),
@@ -93,6 +120,9 @@ const GlobalArgsSchema = z.object({
       new RegExp("REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"),
     ).describe("The https policy to use for tracking open and click events.")
       .optional(),
+    MessageThreading: MessageThreadingSchema.describe(
+      "An object that defines the message threading options for emails that you send using the configuration set. When message threading is enabled, replies from your recipients go to the Mail Manager rule set that you specify.",
+    ).optional(),
   }).describe(
     "An object that defines the open and click tracking options for emails that you send using the configuration set.",
   ).optional(),
@@ -172,6 +202,7 @@ const StateSchema = z.object({
   TrackingOptions: z.object({
     CustomRedirectDomain: z.string(),
     HttpsPolicy: z.string(),
+    MessageThreading: MessageThreadingStateSchema,
   }).partial().optional(),
   DeliveryOptions: z.object({
     TlsPolicy: z.string(),
@@ -223,6 +254,9 @@ const InputsSchema = z.object({
       new RegExp("REQUIRE|REQUIRE_OPEN_ONLY|OPTIONAL"),
     ).describe("The https policy to use for tracking open and click events.")
       .optional(),
+    MessageThreading: MessageThreadingSchema.describe(
+      "An object that defines the message threading options for emails that you send using the configuration set. When message threading is enabled, replies from your recipients go to the Mail Manager rule set that you specify.",
+    ).optional(),
   }).describe(
     "An object that defines the open and click tracking options for emails that you send using the configuration set.",
   ).optional(),
@@ -317,7 +351,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SES ConfigurationSet. Registered at `@swamp/aws/ses/configuration-set`. */
 export const model = {
   type: "@swamp/aws/ses/configuration-set",
-  version: "2026.11.08.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -381,6 +415,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -40,11 +40,29 @@ import type { AwsCredentials } from "./_lib/aws.ts";
 
 const ContainerAttributeSchema = z.object({
   Key: z.string().min(1).max(256).regex(new RegExp("^\\S+$")).describe(
-    "The attribute key to filter on.",
+    "The attribute key to filter on. For Amazon EKS, specify namespace to filter by namespace, or specify a Kubernetes label key. The key namespace isn't case sensitive, and label keys are case sensitive. For Amazon ECS, specify a container instance attribute name. Keys don't support wildcards. The key can be 1-256 characters. Valid characters are letters (A-Z, a-z), numbers, hyphens (-), underscores (_), periods (.), and forward slashes (/).",
   ),
   Value: z.string().min(1).max(256).regex(new RegExp("^\\S+$")).describe(
-    "The attribute value to match.",
+    "The attribute value to match. You can specify an exact value, such as payments-api, or a wildcard pattern, such as payments-*. The value can be 1-256 characters. Valid characters are letters (A-Z, a-z), numbers, hyphens (-), underscores (_), periods (.), forward slashes (/), colons (:), asterisks (*), and backslashes (\\). An asterisk matches zero or more characters, and the pattern must match the entire value. Matching is case sensitive. To match a literal asterisk, use \\*. To match a literal backslash, use \\\\. A value can contain at most 10 unescaped asterisks and can't end with a single unescaped backslash.",
   ),
+});
+
+const ContainerAttributePredicateSchema = z.object({
+  Key: z.string().min(1).max(256).regex(new RegExp("^\\S+$")).describe(
+    "The attribute key to filter on. For Amazon EKS, specify namespace to filter by namespace, or specify a Kubernetes label key. The key namespace isn't case sensitive, and label keys are case sensitive. For Amazon ECS, specify a container instance attribute name. Keys don't support wildcards. The key can be 1-256 characters. Valid characters are letters (A-Z, a-z), numbers, hyphens (-), underscores (_), periods (.), and forward slashes (/).",
+  ),
+  Value: z.string().min(1).max(256).regex(new RegExp("^\\S+$")).describe(
+    "The attribute value to match. You can specify an exact value, such as payments-api, or a wildcard pattern, such as payments-*. The value can be 1-256 characters. Valid characters are letters (A-Z, a-z), numbers, hyphens (-), underscores (_), periods (.), forward slashes (/), colons (:), asterisks (*), and backslashes (\\). An asterisk matches zero or more characters, and the pattern must match the entire value. Matching is case sensitive. To match a literal asterisk, use \\*. To match a literal backslash, use \\\\. A value can contain at most 10 unescaped asterisks and can't end with a single unescaped backslash.",
+  ),
+  Negated: z.boolean().describe(
+    "Specifies whether to exclude containers that match the filter. If true, a container matches when it has the attribute key and its value doesn't match Value. The default is false. A container that doesn't have the attribute key never matches the filter, whether or not it is negated.",
+  ).optional(),
+});
+
+const ContainerAttributeFilterGroupSchema = z.object({
+  AttributeFilters: z.array(ContainerAttributePredicateSchema).describe(
+    "The filters in this group. A container matches the group only if it matches every filter in the list. You can specify 1 to 10 filters.",
+  ).optional(),
 });
 
 const ContainerMonitoringConfigurationSchema = z.object({
@@ -52,7 +70,10 @@ const ContainerMonitoringConfigurationSchema = z.object({
     "The ARN of the Amazon ECS or Amazon EKS cluster to monitor. The cluster must be in the same Region and account as the container association.",
   ),
   AttributeFilters: z.array(ContainerAttributeSchema).describe(
-    "Key-value pairs that filter which containers are tracked. For Amazon EKS, you can filter by namespace and Kubernetes labels. For Amazon ECS, you can filter by container instance attributes (EC2 launch type only).",
+    "Key-value pairs that filter which containers are tracked. A container is tracked only if it matches every filter in the list. You can specify either AttributeFilters or AttributeFilterGroups, but not both. For Amazon EKS, you can filter by namespace and Kubernetes labels. For Amazon ECS, you can filter by container instance attributes (EC2 launch type only).",
+  ).optional(),
+  AttributeFilterGroups: z.array(ContainerAttributeFilterGroupSchema).describe(
+    "Groups of key-value filters that select which containers are tracked. A container is tracked if it matches every filter in at least one group. You can specify up to 10 groups. You can specify either AttributeFilters or AttributeFilterGroups, but not both. For Amazon EKS, you can filter by namespace and Kubernetes labels. For Amazon ECS, you can filter by container instance attributes (EC2 launch type only).",
   ).optional(),
 });
 
@@ -70,9 +91,20 @@ const ContainerAttributeStateSchema = z.object({
   Value: z.string(),
 }).partial();
 
+const ContainerAttributePredicateStateSchema = z.object({
+  Key: z.string(),
+  Value: z.string(),
+  Negated: z.boolean(),
+}).partial();
+
+const ContainerAttributeFilterGroupStateSchema = z.object({
+  AttributeFilters: z.array(ContainerAttributePredicateStateSchema),
+}).partial();
+
 const ContainerMonitoringConfigurationStateSchema = z.object({
   ClusterArn: z.string(),
   AttributeFilters: z.array(ContainerAttributeStateSchema),
+  AttributeFilterGroups: z.array(ContainerAttributeFilterGroupStateSchema),
 }).partial();
 
 const TagStateSchema = z.object({
@@ -110,7 +142,7 @@ const GlobalArgsSchema = z.object({
   ContainerMonitoringConfigurations: z.array(
     ContainerMonitoringConfigurationSchema,
   ).describe(
-    "The monitoring configurations for the container association. Each configuration specifies an Amazon ECS or Amazon EKS cluster to monitor and optional attribute filters to narrow which containers are tracked.",
+    "The monitoring configurations for the container association. Each configuration specifies an Amazon ECS or Amazon EKS cluster to monitor and optional attribute filters or attribute filter groups to narrow which containers are tracked.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
@@ -152,7 +184,7 @@ const InputsSchema = z.object({
   ContainerMonitoringConfigurations: z.array(
     ContainerMonitoringConfigurationSchema,
   ).describe(
-    "The monitoring configurations for the container association. Each configuration specifies an Amazon ECS or Amazon EKS cluster to monitor and optional attribute filters to narrow which containers are tracked.",
+    "The monitoring configurations for the container association. Each configuration specifies an Amazon ECS or Amazon EKS cluster to monitor and optional attribute filters or attribute filter groups to narrow which containers are tracked.",
   ).optional(),
   Tags: z.array(TagSchema).describe(
     "An array of key-value pairs to apply to this resource.",
@@ -178,7 +210,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for NetworkFirewall ContainerAssociation. Registered at `@swamp/aws/networkfirewall/container-association`. */
 export const model = {
   type: "@swamp/aws/networkfirewall/container-association",
-  version: "2026.11.08.2",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.10.13.1",
@@ -197,6 +229,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

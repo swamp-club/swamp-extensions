@@ -220,6 +220,7 @@ const TelemetryDestinationConfigurationSchema = z.object({
         "ALB_ACCESS_LOGS",
         "ALB_CONNECTION_LOGS",
         "ALB_HEALTH_CHECK_LOGS",
+        "AWS_CONFIG_CONFIGURATION_ITEM_LOGS",
       ]),
     ).describe("Types of logs to deliver").optional(),
   }).describe("Parameters for log delivery configuration").optional(),
@@ -369,6 +370,7 @@ const GlobalArgsSchema = z.object({
       "AWS::CloudWatch::OTelEnrichment",
       "AWS::XRay::TransactionSearchConfig",
       "AWS::CloudWatchOmni",
+      "AWS::Config::ConfigurationRecorder",
     ]).describe(
       "Resource Type associated with the Organization Telemetry Rule",
     ),
@@ -454,6 +456,7 @@ const InputsSchema = z.object({
       "AWS::CloudWatch::OTelEnrichment",
       "AWS::XRay::TransactionSearchConfig",
       "AWS::CloudWatchOmni",
+      "AWS::Config::ConfigurationRecorder",
     ]).describe("Resource Type associated with the Organization Telemetry Rule")
       .optional(),
     TelemetryType: z.enum(["Logs", "Traces", "Metrics", "Insights"]).describe(
@@ -513,7 +516,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for ObservabilityAdmin OrganizationTelemetryRule. Registered at `@swamp/aws/observabilityadmin/organization-telemetry-rule`. */
 export const model = {
   type: "@swamp/aws/observabilityadmin/organization-telemetry-rule",
-  version: "2026.12.17.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.09.11.1",
@@ -562,6 +565,11 @@ export const model = {
     },
     {
       toVersion: "2026.12.17.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

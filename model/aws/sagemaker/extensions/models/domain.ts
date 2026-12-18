@@ -205,6 +205,12 @@ const ResourceSpecSchema = z.object({
     "ml.r6id.32xlarge",
     "ml.p5.4xlarge",
     "ml.p6-b200.48xlarge",
+    "ml.g7.2xlarge",
+    "ml.g7.4xlarge",
+    "ml.g7.8xlarge",
+    "ml.g7.12xlarge",
+    "ml.g7.24xlarge",
+    "ml.g7.48xlarge",
     "ml.g7e.2xlarge",
     "ml.g7e.4xlarge",
     "ml.g7e.8xlarge",
@@ -221,10 +227,10 @@ const ResourceSpecSchema = z.object({
   ).optional(),
   SageMakerImageVersionArn: z.string().max(256).regex(
     new RegExp(
-      "^arn:aws(-[\\w]+)*:sagemaker:.+:[0-9]{12}:image-version/[a-z0-9]([-.]?[a-z0-9])*/[0-9]+$",
+      "^(arn:aws(-[\\w]+)*:sagemaker:.+:[0-9]{12}:image-version/[a-z0-9]([-.]?[a-z0-9])*/[0-9]+|None)$",
     ),
   ).describe(
-    "The Amazon Resource Name (ARN) of the image version created on the instance.",
+    "The Amazon Resource Name (ARN) of the image version created on the instance. To clear the value set for SageMakerImageVersionArn, pass None as the value.",
   ).optional(),
   LifecycleConfigArn: z.string().max(256).regex(
     new RegExp(
@@ -616,6 +622,12 @@ const StudioWebPortalSettingsSchema = z.object({
       "ml.r6id.32xlarge",
       "ml.p5.4xlarge",
       "ml.p6-b200.48xlarge",
+      "ml.g7.2xlarge",
+      "ml.g7.4xlarge",
+      "ml.g7.8xlarge",
+      "ml.g7.12xlarge",
+      "ml.g7.24xlarge",
+      "ml.g7.48xlarge",
       "ml.g7e.2xlarge",
       "ml.g7e.4xlarge",
       "ml.g7e.8xlarge",
@@ -1252,7 +1264,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for SageMaker Domain. Registered at `@swamp/aws/sagemaker/domain`. */
 export const model = {
   type: "@swamp/aws/sagemaker/domain",
-  version: "2026.11.08.2",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.2",
@@ -1346,6 +1358,11 @@ export const model = {
     },
     {
       toVersion: "2026.11.08.2",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

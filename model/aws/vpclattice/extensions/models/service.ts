@@ -74,6 +74,9 @@ const GlobalArgsSchema = z.object({
     ),
   ).optional(),
   IdleTimeoutSeconds: z.number().int().min(60).max(600).optional(),
+  MaxRequestDurationSeconds: z.number().int().min(60).max(1800).describe(
+    "The maximum amount of time, in seconds, that a request to the service can take, including a streamed response, before VPC Lattice ends it. Applies to HTTP and HTTPS listeners. Removing this property doesn't reset the value.",
+  ).optional(),
   CustomDomainName: z.string().min(3).max(255).optional(),
   Tags: z.array(TagSchema).optional(),
 });
@@ -92,6 +95,7 @@ const StateSchema = z.object({
   Status: z.string().optional(),
   CertificateArn: z.string().optional(),
   IdleTimeoutSeconds: z.number().optional(),
+  MaxRequestDurationSeconds: z.number().optional(),
   CustomDomainName: z.string().optional(),
   Tags: z.array(TagStateSchema).optional(),
 }).passthrough();
@@ -114,6 +118,9 @@ const InputsSchema = z.object({
     ),
   ).optional(),
   IdleTimeoutSeconds: z.number().int().min(60).max(600).optional(),
+  MaxRequestDurationSeconds: z.number().int().min(60).max(1800).describe(
+    "The maximum amount of time, in seconds, that a request to the service can take, including a streamed response, before VPC Lattice ends it. Applies to HTTP and HTTPS listeners. Removing this property doesn't reset the value.",
+  ).optional(),
   CustomDomainName: z.string().min(3).max(255).optional(),
   Tags: z.array(TagSchema).optional(),
 });
@@ -137,7 +144,7 @@ function _buildCredentials(g: Record<string, unknown>): AwsCredentials {
 /** Swamp extension model for VpcLattice Service. Registered at `@swamp/aws/vpclattice/service`. */
 export const model = {
   type: "@swamp/aws/vpclattice/service",
-  version: "2026.11.08.1",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.04.01.1",
@@ -207,6 +214,11 @@ export const model = {
     {
       toVersion: "2026.11.08.1",
       description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
+      description: "Added: MaxRequestDurationSeconds",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
