@@ -46,6 +46,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -70,6 +71,7 @@ const RESOURCE: ResourceDescriptor = {
       "requestId": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -170,11 +172,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/groupQuotas/groupQuotaRequests. Registered at `@swamp/azure/quota/group-quota-request`. */
 export const model = {
   type: "@swamp/azure/quota/group-quota-request",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: managementGroupId, groupQuotaName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

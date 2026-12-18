@@ -1,7 +1,7 @@
 # Auto-generated manifest. Re-generate with the appropriate deno task.
 manifestVersion: 1
 name: "@swamp/azure/compute"
-version: "2026.12.18.2"
+version: "2026.12.18.3"
 license: "AGPL-3.0-or-later"
 description: "Azure Microsoft.Compute infrastructure models"
 repository: "https://github.com/swamp-club/swamp-extensions"
@@ -12,8 +12,7 @@ labels:
   - cloud
   - infrastructure
 releaseNotes: |
-  - Added: virtual_machine_scale_set_virtual_machine_network_interface_ipconfig_e2457e54
-  - Updated: scheduled_action_occurrence
+  - Updated: location_placement_score_regular, location_placement_score_spot
 models:
   - availability_set.ts
   - capacity_reservation_group.ts

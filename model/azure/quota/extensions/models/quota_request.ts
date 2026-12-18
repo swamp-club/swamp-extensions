@@ -46,6 +46,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -80,6 +81,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -104,6 +106,7 @@ const RESOURCE: ResourceDescriptor = {
       "id": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -167,6 +170,9 @@ const SubRequest = z.looseObject({
   "subRequestId": z.string().describe("Quota request ID.").nullish(),
   "limit": LimitJsonObject.describe("Resource quota limit properties.")
     .nullish(),
+  "comment": z.string().describe(
+    "Reason submitted with the quota request. Don't include personal or confidential information.",
+  ).nullish(),
 });
 
 const QuotaRequestProperties = z.looseObject({
@@ -213,11 +219,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/quotaRequests. Registered at `@swamp/azure/quota/quota-request`. */
 export const model = {
   type: "@swamp/azure/quota/quota-request",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: scope, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

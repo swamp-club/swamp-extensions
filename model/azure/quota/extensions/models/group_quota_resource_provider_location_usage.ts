@@ -46,6 +46,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -69,6 +70,7 @@ const RESOURCE: ResourceDescriptor = {
       "location": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -163,12 +165,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/groupQuotas/resourceProviders/locationUsages. Registered at `@swamp/azure/quota/group-quota-resource-provider-location-usage`. */
 export const model = {
   type: "@swamp/azure/quota/group-quota-resource-provider-location-usage",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: managementGroupId, groupQuotaName, resourceProviderName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -47,6 +47,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -67,6 +68,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -92,6 +94,7 @@ const RESOURCE: ResourceDescriptor = {
       "quotaName": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -193,12 +196,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LoadTestService/playwrightWorkspaces/quotas. Registered at `@swamp/azure/loadtestservice/playwright-workspace-quota`. */
 export const model = {
   type: "@swamp/azure/loadtestservice/playwright-workspace-quota",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, playwrightWorkspaceName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

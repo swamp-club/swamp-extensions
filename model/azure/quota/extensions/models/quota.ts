@@ -49,6 +49,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -70,6 +71,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -91,6 +93,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -112,6 +115,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -136,6 +140,7 @@ const RESOURCE: ResourceDescriptor = {
       "resourceName": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -188,6 +193,11 @@ const RESOURCE: ResourceDescriptor = {
         "2023-02-01",
         null,
       ],
+      [
+        "properties.comment",
+        "2026-12-01-preview",
+        null,
+      ],
     ],
   },
   read: OPS.get,
@@ -215,6 +225,9 @@ const QuotaPropertiesInput = z.object({
   "properties": z.unknown().describe(
     "Additional properties for the specific resource provider.",
   ).nullish(),
+  "comment": z.string().describe(
+    "Optional reason for the quota request. Echoed in a synchronous (200) quota update response and returned in the quota request details. Not returned when reading current quota limits, so it's absent from the final result of a quota update that completes asynchronously. Don't include personal or confidential information.",
+  ).nullish(),
 });
 
 const LimitObjectCreate: z.ZodType = z.object({
@@ -239,6 +252,7 @@ const QuotaPropertiesCreate: z.ZodType = z.object({
   "name": ResourceNameCreate.nullish(),
   "resourceType": z.string().nullish(),
   "properties": z.unknown().nullish(),
+  "comment": z.string().nullish(),
 });
 
 const LimitObjectUpdate: z.ZodType = z.object({
@@ -263,6 +277,7 @@ const QuotaPropertiesUpdate: z.ZodType = z.object({
   "name": ResourceNameUpdate.nullish(),
   "resourceType": z.string().nullish(),
   "properties": z.unknown().nullish(),
+  "comment": z.string().nullish(),
 });
 
 const SystemData = z.looseObject({
@@ -313,6 +328,9 @@ const QuotaProperties = z.looseObject({
   ).nullish(),
   "properties": z.unknown().describe(
     "Additional properties for the specific resource provider.",
+  ).nullish(),
+  "comment": z.string().describe(
+    "Optional reason for the quota request. Echoed in a synchronous (200) quota update response and returned in the quota request details. Not returned when reading current quota limits, so it's absent from the final result of a quota update that completes asynchronously. Don't include personal or confidential information.",
   ).nullish(),
 });
 
@@ -371,10 +389,15 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Quota/quotas. Registered at `@swamp/azure/quota/quota`. */
 export const model = {
   type: "@swamp/azure/quota/quota",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
+      description: "No schema changes",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
       description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },

@@ -47,6 +47,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-05",
       "2026-10-05-preview",
       "2026-09-05-preview",
       "2026-05-05-preview",
@@ -78,10 +79,15 @@ const OPS: Record<string, OpDescriptor> = {
         "arg": "availabilityZones",
         "wire": "availabilityZones",
       },
+      {
+        "arg": "priority",
+        "wire": "priority",
+      },
     ],
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-05",
       "2026-10-05-preview",
       "2026-09-05-preview",
       "2026-05-05-preview",
@@ -103,6 +109,7 @@ const RESOURCE: ResourceDescriptor = {
       "location": "location",
     },
     "knownApiVersions": [
+      "2026-12-05",
       "2026-10-05-preview",
       "2026-09-05-preview",
       "2026-05-05-preview",
@@ -177,11 +184,16 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.Compute/locations/placementScores. Registered at `@swamp/azure/compute/location-placement-score-spot`. */
 export const model = {
   type: "@swamp/azure/compute/location-placement-score-spot",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description: "Added: subscriptionId, location",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -229,6 +241,9 @@ export const model = {
         ).nullish(),
         "availabilityZones": z.boolean().describe(
           "Defines if the scope is zonal or regional.",
+        ).nullish(),
+        "priority": z.string().describe(
+          "The virtual machine priority to generate placement scores for: `Spot` scores Classic Spot capacity and `SpotPlus` scores Spot Plus capacity. The value is matched case-insensitively and leading or trailing whitespace is not trimmed. An explicit value is honored whether or not Spot Plus placement scores are enabled for the subscription. If omitted or null, `SpotPlus` is used when Spot Plus placement scores are enabled for the subscription; otherwise `Spot` is used. Any other value, including an empty or whitespace-only string or a non-string value, is rejected with HTTP status 400 and error code `ParameterValueInvalid`; the error message lists the allowed values. Known values: Spot, SpotPlus.",
         ).nullish(),
       }),
       execute: (args: Record<string, unknown>, context: ModelContext) =>

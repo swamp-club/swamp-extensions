@@ -51,6 +51,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -71,6 +72,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -91,6 +93,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -111,6 +114,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": false,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -131,6 +135,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -151,6 +156,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -175,6 +181,7 @@ const RESOURCE: ResourceDescriptor = {
       "playwrightWorkspaceName": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-11-10-preview",
       "2026-11-01-preview",
       "2026-10-01-preview",
@@ -395,7 +402,7 @@ const PlaywrightWorkspaceProperties = z.looseObject({
     "The URI of the Azure Storage account used to store workspace artifacts, test results, reports and browser profiles.",
   ).nullish(),
   "subnetId": z.string().describe(
-    "The Azure Resource Manager resource ID of the subnet used for private network connectivity. Before creating the workspace, ensure the subnet meets the virtual network prerequisites at https://aka.ms/pww/docs/vnet. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}. This value cannot be changed after workspace creation.",
+    "The Azure Resource Manager resource ID of the subnet used for private network connectivity. Before creating the workspace, ensure the subnet meets the virtual network prerequisites at https://aka.ms/pww/docs/vnet. Regional affinity must be disabled when a subnet is configured. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}. To change or remove the subnet after workspace creation, use the PATCH operation.",
   ).nullish(),
   "sessionArtifacts": z.string().describe(
     "Specifies whether session artifact recording is enabled for the workspace.",
@@ -516,7 +523,7 @@ const GlobalArgsSchema = z.object({
       "The URI of the Azure Storage account used to store workspace artifacts, test results, reports and browser profiles.",
     ).nullish(),
     "subnetId": z.string().describe(
-      "The Azure Resource Manager resource ID of the subnet used for private network connectivity. Before creating the workspace, ensure the subnet meets the virtual network prerequisites at https://aka.ms/pww/docs/vnet. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}. This value cannot be changed after workspace creation. Set at create; cannot change.",
+      "The Azure Resource Manager resource ID of the subnet used for private network connectivity. Before creating the workspace, ensure the subnet meets the virtual network prerequisites at https://aka.ms/pww/docs/vnet. Regional affinity must be disabled when a subnet is configured. Format: /subscriptions/{subscriptionId}/resourceGroups/{resourceGroup}/providers/Microsoft.Network/virtualNetworks/{virtualNetwork}/subnets/{subnet}. To change or remove the subnet after workspace creation, use the PATCH operation. Set at create; cannot change.",
     ).nullish(),
     "sessionArtifacts": z.string().describe(
       "Specifies whether session artifact recording is enabled for the workspace. Known values: Enabled, Disabled.",
@@ -542,12 +549,17 @@ const GlobalArgsSchema = z.object({
 /** Swamp extension model for Microsoft.LoadTestService/playwrightWorkspaces. Registered at `@swamp/azure/loadtestservice/playwright-workspace`. */
 export const model = {
   type: "@swamp/azure/loadtestservice/playwright-workspace",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: subscriptionId, resourceGroupName, name, tags, location, properties, identity",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],

@@ -47,6 +47,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -71,6 +72,7 @@ const OPS: Record<string, OpDescriptor> = {
     "bodyArg": null,
     "returnsBody": true,
     "versions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -97,6 +99,7 @@ const RESOURCE: ResourceDescriptor = {
       "allocationId": "name",
     },
     "knownApiVersions": [
+      "2026-12-01-preview",
       "2026-09-01-preview",
       "2025-09-01",
       "2025-07-15",
@@ -201,12 +204,17 @@ const GlobalArgsSchema = z.object({
 export const model = {
   type:
     "@swamp/azure/quota/group-quota-resource-provider-quota-allocation-request",
-  version: "2026.12.18.1",
+  version: "2026.12.18.2",
   upgrades: [
     {
       toVersion: "2026.12.18.1",
       description:
         "Added: managementGroupId, subscriptionId, groupQuotaName, resourceProviderName, name",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.2",
+      description: "No schema changes",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
