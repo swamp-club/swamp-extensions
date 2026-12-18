@@ -1,0 +1,29 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/storagecache"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.StorageCache infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - storagecache
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: aml_filesystem_auto_export_job, aml_filesystem_auto_import_job, aml_filesystem_expansion_job, aml_filesystem_import_job, aml_filesystem_rebalance_job, aml_filesystem, cache_storage_target, cache, location_asc_operation
+models:
+  - aml_filesystem.ts
+  - aml_filesystem_auto_export_job.ts
+  - aml_filesystem_auto_import_job.ts
+  - aml_filesystem_expansion_job.ts
+  - aml_filesystem_import_job.ts
+  - aml_filesystem_rebalance_job.ts
+  - cache.ts
+  - cache_storage_target.ts
+  - location_asc_operation.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

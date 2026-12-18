@@ -1,0 +1,26 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/gcpconnector"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.GcpConnector infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - gcpconnector
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: big_query_dataset, cloud_function, compute_instance, container_cluster, sql_admin_instance, storage_bucket
+models:
+  - big_query_dataset.ts
+  - cloud_function.ts
+  - compute_instance.ts
+  - container_cluster.ts
+  - sql_admin_instance.ts
+  - storage_bucket.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

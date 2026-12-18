@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/computelimit"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ComputeLimit infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - computelimit
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: location_feature, location_guest_subscription, location_shared_limit_cap_member_cap_override, location_shared_limit_cap, location_shared_limit, location_trusted_host_subscription, location_vm_family
+models:
+  - location_feature.ts
+  - location_guest_subscription.ts
+  - location_shared_limit.ts
+  - location_shared_limit_cap.ts
+  - location_shared_limit_cap_member_cap_override.ts
+  - location_trusted_host_subscription.ts
+  - location_vm_family.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -1,0 +1,191 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/resourceconnector/appliance-upgrade-graph
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.ResourceConnector/appliances/upgradeGraphs.
+ *
+ * Gets the upgrade graph of an Appliance with a specified resource group and name and specific release train.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ResourceConnector/appliances/{resourceName}/upgradeGraphs/{upgradeGraph}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-03-01-preview",
+      "2022-10-27",
+      "2022-04-15-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.ResourceConnector",
+    "resourceType": "appliances/upgradeGraphs",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ResourceConnector/appliances/{resourceName}/upgradeGraphs/{upgradeGraph}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "resourceName": "resourceName",
+      "upgradeGraph": "name",
+    },
+    "knownApiVersions": [
+      "2025-03-01-preview",
+      "2022-10-27",
+      "2022-04-15-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SupportedVersionCatalogVersionData = z.looseObject({
+  "audience": z.string().describe(
+    "The image audience name for the version available for upgrade.",
+  ).nullish(),
+  "catalog": z.string().describe(
+    "The image catalog name for the version available for upgrade.",
+  ).nullish(),
+  "offer": z.string().describe(
+    "The image offer name for the version available for upgrade.",
+  ).nullish(),
+  "version": z.string().describe(
+    "The image version for the version available for upgrade.",
+  ).nullish(),
+});
+
+const SupportedVersionCatalogVersion = z.looseObject({
+  "data": SupportedVersionCatalogVersionData.describe(
+    "The newer supported version catalog version data.",
+  ).nullish(),
+  "name": z.string().describe(
+    "The catalog version name for the version available for upgrade.",
+  ).nullish(),
+  "namespace": z.string().describe(
+    "The catalog version namespace for the version available for upgrade.",
+  ).nullish(),
+});
+
+const SupportedVersionMetadata = z.looseObject({
+  "catalogVersion": SupportedVersionCatalogVersion.describe(
+    "The newer supported version catalog version.",
+  ).nullish(),
+});
+
+const SupportedVersion = z.looseObject({
+  "metadata": SupportedVersionMetadata.describe(
+    "This is the metadata of the supported newer version.",
+  ).nullish(),
+  "version": z.string().describe("The newer version available for upgrade.")
+    .nullish(),
+});
+
+const UpgradeGraphProperties = z.looseObject({
+  "applianceVersion": z.string().describe("The current appliance version")
+    .nullish(),
+  "supportedVersions": z.array(SupportedVersion).describe(
+    "This contains the current version and supported upgrade versions.",
+  ).nullish(),
+});
+
+const UpgradeGraph = z.looseObject({
+  "id": z.string().describe("The appliance resource path").nullish(),
+  "name": z.string().describe("The release train name.").nullish(),
+  "properties": UpgradeGraphProperties.describe(
+    "The properties of supported version",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "resourceName": z.string().describe("Path parameter resourceName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the appliance-upgrade-graph (path parameter upgradeGraph).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.ResourceConnector/appliances/upgradeGraphs. Registered at `@swamp/azure/resourceconnector/appliance-upgrade-graph`. */
+export const model = {
+  type: "@swamp/azure/resourceconnector/appliance-upgrade-graph",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.ResourceConnector/appliances/upgradeGraphs as last read from Azure",
+      schema: UpgradeGraph,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Gets the upgrade graph of an Appliance with a specified resource group and name and specific release train.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the appliance-upgrade-graph is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+  },
+};

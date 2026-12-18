@@ -1,0 +1,34 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/connectedvmwarevsphere"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ConnectedVMwarevSphere infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - connectedvmwarevsphere
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cluster, datastore, host, resource_pool, vcenter_inventory_item, vcenter, virtual_machine_extension, virtual_machine_guest_agent, virtual_machine_hybrid_identity_metadata, virtual_machine_instance_guest_agent, virtual_machine_instance, virtual_machine_template, virtual_machine, virtual_network
+models:
+  - cluster.ts
+  - datastore.ts
+  - host.ts
+  - resource_pool.ts
+  - vcenter.ts
+  - vcenter_inventory_item.ts
+  - virtual_machine.ts
+  - virtual_machine_extension.ts
+  - virtual_machine_guest_agent.ts
+  - virtual_machine_hybrid_identity_metadata.ts
+  - virtual_machine_instance.ts
+  - virtual_machine_instance_guest_agent.ts
+  - virtual_machine_template.ts
+  - virtual_network.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

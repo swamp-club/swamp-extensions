@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/streamanalytics"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.StreamAnalytics infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - streamanalytics
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cluster_private_endpoint, cluster, streamingjob_function, streamingjob_input, streamingjob_output, streamingjob_transformation, streamingjob
+models:
+  - cluster.ts
+  - cluster_private_endpoint.ts
+  - streamingjob.ts
+  - streamingjob_function.ts
+  - streamingjob_input.ts
+  - streamingjob_output.ts
+  - streamingjob_transformation.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

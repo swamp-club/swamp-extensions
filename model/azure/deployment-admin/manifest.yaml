@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/deployment-admin"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Deployment.Admin infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - deployment-admin
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: location_action_plan_operation, location_action_plan, location_file_container, location_operationresult, location_product_deployment, location_product_package_secret, location_product_package
+models:
+  - location_action_plan.ts
+  - location_action_plan_operation.ts
+  - location_file_container.ts
+  - location_operationresult.ts
+  - location_product_deployment.ts
+  - location_product_package.ts
+  - location_product_package_secret.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

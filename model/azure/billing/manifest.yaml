@@ -1,0 +1,88 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/billing"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Billing infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - billing
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: billing_account_agreement, billing_account_associated_tenant, billing_account_billing_profile_billing_role_assignment, billing_account_billing_profile_billing_role_definition, billing_account_billing_profile_billing_subscription, billing_account_billing_profile_customer_billing_role_assignment, billing_account_billing_profile_customer_billing_role_definition, billing_account_billing_profile_customer_policy, billing_account_billing_profile_customer_transfer, billing_account_billing_profile_customer, billing_account_billing_profile_instruction, billing_account_billing_profile_invoice_section_billing_role_assignment, billing_account_billing_profile_invoice_section_billing_role_definition, billing_account_billing_profile_invoice_section_billing_subscription, billing_account_billing_profile_invoice_section_product, billing_account_billing_profile_invoice_section_transfer, billing_account_billing_profile_invoice_section, billing_account_billing_profile_invoice, billing_account_billing_profile_payment_method_link, billing_account_billing_profile_policy, billing_account_billing_profile_transaction, billing_account_billing_profile, billing_account_billing_role_assignment, billing_account_billing_role_definition, billing_account_billing_subscription_alias, billing_account_billing_subscription_invoice, billing_account_billing_subscription, billing_account_customer_billing_subscription, billing_account_customer_policy, billing_account_customer_product, billing_account_customer, billing_account_department_billing_role_assignment, billing_account_department_billing_role_definition, billing_account_department_enrollment_account, billing_account_department, billing_account_enrollment_account_billing_role_assignment, billing_account_enrollment_account_billing_role_definition, billing_account_enrollment_account, billing_account_invoice_section_billing_subscription, billing_account_invoice_section_product, billing_account_invoice_section_transfer, billing_account_invoice_section, billing_account_invoice, billing_account_line_of_credit, billing_account_migration, billing_account_payment_method, billing_account_policy, billing_account_product, billing_account_reservation_order_reservation, billing_account_reservation_order, billing_account_savings_plan_order_savings_plan, billing_account_savings_plan_order, billing_account, billing_period, billing_property, billing_request, billing_role_assignment_by_billing_profile, billing_role_assignment_by_invoice_section, billing_role_assignment, billing_role_definition_by_billing_profile, billing_role_definition_by_invoice_section, billing_role_definition, enrollment_account, invoice, payment_method, policy, promotion, transfer
+models:
+  - billing_account.ts
+  - billing_account_agreement.ts
+  - billing_account_associated_tenant.ts
+  - billing_account_billing_profile.ts
+  - billing_account_billing_profile_billing_role_assignment.ts
+  - billing_account_billing_profile_billing_role_definition.ts
+  - billing_account_billing_profile_billing_subscription.ts
+  - billing_account_billing_profile_customer.ts
+  - billing_account_billing_profile_customer_billing_role_assignment.ts
+  - billing_account_billing_profile_customer_billing_role_definition.ts
+  - billing_account_billing_profile_customer_policy.ts
+  - billing_account_billing_profile_customer_transfer.ts
+  - billing_account_billing_profile_instruction.ts
+  - billing_account_billing_profile_invoice.ts
+  - billing_account_billing_profile_invoice_section.ts
+  - billing_account_billing_profile_invoice_section_billing_role_assignment.ts
+  - billing_account_billing_profile_invoice_section_billing_role_definition.ts
+  - billing_account_billing_profile_invoice_section_billing_subscription.ts
+  - billing_account_billing_profile_invoice_section_product.ts
+  - billing_account_billing_profile_invoice_section_transfer.ts
+  - billing_account_billing_profile_payment_method_link.ts
+  - billing_account_billing_profile_policy.ts
+  - billing_account_billing_profile_transaction.ts
+  - billing_account_billing_role_assignment.ts
+  - billing_account_billing_role_definition.ts
+  - billing_account_billing_subscription.ts
+  - billing_account_billing_subscription_alias.ts
+  - billing_account_billing_subscription_invoice.ts
+  - billing_account_customer.ts
+  - billing_account_customer_billing_subscription.ts
+  - billing_account_customer_policy.ts
+  - billing_account_customer_product.ts
+  - billing_account_department.ts
+  - billing_account_department_billing_role_assignment.ts
+  - billing_account_department_billing_role_definition.ts
+  - billing_account_department_enrollment_account.ts
+  - billing_account_enrollment_account.ts
+  - billing_account_enrollment_account_billing_role_assignment.ts
+  - billing_account_enrollment_account_billing_role_definition.ts
+  - billing_account_invoice.ts
+  - billing_account_invoice_section.ts
+  - billing_account_invoice_section_billing_subscription.ts
+  - billing_account_invoice_section_product.ts
+  - billing_account_invoice_section_transfer.ts
+  - billing_account_line_of_credit.ts
+  - billing_account_migration.ts
+  - billing_account_payment_method.ts
+  - billing_account_policy.ts
+  - billing_account_product.ts
+  - billing_account_reservation_order.ts
+  - billing_account_reservation_order_reservation.ts
+  - billing_account_savings_plan_order.ts
+  - billing_account_savings_plan_order_savings_plan.ts
+  - billing_period.ts
+  - billing_property.ts
+  - billing_request.ts
+  - billing_role_assignment.ts
+  - billing_role_assignment_by_billing_profile.ts
+  - billing_role_assignment_by_invoice_section.ts
+  - billing_role_definition.ts
+  - billing_role_definition_by_billing_profile.ts
+  - billing_role_definition_by_invoice_section.ts
+  - enrollment_account.ts
+  - invoice.ts
+  - payment_method.ts
+  - policy.ts
+  - promotion.ts
+  - transfer.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

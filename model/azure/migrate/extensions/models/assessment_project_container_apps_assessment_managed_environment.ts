@@ -1,0 +1,256 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/migrate/assessment-project-container-apps-assessment-managed-environment
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Migrate/assessmentProjects/containerAppsAssessments/managedEnvironments.
+ *
+ * ARM model of Azure Container Apps Managed Environment.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/containerAppsAssessments/{assessmentName}/managedEnvironments/{managedEnvironmentName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-09-preview",
+    ],
+  },
+  "list:listByParent": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/containerAppsAssessments/{assessmentName}/managedEnvironments",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-09-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Migrate",
+    "resourceType":
+      "assessmentProjects/containerAppsAssessments/managedEnvironments",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/containerAppsAssessments/{assessmentName}/managedEnvironments/{managedEnvironmentName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "projectName": "projectName",
+      "assessmentName": "assessmentName",
+      "managedEnvironmentName": "name",
+    },
+    "knownApiVersions": [
+      "2025-09-09-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const ContainerApp = z.looseObject({
+  "containerAppId": z.string().describe(
+    "Gets the Azure resource ID of the referenced container app.",
+  ).nullish(),
+  "containerAppName": z.string().describe(
+    "Gets the name of the referenced container app.",
+  ).nullish(),
+  "environmentName": z.string().describe("Gets the parent environment name.")
+    .nullish(),
+  "workloadProfileType": z.string().describe("Gets the workload profile type.")
+    .nullish(),
+  "sku": z.string().describe("Gets the workload profile SKU.").nullish(),
+  "cores": z.number().describe(
+    "Gets vCPU cores allocated to the container app.",
+  ).nullish(),
+  "memoryInGib": z.number().describe(
+    "Gets memory in GiB allocated to the container app.",
+  ).nullish(),
+  "monthlyCost": z.number().describe("Gets monthly cost.").nullish(),
+});
+
+const ContainerAppsManagedEnvironmentProperties = z.looseObject({
+  "region": z.string().describe("Gets region.").nullish(),
+  "workloadProfileType": z.string().describe(
+    "Gets the workload profile type for the environment.",
+  ).nullish(),
+  "cores": z.number().describe(
+    "Gets the total vCPU cores allocated to the environment.",
+  ).nullish(),
+  "memoryInGib": z.number().describe(
+    "Gets the total memory in GiB allocated to the environment.",
+  ).nullish(),
+  "numberOfContainerApps": z.number().int().describe(
+    "Gets the number of container apps in this environment.",
+  ).nullish(),
+  "monthlyCost": z.number().describe("Gets monthly cost.").nullish(),
+  "managementFeeMonthlyCost": z.number().describe(
+    "Gets management fee monthly cost.",
+  ).nullish(),
+  "createdTimestamp": z.string().describe("Gets the created timestamp.")
+    .nullish(),
+  "updatedTimestamp": z.string().describe("Gets the updated timestamp.")
+    .nullish(),
+  "containerApps": z.array(ContainerApp).describe(
+    "Gets list of container apps in this environment.",
+  ).nullish(),
+});
+
+const ContainerAppsManagedEnvironment = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("Azure Container Apps Managed Environment Name.")
+    .nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": ContainerAppsManagedEnvironmentProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "projectName": z.string().describe("Path parameter projectName.").optional(),
+  "assessmentName": z.string().describe("Path parameter assessmentName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the assessment-project-container-apps-assessment-managed-environment (path parameter managedEnvironmentName).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Migrate/assessmentProjects/containerAppsAssessments/managedEnvironments. Registered at `@swamp/azure/migrate/assessment-project-container-apps-assessment-managed-environment`. */
+export const model = {
+  type:
+    "@swamp/azure/migrate/assessment-project-container-apps-assessment-managed-environment",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Migrate/assessmentProjects/containerAppsAssessments/managedEnvironments as last read from Azure",
+      schema: ContainerAppsManagedEnvironment,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A assessment-project-container-apps-assessment-managed-environment found by list, named from its ARM ID",
+      schema: ContainerAppsManagedEnvironment,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Get a ContainerAppsManagedEnvironment",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the assessment-project-container-apps-assessment-managed-environment is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List assessment-project-container-apps-assessment-managed-environment resources; each is stored as an item named from its ARM ID. Operations: listByParent.",
+      arguments: z.object({
+        listOperation: z.enum(["listByParent"]).default("listByParent")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

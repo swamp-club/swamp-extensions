@@ -29,8 +29,10 @@ export class ModelMerger {
     this.seen.add(built.namespace);
     if (this.filter && !this.filter.has(built.namespace)) return;
     const k = built.key.toLowerCase();
+    // Per variant: TypeSpec at one scope doesn't hide Swagger at another.
+    const variant = `${k}#${built.fileName}`;
     if (source === "swagger") {
-      if (this.typeSpecKeys.has(k)) return;
+      if (this.typeSpecKeys.has(variant)) return;
       if (this.failedNamespaces.has(built.namespace)) {
         this.skipped.push({
           resource: built.key,
@@ -40,7 +42,7 @@ export class ModelMerger {
         return;
       }
     } else {
-      this.typeSpecKeys.add(k);
+      this.typeSpecKeys.add(variant);
     }
     const models = this.byNamespace.get(built.namespace) ??
       new Map<string, AzureModel>();

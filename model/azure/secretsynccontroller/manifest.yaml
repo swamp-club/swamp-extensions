@@ -1,0 +1,22 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/secretsynccontroller"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.SecretSyncController infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - secretsynccontroller
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: azure_key_vault_secret_provider_class, secret_sync
+models:
+  - azure_key_vault_secret_provider_class.ts
+  - secret_sync.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

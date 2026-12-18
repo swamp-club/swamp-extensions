@@ -1,0 +1,63 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/edge"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Edge infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - edge
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: config_template_metadata, config_template_version_config_template_schema, config_template_version, config_template, configuration_dynamic_configuration_version, configuration_dynamic_configuration, configuration_reference, configuration, context_site_reference, context_workflow_version_execution, context_workflow_version, context_workflow, context, diagnostic, disconnected_operation_hardware_setting, disconnected_operation_image_artifact, disconnected_operation_image, disconnected_operation, hierarchy_configuration_metadata_version, hierarchy_configuration_metadata, job, schema_dynamic_schema_version, schema_dynamic_schema, schema_reference, schema_version, schema, site_at_subscription, site_at_tenant, site, solution_deployment, solution_metadata_version, solution_metadata, solution_template_version_solution_schema, solution_template_version, solution_template, target_solution_instance_history, target_solution_instance, target_solution_version, target_solution, target, workflow_version_execution, workflow_version, workflow
+models:
+  - config_template.ts
+  - config_template_metadata.ts
+  - config_template_version.ts
+  - config_template_version_config_template_schema.ts
+  - configuration.ts
+  - configuration_dynamic_configuration.ts
+  - configuration_dynamic_configuration_version.ts
+  - configuration_reference.ts
+  - context.ts
+  - context_site_reference.ts
+  - context_workflow.ts
+  - context_workflow_version.ts
+  - context_workflow_version_execution.ts
+  - diagnostic.ts
+  - disconnected_operation.ts
+  - disconnected_operation_hardware_setting.ts
+  - disconnected_operation_image.ts
+  - disconnected_operation_image_artifact.ts
+  - hierarchy_configuration_metadata.ts
+  - hierarchy_configuration_metadata_version.ts
+  - job.ts
+  - schema.ts
+  - schema_dynamic_schema.ts
+  - schema_dynamic_schema_version.ts
+  - schema_reference.ts
+  - schema_version.ts
+  - site.ts
+  - site_at_subscription.ts
+  - site_at_tenant.ts
+  - solution_deployment.ts
+  - solution_metadata.ts
+  - solution_metadata_version.ts
+  - solution_template.ts
+  - solution_template_version.ts
+  - solution_template_version_solution_schema.ts
+  - target.ts
+  - target_solution.ts
+  - target_solution_instance.ts
+  - target_solution_instance_history.ts
+  - target_solution_version.ts
+  - workflow.ts
+  - workflow_version.ts
+  - workflow_version_execution.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -1,0 +1,35 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/resources"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Resources infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - resources
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: built_in_template_spec_version, built_in_template_spec, change, data_boundary, deployment_operation, deployment_script_log, deployment_script, deployment_stack, deployment_stacks_what_if_result, deployment, resource_group, snapshot, tag, template_spec_version, template_spec
+models:
+  - built_in_template_spec.ts
+  - built_in_template_spec_version.ts
+  - change.ts
+  - data_boundary.ts
+  - deployment.ts
+  - deployment_operation.ts
+  - deployment_script.ts
+  - deployment_script_log.ts
+  - deployment_stack.ts
+  - deployment_stacks_what_if_result.ts
+  - resource_group.ts
+  - snapshot.ts
+  - tag.ts
+  - template_spec.ts
+  - template_spec_version.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

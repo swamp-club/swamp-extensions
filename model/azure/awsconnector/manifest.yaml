@@ -1,0 +1,132 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/awsconnector"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AwsConnector infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - awsconnector
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: access_analyzer_analyzer, acm_certificate_summary, api_gateway_rest_api, api_gateway_stage, app_sync_graphql_api, auto_scaling_auto_scaling_group, cloud_formation_stack_set, cloud_formation_stack, cloud_front_distribution, cloud_trail_trail, cloud_watch_alarm, code_build_project, code_build_source_credentials_info, config_service_configuration_recorder_status, config_service_configuration_recorder, config_service_delivery_channel, database_migration_service_replication_instance, dax_cluster, dynamo_db_continuous_backups_description, dynamo_db_table, ec2_account_attribute, ec2_address, ec2_flow_log, ec2_image, ec2_instance_status, ec2_instance, ec2_ipam, ec2_key_pair, ec2_network_acl, ec2_network_interface, ec2_route_table, ec2_security_group, ec2_snapshot, ec2_subnet, ec2_volume, ec2_vpc_endpoint, ec2_vpc_peering_connection, ec2_vpc, ecr_image_detail, ecr_repository, ecs_cluster, ecs_service, ecs_task_definition, efs_file_system, efs_mount_target, eks_cluster, eks_nodegroup, elastic_beanstalk_application, elastic_beanstalk_configuration_template, elastic_beanstalk_environment, elastic_load_balancing_v2_listener, elastic_load_balancing_v2_load_balancer, elastic_load_balancing_v2_target_group, elastic_load_balancing_v2_target_health_description, emr_cluster, guard_duty_detector, iam_access_key_last_used, iam_access_key_metadata, iam_group, iam_instance_profile, iam_mfa_device, iam_password_policy, iam_policy_version, iam_role, iam_server_certificate, iam_virtual_mfa_device, kms_alias, kms_key, lambda_function_code_location, lambda_function, lightsail_bucket, lightsail_instance, logs_log_group, logs_log_stream, logs_metric_filter, logs_subscription_filter, macie_allow_list, macie2_job_summary, network_firewall_firewall_policy, network_firewall_firewall, network_firewall_rule_group, open_search_domain_status, organizations_account, organizations_organization, rds_db_cluster, rds_db_instance, rds_db_snapshot_attributes_result, rds_db_snapshot, rds_event_subscription, rds_export_task, redshift_cluster_parameter_group, redshift_cluster, route53_domains_domain_summary, route53_hosted_zone, route53_resource_record_set, s3_access_control_policy, s3_access_point, s3_bucket_policy, s3_bucket, s3_control_multi_region_access_point_policy_document, sage_maker_app, sage_maker_notebook_instance_summary, secrets_manager_resource_policy, secrets_manager_secret, sns_subscription, sns_topic, sqs_queue, ssm_instance_information, ssm_parameter, ssm_resource_compliance_summary_item, waf_web_acl_summary, wafv2_logging_configuration
+models:
+  - access_analyzer_analyzer.ts
+  - acm_certificate_summary.ts
+  - api_gateway_rest_api.ts
+  - api_gateway_stage.ts
+  - app_sync_graphql_api.ts
+  - auto_scaling_auto_scaling_group.ts
+  - cloud_formation_stack.ts
+  - cloud_formation_stack_set.ts
+  - cloud_front_distribution.ts
+  - cloud_trail_trail.ts
+  - cloud_watch_alarm.ts
+  - code_build_project.ts
+  - code_build_source_credentials_info.ts
+  - config_service_configuration_recorder.ts
+  - config_service_configuration_recorder_status.ts
+  - config_service_delivery_channel.ts
+  - database_migration_service_replication_instance.ts
+  - dax_cluster.ts
+  - dynamo_db_continuous_backups_description.ts
+  - dynamo_db_table.ts
+  - ec2_account_attribute.ts
+  - ec2_address.ts
+  - ec2_flow_log.ts
+  - ec2_image.ts
+  - ec2_instance.ts
+  - ec2_instance_status.ts
+  - ec2_ipam.ts
+  - ec2_key_pair.ts
+  - ec2_network_acl.ts
+  - ec2_network_interface.ts
+  - ec2_route_table.ts
+  - ec2_security_group.ts
+  - ec2_snapshot.ts
+  - ec2_subnet.ts
+  - ec2_volume.ts
+  - ec2_vpc.ts
+  - ec2_vpc_endpoint.ts
+  - ec2_vpc_peering_connection.ts
+  - ecr_image_detail.ts
+  - ecr_repository.ts
+  - ecs_cluster.ts
+  - ecs_service.ts
+  - ecs_task_definition.ts
+  - efs_file_system.ts
+  - efs_mount_target.ts
+  - eks_cluster.ts
+  - eks_nodegroup.ts
+  - elastic_beanstalk_application.ts
+  - elastic_beanstalk_configuration_template.ts
+  - elastic_beanstalk_environment.ts
+  - elastic_load_balancing_v2_listener.ts
+  - elastic_load_balancing_v2_load_balancer.ts
+  - elastic_load_balancing_v2_target_group.ts
+  - elastic_load_balancing_v2_target_health_description.ts
+  - emr_cluster.ts
+  - guard_duty_detector.ts
+  - iam_access_key_last_used.ts
+  - iam_access_key_metadata.ts
+  - iam_group.ts
+  - iam_instance_profile.ts
+  - iam_mfa_device.ts
+  - iam_password_policy.ts
+  - iam_policy_version.ts
+  - iam_role.ts
+  - iam_server_certificate.ts
+  - iam_virtual_mfa_device.ts
+  - kms_alias.ts
+  - kms_key.ts
+  - lambda_function.ts
+  - lambda_function_code_location.ts
+  - lightsail_bucket.ts
+  - lightsail_instance.ts
+  - logs_log_group.ts
+  - logs_log_stream.ts
+  - logs_metric_filter.ts
+  - logs_subscription_filter.ts
+  - macie2_job_summary.ts
+  - macie_allow_list.ts
+  - network_firewall_firewall.ts
+  - network_firewall_firewall_policy.ts
+  - network_firewall_rule_group.ts
+  - open_search_domain_status.ts
+  - organizations_account.ts
+  - organizations_organization.ts
+  - rds_db_cluster.ts
+  - rds_db_instance.ts
+  - rds_db_snapshot.ts
+  - rds_db_snapshot_attributes_result.ts
+  - rds_event_subscription.ts
+  - rds_export_task.ts
+  - redshift_cluster.ts
+  - redshift_cluster_parameter_group.ts
+  - route53_domains_domain_summary.ts
+  - route53_hosted_zone.ts
+  - route53_resource_record_set.ts
+  - s3_access_control_policy.ts
+  - s3_access_point.ts
+  - s3_bucket.ts
+  - s3_bucket_policy.ts
+  - s3_control_multi_region_access_point_policy_document.ts
+  - sage_maker_app.ts
+  - sage_maker_notebook_instance_summary.ts
+  - secrets_manager_resource_policy.ts
+  - secrets_manager_secret.ts
+  - sns_subscription.ts
+  - sns_topic.ts
+  - sqs_queue.ts
+  - ssm_instance_information.ts
+  - ssm_parameter.ts
+  - ssm_resource_compliance_summary_item.ts
+  - waf_web_acl_summary.ts
+  - wafv2_logging_configuration.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

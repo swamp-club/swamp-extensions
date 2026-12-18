@@ -1,0 +1,37 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/servicebus"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ServiceBus infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - servicebus
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: namespace_authorization_rule, namespace_disaster_recovery_config_authorization_rule, namespace_disaster_recovery_config, namespace_eventhub_authorization_rule, namespace_ipfilterrule, namespace_migration_configuration, namespace_network_rule_set, namespace_network_security_perimeter_configuration, namespace_private_endpoint_connection, namespace_queue_authorization_rule, namespace_queue, namespace_topic_authorization_rule, namespace_topic_subscription_rule, namespace_topic_subscription, namespace_topic, namespace_virtualnetworkrule, namespace
+models:
+  - namespace.ts
+  - namespace_authorization_rule.ts
+  - namespace_disaster_recovery_config.ts
+  - namespace_disaster_recovery_config_authorization_rule.ts
+  - namespace_eventhub_authorization_rule.ts
+  - namespace_ipfilterrule.ts
+  - namespace_migration_configuration.ts
+  - namespace_network_rule_set.ts
+  - namespace_network_security_perimeter_configuration.ts
+  - namespace_private_endpoint_connection.ts
+  - namespace_queue.ts
+  - namespace_queue_authorization_rule.ts
+  - namespace_topic.ts
+  - namespace_topic_authorization_rule.ts
+  - namespace_topic_subscription.ts
+  - namespace_topic_subscription_rule.ts
+  - namespace_virtualnetworkrule.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

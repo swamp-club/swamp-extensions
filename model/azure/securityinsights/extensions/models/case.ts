@@ -1,0 +1,354 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/securityinsights/case
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.SecurityInsights/cases.
+ *
+ * Gets a case.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{operationalInsightsResourceProvider}/workspaces/{workspaceName}/providers/Microsoft.SecurityInsights/cases/{caseId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-01-01-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{operationalInsightsResourceProvider}/workspaces/{workspaceName}/providers/Microsoft.SecurityInsights/cases/{caseId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-01-01-preview",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{operationalInsightsResourceProvider}/workspaces/{workspaceName}/providers/Microsoft.SecurityInsights/cases/{caseId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2019-01-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{operationalInsightsResourceProvider}/workspaces/{workspaceName}/providers/Microsoft.SecurityInsights/cases",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "$orderby",
+        "wire": "$orderby",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-01-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.SecurityInsights",
+    "resourceType": "cases",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{operationalInsightsResourceProvider}/workspaces/{workspaceName}/providers/Microsoft.SecurityInsights/cases/{caseId}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "operationalInsightsResourceProvider":
+        "operationalInsightsResourceProvider",
+      "workspaceName": "workspaceName",
+      "caseId": "name",
+    },
+    "knownApiVersions": [
+      "2019-01-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const UserInfoInput = z.object({
+  "objectId": z.string().describe("The object id of the user.").nullish(),
+});
+
+const CasePropertiesInput = z.object({
+  "closeReason": z.string().describe(
+    "The reason the case was closed Known values: Resolved, Dismissed, TruePositive, FalsePositive, Other.",
+  ).nullish(),
+  "closedReasonText": z.string().describe("the case close reason details")
+    .nullish(),
+  "description": z.string().describe("The description of the case").nullish(),
+  "endTimeUtc": z.string().describe("The end time of the case").nullish(),
+  "labels": z.array(z.string()).describe("List of labels relevant to this case")
+    .nullish(),
+  "owner": UserInfoInput.describe(
+    "Describes a user that the case is assigned to",
+  ).nullish(),
+  "severity": z.string().describe(
+    "The severity of the case Known values: Critical, High, Medium, Low, Informational.",
+  ),
+  "startTimeUtc": z.string().describe("The start time of the case").nullish(),
+  "status": z.string().describe(
+    "The status of the case Known values: Draft, New, InProgress, Closed.",
+  ),
+  "title": z.string().describe("The title of the case"),
+});
+
+const UserInfoCreate: z.ZodType = z.object({
+  "objectId": z.string().nullish(),
+});
+
+const CasePropertiesCreate: z.ZodType = z.object({
+  "closeReason": z.string().nullish(),
+  "closedReasonText": z.string().nullish(),
+  "description": z.string().nullish(),
+  "endTimeUtc": z.string().nullish(),
+  "labels": z.array(z.string()).nullish(),
+  "owner": UserInfoCreate.nullish(),
+  "severity": z.string().nullish(),
+  "startTimeUtc": z.string().nullish(),
+  "status": z.string().nullish(),
+  "title": z.string().nullish(),
+});
+
+const UserInfo = z.looseObject({
+  "email": z.string().describe("The email of the user.").nullish(),
+  "name": z.string().describe("The name of the user.").nullish(),
+  "objectId": z.string().describe("The object id of the user.").nullish(),
+});
+
+const CaseProperties = z.looseObject({
+  "caseNumber": z.number().int().describe("a sequential number").nullish(),
+  "closeReason": z.string().describe("The reason the case was closed")
+    .nullish(),
+  "closedReasonText": z.string().describe("the case close reason details")
+    .nullish(),
+  "createdTimeUtc": z.string().describe("The time the case was created")
+    .nullish(),
+  "description": z.string().describe("The description of the case").nullish(),
+  "endTimeUtc": z.string().describe("The end time of the case").nullish(),
+  "labels": z.array(z.string()).describe("List of labels relevant to this case")
+    .nullish(),
+  "lastComment": z.string().describe("the last comment in the case").nullish(),
+  "lastUpdatedTimeUtc": z.string().describe(
+    "The last time the case was updated",
+  ).nullish(),
+  "metrics": z.record(z.string(), z.number().int().nullable()).describe(
+    "Dictionary of metrics, for example the number of alerts in the case",
+  ).nullish(),
+  "owner": UserInfo.describe("Describes a user that the case is assigned to")
+    .nullish(),
+  "relatedAlertIds": z.array(z.string()).describe(
+    "List of related alert identifiers",
+  ).nullish(),
+  "relatedAlertProductNames": z.array(z.string()).describe(
+    "List of related alert product names",
+  ).nullish(),
+  "tactics": z.array(z.string()).describe("The tactics associated with case")
+    .nullish(),
+  "severity": z.string().describe("The severity of the case").nullish(),
+  "startTimeUtc": z.string().describe("The start time of the case").nullish(),
+  "status": z.string().describe("The status of the case").nullish(),
+  "title": z.string().describe("The title of the case").nullish(),
+  "totalComments": z.number().int().describe(
+    "the number of total comments in the case",
+  ).nullish(),
+});
+
+const Case = z.looseObject({
+  "id": z.string().describe("Azure resource Id").nullish(),
+  "name": z.string().describe("Azure resource name").nullish(),
+  "type": z.string().describe("Azure resource type").nullish(),
+  "etag": z.string().describe("Etag of the azure resource").nullish(),
+  "properties": CaseProperties.describe("Case properties").nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "etag": z.string().nullish(),
+  "properties": CasePropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "operationalInsightsResourceProvider": z.string().describe(
+    "Path parameter operationalInsightsResourceProvider.",
+  ).optional(),
+  "workspaceName": z.string().describe("Path parameter workspaceName.")
+    .optional(),
+  "name": z.string().describe("Name of the case (path parameter caseId).")
+    .optional(),
+  "etag": z.string().describe("Etag of the azure resource").nullish(),
+  "properties": CasePropertiesInput.describe("Case properties").nullish(),
+});
+
+/** Swamp extension model for Microsoft.SecurityInsights/cases. Registered at `@swamp/azure/securityinsights/case`. */
+export const model = {
+  type: "@swamp/azure/securityinsights/case",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description: "Microsoft.SecurityInsights/cases as last read from Azure",
+      schema: Case,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A case found by list, named from its ARM ID",
+      schema: Case,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the case, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Gets a case.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the case is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description: "Delete the case.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List case resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe(
+          "Filters the results, based on a Boolean condition. Optional.",
+        ).optional(),
+        "$orderby": z.string().describe("Sorts the results. Optional.")
+          .optional(),
+        "$top": z.number().int().describe(
+          "Returns only the first n results. Optional.",
+        ).optional(),
+        "$skipToken": z.string().describe(
+          "Skiptoken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skiptoken parameter that specifies a starting point to use for subsequent calls. Optional.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

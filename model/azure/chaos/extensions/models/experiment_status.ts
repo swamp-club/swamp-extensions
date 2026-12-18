@@ -1,0 +1,207 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/chaos/experiment-status
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Chaos/experiments/statuses.
+ *
+ * Get a status of a Experiment resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Chaos/experiments/{experimentName}/statuses/{statusId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-10-27-preview",
+      "2023-09-01-preview",
+      "2023-04-15-preview",
+      "2023-04-01-preview",
+      "2022-10-01-preview",
+      "2022-07-01-preview",
+      "2021-09-15-preview",
+    ],
+  },
+  "list:listAllStatuses": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Chaos/experiments/{experimentName}/statuses",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2023-10-27-preview",
+      "2023-09-01-preview",
+      "2023-04-15-preview",
+      "2023-04-01-preview",
+      "2022-10-01-preview",
+      "2022-07-01-preview",
+      "2021-09-15-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Chaos",
+    "resourceType": "experiments/statuses",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Chaos/experiments/{experimentName}/statuses/{statusId}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "experimentName": "experimentName",
+      "statusId": "name",
+    },
+    "knownApiVersions": [
+      "2023-10-27-preview",
+      "2023-09-01-preview",
+      "2023-04-15-preview",
+      "2023-04-01-preview",
+      "2022-10-01-preview",
+      "2022-07-01-preview",
+      "2021-09-15-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const ExperimentStatusProperties = z.looseObject({
+  "status": z.string().describe(
+    "String that represents the status of a Experiment.",
+  ).nullish(),
+  "createdDateUtc": z.string().describe(
+    "String that represents the created date time of a Experiment.",
+  ).nullish(),
+  "endDateUtc": z.string().describe(
+    "String that represents the end date time of a Experiment.",
+  ).nullish(),
+});
+
+const ExperimentStatus = z.looseObject({
+  "type": z.string().describe("String of the resource type.").nullish(),
+  "id": z.string().describe("String of the fully qualified resource ID.")
+    .nullish(),
+  "name": z.string().describe("String of the resource name.").nullish(),
+  "properties": ExperimentStatusProperties.describe(
+    "The properties of experiment execution status.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "experimentName": z.string().describe("Path parameter experimentName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the experiment-status (path parameter statusId).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Chaos/experiments/statuses. Registered at `@swamp/azure/chaos/experiment-status`. */
+export const model = {
+  type: "@swamp/azure/chaos/experiment-status",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Chaos/experiments/statuses as last read from Azure",
+      schema: ExperimentStatus,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A experiment-status found by list, named from its ARM ID",
+      schema: ExperimentStatus,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Get a status of a Experiment resource.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the experiment-status is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List experiment-status resources; each is stored as an item named from its ARM ID. Operations: listAllStatuses.",
+      arguments: z.object({
+        listOperation: z.enum(["listAllStatuses"]).default("listAllStatuses")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

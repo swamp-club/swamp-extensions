@@ -59,13 +59,21 @@ interface Seen {
 /** Renders the model, imports it, and runs one method against a fake ARM. */
 async function run(
   types: Record<string, IrType>,
-  ops: { put?: string; patch?: string },
-  method: "create" | "update",
+  ops: { put?: string; patch?: string; action?: string },
+  method: string,
   globals: Record<string, unknown>,
+  args: Record<string, unknown> = {},
 ): Promise<Seen[]> {
   const operations = [op("read", "GET")];
   if (ops.put) operations.push(op("createOrUpdate", "PUT", ops.put));
   if (ops.patch) operations.push(op("update", "PATCH", ops.patch));
+  if (ops.action) {
+    operations.push({
+      ...op("action", "POST", ops.action),
+      name: "restore",
+      path: `${PATH}/restore`,
+    });
+  }
   const built = buildAzureModel({
     resource: {
       provider: "Microsoft.Widget",
@@ -128,7 +136,7 @@ async function run(
       name: "w1",
       ...globals,
     });
-    await m.methods[method].execute({}, {
+    await m.methods[method].execute(m.methods[method].arguments.parse(args), {
       globalArgs,
       writeResource: (_s: string, name: string) => Promise.resolve({ name }),
       logger: { info: () => {} },
@@ -496,4 +504,63 @@ Deno.test("the root's key name comes from the URL and is not sent", async () => 
     colour: "red",
   });
   assertEquals(bodyOf(seen, "PUT"), { colour: "red" });
+});
+
+Deno.test("a merged polymorphic input accepts every subtype's discriminator value", async () => {
+  const types: Record<string, IrType> = {
+    "lit:GitHub": { kind: "literal", value: "GitHub" },
+    "lit:AzureDevOps": { kind: "literal", value: "AzureDevOps" },
+    "model:Org": model("Org", [prop("kind", "scalar:string")], {
+      polymorphic: true,
+      discriminator: {
+        property: "kind",
+        subtypes: { GitHub: "model:GitHubOrg", AzureDevOps: "model:AdoOrg" },
+      },
+    }),
+    "model:GitHubOrg": model("GitHubOrg", [
+      prop("kind", "lit:GitHub"),
+      prop("repo", "scalar:string"),
+    ]),
+    "model:AdoOrg": model("AdoOrg", [
+      prop("kind", "lit:AzureDevOps"),
+      prop("project", "scalar:string"),
+    ]),
+    "model:OrgUpdate": model("OrgUpdate", [prop("kind", "scalar:string")]),
+    "model:Pool": model("Pool", [prop("org", "model:Org")]),
+    "model:PoolUpdate": model("PoolUpdate", [prop("org", "model:OrgUpdate")]),
+  };
+  const seen = await run(
+    types,
+    { put: "model:Pool", patch: "model:PoolUpdate" },
+    "create",
+    { org: { kind: "AzureDevOps", project: "p" } },
+  );
+  assertEquals(bodyOf(seen, "PUT"), {
+    org: { kind: "AzureDevOps", project: "p" },
+  });
+});
+
+Deno.test("a polymorphic action body offers and sends its subtype's fields", async () => {
+  const types: Record<string, IrType> = {
+    "lit:RecoveryPoint": { kind: "literal", value: "RecoveryPoint" },
+    "model:Restore": model("Restore", [prop("objectType", "scalar:string")], {
+      polymorphic: true,
+      discriminator: {
+        property: "objectType",
+        subtypes: { RecoveryPoint: "model:PointRestore" },
+      },
+    }),
+    "model:PointRestore": model("PointRestore", [
+      prop("objectType", "lit:RecoveryPoint"),
+      prop("recoveryPointId", "scalar:string"),
+    ]),
+  };
+  const seen = await run(types, { action: "model:Restore" }, "restore", {}, {
+    objectType: "RecoveryPoint",
+    recoveryPointId: "rp1",
+  });
+  assertEquals(bodyOf(seen, "POST"), {
+    objectType: "RecoveryPoint",
+    recoveryPointId: "rp1",
+  });
 });

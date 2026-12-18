@@ -341,6 +341,20 @@ groups:
       # Carries the drive.files media enrichment (upload, download_content).
       - dir: model/gcp/drive
         triggers: *generated
+      # Azure: the largest namespaces, one heavy on polymorphic bodies (kusto),
+      # one with types at several scopes (resources), and cache.
+      - dir: model/azure/compute
+        triggers: *generated
+      - dir: model/azure/network
+        triggers: *generated
+      - dir: model/azure/storage
+        triggers: *generated
+      - dir: model/azure/resources
+        triggers: *generated
+      - dir: model/azure/kusto
+        triggers: *generated
+      - dir: model/azure/cache
+        triggers: *generated
       - dir: model/cloudflare/r2
         triggers: *generated
       - dir: model/cloudflare/load-balancing

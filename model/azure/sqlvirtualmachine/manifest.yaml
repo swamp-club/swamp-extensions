@@ -1,0 +1,23 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/sqlvirtualmachine"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.SqlVirtualMachine infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - sqlvirtualmachine
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: sql_virtual_machine_group_availability_group_listener, sql_virtual_machine_group, sql_virtual_machine
+models:
+  - sql_virtual_machine.ts
+  - sql_virtual_machine_group.ts
+  - sql_virtual_machine_group_availability_group_listener.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

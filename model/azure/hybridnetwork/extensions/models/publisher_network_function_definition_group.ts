@@ -1,0 +1,329 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/hybridnetwork/publisher-network-function-definition-group
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.HybridNetwork/publishers/networkFunctionDefinitionGroups.
+ *
+ * Gets information about the specified networkFunctionDefinition group.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/networkFunctionDefinitionGroups/{networkFunctionDefinitionGroupName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/networkFunctionDefinitionGroups/{networkFunctionDefinitionGroupName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/networkFunctionDefinitionGroups/{networkFunctionDefinitionGroupName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/networkFunctionDefinitionGroups/{networkFunctionDefinitionGroupName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+  },
+  "list:listByPublisher": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/networkFunctionDefinitionGroups",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.HybridNetwork",
+    "resourceType": "publishers/networkFunctionDefinitionGroups",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HybridNetwork/publishers/{publisherName}/networkFunctionDefinitionGroups/{networkFunctionDefinitionGroupName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "publisherName": "publisherName",
+      "networkFunctionDefinitionGroupName": "name",
+    },
+    "knownApiVersions": [
+      "2024-04-15",
+      "2023-09-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const NetworkFunctionDefinitionGroupPropertiesFormatInput = z.object({
+  "description": z.string().describe(
+    "The network function definition group description.",
+  ).nullish(),
+});
+
+const NetworkFunctionDefinitionGroupPropertiesFormatCreate: z.ZodType = z
+  .object({
+    "description": z.string().nullish(),
+  });
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const NetworkFunctionDefinitionGroupPropertiesFormat = z.looseObject({
+  "provisioningState": z.string().describe(
+    "The provisioning state of the network function definition groups resource.",
+  ).nullish(),
+  "description": z.string().describe(
+    "The network function definition group description.",
+  ).nullish(),
+});
+
+const NetworkFunctionDefinitionGroup = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the resource").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe("The geo-location where the resource lives")
+    .nullish(),
+  "properties": NetworkFunctionDefinitionGroupPropertiesFormat.describe(
+    "Network function definition group properties.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "location": z.string().nullish(),
+  "properties": NetworkFunctionDefinitionGroupPropertiesFormatCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
+const REQUIRED: string[] = ["location"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "publisherName": z.string().describe("Path parameter publisherName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the publisher-network-function-definition-group (path parameter networkFunctionDefinitionGroupName).",
+  ).optional(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe(
+    "The geo-location where the resource lives Set at create; cannot change.",
+  ).nullish(),
+  "properties": NetworkFunctionDefinitionGroupPropertiesFormatInput.describe(
+    "Network function definition group properties.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.HybridNetwork/publishers/networkFunctionDefinitionGroups. Registered at `@swamp/azure/hybridnetwork/publisher-network-function-definition-group`. */
+export const model = {
+  type:
+    "@swamp/azure/hybridnetwork/publisher-network-function-definition-group",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.HybridNetwork/publishers/networkFunctionDefinitionGroups as last read from Azure",
+      schema: NetworkFunctionDefinitionGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A publisher-network-function-definition-group found by list, named from its ARM ID",
+      schema: NetworkFunctionDefinitionGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the publisher-network-function-definition-group, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "Gets information about the specified networkFunctionDefinition group.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the publisher-network-function-definition-group is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates a network function definition group resource.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description: "Deletes a specified network function definition group.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List publisher-network-function-definition-group resources; each is stored as an item named from its ARM ID. Operations: listByPublisher.",
+      arguments: z.object({
+        listOperation: z.enum(["listByPublisher"]).default("listByPublisher")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

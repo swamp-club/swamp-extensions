@@ -1,0 +1,271 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/portalservices/copilot-setting
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.PortalServices/copilotSettings.
+ *
+ * The copilot settings tenant resource definition.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path": "/providers/Microsoft.PortalServices/copilotSettings/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-04-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.PortalServices/copilotSettings/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-04-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path": "/providers/Microsoft.PortalServices/copilotSettings/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-04-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path": "/providers/Microsoft.PortalServices/copilotSettings/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2024-04-01-preview",
+      "2024-04-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.PortalServices",
+    "resourceType": "copilotSettings",
+    "instancePath":
+      "/providers/Microsoft.PortalServices/copilotSettings/default",
+    "pathParams": {},
+    "knownApiVersions": [
+      "2024-04-01-preview",
+      "2024-04-01",
+    ],
+    "fieldVersions": [
+      [
+        "name",
+        "2024-04-01-preview",
+        null,
+      ],
+    ],
+  },
+  read: OPS.get,
+};
+
+const CopilotSettingsPropertiesInput = z.object({
+  "accessControlEnabled": z.boolean().describe(
+    "Boolean indicating if role-based access control is enabled for copilot in this tenant.",
+  ),
+});
+
+const CopilotSettingsPropertiesCreate: z.ZodType = z.object({
+  "accessControlEnabled": z.boolean().nullish(),
+});
+
+const ResourceUpdateModelPropertiesUpdate: z.ZodType = z.object({
+  "accessControlEnabled": z.boolean().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const CopilotSettingsProperties = z.looseObject({
+  "accessControlEnabled": z.boolean().describe(
+    "Boolean indicating if role-based access control is enabled for copilot in this tenant.",
+  ).nullish(),
+  "provisioningState": z.string().describe(
+    "The status of the last provisioning operation performed on the resource.",
+  ).nullish(),
+});
+
+const CopilotSettingsResource = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe(
+    "The default copilot settings, applying to entire tenant.",
+  ).nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": CopilotSettingsProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": CopilotSettingsPropertiesCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": ResourceUpdateModelPropertiesUpdate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+
+  "properties": z.object({
+    "accessControlEnabled": z.boolean().describe(
+      "Boolean indicating if role-based access control is enabled for copilot in this tenant.",
+    ).nullish(),
+  }).describe("The resource-specific properties for this resource.").nullish(),
+});
+
+/** Swamp extension model for Microsoft.PortalServices/copilotSettings. Registered at `@swamp/azure/portalservices/copilot-setting`. */
+export const model = {
+  type: "@swamp/azure/portalservices/copilot-setting",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.PortalServices/copilotSettings as last read from Azure",
+      schema: CopilotSettingsResource,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the copilot-setting, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Get a CopilotSettingsResource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the copilot-setting is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Update a CopilotSettingsResource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description: "Delete a CopilotSettingsResource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+  },
+};

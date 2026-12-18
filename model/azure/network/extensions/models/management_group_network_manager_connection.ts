@@ -1,0 +1,290 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/network/management-group-network-manager-connection
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Network/managementGroups/networkManagerConnections.
+ *
+ * Get a specified connection created by this management group.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/providers/Microsoft.Network/managementGroups/{managementGroupId}/networkManagerConnections/{networkManagerConnectionName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-05-01-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Network/managementGroups/{managementGroupId}/networkManagerConnections/{networkManagerConnectionName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-05-01-preview",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.Network/managementGroups/{managementGroupId}/networkManagerConnections/{networkManagerConnectionName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2021-05-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Network/managementGroups/{managementGroupId}/networkManagerConnections",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-05-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Network",
+    "resourceType": "managementGroups/networkManagerConnections",
+    "instancePath":
+      "/providers/Microsoft.Network/managementGroups/{managementGroupId}/networkManagerConnections/{networkManagerConnectionName}",
+    "pathParams": {
+      "managementGroupId": "managementGroupId",
+      "networkManagerConnectionName": "name",
+    },
+    "knownApiVersions": [
+      "2021-05-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const NetworkManagerConnectionPropertiesInput = z.object({
+  "networkManagerId": z.string().describe("Network Manager Id.").nullish(),
+  "description": z.string().describe("A description of the scope connection.")
+    .nullish(),
+});
+
+const NetworkManagerConnectionPropertiesCreate: z.ZodType = z.object({
+  "networkManagerId": z.string().nullish(),
+  "description": z.string().nullish(),
+});
+
+const NetworkManagerConnectionProperties = z.looseObject({
+  "networkManagerId": z.string().describe("Network Manager Id.").nullish(),
+  "connectionState": z.string().describe("Connection state.").nullish(),
+  "description": z.string().describe("A description of the scope connection.")
+    .nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+});
+
+const NetworkManagerConnection = z.looseObject({
+  "id": z.string().describe("Resource ID.").nullish(),
+  "name": z.string().describe("Resource name.").nullish(),
+  "type": z.string().describe("Resource type.").nullish(),
+  "etag": z.string().describe(
+    "A unique read-only string that changes whenever the resource is updated.",
+  ).nullish(),
+  "properties": NetworkManagerConnectionProperties.describe(
+    "The scope connection properties",
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "The system metadata related to this resource.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": NetworkManagerConnectionPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "managementGroupId": z.string().describe("Path parameter managementGroupId.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the management-group-network-manager-connection (path parameter networkManagerConnectionName).",
+  ).optional(),
+  "properties": NetworkManagerConnectionPropertiesInput.describe(
+    "The scope connection properties",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.Network/managementGroups/networkManagerConnections. Registered at `@swamp/azure/network/management-group-network-manager-connection`. */
+export const model = {
+  type: "@swamp/azure/network/management-group-network-manager-connection",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Network/managementGroups/networkManagerConnections as last read from Azure",
+      schema: NetworkManagerConnection,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A management-group-network-manager-connection found by list, named from its ARM ID",
+      schema: NetworkManagerConnection,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the management-group-network-manager-connection, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "Get a specified connection created by this management group.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the management-group-network-manager-connection is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description:
+        "Delete specified pending connection created by this management group.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List management-group-network-manager-connection resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$top": z.number().int().describe(
+          "An optional query parameter which specifies the maximum number of records to be returned by the server.",
+        ).optional(),
+        "$skipToken": z.string().describe(
+          "SkipToken is only used if a previous operation returned a partial result. If a previous response contains a nextLink element, the value of the nextLink element will include a skipToken parameter that specifies a starting point to use for subsequent calls.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

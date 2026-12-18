@@ -1,0 +1,22 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/digitalassets"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.DigitalAssets infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - digitalassets
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: zkp_rollup_partition, zkp_rollup
+models:
+  - zkp_rollup.ts
+  - zkp_rollup_partition.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

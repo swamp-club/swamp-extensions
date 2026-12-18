@@ -1,0 +1,347 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/deviceregistry/namespace-registry-device-attribute
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.DeviceRegistry/namespaces/registryDevices/attributes.
+ *
+ * A device attribute resource stores cloud-side metadata for a device, such as software versions reported
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DeviceRegistry/namespaces/{namespaceName}/registryDevices/{registryDeviceName}/attributes/{attributeName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-02-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DeviceRegistry/namespaces/{namespaceName}/registryDevices/{registryDeviceName}/attributes/{attributeName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-02-preview",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DeviceRegistry/namespaces/{namespaceName}/registryDevices/{registryDeviceName}/attributes/{attributeName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-11-02-preview",
+    ],
+  },
+  "list:listByDevice": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DeviceRegistry/namespaces/{namespaceName}/registryDevices/{registryDeviceName}/attributes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-11-02-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.DeviceRegistry",
+    "resourceType": "namespaces/registryDevices/attributes",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DeviceRegistry/namespaces/{namespaceName}/registryDevices/{registryDeviceName}/attributes/{attributeName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "namespaceName": "namespaceName",
+      "registryDeviceName": "registryDeviceName",
+      "attributeName": "name",
+    },
+    "knownApiVersions": [
+      "2026-11-02-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const DeviceAttributePropertiesInput = z.looseObject({
+  "reportedBy": z.string().describe(
+    "The cloud service type that reports this device attribute. Known values: Microsoft.DeviceUpdate, User. Set at create; cannot change.",
+  ),
+  "schema": z.string().describe(
+    "URL of the JSON Schema document describing the concrete shape of this property bag. Optional\nadvertisement so clients can validate the bag without out-of-band documentation.",
+  ).nullish(),
+});
+
+const DeviceUpdateIdCreate: z.ZodType = z.object({
+  "provider": z.string().nullish(),
+  "name": z.string().nullish(),
+  "version": z.string().nullish(),
+});
+
+const AgentInfoCreate: z.ZodType = z.object({
+  "compatibilityProperties": z.record(z.string(), z.string().nullable())
+    .nullish(),
+  "agentProfile": z.number().int().nullish(),
+  "agentSdkVersion": z.string().nullish(),
+});
+
+const UpdateStepResultCreate: z.ZodType = z.object({
+  "updateId": DeviceUpdateIdCreate.nullish(),
+  "outcome": z.string().nullish(),
+  "failureOrigin": z.string().nullish(),
+  "resultCode": z.number().int().nullish(),
+  "extendedResultCodes": z.string().nullish(),
+  "resultDetails": z.string().nullish(),
+});
+
+const InstallResultCreate: z.ZodType = z.object({
+  "outcome": z.string().nullish(),
+  "failureOrigin": z.string().nullish(),
+  "resultCode": z.number().int().nullish(),
+  "extendedResultCodes": z.string().nullish(),
+  "resultDetails": z.string().nullish(),
+  "stepResults": z.array(UpdateStepResultCreate).nullish(),
+});
+
+const UpdateJobInfoCreate: z.ZodType = z.object({
+  "workflowId": z.string().nullish(),
+  "state": z.string().nullish(),
+  "updateId": DeviceUpdateIdCreate.nullish(),
+  "installResult": InstallResultCreate.nullish(),
+});
+
+const UpdateDeviceAttributePropertiesCreate: z.ZodType = z.looseObject({
+  "reportedBy": z.literal("Microsoft.DeviceUpdate"),
+  "schema": z.string().nullish(),
+  "deviceClassId": z.string().nullish(),
+  "installedUpdateId": DeviceUpdateIdCreate.nullish(),
+  "agentInfoEtag": z.string().nullish(),
+  "agentInfo": AgentInfoCreate.nullish(),
+  "latestUpdateJobInfo": UpdateJobInfoCreate.nullish(),
+});
+
+const UserDeviceAttributePropertiesCreate: z.ZodType = z.looseObject({
+  "reportedBy": z.literal("User"),
+  "schema": z.string().nullish(),
+});
+
+const DeviceAttributePropertiesCreate: z.ZodType = z.union([
+  UpdateDeviceAttributePropertiesCreate,
+  UserDeviceAttributePropertiesCreate,
+  z.object({
+    "reportedBy": z.string().nullish(),
+    "schema": z.string().nullish(),
+  }),
+]);
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const DeviceAttributeProperties = z.looseObject({
+  "reportedBy": z.string().describe(
+    "The cloud service type that reports this device attribute.",
+  ).nullish(),
+  "schema": z.string().describe(
+    "URL of the JSON Schema document describing the concrete shape of this property bag. Optional\nadvertisement so clients can validate the bag without out-of-band documentation.",
+  ).nullish(),
+});
+
+const RegistryDeviceAttribute = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the device attribute.").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": DeviceAttributeProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": DeviceAttributePropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "namespaceName": z.string().describe("Path parameter namespaceName.")
+    .optional(),
+  "registryDeviceName": z.string().describe(
+    "Path parameter registryDeviceName.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the namespace-registry-device-attribute (path parameter attributeName).",
+  ).optional(),
+  "properties": DeviceAttributePropertiesInput.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.DeviceRegistry/namespaces/registryDevices/attributes. Registered at `@swamp/azure/deviceregistry/namespace-registry-device-attribute`. */
+export const model = {
+  type: "@swamp/azure/deviceregistry/namespace-registry-device-attribute",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.DeviceRegistry/namespaces/registryDevices/attributes as last read from Azure",
+      schema: RegistryDeviceAttribute,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A namespace-registry-device-attribute found by list, named from its ARM ID",
+      schema: RegistryDeviceAttribute,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the namespace-registry-device-attribute, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Get a RegistryDeviceAttribute",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the namespace-registry-device-attribute is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description: "Delete a RegistryDeviceAttribute",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List namespace-registry-device-attribute resources; each is stored as an item named from its ARM ID. Operations: listByDevice.",
+      arguments: z.object({
+        listOperation: z.enum(["listByDevice"]).default("listByDevice")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

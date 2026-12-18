@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/hardwaresecuritymodules"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.HardwareSecurityModules infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - hardwaresecuritymodules
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cloud_hsm_cluster_backup_operation_status, cloud_hsm_cluster_private_endpoint_connection, cloud_hsm_cluster_restore_operation_status, cloud_hsm_cluster, dedicated_hs_m, payment_hsm_cluster_private_endpoint_connection, payment_hsm_cluster
+models:
+  - cloud_hsm_cluster.ts
+  - cloud_hsm_cluster_backup_operation_status.ts
+  - cloud_hsm_cluster_private_endpoint_connection.ts
+  - cloud_hsm_cluster_restore_operation_status.ts
+  - dedicated_hs_m.ts
+  - payment_hsm_cluster.ts
+  - payment_hsm_cluster_private_endpoint_connection.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

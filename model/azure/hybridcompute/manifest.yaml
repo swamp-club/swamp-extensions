@@ -1,0 +1,39 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/hybridcompute"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.HybridCompute infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - hybridcompute
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: gateway, license, location_private_link_scope, location_publisher_extension_type_version_at_tenant, location_publisher_extension_type_version, machine_application, machine_extension, machine_hybrid_identity_metadata, machine_license_profile, machine_run_command, machine, network_configuration, os_type_agent_version, private_link_scope_network_security_perimeter_configuration, private_link_scope_private_endpoint_connection, private_link_scope_resource, private_link_scope_scoped_resource, private_link_scope, setting
+models:
+  - gateway.ts
+  - license.ts
+  - location_private_link_scope.ts
+  - location_publisher_extension_type_version.ts
+  - location_publisher_extension_type_version_at_tenant.ts
+  - machine.ts
+  - machine_application.ts
+  - machine_extension.ts
+  - machine_hybrid_identity_metadata.ts
+  - machine_license_profile.ts
+  - machine_run_command.ts
+  - network_configuration.ts
+  - os_type_agent_version.ts
+  - private_link_scope.ts
+  - private_link_scope_network_security_perimeter_configuration.ts
+  - private_link_scope_private_endpoint_connection.ts
+  - private_link_scope_resource.ts
+  - private_link_scope_scoped_resource.ts
+  - setting.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

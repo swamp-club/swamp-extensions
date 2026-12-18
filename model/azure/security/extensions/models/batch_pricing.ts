@@ -1,0 +1,280 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/security/batch-pricing
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Security/batchPricings.
+ *
+ * Pricing batch resource for updating multiple pricing configurations.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/{scopeId}/providers/Microsoft.Security/batchPricings/{pricingBatchName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/{scopeId}/providers/Microsoft.Security/batchPricings/{pricingBatchName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-01",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path": "/{scopeId}/providers/Microsoft.Security/batchPricings",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Security",
+    "resourceType": "batchPricings",
+    "instancePath":
+      "/{scopeId}/providers/Microsoft.Security/batchPricings/{pricingBatchName}",
+    "pathParams": {
+      "scopeId": "scopeId",
+      "pricingBatchName": "pricingBatchName",
+    },
+    "knownApiVersions": [
+      "2026-07-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const PricingBatchPlanItemInput = z.object({
+  "planName": z.string().describe("Name of the pricing plan."),
+  "properties": z.unknown().describe(
+    "Pricing configuration properties for the plan.",
+  ),
+});
+
+const PricingBatchPropertiesInput = z.object({
+  "plansConfigurations": z.array(PricingBatchPlanItemInput).describe(
+    "Pricing plan configurations represented by this resource.",
+  ),
+});
+
+const PricingBatchPlanItemCreate: z.ZodType = z.object({
+  "planName": z.string().nullish(),
+  "properties": z.unknown().nullish(),
+});
+
+const PricingBatchPropertiesCreate: z.ZodType = z.object({
+  "plansConfigurations": z.array(PricingBatchPlanItemCreate).nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const PricingPlanOperationStatus = z.looseObject({
+  "code": z.string().describe("The operation status code.").nullish(),
+  "message": z.string().describe(
+    "Additional information about the operation result.",
+  ).nullish(),
+});
+
+const PricingBatchPlanItem = z.looseObject({
+  "planName": z.string().describe("Name of the pricing plan.").nullish(),
+  "properties": z.unknown().describe(
+    "Pricing configuration properties for the plan.",
+  ).nullish(),
+  "operationStatus": PricingPlanOperationStatus.describe(
+    "Status of this plan's update operation. This property is returned only after a PUT operation.",
+  ).nullish(),
+});
+
+const PricingBatchProperties = z.looseObject({
+  "plansConfigurations": z.array(PricingBatchPlanItem).describe(
+    "Pricing plan configurations represented by this resource.",
+  ).nullish(),
+});
+
+const PricingBatch = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe(
+    "Name of the pricing batch configuration. Only 'global' is supported.",
+  ).nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": PricingBatchProperties.describe("Pricing batch properties.")
+    .nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": PricingBatchPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "scopeId": z.string().describe(
+    "Resource ID this batch-pricing applies to (path parameter scopeId).",
+  ).optional(),
+  "pricingBatchName": z.string().describe("Path parameter pricingBatchName.")
+    .optional(),
+  "properties": PricingBatchPropertiesInput.describe(
+    "Pricing batch properties.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.Security/batchPricings. Registered at `@swamp/azure/security/batch-pricing`. */
+export const model = {
+  type: "@swamp/azure/security/batch-pricing",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description: "Microsoft.Security/batchPricings as last read from Azure",
+      schema: PricingBatch,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A batch-pricing found by list, named from its ARM ID",
+      schema: PricingBatch,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the batch-pricing, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "Gets the current pricing batch configuration for the specified scope.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the batch-pricing is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List batch-pricing resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

@@ -1,0 +1,29 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/batch"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Batch infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - batch
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: batch_account_application_version, batch_account_application, batch_account_certificate, batch_account_detector, batch_account_network_security_perimeter_configuration, batch_account_pool, batch_account_private_endpoint_connection, batch_account_private_link_resource, batch_account
+models:
+  - batch_account.ts
+  - batch_account_application.ts
+  - batch_account_application_version.ts
+  - batch_account_certificate.ts
+  - batch_account_detector.ts
+  - batch_account_network_security_perimeter_configuration.ts
+  - batch_account_pool.ts
+  - batch_account_private_endpoint_connection.ts
+  - batch_account_private_link_resource.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

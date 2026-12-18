@@ -1,0 +1,277 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/vmwarecloudsimple/location-private-cloud-virtual-machine-template
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.VMwareCloudSimple/locations/privateClouds/virtualMachineTemplates.
+ *
+ * Returns virtual machine templates by its name
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.VMwareCloudSimple/locations/{regionId}/privateClouds/{pcName}/virtualMachineTemplates/{virtualMachineTemplateName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-04-01",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.VMwareCloudSimple/locations/{regionId}/privateClouds/{pcName}/virtualMachineTemplates",
+    "lro": false,
+    "query": [
+      {
+        "arg": "resourcePoolName",
+        "wire": "resourcePoolName",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2019-04-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.VMwareCloudSimple",
+    "resourceType": "locations/privateClouds/virtualMachineTemplates",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.VMwareCloudSimple/locations/{regionId}/privateClouds/{pcName}/virtualMachineTemplates/{virtualMachineTemplateName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "regionId": "regionId",
+      "pcName": "pcName",
+      "virtualMachineTemplateName": "name",
+    },
+    "knownApiVersions": [
+      "2019-04-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const VirtualDiskController = z.looseObject({
+  "id": z.string().describe("Controller's id").nullish(),
+  "name": z.string().describe("The display name of Controller").nullish(),
+  "subType": z.string().describe(
+    "dik controller subtype (VMWARE_PARAVIRTUAL, BUS_PARALLEL, LSI_PARALLEL, LSI_SAS)",
+  ).nullish(),
+  "type": z.string().describe("disk controller type (SCSI)").nullish(),
+});
+
+const VirtualDisk = z.looseObject({
+  "controllerId": z.string().describe("Disk's Controller id").nullish(),
+  "independenceMode": z.string().describe("Disk's independence mode type")
+    .nullish(),
+  "totalSize": z.number().int().describe("Disk's total size").nullish(),
+  "virtualDiskId": z.string().describe("Disk's id").nullish(),
+  "virtualDiskName": z.string().describe("Disk's display name").nullish(),
+});
+
+const GuestOSNICCustomization = z.looseObject({
+  "allocation": z.string().describe("IP address allocation method").nullish(),
+  "dnsServers": z.array(z.string()).describe("List of dns servers to use")
+    .nullish(),
+  "gateway": z.array(z.string()).describe("Gateway addresses assigned to nic")
+    .nullish(),
+  "ipAddress": z.string().describe("Static ip address for nic").nullish(),
+  "mask": z.string().describe("Network mask for nic").nullish(),
+  "primaryWinsServer": z.string().describe("primary WINS server for Windows")
+    .nullish(),
+  "secondaryWinsServer": z.string().describe(
+    "secondary WINS server for Windows",
+  ).nullish(),
+});
+
+const VirtualNetworkProperties = z.looseObject({
+  "privateCloudId": z.string().describe("The Private Cloud id").nullish(),
+});
+
+const VirtualNetwork = z.looseObject({
+  "assignable": z.boolean().describe("can be used in vm creation/deletion")
+    .nullish(),
+  "id": z.string().describe("virtual network id (privateCloudId:vsphereId)")
+    .nullish(),
+  "location": z.string().describe("Azure region").nullish(),
+  "name": z.string().describe("{VirtualNetworkName}").nullish(),
+  "properties": VirtualNetworkProperties.describe("Virtual Network properties")
+    .nullish(),
+  "type": z.string().describe("{resourceProviderNamespace}/{resourceType}")
+    .nullish(),
+});
+
+const VirtualNic = z.looseObject({
+  "customization": GuestOSNICCustomization.describe(
+    "guest OS customization for nic",
+  ).nullish(),
+  "ipAddresses": z.array(z.string()).describe("NIC ip address").nullish(),
+  "macAddress": z.string().describe("NIC MAC address").nullish(),
+  "network": VirtualNetwork.describe("Virtual Network").nullish(),
+  "nicType": z.string().describe("NIC type").nullish(),
+  "powerOnBoot": z.boolean().describe("Is NIC powered on/off on boot")
+    .nullish(),
+  "virtualNicId": z.string().describe("NIC id").nullish(),
+  "virtualNicName": z.string().describe("NIC name").nullish(),
+});
+
+const VirtualMachineTemplateProperties = z.looseObject({
+  "amountOfRam": z.number().int().describe("The amount of memory").nullish(),
+  "controllers": z.array(VirtualDiskController).describe(
+    "The list of Virtual Disk Controllers",
+  ).nullish(),
+  "description": z.string().describe(
+    "The description of Virtual Machine Template",
+  ).nullish(),
+  "disks": z.array(VirtualDisk).describe("The list of Virtual Disks").nullish(),
+  "exposeToGuestVM": z.boolean().describe("Expose Guest OS or not").nullish(),
+  "guestOS": z.string().describe("The Guest OS").nullish(),
+  "guestOSType": z.string().describe("The Guest OS types").nullish(),
+  "nics": z.array(VirtualNic).describe("The list of Virtual NICs").nullish(),
+  "numberOfCores": z.number().int().describe("The number of CPU cores")
+    .nullish(),
+  "path": z.string().describe("path to folder").nullish(),
+  "privateCloudId": z.string().describe("The Private Cloud Id").nullish(),
+  "vSphereNetworks": z.array(z.string()).describe(
+    "The list of VSphere networks",
+  ).nullish(),
+  "vSphereTags": z.array(z.string()).describe("The tags from VSphere")
+    .nullish(),
+  "vmwaretools": z.string().describe("The VMware tools version").nullish(),
+});
+
+const VirtualMachineTemplate = z.looseObject({
+  "id": z.string().describe(
+    "virtual machine template id (privateCloudId:vsphereId)",
+  ).nullish(),
+  "location": z.string().describe("Azure region").nullish(),
+  "name": z.string().describe("{virtualMachineTemplateName}").nullish(),
+  "properties": VirtualMachineTemplateProperties.describe(
+    "The Virtual Machine Template properties",
+  ).nullish(),
+  "type": z.string().describe("{resourceProviderNamespace}/{resourceType}")
+    .nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "regionId": z.string().describe("Path parameter regionId.").optional(),
+  "pcName": z.string().describe("Path parameter pcName.").optional(),
+  "name": z.string().describe(
+    "Name of the location-private-cloud-virtual-machine-template (path parameter virtualMachineTemplateName).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.VMwareCloudSimple/locations/privateClouds/virtualMachineTemplates. Registered at `@swamp/azure/vmwarecloudsimple/location-private-cloud-virtual-machine-template`. */
+export const model = {
+  type:
+    "@swamp/azure/vmwarecloudsimple/location-private-cloud-virtual-machine-template",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.VMwareCloudSimple/locations/privateClouds/virtualMachineTemplates as last read from Azure",
+      schema: VirtualMachineTemplate,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A location-private-cloud-virtual-machine-template found by list, named from its ARM ID",
+      schema: VirtualMachineTemplate,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Returns virtual machine templates by its name",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the location-private-cloud-virtual-machine-template is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List location-private-cloud-virtual-machine-template resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "resourcePoolName": z.string().describe(
+          "Resource pool used to derive vSphere cluster which contains VM templates",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

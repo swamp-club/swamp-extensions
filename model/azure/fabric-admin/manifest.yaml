@@ -1,0 +1,44 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/fabric-admin"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Fabric.Admin infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - fabric-admin
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: fabric_location_application_operation_result, fabric_location_compute_operation_result, fabric_location_edge_gateway_pool, fabric_location_edge_gateway, fabric_location_file_share, fabric_location_infra_role_instance, fabric_location_infra_role, fabric_location_ip_pool, fabric_location_logical_network_logical_subnet, fabric_location_logical_network, fabric_location_mac_address_pool, fabric_location_nas_cluster, fabric_location_network_operation_result, fabric_location_scale_unit_node, fabric_location_scale_unit_storage_sub_system_drive, fabric_location_scale_unit_storage_sub_system_volume, fabric_location_scale_unit_storage_sub_system, fabric_location_scale_unit, fabric_location_slb_mux_instance, fabric_location_storage_operation_result, fabric_location_storage_sub_system_storage_pool_volume, fabric_location_storage_sub_system_storage_pool, fabric_location_storage_sub_system, fabric_location
+models:
+  - fabric_location.ts
+  - fabric_location_application_operation_result.ts
+  - fabric_location_compute_operation_result.ts
+  - fabric_location_edge_gateway.ts
+  - fabric_location_edge_gateway_pool.ts
+  - fabric_location_file_share.ts
+  - fabric_location_infra_role.ts
+  - fabric_location_infra_role_instance.ts
+  - fabric_location_ip_pool.ts
+  - fabric_location_logical_network.ts
+  - fabric_location_logical_network_logical_subnet.ts
+  - fabric_location_mac_address_pool.ts
+  - fabric_location_nas_cluster.ts
+  - fabric_location_network_operation_result.ts
+  - fabric_location_scale_unit.ts
+  - fabric_location_scale_unit_node.ts
+  - fabric_location_scale_unit_storage_sub_system.ts
+  - fabric_location_scale_unit_storage_sub_system_drive.ts
+  - fabric_location_scale_unit_storage_sub_system_volume.ts
+  - fabric_location_slb_mux_instance.ts
+  - fabric_location_storage_operation_result.ts
+  - fabric_location_storage_sub_system.ts
+  - fabric_location_storage_sub_system_storage_pool.ts
+  - fabric_location_storage_sub_system_storage_pool_volume.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

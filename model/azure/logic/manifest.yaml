@@ -1,0 +1,45 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/logic"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Logic infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - logic
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: automation_project, integration_account_agreement, integration_account_assembly, integration_account_batch_configuration, integration_account_certificate, integration_account_map, integration_account_partner, integration_account_rosettanetprocessconfiguration, integration_account_schema, integration_account_session, integration_account, integration_service_environment_managed_api, integration_service_environment, workflow_access_key, workflow_run_action_repetition_request_history, workflow_run_action_repetition, workflow_run_action_request_history, workflow_run_action_scope_repetition, workflow_run_action, workflow_run_operation, workflow_run, workflow_trigger_history, workflow_trigger, workflow_version, workflow
+models:
+  - automation_project.ts
+  - integration_account.ts
+  - integration_account_agreement.ts
+  - integration_account_assembly.ts
+  - integration_account_batch_configuration.ts
+  - integration_account_certificate.ts
+  - integration_account_map.ts
+  - integration_account_partner.ts
+  - integration_account_rosettanetprocessconfiguration.ts
+  - integration_account_schema.ts
+  - integration_account_session.ts
+  - integration_service_environment.ts
+  - integration_service_environment_managed_api.ts
+  - workflow.ts
+  - workflow_access_key.ts
+  - workflow_run.ts
+  - workflow_run_action.ts
+  - workflow_run_action_repetition.ts
+  - workflow_run_action_repetition_request_history.ts
+  - workflow_run_action_request_history.ts
+  - workflow_run_action_scope_repetition.ts
+  - workflow_run_operation.ts
+  - workflow_trigger.ts
+  - workflow_trigger_history.ts
+  - workflow_version.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -287,6 +287,10 @@ function discriminatorValue(m: Model, property: string): string | null {
     if (!t) continue;
     if (t.kind === "String") return t.value;
     if (t.kind === "EnumMember") return String(t.value ?? t.name);
+    // A member of an extensible union (kind: RoleTypes.IOT).
+    if (t.kind === "UnionVariant" && t.type.kind === "String") {
+      return t.type.value;
+    }
     return null;
   }
   return null;
@@ -406,6 +410,14 @@ function typeRef(t: Type): IrTypeRef {
       if (isRecordModelType(t) && t.properties.size === 0) {
         const values = typeRef(t.indexer!.value);
         return put(`record:${values}`, { kind: "record", values });
+      }
+      // A model with no properties at all (`labels?: {}`) is free-form JSON
+      // on the wire (Swagger: a bare `type: object`), not an empty object.
+      if (
+        allProps(t).length === 0 && !hasIndexer(t) &&
+        !getDiscriminator(program, t) && t.derivedModels.length === 0
+      ) {
+        return scalarRef("unknown");
       }
       return modelRef(t);
     }

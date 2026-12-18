@@ -1,0 +1,65 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/securityinsights"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.SecurityInsights infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - securityinsights
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: aggregation, alert_rule_action, alert_rule_template, alert_rule, automation_rule, billing_statistic, bookmark_relation, bookmark, case_comment, case_relation, case, content_package, content_product_package, content_template, contentproducttemplate, data_connector_definition, data_connector, entity_query_template, entity_query, entity_relation, entity, file_import, hunt_comment, hunt_relation, hunt, incident_comment, incident_relation, incident_task, incident, metadata, office_consent, onboarding_state, recommendation, security_ml_analytics_setting, setting, sourcecontrol, threat_intelligence_indicator, triggered_analytics_rule_run, watchlist_watchlist_item, watchlist, workspace_manager_assignment_job, workspace_manager_assignment, workspace_manager_configuration, workspace_manager_group, workspace_manager_member
+models:
+  - aggregation.ts
+  - alert_rule.ts
+  - alert_rule_action.ts
+  - alert_rule_template.ts
+  - automation_rule.ts
+  - billing_statistic.ts
+  - bookmark.ts
+  - bookmark_relation.ts
+  - case.ts
+  - case_comment.ts
+  - case_relation.ts
+  - content_package.ts
+  - content_product_package.ts
+  - content_template.ts
+  - contentproducttemplate.ts
+  - data_connector.ts
+  - data_connector_definition.ts
+  - entity.ts
+  - entity_query.ts
+  - entity_query_template.ts
+  - entity_relation.ts
+  - file_import.ts
+  - hunt.ts
+  - hunt_comment.ts
+  - hunt_relation.ts
+  - incident.ts
+  - incident_comment.ts
+  - incident_relation.ts
+  - incident_task.ts
+  - metadata.ts
+  - office_consent.ts
+  - onboarding_state.ts
+  - recommendation.ts
+  - security_ml_analytics_setting.ts
+  - setting.ts
+  - sourcecontrol.ts
+  - threat_intelligence_indicator.ts
+  - triggered_analytics_rule_run.ts
+  - watchlist.ts
+  - watchlist_watchlist_item.ts
+  - workspace_manager_assignment.ts
+  - workspace_manager_assignment_job.ts
+  - workspace_manager_configuration.ts
+  - workspace_manager_group.ts
+  - workspace_manager_member.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

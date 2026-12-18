@@ -1,0 +1,49 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/avs"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AVS infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - avs
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: private_cloud_addon, private_cloud_authorization, private_cloud_cloud_link, private_cloud_cluster_datastore, private_cloud_cluster_host, private_cloud_cluster_placement_policy, private_cloud_cluster_virtual_machine, private_cloud_cluster, private_cloud_global_reach_connection, private_cloud_hcx_enterprise_site, private_cloud_iscsi_path, private_cloud_license, private_cloud_maintenance, private_cloud_provisioned_network, private_cloud_pure_storage_policy, private_cloud_script_execution, private_cloud_script_package_script_cmdlet, private_cloud_script_package, private_cloud_workload_network_dhcp_configuration, private_cloud_workload_network_dns_service, private_cloud_workload_network_dns_zone, private_cloud_workload_network_gateway, private_cloud_workload_network_port_mirroring_profile, private_cloud_workload_network_public_i_p, private_cloud_workload_network_segment, private_cloud_workload_network_virtual_machine, private_cloud_workload_network_vm_group, private_cloud_workload_network, private_cloud
+models:
+  - private_cloud.ts
+  - private_cloud_addon.ts
+  - private_cloud_authorization.ts
+  - private_cloud_cloud_link.ts
+  - private_cloud_cluster.ts
+  - private_cloud_cluster_datastore.ts
+  - private_cloud_cluster_host.ts
+  - private_cloud_cluster_placement_policy.ts
+  - private_cloud_cluster_virtual_machine.ts
+  - private_cloud_global_reach_connection.ts
+  - private_cloud_hcx_enterprise_site.ts
+  - private_cloud_iscsi_path.ts
+  - private_cloud_license.ts
+  - private_cloud_maintenance.ts
+  - private_cloud_provisioned_network.ts
+  - private_cloud_pure_storage_policy.ts
+  - private_cloud_script_execution.ts
+  - private_cloud_script_package.ts
+  - private_cloud_script_package_script_cmdlet.ts
+  - private_cloud_workload_network.ts
+  - private_cloud_workload_network_dhcp_configuration.ts
+  - private_cloud_workload_network_dns_service.ts
+  - private_cloud_workload_network_dns_zone.ts
+  - private_cloud_workload_network_gateway.ts
+  - private_cloud_workload_network_port_mirroring_profile.ts
+  - private_cloud_workload_network_public_i_p.ts
+  - private_cloud_workload_network_segment.ts
+  - private_cloud_workload_network_virtual_machine.ts
+  - private_cloud_workload_network_vm_group.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

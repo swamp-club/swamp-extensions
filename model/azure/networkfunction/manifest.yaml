@@ -1,0 +1,22 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/networkfunction"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.NetworkFunction infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - networkfunction
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: azure_traffic_collector_collector_policy, azure_traffic_collector
+models:
+  - azure_traffic_collector.ts
+  - azure_traffic_collector_collector_policy.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

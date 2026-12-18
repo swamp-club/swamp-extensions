@@ -1,0 +1,24 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/update-admin"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Update.Admin infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - update-admin
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: update_location_update_run, update_location_update_update_run, update_location_update, update_location
+models:
+  - update_location.ts
+  - update_location_update.ts
+  - update_location_update_run.ts
+  - update_location_update_update_run.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

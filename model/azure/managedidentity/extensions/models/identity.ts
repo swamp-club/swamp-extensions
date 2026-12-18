@@ -1,0 +1,187 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/managedidentity/identity
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.ManagedIdentity/identities.
+ *
+ * Describes a system assigned identity resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path": "/{scope}/providers/Microsoft.ManagedIdentity/identities/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-05-31-preview",
+      "2025-01-31-preview",
+      "2024-11-30",
+      "2023-07-31-preview",
+      "2023-01-31",
+      "2022-01-31-preview",
+      "2021-09-30-preview",
+      "2018-11-30",
+      "2015-08-31-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.ManagedIdentity",
+    "resourceType": "identities",
+    "instancePath":
+      "/{scope}/providers/Microsoft.ManagedIdentity/identities/default",
+    "pathParams": {
+      "scope": "scope",
+    },
+    "knownApiVersions": [
+      "2025-05-31-preview",
+      "2025-01-31-preview",
+      "2024-11-30",
+      "2023-07-31-preview",
+      "2023-01-31",
+      "2022-01-31-preview",
+      "2021-09-30-preview",
+      "2018-11-30",
+      "2015-08-31-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const SystemAssignedIdentityProperties = z.looseObject({
+  "tenantId": z.string().describe(
+    "The id of the tenant which the identity belongs to.",
+  ).nullish(),
+  "principalId": z.string().describe(
+    "The id of the service principal object associated with the created identity.",
+  ).nullish(),
+  "clientId": z.string().describe(
+    "The id of the app associated with the identity. This is a random generated UUID by MSI.",
+  ).nullish(),
+  "clientSecretUrl": z.string().describe(
+    "The ManagedServiceIdentity DataPlane URL that can be queried to obtain the identity credentials.",
+  ).nullish(),
+});
+
+const SystemAssignedIdentity = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": SystemAssignedIdentityProperties.describe(
+    "The properties associated with the identity.",
+  ).nullish(),
+  "location": z.string().nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "scope": z.string().describe(
+    "Resource ID this identity applies to (path parameter scope).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.ManagedIdentity/identities. Registered at `@swamp/azure/managedidentity/identity`. */
+export const model = {
+  type: "@swamp/azure/managedidentity/identity",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.ManagedIdentity/identities as last read from Azure",
+      schema: SystemAssignedIdentity,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Gets the systemAssignedIdentity available under the specified RP scope.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the identity is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+  },
+};

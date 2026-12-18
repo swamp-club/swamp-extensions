@@ -1,0 +1,38 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/paloaltonetworks-cloudngfw"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure PaloAltoNetworks.Cloudngfw infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - paloaltonetworks-cloudngfw
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: firewall_ai_gateway_log_setting, firewall_custom_capture_configuration, firewall_log_ingestion_setting, firewall_metric, firewall_status, firewall, global_rulestack_certificate, global_rulestack_fqdnlist, global_rulestack_post_rule, global_rulestack_pre_rule, global_rulestack_prefixlist, global_rulestack, local_rulestack_certificate, local_rulestack_fqdnlist, local_rulestack_local_rule, local_rulestack_prefixlist, local_rulestack, marketplace_offer
+models:
+  - firewall.ts
+  - firewall_ai_gateway_log_setting.ts
+  - firewall_custom_capture_configuration.ts
+  - firewall_log_ingestion_setting.ts
+  - firewall_metric.ts
+  - firewall_status.ts
+  - global_rulestack.ts
+  - global_rulestack_certificate.ts
+  - global_rulestack_fqdnlist.ts
+  - global_rulestack_post_rule.ts
+  - global_rulestack_pre_rule.ts
+  - global_rulestack_prefixlist.ts
+  - local_rulestack.ts
+  - local_rulestack_certificate.ts
+  - local_rulestack_fqdnlist.ts
+  - local_rulestack_local_rule.ts
+  - local_rulestack_prefixlist.ts
+  - marketplace_offer.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

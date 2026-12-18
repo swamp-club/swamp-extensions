@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/botservice"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.BotService infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - botservice
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: bot_service_channel, bot_service_connection, bot_service_network_security_perimeter_configuration, bot_service_private_endpoint_connection, bot_service, enterprise_channel, operationresult
+models:
+  - bot_service.ts
+  - bot_service_channel.ts
+  - bot_service_connection.ts
+  - bot_service_network_security_perimeter_configuration.ts
+  - bot_service_private_endpoint_connection.ts
+  - enterprise_channel.ts
+  - operationresult.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

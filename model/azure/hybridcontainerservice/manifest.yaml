@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/hybridcontainerservice"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.HybridContainerService infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - hybridcontainerservice
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: kubernetes_version, provisioned_cluster_instance_agent_pool, provisioned_cluster_instance_hybrid_identity_metadata, provisioned_cluster_instance_upgrade_profile, provisioned_cluster_instance, sku, virtual_network
+models:
+  - kubernetes_version.ts
+  - provisioned_cluster_instance.ts
+  - provisioned_cluster_instance_agent_pool.ts
+  - provisioned_cluster_instance_hybrid_identity_metadata.ts
+  - provisioned_cluster_instance_upgrade_profile.ts
+  - sku.ts
+  - virtual_network.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

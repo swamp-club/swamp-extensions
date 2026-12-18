@@ -1,0 +1,28 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/appconfiguration"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AppConfiguration infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - appconfiguration
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: configuration_store_key_value, configuration_store_network_security_perimeter_configuration, configuration_store_private_endpoint_connection, configuration_store_private_link_resource, configuration_store_replica, configuration_store_snapshot, configuration_store, location_deleted_configuration_store
+models:
+  - configuration_store.ts
+  - configuration_store_key_value.ts
+  - configuration_store_network_security_perimeter_configuration.ts
+  - configuration_store_private_endpoint_connection.ts
+  - configuration_store_private_link_resource.ts
+  - configuration_store_replica.ts
+  - configuration_store_snapshot.ts
+  - location_deleted_configuration_store.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

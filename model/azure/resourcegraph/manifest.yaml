@@ -1,0 +1,31 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/resourcegraph"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ResourceGraph infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - resourcegraph
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: offering_data_onboarding_location_activation, offering_data_onboarding_location, offering_data_onboarding, offering_ontology_location_activation, offering_ontology_location, offering_ontology, offering_query_endpoint_location_activation, offering_query_endpoint_location, offering_query_endpoint, offering, query
+models:
+  - offering.ts
+  - offering_data_onboarding.ts
+  - offering_data_onboarding_location.ts
+  - offering_data_onboarding_location_activation.ts
+  - offering_ontology.ts
+  - offering_ontology_location.ts
+  - offering_ontology_location_activation.ts
+  - offering_query_endpoint.ts
+  - offering_query_endpoint_location.ts
+  - offering_query_endpoint_location_activation.ts
+  - query.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

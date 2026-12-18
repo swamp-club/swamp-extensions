@@ -70,14 +70,16 @@ end-to-end with a single `swamp workflow run`.
 | Extension                                      | Description                         |
 | ---------------------------------------------- | ----------------------------------- |
 | [`@swamp/aws/*`](model/aws/)                   | AWS infrastructure models           |
+| [`@swamp/azure/*`](model/azure/)               | Azure (ARM) infrastructure models   |
 | [`@swamp/cloudflare/*`](model/cloudflare/)     | Cloudflare infrastructure models    |
 | [`@swamp/gcp/*`](model/gcp/)                   | Google Cloud infrastructure models  |
 | [`@swamp/hetzner-cloud`](model/hetzner-cloud/) | Hetzner Cloud infrastructure models |
 | [`@swamp/digitalocean`](model/digitalocean/)   | DigitalOcean infrastructure models  |
 | [`@swamp/tailscale`](model/tailscale/)         | Tailscale tailnet management models |
 
-AWS, Cloudflare, and GCP models are published per-service (e.g.,
-`@swamp/aws/ec2`, `@swamp/cloudflare/dns`, `@swamp/gcp/compute`). All model
+AWS, Azure, Cloudflare, and GCP models are published per-service (e.g.,
+`@swamp/aws/ec2`, `@swamp/azure/compute`, `@swamp/cloudflare/dns`,
+`@swamp/gcp/compute`). All model
 extensions are auto-generated from provider schemas. See
 [Code Generation](#code-generation) for how to regenerate them.
 

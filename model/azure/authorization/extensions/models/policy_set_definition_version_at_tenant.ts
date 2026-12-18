@@ -1,0 +1,346 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/authorization/policy-set-definition-version-at-tenant
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Authorization/policySetDefinitions/versions.
+ *
+ * The policy set definition version.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Authorization/policySetDefinitions/{policySetDefinitionName}/versions/{policyDefinitionVersion}",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-01",
+      "2026-06-01",
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2025-11-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-05-01",
+      "2023-04-01",
+    ],
+  },
+  "list:listBuiltIn": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Authorization/policySetDefinitions/{policySetDefinitionName}/versions",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$expand",
+        "wire": "$expand",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-07-01",
+      "2026-06-01",
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2025-11-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-05-01",
+      "2023-04-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Authorization",
+    "resourceType": "policySetDefinitions/versions",
+    "instancePath":
+      "/providers/Microsoft.Authorization/policySetDefinitions/{policySetDefinitionName}/versions/{policyDefinitionVersion}",
+    "pathParams": {
+      "policySetDefinitionName": "policySetDefinitionName",
+      "policyDefinitionVersion": "name",
+    },
+    "knownApiVersions": [
+      "2026-07-01",
+      "2026-06-01",
+      "2026-01-01-preview",
+      "2025-12-01-preview",
+      "2025-11-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-05-01",
+      "2023-04-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const ParameterDefinitionsValueMetadata = z.looseObject({
+  "displayName": z.string().describe("The display name for the parameter.")
+    .nullish(),
+  "description": z.string().describe("The description of the parameter.")
+    .nullish(),
+  "strongType": z.string().describe(
+    "Used when assigning the policy definition through the portal. Provides a context aware list of values for the user to choose from.",
+  ).nullish(),
+  "assignPermissions": z.boolean().describe(
+    "Set to true to have Azure portal create role assignments on the resource ID or resource scope value of this parameter during policy assignment. This property is useful in case you wish to assign permissions outside the assignment scope.",
+  ).nullish(),
+});
+
+const ParameterDefinitionsValue = z.looseObject({
+  "type": z.string().describe("The data type of the parameter.").nullish(),
+  "allowedValues": z.array(z.unknown()).describe(
+    "The allowed values for the parameter.",
+  ).nullish(),
+  "defaultValue": z.unknown().describe(
+    "The default value for the parameter if no value is provided.",
+  ).nullish(),
+  "schema": z.unknown().describe(
+    "Provides validation of parameter inputs during assignment using a self-defined JSON schema. This property is only supported for object-type parameters and follows the Json.NET Schema 2019-09 implementation. You can learn more about using schemas at https://json-schema.org/ and test draft schemas at https://www.jsonschemavalidator.net/.",
+  ).nullish(),
+  "metadata": ParameterDefinitionsValueMetadata.describe(
+    "General metadata for the parameter.",
+  ).nullish(),
+});
+
+const ParameterValuesValue = z.looseObject({
+  "value": z.unknown().describe("The value of the parameter.").nullish(),
+});
+
+const PolicyDefinitionReference = z.looseObject({
+  "policyDefinitionId": z.string().describe(
+    "The ID of the policy definition or policy set definition.",
+  ).nullish(),
+  "definitionVersion": z.string().describe(
+    "The version of the policy definition to use.",
+  ).nullish(),
+  "latestDefinitionVersion": z.string().describe(
+    "The latest version of the policy definition available. This is only present if requested via the $expand query parameter.",
+  ).nullish(),
+  "effectiveDefinitionVersion": z.string().describe(
+    "The effective version of the policy definition in use. This is only present if requested via the $expand query parameter.",
+  ).nullish(),
+  "parameters": z.record(z.string(), ParameterValuesValue.nullable()).describe(
+    "The parameter values for the referenced policy rule. The keys are the parameter names.",
+  ).nullish(),
+  "policyDefinitionReferenceId": z.string().describe(
+    "A unique id (within the policy set definition) for this policy definition reference.",
+  ).nullish(),
+  "groupNames": z.array(z.string()).describe(
+    "The name of the groups that this policy definition reference belongs to.",
+  ).nullish(),
+});
+
+const PolicyDefinitionGroup = z.looseObject({
+  "name": z.string().describe("The name of the group.").nullish(),
+  "displayName": z.string().describe("The group's display name.").nullish(),
+  "category": z.string().describe("The group's category.").nullish(),
+  "description": z.string().describe("The group's description.").nullish(),
+  "additionalMetadataId": z.string().describe(
+    "A resource ID of a resource that contains additional metadata about the group.",
+  ).nullish(),
+});
+
+const PolicySetDefinitionVersionProperties = z.looseObject({
+  "policyType": z.string().describe(
+    "The type of policy definition. Possible values are NotSpecified, BuiltIn, Custom, and Static.",
+  ).nullish(),
+  "displayName": z.string().describe(
+    "The display name of the policy set definition.",
+  ).nullish(),
+  "description": z.string().describe("The policy set definition description.")
+    .nullish(),
+  "metadata": z.unknown().describe(
+    "The policy set definition metadata.  Metadata is an open ended object and is typically a collection of key value pairs.",
+  ).nullish(),
+  "parameters": z.record(z.string(), ParameterDefinitionsValue.nullable())
+    .describe(
+      "The policy set definition parameters that can be used in policy definition references.",
+    ).nullish(),
+  "policyDefinitions": z.array(PolicyDefinitionReference).describe(
+    "An array of policy definition references.",
+  ).nullish(),
+  "policyDefinitionGroups": z.array(PolicyDefinitionGroup).describe(
+    "The metadata describing groups of policy definition references within the policy set definition.",
+  ).nullish(),
+  "version": z.string().describe(
+    "The policy set definition version in #.#.# format.",
+  ).nullish(),
+});
+
+const PolicySetDefinitionVersion = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe(
+    "The policy set definition version.  The format is x.y.z where x is the major version number, y is the minor version number, and z is the patch number",
+  ).nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": PolicySetDefinitionVersionProperties.describe(
+    "The policy set definition version properties.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "policySetDefinitionName": z.string().describe(
+    "Path parameter policySetDefinitionName.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the policy-set-definition-version-at-tenant (path parameter policyDefinitionVersion).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Authorization/policySetDefinitions/versions. Registered at `@swamp/azure/authorization/policy-set-definition-version-at-tenant`. */
+export const model = {
+  type: "@swamp/azure/authorization/policy-set-definition-version-at-tenant",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Authorization/policySetDefinitions/versions as last read from Azure",
+      schema: PolicySetDefinitionVersion,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A policy-set-definition-version-at-tenant found by list, named from its ARM ID",
+      schema: PolicySetDefinitionVersion,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "This operation retrieves the built-in policy set definition version with the given name and version.",
+      arguments: z.object({
+        "$expand": z.string().describe(
+          "Comma-separated list of additional properties to be included in the response. Supported values are 'LatestDefinitionVersion, EffectiveDefinitionVersion'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the policy-set-definition-version-at-tenant is gone.",
+      arguments: z.object({
+        "$expand": z.string().describe(
+          "Comma-separated list of additional properties to be included in the response. Supported values are 'LatestDefinitionVersion, EffectiveDefinitionVersion'.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List policy-set-definition-version-at-tenant resources; each is stored as an item named from its ARM ID. Operations: listBuiltIn.",
+      arguments: z.object({
+        listOperation: z.enum(["listBuiltIn"]).default("listBuiltIn")
+          .describe("Which list operation to call"),
+        "$expand": z.string().describe(
+          "Comma-separated list of additional properties to be included in the response. Supported values are 'LatestDefinitionVersion, EffectiveDefinitionVersion'.",
+        ).optional(),
+        "$top": z.number().int().describe(
+          "Maximum number of records to return. When the $top filter is not provided, it will return 500 records.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

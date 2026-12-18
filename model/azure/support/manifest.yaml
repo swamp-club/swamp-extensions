@@ -1,0 +1,32 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/support"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Support infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - support
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: file_workspace_at_tenant, file_workspace_file_at_tenant, file_workspace_file, file_workspace, service_problem_classification, service, support_ticket_at_tenant, support_ticket_chat_transcript_at_tenant, support_ticket_chat_transcript, support_ticket_communication_at_tenant, support_ticket_communication, support_ticket
+models:
+  - file_workspace.ts
+  - file_workspace_at_tenant.ts
+  - file_workspace_file.ts
+  - file_workspace_file_at_tenant.ts
+  - service.ts
+  - service_problem_classification.ts
+  - support_ticket.ts
+  - support_ticket_at_tenant.ts
+  - support_ticket_chat_transcript.ts
+  - support_ticket_chat_transcript_at_tenant.ts
+  - support_ticket_communication.ts
+  - support_ticket_communication_at_tenant.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

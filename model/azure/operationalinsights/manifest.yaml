@@ -1,0 +1,41 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/operationalinsights"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.OperationalInsights infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - operationalinsights
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cluster, location_operation_status, query_pack_query, query_pack, workspace_data_collector_log, workspace_data_export, workspace_data_source, workspace_feature_client_group, workspace_feature_machine_group, workspace_feature_machine_port, workspace_feature_machine_process, workspace_feature_machine, workspace_linked_service, workspace_linked_storage_account, workspace_network_security_perimeter_configuration, workspace_operation, workspace_saved_search, workspace_storage_insight_config, workspace_summary_log, workspace_table, workspace
+models:
+  - cluster.ts
+  - location_operation_status.ts
+  - query_pack.ts
+  - query_pack_query.ts
+  - workspace.ts
+  - workspace_data_collector_log.ts
+  - workspace_data_export.ts
+  - workspace_data_source.ts
+  - workspace_feature_client_group.ts
+  - workspace_feature_machine.ts
+  - workspace_feature_machine_group.ts
+  - workspace_feature_machine_port.ts
+  - workspace_feature_machine_process.ts
+  - workspace_linked_service.ts
+  - workspace_linked_storage_account.ts
+  - workspace_network_security_perimeter_configuration.ts
+  - workspace_operation.ts
+  - workspace_saved_search.ts
+  - workspace_storage_insight_config.ts
+  - workspace_summary_log.ts
+  - workspace_table.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

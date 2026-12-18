@@ -42,6 +42,8 @@ export interface AzureModelInput {
   namespaceVersions: string[];
   /** Older Swagger versions of the namespace; null when there are none. */
   history: SwaggerHistory | null;
+  /** Name suffix of this instance path among the type's variants. */
+  variantSuffix?: string;
 }
 
 /** A method argument and the name it has on the wire. */
@@ -132,7 +134,9 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
   const { resource: r, types, history } = input;
   const key = `${r.provider}/${r.types.join("/")}`;
   const ns = namespaceSlug(r.provider);
-  const slug = resourceSlug(r.types);
+  // A type at several scopes or fixed names is one model per instance path
+  // (variants.ts): deployment, deployment-at-subscription, site-config-egress.
+  const slug = resourceSlug(r.types) + (input.variantSuffix ?? "");
   const modelType = `@swamp/azure/${ns}/${slug}`;
   const em = new ZodEmitter(types);
   const tsVersions = new Set(input.namespaceVersions);
@@ -461,15 +465,31 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
       const m = op.body.model ? em.model(op.body.type) : null;
       if (m) {
         bodyFields = [];
-        for (const p of m.props) {
+        // A polymorphic body (a restore request keyed on objectType) offers
+        // every subtype's fields; one with different models per subtype
+        // accepts them all.
+        const byName = new Map<string, IrProp[]>();
+        for (const p of fieldsOf(m)) {
           if (!isWritable(p) || op.query.some((x) => x.name === p.name)) {
             continue;
           }
-          const arg = argName(p.name, taken);
-          bodyFields.push({ arg, wire: p.name });
+          const seen = byName.get(p.name) ?? [];
+          if (!seen.some((x) => x.type === p.type)) seen.push(p);
+          byName.set(p.name, seen);
+        }
+        for (const [name, ps] of byName) {
+          const arg = argName(name, taken);
+          bodyFields.push({ arg, wire: name });
           fields.push({
             arg,
-            field: `    ${q(arg)}: ${em.prop(p, "in", true)},`,
+            field: `    ${q(arg)}: ${
+              ps.length === 1 ? em.prop(ps[0], "in", true) : em.decorate(
+                ps[0],
+                em.merged(ps.map((x) => x.type)),
+                "in",
+                true,
+              )
+            },`,
           });
         }
       } else {

@@ -1,0 +1,21 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/napster-companionapi"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Napster.CompanionAPI infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - napster-companionapi
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: organization
+models:
+  - organization.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

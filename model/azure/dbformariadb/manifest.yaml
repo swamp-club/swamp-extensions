@@ -1,0 +1,36 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/dbformariadb"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.DBforMariaDB infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - dbformariadb
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: location_recommended_action_sessions_azure_async_operation, location_recommended_action_sessions_operation_result, server_advisor_recommended_action, server_advisor, server_configuration, server_database, server_firewall_rule, server_key, server_private_endpoint_connection, server_private_link_resource, server_query_text, server_security_alert_policy, server_top_query_statistic, server_virtual_network_rule, server_wait_statistic, server
+models:
+  - location_recommended_action_sessions_azure_async_operation.ts
+  - location_recommended_action_sessions_operation_result.ts
+  - server.ts
+  - server_advisor.ts
+  - server_advisor_recommended_action.ts
+  - server_configuration.ts
+  - server_database.ts
+  - server_firewall_rule.ts
+  - server_key.ts
+  - server_private_endpoint_connection.ts
+  - server_private_link_resource.ts
+  - server_query_text.ts
+  - server_security_alert_policy.ts
+  - server_top_query_statistic.ts
+  - server_virtual_network_rule.ts
+  - server_wait_statistic.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

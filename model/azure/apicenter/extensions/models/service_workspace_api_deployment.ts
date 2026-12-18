@@ -1,0 +1,345 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/apicenter/service-workspace-api-deployment
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.ApiCenter/services/workspaces/apis/deployments.
+ *
+ * API deployment entity.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiCenter/services/{serviceName}/workspaces/{workspaceName}/apis/{apiName}/deployments/{deploymentName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-06-01-preview",
+      "2024-03-15-preview",
+      "2024-03-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiCenter/services/{serviceName}/workspaces/{workspaceName}/apis/{apiName}/deployments/{deploymentName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-06-01-preview",
+      "2024-03-15-preview",
+      "2024-03-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiCenter/services/{serviceName}/workspaces/{workspaceName}/apis/{apiName}/deployments/{deploymentName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2024-06-01-preview",
+      "2024-03-15-preview",
+      "2024-03-01",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiCenter/services/{serviceName}/workspaces/{workspaceName}/apis/{apiName}/deployments",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2024-06-01-preview",
+      "2024-03-15-preview",
+      "2024-03-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.ApiCenter",
+    "resourceType": "services/workspaces/apis/deployments",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiCenter/services/{serviceName}/workspaces/{workspaceName}/apis/{apiName}/deployments/{deploymentName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "serviceName": "serviceName",
+      "workspaceName": "workspaceName",
+      "apiName": "apiName",
+      "deploymentName": "name",
+    },
+    "knownApiVersions": [
+      "2024-06-01-preview",
+      "2024-03-15-preview",
+      "2024-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const DeploymentServerInput = z.object({
+  "runtimeUri": z.array(z.string()).describe(
+    "Base runtime URLs for this deployment.",
+  ).nullish(),
+});
+
+const DeploymentPropertiesInput = z.object({
+  "title": z.string().describe("API deployment title").nullish(),
+  "description": z.string().describe("Description of the deployment.")
+    .nullish(),
+  "environmentId": z.string().describe(
+    "API center-scoped environment resource ID.",
+  ).nullish(),
+  "definitionId": z.string().describe(
+    "API center-scoped definition resource ID.",
+  ).nullish(),
+  "state": z.string().describe(
+    "State of API deployment. Known values: active, inactive.",
+  ).nullish(),
+  "server": DeploymentServerInput.describe("The deployment server").nullish(),
+  "customProperties": z.unknown().describe(
+    "The custom metadata defined for API catalog entities.",
+  ).nullish(),
+});
+
+const DeploymentServerCreate: z.ZodType = z.object({
+  "runtimeUri": z.array(z.string()).nullish(),
+});
+
+const DeploymentPropertiesCreate: z.ZodType = z.object({
+  "title": z.string().nullish(),
+  "description": z.string().nullish(),
+  "environmentId": z.string().nullish(),
+  "definitionId": z.string().nullish(),
+  "state": z.string().nullish(),
+  "server": DeploymentServerCreate.nullish(),
+  "customProperties": z.unknown().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const DeploymentServer = z.looseObject({
+  "runtimeUri": z.array(z.string()).describe(
+    "Base runtime URLs for this deployment.",
+  ).nullish(),
+});
+
+const DeploymentProperties = z.looseObject({
+  "title": z.string().describe("API deployment title").nullish(),
+  "description": z.string().describe("Description of the deployment.")
+    .nullish(),
+  "environmentId": z.string().describe(
+    "API center-scoped environment resource ID.",
+  ).nullish(),
+  "definitionId": z.string().describe(
+    "API center-scoped definition resource ID.",
+  ).nullish(),
+  "state": z.string().describe("State of API deployment.").nullish(),
+  "server": DeploymentServer.describe("The deployment server").nullish(),
+  "customProperties": z.unknown().describe(
+    "The custom metadata defined for API catalog entities.",
+  ).nullish(),
+});
+
+const Deployment = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the API deployment.").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": DeploymentProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": DeploymentPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "serviceName": z.string().describe("Path parameter serviceName.").optional(),
+  "workspaceName": z.string().describe("Path parameter workspaceName.")
+    .optional(),
+  "apiName": z.string().describe("Path parameter apiName.").optional(),
+  "name": z.string().describe(
+    "Name of the service-workspace-api-deployment (path parameter deploymentName).",
+  ).optional(),
+  "properties": DeploymentPropertiesInput.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.ApiCenter/services/workspaces/apis/deployments. Registered at `@swamp/azure/apicenter/service-workspace-api-deployment`. */
+export const model = {
+  type: "@swamp/azure/apicenter/service-workspace-api-deployment",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.ApiCenter/services/workspaces/apis/deployments as last read from Azure",
+      schema: Deployment,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A service-workspace-api-deployment found by list, named from its ARM ID",
+      schema: Deployment,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the service-workspace-api-deployment, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Returns details of the API deployment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the service-workspace-api-deployment is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description: "Deletes API deployment.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List service-workspace-api-deployment resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe("OData filter parameter.").optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

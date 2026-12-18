@@ -1,0 +1,31 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/purestorage-block"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure PureStorage.Block infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - purestorage-block
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: reservation, storage_pool_avs_storage_container_volume, storage_pool_avs_storage_container, storage_pool_avs_vm_volume, storage_pool_avs_vm, storage_pool_recoverable_volume_group, storage_pool_telemetry_target, storage_pool_volume_group_snapshot, storage_pool_volume_group_volume, storage_pool_volume_group, storage_pool
+models:
+  - reservation.ts
+  - storage_pool.ts
+  - storage_pool_avs_storage_container.ts
+  - storage_pool_avs_storage_container_volume.ts
+  - storage_pool_avs_vm.ts
+  - storage_pool_avs_vm_volume.ts
+  - storage_pool_recoverable_volume_group.ts
+  - storage_pool_telemetry_target.ts
+  - storage_pool_volume_group.ts
+  - storage_pool_volume_group_snapshot.ts
+  - storage_pool_volume_group_volume.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

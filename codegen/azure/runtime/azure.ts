@@ -141,10 +141,19 @@ function isFailedState(state: string): boolean {
  * A provisioningState still in progress. Anything else (Succeeded, Disabled,
  * Ready, ...) is final; failure states are checked first.
  */
+/** Settled states that happen to end in "ing". */
+const SETTLED_ING = new Set(["running", "warning", "missing", "existing"]);
+
+/**
+ * In progress: Accepted, InProgress, Pending, NotStarted, or a verb in
+ * progress (Creating, Updating, Deleting, Upgrading, ...). Resource providers
+ * add their own (Reimaging, Configuring), so "-ing" is the rule, less the
+ * settled states that only look like it.
+ */
 function isInProgressState(state: string): boolean {
-  return state !== "running" &&
-    (/ing$/.test(state) ||
-      ["accepted", "inprogress", "pending", "notstarted"].includes(state));
+  if (SETTLED_ING.has(state)) return false;
+  return /[a-z]{2,}ing$/.test(state) ||
+    ["accepted", "inprogress", "pending", "notstarted"].includes(state);
 }
 
 const CLOUD_RESOURCES: Record<string, string> = {
@@ -492,7 +501,9 @@ export async function resolveApiVersion(
   }
   // Prefer a stable version; fall back to a preview version only when the
   // model and the cloud share no stable one (preview-only types and actions).
-  const shared = candidates.filter((v) => served!.includes(v));
+  // Registrations spell versions in any case (2021-01-01-Preview).
+  const servedLower = new Set(served.map((v) => v.toLowerCase()));
+  const shared = candidates.filter((v) => servedLower.has(v.toLowerCase()));
   const pick = shared.find(isStableVersion) ?? shared[0];
   if (!pick) {
     const what = op ? `${op.verb} ${op.path.split("/").pop()}` : "resource";
@@ -720,7 +731,7 @@ async function waitForLro(
       const status = String(r.json?.status ?? "").toLowerCase();
       if (!status) {
         throw new Error(
-          `long-running operation returned no status: ${asyncUrl}`,
+          `long-running operation returned no status: ${redact(asyncUrl)}`,
         );
       }
       if (isFailedState(status)) {
@@ -730,11 +741,25 @@ async function waitForLro(
       }
       if (status !== "succeeded") continue;
       // The result, if any, is at Location; else in the status body.
+      // The operation already succeeded: a throttled or dropped read of
+      // its result is retried, not fatal.
       if (location) {
-        const final = await send(g, "GET", location, undefined, {
-          allowNotFound: true,
-        });
-        if (final.status === 200 && final.json) return final.json;
+        for (let attempt = 1;; attempt++) {
+          const final = await poll(g, location);
+          if (final.status === 429 || final.status >= 500) {
+            if (attempt >= MAX_TRANSIENT_POLLS) {
+              throw new Error(
+                `reading the operation's result failed ${attempt} times in a row: ${final.status} at ${
+                  redact(location)
+                }`,
+              );
+            }
+            await sleep(retryAfter(final.headers));
+            continue;
+          }
+          if (final.status === 200 && final.json) return final.json;
+          break;
+        }
       }
       return (r.json?.properties as Json | undefined) ?? null;
     }

@@ -1,0 +1,104 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/documentdb"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.DocumentDB infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - documentdb
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cassandra_cluster_backup, cassandra_cluster_command, cassandra_cluster_data_center, cassandra_cluster, database_account_api_database_by_mongodb, database_account_api_database_by_sql, database_account_api_database_collection_setting, database_account_api_database_collection, database_account_api_database_container_setting, database_account_api_database_container, database_account_api_database_graph_setting, database_account_api_database_graph, database_account_api_database_setting_by_mongodb, database_account_api_database_setting_by_sql, database_account_api_database_setting, database_account_api_database, database_account_api_keyspace_setting, database_account_api_keyspace_table_setting, database_account_api_keyspace_table, database_account_api_keyspace, database_account_api_table_setting, database_account_api_table, database_account_cassandra_keyspace_table_throughput_setting, database_account_cassandra_keyspace_table, database_account_cassandra_keyspace_throughput_setting, database_account_cassandra_keyspace_view_throughput_setting, database_account_cassandra_keyspace_view, database_account_cassandra_keyspace, database_account_cassandra_role_assignment, database_account_cassandra_role_definition, database_account_chaos_fault, database_account_copy_job, database_account_data_transfer_job, database_account_graph, database_account_gremlin_database_graph_throughput_setting, database_account_gremlin_database_graph, database_account_gremlin_database_throughput_setting, database_account_gremlin_database, database_account_gremlin_role_assignment, database_account_gremlin_role_definition, database_account_mongo_mi_role_assignment, database_account_mongo_mi_role_definition, database_account_mongodb_database_collection_throughput_setting, database_account_mongodb_database_collection, database_account_mongodb_database_throughput_setting, database_account_mongodb_database, database_account_mongodb_role_definition, database_account_mongodb_user_definition, database_account_network_security_perimeter_configuration, database_account_notebook_workspace, database_account_private_endpoint_connection, database_account_private_link_resource, database_account_service, database_account_sql_database_client_encryption_key, database_account_sql_database_container_stored_procedure, database_account_sql_database_container_throughput_setting, database_account_sql_database_container_trigger, database_account_sql_database_container_user_defined_function, database_account_sql_database_container, database_account_sql_database_throughput_setting, database_account_sql_database, database_account_sql_role_assignment, database_account_sql_role_definition, database_account_table_role_assignment, database_account_table_role_definition, database_account_table_throughput_setting, database_account_table, database_account, fleet_fleet_analytic, fleet_fleetspace_fleetspace_account, fleet_fleetspace, fleet, garnet_cluster, location_restorable_database_account, location_soft_deleted_database_account_sql_database_container, location_soft_deleted_database_account_sql_database, location_soft_deleted_database_account, location, mongo_cluster_firewall_rule, mongo_cluster_private_endpoint_connection, mongo_cluster_user, mongo_cluster, throughput_pool_account, throughput_pool
+models:
+  - cassandra_cluster.ts
+  - cassandra_cluster_backup.ts
+  - cassandra_cluster_command.ts
+  - cassandra_cluster_data_center.ts
+  - database_account.ts
+  - database_account_api_database.ts
+  - database_account_api_database_by_mongodb.ts
+  - database_account_api_database_by_sql.ts
+  - database_account_api_database_collection.ts
+  - database_account_api_database_collection_setting.ts
+  - database_account_api_database_container.ts
+  - database_account_api_database_container_setting.ts
+  - database_account_api_database_graph.ts
+  - database_account_api_database_graph_setting.ts
+  - database_account_api_database_setting.ts
+  - database_account_api_database_setting_by_mongodb.ts
+  - database_account_api_database_setting_by_sql.ts
+  - database_account_api_keyspace.ts
+  - database_account_api_keyspace_setting.ts
+  - database_account_api_keyspace_table.ts
+  - database_account_api_keyspace_table_setting.ts
+  - database_account_api_table.ts
+  - database_account_api_table_setting.ts
+  - database_account_cassandra_keyspace.ts
+  - database_account_cassandra_keyspace_table.ts
+  - database_account_cassandra_keyspace_table_throughput_setting.ts
+  - database_account_cassandra_keyspace_throughput_setting.ts
+  - database_account_cassandra_keyspace_view.ts
+  - database_account_cassandra_keyspace_view_throughput_setting.ts
+  - database_account_cassandra_role_assignment.ts
+  - database_account_cassandra_role_definition.ts
+  - database_account_chaos_fault.ts
+  - database_account_copy_job.ts
+  - database_account_data_transfer_job.ts
+  - database_account_graph.ts
+  - database_account_gremlin_database.ts
+  - database_account_gremlin_database_graph.ts
+  - database_account_gremlin_database_graph_throughput_setting.ts
+  - database_account_gremlin_database_throughput_setting.ts
+  - database_account_gremlin_role_assignment.ts
+  - database_account_gremlin_role_definition.ts
+  - database_account_mongo_mi_role_assignment.ts
+  - database_account_mongo_mi_role_definition.ts
+  - database_account_mongodb_database.ts
+  - database_account_mongodb_database_collection.ts
+  - database_account_mongodb_database_collection_throughput_setting.ts
+  - database_account_mongodb_database_throughput_setting.ts
+  - database_account_mongodb_role_definition.ts
+  - database_account_mongodb_user_definition.ts
+  - database_account_network_security_perimeter_configuration.ts
+  - database_account_notebook_workspace.ts
+  - database_account_private_endpoint_connection.ts
+  - database_account_private_link_resource.ts
+  - database_account_service.ts
+  - database_account_sql_database.ts
+  - database_account_sql_database_client_encryption_key.ts
+  - database_account_sql_database_container.ts
+  - database_account_sql_database_container_stored_procedure.ts
+  - database_account_sql_database_container_throughput_setting.ts
+  - database_account_sql_database_container_trigger.ts
+  - database_account_sql_database_container_user_defined_function.ts
+  - database_account_sql_database_throughput_setting.ts
+  - database_account_sql_role_assignment.ts
+  - database_account_sql_role_definition.ts
+  - database_account_table.ts
+  - database_account_table_role_assignment.ts
+  - database_account_table_role_definition.ts
+  - database_account_table_throughput_setting.ts
+  - fleet.ts
+  - fleet_fleet_analytic.ts
+  - fleet_fleetspace.ts
+  - fleet_fleetspace_fleetspace_account.ts
+  - garnet_cluster.ts
+  - location.ts
+  - location_restorable_database_account.ts
+  - location_soft_deleted_database_account.ts
+  - location_soft_deleted_database_account_sql_database.ts
+  - location_soft_deleted_database_account_sql_database_container.ts
+  - mongo_cluster.ts
+  - mongo_cluster_firewall_rule.ts
+  - mongo_cluster_private_endpoint_connection.ts
+  - mongo_cluster_user.ts
+  - throughput_pool.ts
+  - throughput_pool_account.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

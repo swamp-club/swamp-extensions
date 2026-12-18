@@ -1,0 +1,424 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/cache/redis-enterprise-migration
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Cache/redisEnterprise/migrations.
+ *
+ * Describes the current migration operation on a Redis Enterprise cluster.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+  runAction,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations/default",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+      "2026-06-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01-preview",
+      "2025-08-01-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+      "2026-06-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01-preview",
+      "2025-08-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+      "2026-06-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01-preview",
+      "2025-08-01-preview",
+    ],
+  },
+  "undo": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations/default/cancel",
+    "lro": true,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "rollbackReason",
+        "wire": "rollbackReason",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+      "2026-06-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01-preview",
+      "2025-08-01-preview",
+    ],
+  },
+  "unlinkMigratedEndpoint": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations/default/unlinkMigratedEndpoint",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+    ],
+  },
+  "validate": {
+    "verb": "POST",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations/default/validate",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "sourceResourceId",
+        "wire": "sourceResourceId",
+      },
+      {
+        "arg": "skipDataMigration",
+        "wire": "skipDataMigration",
+      },
+      {
+        "arg": "forceMigrate",
+        "wire": "forceMigrate",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+      "2026-06-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01-preview",
+      "2025-08-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Cache",
+    "resourceType": "redisEnterprise/migrations",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Cache/redisEnterprise/{clusterName}/migrations/default",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "clusterName": "clusterName",
+    },
+    "knownApiVersions": [
+      "2026-10-01-preview",
+      "2026-09-01",
+      "2026-06-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01-preview",
+      "2025-08-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const MigrationPropertiesInput = z.looseObject({
+  "sourceType": z.string().describe(
+    "Describes the source of the migration operation. Known values: AzureCacheForRedis.",
+  ),
+});
+
+const AzureCacheForRedisMigrationPropertiesCreate: z.ZodType = z.object({
+  "sourceType": z.literal("AzureCacheForRedis"),
+  "sourceResourceId": z.string().nullish(),
+  "switchDns": z.boolean().nullish(),
+  "skipDataMigration": z.boolean().nullish(),
+  "forceMigrate": z.boolean().nullish(),
+});
+
+const MigrationPropertiesCreate: z.ZodType = z.union([
+  AzureCacheForRedisMigrationPropertiesCreate,
+  z.object({
+    "sourceType": z.string().nullish(),
+  }),
+]);
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const MigrationProperties = z.looseObject({
+  "sourceType": z.string().describe(
+    "Describes the source of the migration operation.",
+  ).nullish(),
+  "targetResourceId": z.string().describe(
+    "The Azure resource ID of the Azure Managed Redis destination cache to migrate.",
+  ).nullish(),
+  "provisioningState": z.string().describe(
+    "Current provisioning status of the migration",
+  ).nullish(),
+  "statusDetails": z.string().nullable().describe(
+    "Additional details about the migration operation's status in free text format.",
+  ).nullish(),
+  "creationTime": z.string().describe(
+    "The timestamp when the migration operation was created.",
+  ).nullish(),
+  "lastModifiedTime": z.string().describe(
+    "The timestamp when the migration operation was last updated.",
+  ).nullish(),
+  "rollbackEligibleUntil": z.string().describe(
+    "The timestamp until which a successful migration remains eligible to be undone (rolled back) to the source cache. This property is only returned while the migration is in the Succeeded state, and is calculated from the time the migration succeeded plus the rollback window. After this time the source cache is released and the migration can no longer be undone.",
+  ).nullish(),
+});
+
+const Migration = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": MigrationProperties.describe(
+    "Properties of the migration operation.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": MigrationPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "clusterName": z.string().describe("Path parameter clusterName.").optional(),
+  "properties": MigrationPropertiesInput.describe(
+    "Properties of the migration operation.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.Cache/redisEnterprise/migrations. Registered at `@swamp/azure/cache/redis-enterprise-migration`. */
+export const model = {
+  type: "@swamp/azure/cache/redis-enterprise-migration",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Cache/redisEnterprise/migrations as last read from Azure",
+      schema: Migration,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A redis-enterprise-migration found by list, named from its ARM ID",
+      schema: Migration,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the redis-enterprise-migration, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "Gets information about a migration in a Redis Enterprise cluster.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the redis-enterprise-migration is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List redis-enterprise-migration resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+    "undo": {
+      description:
+        "Cancel or rollback the migration operation in a Redis Enterprise cluster.",
+      arguments: z.object({
+        "rollbackReason": z.enum([
+          "performance",
+          "compatibility",
+          "clientConnection",
+          "cost",
+          "testing",
+          "stability",
+          "dataLoss",
+          "other",
+        ]).describe(
+          "The reason for undoing (rolling back) the migration. Choose the value that best describes why the rollback is needed. This information helps us improve the migration experience and does not change how the rollback is performed.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["undo"], "undo", args, true),
+    },
+    "unlinkMigratedEndpoint": {
+      description:
+        "Unlinks the migrated endpoint from the Azure Managed Redis cluster that was migrated from Azure Cache for Redis, removing the source cache endpoint that was redirected to this cluster during migration.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["unlinkMigratedEndpoint"],
+          "unlinkMigratedEndpoint",
+          args,
+          true,
+        ),
+    },
+    "validate": {
+      description:
+        "Validates if a source Azure Cache for Redis resource can be migrated to a target Azure Managed Redis resource.",
+      arguments: z.object({
+        "sourceResourceId": z.string().describe(
+          "The source resource ID to validate migration from. This is the resource ID of the Azure Cache for Redis.",
+        ).nullish(),
+        "skipDataMigration": z.boolean().describe(
+          "Sets whether the data is migrated from source to target or not. The default value is true.",
+        ).nullish(),
+        "forceMigrate": z.boolean().describe(
+          "Sets whether to ignore warnings when validating if the source cache can be migrated to the target cache. If this property is true, the isValid property in the response will ignore warning-level disparities between the source and target resource. The default value is false.",
+        ).nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["validate"], "validate", args, true),
+    },
+  },
+};

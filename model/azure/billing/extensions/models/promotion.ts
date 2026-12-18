@@ -1,0 +1,252 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/billing/promotion
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Billing/promotions.
+ *
+ * Get the details of the `Promotion`.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path": "/providers/Microsoft.Billing/promotions/{promotionId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-11-01-preview",
+      "2020-09-01-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.Billing/promotions/{promotionId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-11-01-preview",
+      "2020-09-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.Billing/promotions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-11-01-preview",
+      "2020-09-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Billing",
+    "resourceType": "promotions",
+    "instancePath": "/providers/Microsoft.Billing/promotions/{promotionId}",
+    "pathParams": {
+      "promotionId": "name",
+    },
+    "knownApiVersions": [
+      "2020-11-01-preview",
+      "2020-09-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const PromotionCreateSkuNameRequestPropertiesInput = z.object({
+  "name": z.string().describe("SKU Name of the promotion to activate")
+    .nullish(),
+});
+
+const PromotionCreateRequestPropertiesInput = z.object({
+  "displayName": z.string().describe(
+    "Friendly name for user to easily identified the promotion.",
+  ).nullish(),
+  "appliedScopes": z.array(z.string()).describe(
+    "List of subscriptions getting the benefit of the promotion.",
+  ).nullish(),
+  "orderId": z.string().describe("Unique Id for the promotion order.")
+    .nullish(),
+});
+
+const PromotionCreateSkuNameRequestPropertiesCreate: z.ZodType = z.object({
+  "name": z.string().nullish(),
+});
+
+const PromotionCreateRequestPropertiesCreate: z.ZodType = z.object({
+  "displayName": z.string().nullish(),
+  "appliedScopes": z.array(z.string()).nullish(),
+  "orderId": z.string().nullish(),
+});
+
+const PromotionResponseProperties = z.looseObject({
+  "displayName": z.string().describe(
+    "Friendly name for user to easily identified the promotion.",
+  ).nullish(),
+  "effectiveDateTime": z.string().describe(
+    "This is the DateTime when the promotion would come in effect",
+  ).nullish(),
+  "lastUpdatedDateTime": z.string().describe(
+    "Last update time of the promotion resource.",
+  ).nullish(),
+  "expiryDate": z.string().describe(
+    "This is the date when the Reservation will expire.",
+  ).nullish(),
+  "provisioningState": z.string().describe("Current state of the promotion.")
+    .nullish(),
+  "appliedScopes": z.array(z.string()).describe(
+    "List of subscriptions getting the benefit of the promotion.",
+  ).nullish(),
+});
+
+const PromotionResponse = z.looseObject({
+  "etag": z.number().int().nullish(),
+  "id": z.string().describe("Identifier of the promotion").nullish(),
+  "name": z.string().describe("Name of the promotion").nullish(),
+  "properties": PromotionResponseProperties.nullish(),
+  "type": z.string().describe(
+    'Type of resource. "Microsoft.Billing/Promotions"',
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "sku": PromotionCreateSkuNameRequestPropertiesCreate.nullish(),
+  "properties": PromotionCreateRequestPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the promotion (path parameter promotionId).",
+  ).optional(),
+  "sku": PromotionCreateSkuNameRequestPropertiesInput.nullish(),
+  "properties": PromotionCreateRequestPropertiesInput.nullish(),
+});
+
+/** Swamp extension model for Microsoft.Billing/promotions. Registered at `@swamp/azure/billing/promotion`. */
+export const model = {
+  type: "@swamp/azure/billing/promotion",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description: "Microsoft.Billing/promotions as last read from Azure",
+      schema: PromotionResponse,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A promotion found by list, named from its ARM ID",
+      schema: PromotionResponse,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the promotion, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Get the details of the `Promotion`.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the promotion is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List promotion resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

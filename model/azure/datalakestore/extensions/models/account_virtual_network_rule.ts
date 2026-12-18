@@ -1,0 +1,284 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/datalakestore/account-virtual-network-rule
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.DataLakeStore/accounts/virtualNetworkRules.
+ *
+ * Gets the specified Data Lake Store virtual network rule.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataLakeStore/accounts/{accountName}/virtualNetworkRules/{virtualNetworkRuleName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-11-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataLakeStore/accounts/{accountName}/virtualNetworkRules/{virtualNetworkRuleName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-11-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataLakeStore/accounts/{accountName}/virtualNetworkRules/{virtualNetworkRuleName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-11-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataLakeStore/accounts/{accountName}/virtualNetworkRules/{virtualNetworkRuleName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-11-01",
+    ],
+  },
+  "list:listByAccount": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataLakeStore/accounts/{accountName}/virtualNetworkRules",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-11-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.DataLakeStore",
+    "resourceType": "accounts/virtualNetworkRules",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DataLakeStore/accounts/{accountName}/virtualNetworkRules/{virtualNetworkRuleName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "accountName": "accountName",
+      "virtualNetworkRuleName": "name",
+    },
+    "knownApiVersions": [
+      "2016-11-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const CreateOrUpdateVirtualNetworkRulePropertiesInput = z.object({
+  "subnetId": z.string().describe("The resource identifier for the subnet."),
+});
+
+const CreateOrUpdateVirtualNetworkRulePropertiesCreate: z.ZodType = z.object({
+  "subnetId": z.string().nullish(),
+});
+
+const UpdateVirtualNetworkRulePropertiesUpdate: z.ZodType = z.object({
+  "subnetId": z.string().nullish(),
+});
+
+const VirtualNetworkRuleProperties = z.looseObject({
+  "subnetId": z.string().describe("The resource identifier for the subnet.")
+    .nullish(),
+});
+
+const VirtualNetworkRule = z.looseObject({
+  "id": z.string().describe("The resource identifier.").nullish(),
+  "name": z.string().describe("The resource name.").nullish(),
+  "type": z.string().describe("The resource type.").nullish(),
+  "properties": VirtualNetworkRuleProperties.describe(
+    "The virtual network rule properties.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": CreateOrUpdateVirtualNetworkRulePropertiesCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": UpdateVirtualNetworkRulePropertiesUpdate.nullish(),
+});
+
+const REQUIRED: string[] = ["properties"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "accountName": z.string().describe("Path parameter accountName.").optional(),
+  "name": z.string().describe(
+    "Name of the account-virtual-network-rule (path parameter virtualNetworkRuleName).",
+  ).optional(),
+  "properties": z.object({
+    "subnetId": z.string().describe("The resource identifier for the subnet.")
+      .nullish(),
+  }).describe(
+    "The virtual network rule properties to use when creating a new virtual network rule.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.DataLakeStore/accounts/virtualNetworkRules. Registered at `@swamp/azure/datalakestore/account-virtual-network-rule`. */
+export const model = {
+  type: "@swamp/azure/datalakestore/account-virtual-network-rule",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.DataLakeStore/accounts/virtualNetworkRules as last read from Azure",
+      schema: VirtualNetworkRule,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A account-virtual-network-rule found by list, named from its ARM ID",
+      schema: VirtualNetworkRule,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the account-virtual-network-rule, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Gets the specified Data Lake Store virtual network rule.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the account-virtual-network-rule is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates the specified virtual network rule.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description:
+        "Deletes the specified virtual network rule from the specified Data Lake Store account.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List account-virtual-network-rule resources; each is stored as an item named from its ARM ID. Operations: listByAccount.",
+      arguments: z.object({
+        listOperation: z.enum(["listByAccount"]).default("listByAccount")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

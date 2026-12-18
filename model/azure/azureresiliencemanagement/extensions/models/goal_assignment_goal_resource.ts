@@ -1,0 +1,356 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/azureresiliencemanagement/goal-assignment-goal-resource
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.AzureResilienceManagement/goalAssignments/goalResources.
+ *
+ * A goal resource in the Azure Resilience Management provider.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/serviceGroups/{serviceGroupName}/providers/Microsoft.AzureResilienceManagement/goalAssignments/{goalAssignmentName}/goalResources/{goalResourceName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-12-31-preview",
+      "2026-12-30-preview",
+      "2026-11-30-preview",
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-09-30-preview",
+      "2026-08-31-preview",
+      "2026-06-01-preview",
+      "2026-04-01-preview",
+      "2026-03-01-preview",
+      "2025-02-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/serviceGroups/{serviceGroupName}/providers/Microsoft.AzureResilienceManagement/goalAssignments/{goalAssignmentName}/goalResources",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-12-31-preview",
+      "2026-12-30-preview",
+      "2026-11-30-preview",
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-09-30-preview",
+      "2026-08-31-preview",
+      "2026-06-01-preview",
+      "2026-04-01-preview",
+      "2026-03-01-preview",
+      "2025-02-01-preview",
+    ],
+  },
+  "list:goalResourcesList": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/serviceGroups/{serviceGroupName}/providers/Microsoft.AzureResilienceManagement/goalAssignments/{goalAssignmentName}/goalResources",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$skipToken",
+        "wire": "$skipToken",
+      },
+      {
+        "arg": "$top",
+        "wire": "$top",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-12-31-preview",
+      "2026-12-30-preview",
+      "2026-11-30-preview",
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-09-30-preview",
+      "2026-08-31-preview",
+      "2026-06-01-preview",
+      "2026-04-01-preview",
+      "2026-03-01-preview",
+      "2025-02-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.AzureResilienceManagement",
+    "resourceType": "goalAssignments/goalResources",
+    "instancePath":
+      "/providers/Microsoft.Management/serviceGroups/{serviceGroupName}/providers/Microsoft.AzureResilienceManagement/goalAssignments/{goalAssignmentName}/goalResources/{goalResourceName}",
+    "pathParams": {
+      "serviceGroupName": "serviceGroupName",
+      "goalAssignmentName": "goalAssignmentName",
+      "goalResourceName": "name",
+    },
+    "knownApiVersions": [
+      "2026-12-31-preview",
+      "2026-12-30-preview",
+      "2026-11-30-preview",
+      "2026-10-31-preview",
+      "2026-10-01",
+      "2026-09-30-preview",
+      "2026-08-31-preview",
+      "2026-06-01-preview",
+      "2026-04-01-preview",
+      "2026-03-01-preview",
+      "2025-02-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const UserConfirmationItem = z.looseObject({
+  "solutionDisplayName": z.string().describe(
+    "The solution display name of the high availability solution.",
+  ).nullish(),
+  "confirmationStatus": z.string().describe(
+    "The confirmation status of the high availability solution.",
+  ).nullish(),
+  "reasonForRequestingConfirmation": z.string().describe(
+    "The reason for requesting user confirmation for the high availability solution.",
+  ).nullish(),
+});
+
+const ResiliencyProperties = z.looseObject({
+  "goalParticipation": z.string().describe(
+    "Indicates whether the ARM resource is excluded from resiliency recommendations.",
+  ).nullish(),
+  "attestationStatus": z.string().describe(
+    "Indicates whether the ARM resource's resiliency posture is manually attested.",
+  ).nullish(),
+  "exclusionReason": z.string().describe(
+    "The reason the ARM resource is excluded from resiliency goals.",
+  ).nullish(),
+  "userConfirmation": z.array(UserConfirmationItem).describe(
+    "User confirmations for resiliency solutions recommended for the ARM resource.",
+  ).nullish(),
+});
+
+const ServiceGroupMembership = z.looseObject({
+  "serviceGroupId": z.string().describe("Arm Id of the service group.")
+    .nullish(),
+  "membershipType": z.string().describe(
+    "Membership type of the service group to resource.",
+  ).nullish(),
+});
+
+const GoalResourceProperties = z.looseObject({
+  "resourceArmId": z.string().describe(
+    "The fully qualified ARM resource ID represented by this goal resource.",
+  ).nullish(),
+  "highAvailabilityGoalParticipation": z.string().describe(
+    "Flag which depicts whether the Arm resource is excluded for high availability recommendation.",
+  ).nullish(),
+  "highAvailabilityAttestationStatus": z.string().describe(
+    "Flag which depicts whether the Arm resource is manually attested for high availability recommendation.",
+  ).nullish(),
+  "zonalResiliency": ResiliencyProperties.describe(
+    "The zonal resiliency posture for the ARM resource, including participation, attestation, exclusion reason, and user confirmations.",
+  ).nullish(),
+  "regionalResiliency": ResiliencyProperties.describe(
+    "The regional resiliency posture for the ARM resource, including participation, attestation, exclusion reason, and user confirmations.",
+  ).nullish(),
+  "disasterRecoveryGoalParticipation": z.string().describe(
+    "Flag which depicts whether the Arm resource is excluded for disaster recovery recommendation.",
+  ).nullish(),
+  "disasterRecoveryAttestationStatus": z.string().describe(
+    "Flag which depicts whether the Arm resource is manually attested for disaster recovery recommendation.",
+  ).nullish(),
+  "exclusionReasonForHighAvailabilityGoals": z.string().describe(
+    "Reason for exclusion from high availability goals.",
+  ).nullish(),
+  "exclusionReasonForDisasterRecoveryGoals": z.string().describe(
+    "Reason for exclusion from disaster recovery goals.",
+  ).nullish(),
+  "userConfirmationForHighAvailability": z.array(UserConfirmationItem).describe(
+    "List of user confirmations for high availability solutions.",
+  ).nullish(),
+  "serviceGroupMemberships": z.array(ServiceGroupMembership).describe(
+    "List of service groups of which this resource is memberof.",
+  ).nullish(),
+  "provisioningState": z.union([
+    z.string(),
+    z.literal("Provisioning"),
+    z.literal("Updating"),
+    z.literal("Deleting"),
+    z.literal("Accepted"),
+    z.literal("NeedsAttention"),
+  ]).describe("The provisioning state of the goal resource.").nullish(),
+});
+
+const GoalResource = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the goal resource.").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": GoalResourceProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "serviceGroupName": z.string().describe("Path parameter serviceGroupName.")
+    .optional(),
+  "goalAssignmentName": z.string().describe(
+    "Path parameter goalAssignmentName.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the goal-assignment-goal-resource (path parameter goalResourceName).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.AzureResilienceManagement/goalAssignments/goalResources. Registered at `@swamp/azure/azureresiliencemanagement/goal-assignment-goal-resource`. */
+export const model = {
+  type: "@swamp/azure/azureresiliencemanagement/goal-assignment-goal-resource",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.AzureResilienceManagement/goalAssignments/goalResources as last read from Azure",
+      schema: GoalResource,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A goal-assignment-goal-resource found by list, named from its ARM ID",
+      schema: GoalResource,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Get a GoalResource Deprecated: API versions 2025-02-01-preview through 2026-08-31-preview are deprecated. Use 2026-09-30-preview or a later supported API version.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the goal-assignment-goal-resource is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List goal-assignment-goal-resource resources; each is stored as an item named from its ARM ID. Operations: list, goalResourcesList.",
+      arguments: z.object({
+        listOperation: z.enum(["list", "goalResourcesList"]).default("list")
+          .describe("Which list operation to call"),
+        "$skipToken": z.string().describe("Skip over when retrieving results.")
+          .optional(),
+        "$top": z.number().int().describe(
+          "Number of elements to return when retrieving results.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

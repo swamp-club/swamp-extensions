@@ -1,0 +1,65 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/insights"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Insights infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - insights
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: action_group_network_security_perimeter_configuration, action_group_notification_status, action_group, activity_log_alert, alertrule_incident, autoscalesetting, component_annotation, component_api_key, component_exportconfiguration, component_favorite, component_linked_storage_account, component_operation, component_pricing_plan, component_proactive_detection_config, component_work_item_config, component, data_collection_endpoint_network_security_perimeter_configuration, data_collection_endpoint, data_collection_rule_association, data_collection_rule, diagnostic_setting_service, diagnostic_setting, diagnostic_settings_category, guest_diagnostic_setting, guest_diagnostic_settings_association, logprofile, metric_alert_status, metric_alert, my_workbook, notification_status_at_subscription, notification_status, private_link_scope_operation_status, private_link_scope_private_endpoint_connection, private_link_scope_resource, private_link_scope_scoped_resource, private_link_scope, scheduled_query_rule_network_security_perimeter_configuration, scheduled_query_rule, tenant_action_group_notification_status, tenant_action_group, vm_insights_onboarding_status, webtest, workbook_revision, workbook, workbooktemplate
+models:
+  - action_group.ts
+  - action_group_network_security_perimeter_configuration.ts
+  - action_group_notification_status.ts
+  - activity_log_alert.ts
+  - alertrule_incident.ts
+  - autoscalesetting.ts
+  - component.ts
+  - component_annotation.ts
+  - component_api_key.ts
+  - component_exportconfiguration.ts
+  - component_favorite.ts
+  - component_linked_storage_account.ts
+  - component_operation.ts
+  - component_pricing_plan.ts
+  - component_proactive_detection_config.ts
+  - component_work_item_config.ts
+  - data_collection_endpoint.ts
+  - data_collection_endpoint_network_security_perimeter_configuration.ts
+  - data_collection_rule.ts
+  - data_collection_rule_association.ts
+  - diagnostic_setting.ts
+  - diagnostic_setting_service.ts
+  - diagnostic_settings_category.ts
+  - guest_diagnostic_setting.ts
+  - guest_diagnostic_settings_association.ts
+  - logprofile.ts
+  - metric_alert.ts
+  - metric_alert_status.ts
+  - my_workbook.ts
+  - notification_status.ts
+  - notification_status_at_subscription.ts
+  - private_link_scope.ts
+  - private_link_scope_operation_status.ts
+  - private_link_scope_private_endpoint_connection.ts
+  - private_link_scope_resource.ts
+  - private_link_scope_scoped_resource.ts
+  - scheduled_query_rule.ts
+  - scheduled_query_rule_network_security_perimeter_configuration.ts
+  - tenant_action_group.ts
+  - tenant_action_group_notification_status.ts
+  - vm_insights_onboarding_status.ts
+  - webtest.ts
+  - workbook.ts
+  - workbook_revision.ts
+  - workbooktemplate.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

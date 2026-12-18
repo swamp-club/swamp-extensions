@@ -1,0 +1,83 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/azurestackhci"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AzureStackHCI infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - azurestackhci
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cluster_arc_setting_extension, cluster_arc_setting, cluster_capacity_setting, cluster_deployment_setting, cluster_job, cluster_network_profile, cluster_publisher_offer_sku, cluster_publisher_offer, cluster_publisher, cluster_security_setting, cluster_update_summary, cluster_update_update_run, cluster_update, cluster_volume_job, cluster_volume, cluster, device_pool, edge_device_job, edge_device, edge_machine_deployment_setting, edge_machine_disk_job, edge_machine_disk_privileged_job, edge_machine_disk, edge_machine_gpu_job, edge_machine_gpu, edge_machine_job, edge_machine_network_adapter_job, edge_machine_network_adapter, edge_machine_provision_os_job, edge_machine_proxy_configuration_job, edge_machine_proxy_configuration, edge_machine_security_setting, edge_machine_storage_pool, edge_machine_update, edge_machine_volume, edge_machine, gallery_image, load_balancer, location_os_image, location_platform_update, location_update_content, location_validated_solution_recipe, logical_network, marketplace_gallery_image, nat_gateway_inbound_rule, nat_gateway, network_interface, network_security_group_security_rule, network_security_group, public_ip_address, snapshot, storage_container, virtual_hard_disk, virtual_machine_extension, virtual_machine_guest_agent, virtual_machine_hybrid_identity_metadata, virtual_machine_instance_attestation_status, virtual_machine_instance_guest_agent, virtual_machine_instance_hybrid_identity_metadata, virtual_machine_instance, virtual_machine, virtual_network_subnet, virtual_network
+models:
+  - cluster.ts
+  - cluster_arc_setting.ts
+  - cluster_arc_setting_extension.ts
+  - cluster_capacity_setting.ts
+  - cluster_deployment_setting.ts
+  - cluster_job.ts
+  - cluster_network_profile.ts
+  - cluster_publisher.ts
+  - cluster_publisher_offer.ts
+  - cluster_publisher_offer_sku.ts
+  - cluster_security_setting.ts
+  - cluster_update.ts
+  - cluster_update_summary.ts
+  - cluster_update_update_run.ts
+  - cluster_volume.ts
+  - cluster_volume_job.ts
+  - device_pool.ts
+  - edge_device.ts
+  - edge_device_job.ts
+  - edge_machine.ts
+  - edge_machine_deployment_setting.ts
+  - edge_machine_disk.ts
+  - edge_machine_disk_job.ts
+  - edge_machine_disk_privileged_job.ts
+  - edge_machine_gpu.ts
+  - edge_machine_gpu_job.ts
+  - edge_machine_job.ts
+  - edge_machine_network_adapter.ts
+  - edge_machine_network_adapter_job.ts
+  - edge_machine_provision_os_job.ts
+  - edge_machine_proxy_configuration.ts
+  - edge_machine_proxy_configuration_job.ts
+  - edge_machine_security_setting.ts
+  - edge_machine_storage_pool.ts
+  - edge_machine_update.ts
+  - edge_machine_volume.ts
+  - gallery_image.ts
+  - load_balancer.ts
+  - location_os_image.ts
+  - location_platform_update.ts
+  - location_update_content.ts
+  - location_validated_solution_recipe.ts
+  - logical_network.ts
+  - marketplace_gallery_image.ts
+  - nat_gateway.ts
+  - nat_gateway_inbound_rule.ts
+  - network_interface.ts
+  - network_security_group.ts
+  - network_security_group_security_rule.ts
+  - public_ip_address.ts
+  - snapshot.ts
+  - storage_container.ts
+  - virtual_hard_disk.ts
+  - virtual_machine.ts
+  - virtual_machine_extension.ts
+  - virtual_machine_guest_agent.ts
+  - virtual_machine_hybrid_identity_metadata.ts
+  - virtual_machine_instance.ts
+  - virtual_machine_instance_attestation_status.ts
+  - virtual_machine_instance_guest_agent.ts
+  - virtual_machine_instance_hybrid_identity_metadata.ts
+  - virtual_network.ts
+  - virtual_network_subnet.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

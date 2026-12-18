@@ -1,0 +1,207 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/quota/group-quota-request
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Quota/groupQuotas/groupQuotaRequests.
+ *
+ * Status of a single GroupQuota request.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/groupQuotaRequests/{requestId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2025-09-01",
+      "2025-07-15",
+      "2025-03-15-preview",
+      "2025-03-01",
+      "2024-12-18-preview",
+      "2024-10-15-preview",
+      "2023-06-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Quota",
+    "resourceType": "groupQuotas/groupQuotaRequests",
+    "instancePath":
+      "/providers/Microsoft.Management/managementGroups/{managementGroupId}/providers/Microsoft.Quota/groupQuotas/{groupQuotaName}/groupQuotaRequests/{requestId}",
+    "pathParams": {
+      "managementGroupId": "managementGroupId",
+      "groupQuotaName": "groupQuotaName",
+      "requestId": "name",
+    },
+    "knownApiVersions": [
+      "2026-09-01-preview",
+      "2025-09-01",
+      "2025-07-15",
+      "2025-03-15-preview",
+      "2025-03-01",
+      "2024-12-18-preview",
+      "2024-10-15-preview",
+      "2023-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const GroupQuotaRequestBasePropertiesName = z.looseObject({
+  "value": z.string().describe("Resource name.").nullish(),
+  "localizedValue": z.string().describe("Resource display name.").nullish(),
+});
+
+const GroupQuotaRequestBaseProperties = z.looseObject({
+  "limit": z.number().int().describe(
+    "The new quota limit for the subscription. The incremental quota will be allocated from pre-approved group quota.",
+  ).nullish(),
+  "name": GroupQuotaRequestBasePropertiesName.describe(
+    "Name of the resource provided by the resource provider. This property is already included in the request URI, so it is a readonly property returned in the response.",
+  ).nullish(),
+  "region": z.string().describe(
+    "Location/Azure region for the quota requested for resource.",
+  ).nullish(),
+  "comments": z.string().describe(
+    "GroupQuota Request comments and details for request. This is optional paramter to provide more details related to the requested resource.",
+  ).nullish(),
+});
+
+const GroupQuotaRequestBase = z.looseObject({
+  "properties": GroupQuotaRequestBaseProperties.nullish(),
+});
+
+const SubmittedResourceRequestStatusProperties = z.looseObject({
+  "requestedResource": GroupQuotaRequestBase.describe("Requested Resource.")
+    .nullish(),
+  "requestSubmitTime": z.string().describe(
+    "The request submission time. The date conforms to the following format specified by the ISO 8601 standard: yyyy-MM-ddTHH:mm:ssZ",
+  ).nullish(),
+  "provisioningState": z.string().describe("Request status.").nullish(),
+  "faultCode": z.string().describe("Details of the failure.").nullish(),
+});
+
+const SubmittedResourceRequestStatus = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("Request Id.").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": SubmittedResourceRequestStatusProperties.nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "managementGroupId": z.string().describe("Path parameter managementGroupId.")
+    .optional(),
+  "groupQuotaName": z.string().describe("Path parameter groupQuotaName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the group-quota-request (path parameter requestId).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Quota/groupQuotas/groupQuotaRequests. Registered at `@swamp/azure/quota/group-quota-request`. */
+export const model = {
+  type: "@swamp/azure/quota/group-quota-request",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Quota/groupQuotas/groupQuotaRequests as last read from Azure",
+      schema: SubmittedResourceRequestStatus,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Get API to check the status of a GroupQuota request by requestId.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the group-quota-request is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+  },
+};

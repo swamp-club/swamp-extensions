@@ -1,0 +1,339 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/network/firewall-policy-kube-selector-group
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Network/firewallPolicies/kubeSelectorGroups.
+ *
+ * Firewall Policy Kubernetes Selector Group resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/firewallPolicies/{firewallPolicyName}/kubeSelectorGroups/{kubeSelectorGroupName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/firewallPolicies/{firewallPolicyName}/kubeSelectorGroups/{kubeSelectorGroupName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/firewallPolicies/{firewallPolicyName}/kubeSelectorGroups/{kubeSelectorGroupName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/firewallPolicies/{firewallPolicyName}/kubeSelectorGroups",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Network",
+    "resourceType": "firewallPolicies/kubeSelectorGroups",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/firewallPolicies/{firewallPolicyName}/kubeSelectorGroups/{kubeSelectorGroupName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "firewallPolicyName": "firewallPolicyName",
+      "kubeSelectorGroupName": "name",
+    },
+    "knownApiVersions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const LabelSelectorExpressionInput = z.object({
+  "key": z.string().describe(
+    "key is a string of 63 characters or less, and must consist of alphanumeric characters,\n'-', '_' or '.'.",
+  ).nullish(),
+  "operator": z.string().describe(
+    "operator represents a key's relationship to a set of values.\nValid operators are In, NotIn, Exists and DoesNotExist. Known values: In, NotIn, Exists, DoesNotExist.",
+  ).nullish(),
+  "values": z.array(z.string()).describe(
+    "values is an array of string values. If the operator is In or NotIn,\nthe values array must be non-empty. If the operator is Exists or DoesNotExist,\nthe values array must be empty.",
+  ).nullish(),
+});
+
+const KubeLabelSelectorInput = z.object({
+  "matchLabels": z.record(z.string(), z.string().nullable()).describe(
+    'matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels\nmap is equivalent to an element of matchExpressions, whose key field is "key", the\noperator is "In", and the values array contains only "value". The requirements are ANDed.',
+  ).nullish(),
+  "matchExpressions": z.array(LabelSelectorExpressionInput).describe(
+    "matchExpressions is a list of label selector requirements. The requirements are ANDed.",
+  ).nullish(),
+});
+
+const FirewallPolicyKubeSelectorGroupPropertiesInput = z.object({
+  "podSelector": KubeLabelSelectorInput.describe(
+    "Kubernetes Pod selector for matching pods in the Kubernetes cluster.",
+  ).nullish(),
+  "namespaceSelector": KubeLabelSelectorInput.describe(
+    "Kubernetes Namespace selector for matching namespaces in the Kubernetes cluster.",
+  ).nullish(),
+});
+
+const LabelSelectorExpressionCreate: z.ZodType = z.object({
+  "key": z.string().nullish(),
+  "operator": z.string().nullish(),
+  "values": z.array(z.string()).nullish(),
+});
+
+const KubeLabelSelectorCreate: z.ZodType = z.object({
+  "matchLabels": z.record(z.string(), z.string().nullable()).nullish(),
+  "matchExpressions": z.array(LabelSelectorExpressionCreate).nullish(),
+});
+
+const FirewallPolicyKubeSelectorGroupPropertiesCreate: z.ZodType = z.object({
+  "podSelector": KubeLabelSelectorCreate.nullish(),
+  "namespaceSelector": KubeLabelSelectorCreate.nullish(),
+});
+
+const LabelSelectorExpression = z.looseObject({
+  "key": z.string().describe(
+    "key is a string of 63 characters or less, and must consist of alphanumeric characters,\n'-', '_' or '.'.",
+  ).nullish(),
+  "operator": z.string().describe(
+    "operator represents a key's relationship to a set of values.\nValid operators are In, NotIn, Exists and DoesNotExist.",
+  ).nullish(),
+  "values": z.array(z.string()).describe(
+    "values is an array of string values. If the operator is In or NotIn,\nthe values array must be non-empty. If the operator is Exists or DoesNotExist,\nthe values array must be empty.",
+  ).nullish(),
+});
+
+const KubeLabelSelector = z.looseObject({
+  "matchLabels": z.record(z.string(), z.string().nullable()).describe(
+    'matchLabels is a map of {key,value} pairs. A single {key,value} in the matchLabels\nmap is equivalent to an element of matchExpressions, whose key field is "key", the\noperator is "In", and the values array contains only "value". The requirements are ANDed.',
+  ).nullish(),
+  "matchExpressions": z.array(LabelSelectorExpression).describe(
+    "matchExpressions is a list of label selector requirements. The requirements are ANDed.",
+  ).nullish(),
+});
+
+const FirewallPolicyKubeSelectorGroupProperties = z.looseObject({
+  "podSelector": KubeLabelSelector.describe(
+    "Kubernetes Pod selector for matching pods in the Kubernetes cluster.",
+  ).nullish(),
+  "namespaceSelector": KubeLabelSelector.describe(
+    "Kubernetes Namespace selector for matching namespaces in the Kubernetes cluster.",
+  ).nullish(),
+  "provisioningState": z.string().describe(
+    "The provisioning state of the firewall policy Kubernetes selector group resource.",
+  ).nullish(),
+});
+
+const FirewallPolicyKubeSelectorGroup = z.looseObject({
+  "id": z.string().describe("Resource ID.").nullish(),
+  "name": z.string().describe(
+    "The name of the resource that is unique within a resource group. This name can be used to access the resource.",
+  ).nullish(),
+  "type": z.string().describe("Resource type.").nullish(),
+  "properties": FirewallPolicyKubeSelectorGroupProperties.describe(
+    "The properties of the firewall policy Kubernetes selector group.",
+  ).nullish(),
+  "etag": z.string().describe(
+    "A unique read-only string that changes whenever the resource is updated.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "id": z.string().nullish(),
+  "properties": FirewallPolicyKubeSelectorGroupPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "firewallPolicyName": z.string().describe(
+    "Path parameter firewallPolicyName.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the firewall-policy-kube-selector-group (path parameter kubeSelectorGroupName).",
+  ).optional(),
+  "id": z.string().describe("Resource ID.").nullish(),
+  "properties": FirewallPolicyKubeSelectorGroupPropertiesInput.describe(
+    "The properties of the firewall policy Kubernetes selector group.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.Network/firewallPolicies/kubeSelectorGroups. Registered at `@swamp/azure/network/firewall-policy-kube-selector-group`. */
+export const model = {
+  type: "@swamp/azure/network/firewall-policy-kube-selector-group",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Network/firewallPolicies/kubeSelectorGroups as last read from Azure",
+      schema: FirewallPolicyKubeSelectorGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A firewall-policy-kube-selector-group found by list, named from its ARM ID",
+      schema: FirewallPolicyKubeSelectorGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the firewall-policy-kube-selector-group, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Gets the specified FirewallPolicyKubeSelectorGroup.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the firewall-policy-kube-selector-group is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description: "Deletes the specified FirewallPolicyKubeSelectorGroup.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List firewall-policy-kube-selector-group resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

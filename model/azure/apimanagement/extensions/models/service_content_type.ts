@@ -1,0 +1,433 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/apimanagement/service-content-type
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.ApiManagement/service/contentTypes.
+ *
+ * Content type contract details.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/contentTypes/{contentTypeId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/contentTypes/{contentTypeId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/contentTypes/{contentTypeId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "list:listByService": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/contentTypes",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.ApiManagement",
+    "resourceType": "service/contentTypes",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.ApiManagement/service/{serviceName}/contentTypes/{contentTypeId}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "serviceName": "serviceName",
+      "contentTypeId": "name",
+    },
+    "knownApiVersions": [
+      "2025-09-01-preview",
+      "2025-03-01-preview",
+      "2024-10-01-preview",
+      "2024-06-01-preview",
+      "2024-05-01",
+      "2023-09-01-preview",
+      "2023-05-01-preview",
+      "2023-03-01-preview",
+      "2022-09-01-preview",
+      "2022-08-01",
+      "2022-04-01-preview",
+      "2021-12-01-preview",
+      "2021-08-01",
+      "2021-04-01-preview",
+      "2021-01-01-preview",
+      "2020-12-01",
+      "2020-06-01-preview",
+      "2019-12-01",
+    ],
+    "fieldVersions": [
+      [
+        "name",
+        "2025-09-01-preview",
+        null,
+      ],
+      [
+        "properties",
+        "2021-08-01",
+        null,
+      ],
+      [
+        "properties.id",
+        "2021-08-01",
+        null,
+      ],
+      [
+        "properties.name",
+        "2021-08-01",
+        null,
+      ],
+      [
+        "properties.description",
+        "2021-08-01",
+        null,
+      ],
+      [
+        "properties.schema",
+        "2021-08-01",
+        null,
+      ],
+      [
+        "properties.version",
+        "2021-08-01",
+        null,
+      ],
+    ],
+  },
+  read: OPS.get,
+};
+
+const ContentTypeContractPropertiesInput = z.object({
+  "id": z.string().describe("Content type identifier").nullish(),
+  "name": z.string().describe(
+    "Content type name. Must be 1 to 250 characters long.",
+  ).nullish(),
+  "description": z.string().describe("Content type description.").nullish(),
+  "schema": z.unknown().describe("Content type schema.").nullish(),
+  "version": z.string().describe("Content type version.").nullish(),
+});
+
+const ContentTypeContractPropertiesCreate: z.ZodType = z.object({
+  "id": z.string().nullish(),
+  "name": z.string().nullish(),
+  "description": z.string().nullish(),
+  "schema": z.unknown().nullish(),
+  "version": z.string().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const ContentTypeContractProperties = z.looseObject({
+  "id": z.string().describe("Content type identifier").nullish(),
+  "name": z.string().describe(
+    "Content type name. Must be 1 to 250 characters long.",
+  ).nullish(),
+  "description": z.string().describe("Content type description.").nullish(),
+  "schema": z.unknown().describe("Content type schema.").nullish(),
+  "version": z.string().describe("Content type version.").nullish(),
+});
+
+const ContentTypeContract = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("Content type identifier.").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": ContentTypeContractProperties.describe(
+    "Properties of the content type.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": ContentTypeContractPropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = [];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "serviceName": z.string().describe("Path parameter serviceName.").optional(),
+  "name": z.string().describe(
+    "Name of the service-content-type (path parameter contentTypeId).",
+  ).optional(),
+  "properties": ContentTypeContractPropertiesInput.describe(
+    "Properties of the content type.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.ApiManagement/service/contentTypes. Registered at `@swamp/azure/apimanagement/service-content-type`. */
+export const model = {
+  type: "@swamp/azure/apimanagement/service-content-type",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.ApiManagement/service/contentTypes as last read from Azure",
+      schema: ContentTypeContract,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A service-content-type found by list, named from its ARM ID",
+      schema: ContentTypeContract,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the service-content-type, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          "ETag of the Entity. Not required when creating an entity, but required when updating an entity.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "Gets the details of the developer portal's content type. Content types describe content items' properties, validation rules, and constraints.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the service-content-type is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description:
+        "Removes the specified developer portal's content type. Content types describe content items' properties, validation rules, and constraints. Built-in content types (with identifiers starting with the `c-` prefix) can't be removed.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          "ETag of the Entity. ETag should match the current entity state from the header response of the GET request or it should be * for unconditional update.",
+        ),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List service-content-type resources; each is stored as an item named from its ARM ID. Operations: listByService.",
+      arguments: z.object({
+        listOperation: z.enum(["listByService"]).default("listByService")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

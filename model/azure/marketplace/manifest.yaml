@@ -1,0 +1,34 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/marketplace"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Marketplace infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - marketplace
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: mysolution, private_store_admin_request_approval, private_store_collection_offer, private_store_collection, private_store_offer_at_tenant, private_store_offer, private_store_request_approval, private_store, product_at_tenant_by_billing_account_marketplace, product_at_tenant_by_billing_account, product_at_tenant, product, sku_by_billing_profile, sku
+models:
+  - mysolution.ts
+  - private_store.ts
+  - private_store_admin_request_approval.ts
+  - private_store_collection.ts
+  - private_store_collection_offer.ts
+  - private_store_offer.ts
+  - private_store_offer_at_tenant.ts
+  - private_store_request_approval.ts
+  - product.ts
+  - product_at_tenant.ts
+  - product_at_tenant_by_billing_account.ts
+  - product_at_tenant_by_billing_account_marketplace.ts
+  - sku.ts
+  - sku_by_billing_profile.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

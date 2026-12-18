@@ -1,0 +1,48 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/eventgrid"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.EventGrid infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - eventgrid
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: domain_event_subscription, domain_topic_event_subscription, domain_topic, domain, event_subscription, extension_topic, namespace_ca_certificate, namespace_client_group, namespace_client, namespace_permission_binding, namespace_topic_event_subscription, namespace_topic_space, namespace_topic, namespace, partner_configuration, partner_destination, partner_namespace_channel, partner_namespace_event_channel, partner_namespace, partner_registration, partner_topic_event_subscription, partner_topic, system_topic_event_subscription, system_topic, topic_event_subscription, topic_type, topic, verified_partner
+models:
+  - domain.ts
+  - domain_event_subscription.ts
+  - domain_topic.ts
+  - domain_topic_event_subscription.ts
+  - event_subscription.ts
+  - extension_topic.ts
+  - namespace.ts
+  - namespace_ca_certificate.ts
+  - namespace_client.ts
+  - namespace_client_group.ts
+  - namespace_permission_binding.ts
+  - namespace_topic.ts
+  - namespace_topic_event_subscription.ts
+  - namespace_topic_space.ts
+  - partner_configuration.ts
+  - partner_destination.ts
+  - partner_namespace.ts
+  - partner_namespace_channel.ts
+  - partner_namespace_event_channel.ts
+  - partner_registration.ts
+  - partner_topic.ts
+  - partner_topic_event_subscription.ts
+  - system_topic.ts
+  - system_topic_event_subscription.ts
+  - topic.ts
+  - topic_event_subscription.ts
+  - topic_type.ts
+  - verified_partner.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

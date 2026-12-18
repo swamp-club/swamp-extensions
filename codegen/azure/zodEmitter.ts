@@ -257,10 +257,14 @@ export class ZodEmitter {
     ];
     const models = unique.map((id) => this.model(id));
     const key = unique.join("|");
-    if (
-      unique.length === 1 || models.some((m) => !m) || seen.has(key)
-    ) {
+    if (unique.length === 1 || seen.has(key)) {
       return this.type(unique[0], "in");
+    }
+    if (models.some((m) => !m)) {
+      // Not all models: a discriminator that is a string on the base and a
+      // literal on each subtype ("GitHub", "AzureDevOps") accepts any of them.
+      const alts = [...new Set(unique.map((id) => this.type(id, "in")))];
+      return alts.length === 1 ? alts[0] : `z.union([${alts.join(", ")}])`;
     }
     const next = new Set(seen).add(key);
     const byName = new Map<string, IrProp[]>();

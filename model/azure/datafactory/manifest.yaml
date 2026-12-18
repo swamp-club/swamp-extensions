@@ -1,0 +1,35 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/datafactory"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.DataFactory infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - datafactory
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: factory_adfcdc, factory_credential, factory_dataflow, factory_dataset, factory_global_parameter, factory_integration_runtime_node, factory_integration_runtime, factory_linkedservice, factory_managed_virtual_network_managed_private_endpoint, factory_managed_virtual_network, factory_pipeline, factory_pipelinerun, factory_private_endpoint_connection, factory_trigger, factory
+models:
+  - factory.ts
+  - factory_adfcdc.ts
+  - factory_credential.ts
+  - factory_dataflow.ts
+  - factory_dataset.ts
+  - factory_global_parameter.ts
+  - factory_integration_runtime.ts
+  - factory_integration_runtime_node.ts
+  - factory_linkedservice.ts
+  - factory_managed_virtual_network.ts
+  - factory_managed_virtual_network_managed_private_endpoint.ts
+  - factory_pipeline.ts
+  - factory_pipelinerun.ts
+  - factory_private_endpoint_connection.ts
+  - factory_trigger.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

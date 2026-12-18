@@ -1,0 +1,30 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/anyscale-platform"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Anyscale.Platform infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - anyscale-platform
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: agreement, cloud_cloud_resource, cloud_compute_config, cloud_container_image, cloud_project_job, cloud_project_service, cloud_project_workspace, cloud_project, cloud, location_operation_status
+models:
+  - agreement.ts
+  - cloud.ts
+  - cloud_cloud_resource.ts
+  - cloud_compute_config.ts
+  - cloud_container_image.ts
+  - cloud_project.ts
+  - cloud_project_job.ts
+  - cloud_project_service.ts
+  - cloud_project_workspace.ts
+  - location_operation_status.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

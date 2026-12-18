@@ -1,0 +1,43 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/costmanagement"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.CostManagement infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - costmanagement
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: alert, budget, cloud_connector, connector, cost_allocation_rule, cost_details_operation_result, estimate_prices_operation_result, export, external_billing_account, external_subscription, markup_rule, operation_result, operation_status, report_at_subscription, report_at_tenant_by_department, report_at_tenant, report, reportconfig_at_subscription, reportconfig, scheduled_action, setting, showback_rule, view
+models:
+  - alert.ts
+  - budget.ts
+  - cloud_connector.ts
+  - connector.ts
+  - cost_allocation_rule.ts
+  - cost_details_operation_result.ts
+  - estimate_prices_operation_result.ts
+  - export.ts
+  - external_billing_account.ts
+  - external_subscription.ts
+  - markup_rule.ts
+  - operation_result.ts
+  - operation_status.ts
+  - report.ts
+  - report_at_subscription.ts
+  - report_at_tenant.ts
+  - report_at_tenant_by_department.ts
+  - reportconfig.ts
+  - reportconfig_at_subscription.ts
+  - scheduled_action.ts
+  - setting.ts
+  - showback_rule.ts
+  - view.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

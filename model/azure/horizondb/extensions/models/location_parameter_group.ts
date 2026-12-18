@@ -1,0 +1,248 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/horizondb/location-parameter-group
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.HorizonDb/locations/parameterGroups.
+ *
+ * A default parameter group available in a specific region. It contains engine-defined parameters and excludes service and other non-engine entries. For each PostgreSQL version, the DefaultParameterGroups APIs return at most one default parameter group in a location.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HorizonDb/locations/{location}/parameterGroups/{name}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+    ],
+  },
+  "list:listBySubscriptionAndRegion": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HorizonDb/locations/{location}/parameterGroups",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.HorizonDb",
+    "resourceType": "locations/parameterGroups",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HorizonDb/locations/{location}/parameterGroups/{name}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "location": "location",
+      "name": "name",
+    },
+    "knownApiVersions": [
+      "2026-10-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const ParameterProperties = z.looseObject({
+  "name": z.string().describe("The name of the parameter.").nullish(),
+  "description": z.string().describe("The description of the parameter.")
+    .nullish(),
+  "value": z.string().describe("The value of the configuration.").nullish(),
+  "defaultValue": z.string().describe(
+    "The system-defined default value of the parameter, independent of the effective value.",
+  ).nullish(),
+  "valueSource": z.string().describe(
+    "The source of the effective parameter value. UserOverride means that the value was explicitly supplied by the user, even when it equals defaultValue.",
+  ).nullish(),
+  "dataType": z.string().describe("The data type of the parameter.").nullish(),
+  "allowedValues": z.string().describe("The allowed values for the parameter.")
+    .nullish(),
+  "isDynamic": z.boolean().describe(
+    "Whether the parameter can be changed dynamically.",
+  ).nullish(),
+  "isReadOnly": z.boolean().describe(
+    "Whether the parameter is read-only. Read-only parameters cannot be overridden.",
+  ).nullish(),
+  "documentationLink": z.string().describe("Link to parameter documentation.")
+    .nullish(),
+  "unit": z.string().describe("The unit of measurement for the parameter.")
+    .nullish(),
+});
+
+const DefaultParameterGroupProperties = z.looseObject({
+  "provisioningState": z.union([
+    z.string(),
+    z.literal("InProgress"),
+    z.literal("Provisioning"),
+    z.literal("Updating"),
+  ]).describe("The provisioning state of the default parameter group.")
+    .nullish(),
+  "parameters": z.array(ParameterProperties).describe(
+    "Engine-defined parameters in the default parameter group. Service and other non-engine entries are excluded.",
+  ).nullish(),
+  "description": z.string().describe(
+    "Description of the default parameter group.",
+  ).nullish(),
+  "postgreSqlVersion": z.string().describe(
+    "PostgreSQL version for which this default parameter group is valid.",
+  ).nullish(),
+});
+
+const DefaultParameterGroup = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the DefaultParameterGroup")
+    .nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": DefaultParameterGroupProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "location": z.string().describe("Path parameter location.").optional(),
+  "name": z.string().describe(
+    "Name of the location-parameter-group (path parameter name).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.HorizonDb/locations/parameterGroups. Registered at `@swamp/azure/horizondb/location-parameter-group`. */
+export const model = {
+  type: "@swamp/azure/horizondb/location-parameter-group",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.HorizonDb/locations/parameterGroups as last read from Azure",
+      schema: DefaultParameterGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A location-parameter-group found by list, named from its ARM ID",
+      schema: DefaultParameterGroup,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Gets a default parameter group available for a subscription in a specific region. Each PostgreSQL version has at most one default parameter group in a location.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the location-parameter-group is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List location-parameter-group resources; each is stored as an item named from its ARM ID. Operations: listBySubscriptionAndRegion.",
+      arguments: z.object({
+        listOperation: z.enum(["listBySubscriptionAndRegion"]).default(
+          "listBySubscriptionAndRegion",
+        )
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

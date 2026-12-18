@@ -1,0 +1,462 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/azurearcdata/sql-server-esu-license
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.AzureArcData/sqlServerEsuLicenses.
+ *
+ * Describe SQL Server ESU license resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses/{sqlServerEsuLicenseName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses/{sqlServerEsuLicenseName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses/{sqlServerEsuLicenseName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses/{sqlServerEsuLicenseName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+  },
+  "list:listByResourceGroup": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.AzureArcData",
+    "resourceType": "sqlServerEsuLicenses",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.AzureArcData/sqlServerEsuLicenses/{sqlServerEsuLicenseName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "sqlServerEsuLicenseName": "name",
+    },
+    "knownApiVersions": [
+      "2026-03-01-preview",
+      "2026-01-01",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-05-01-preview",
+    ],
+    "fieldVersions": [
+      [
+        "name",
+        "2026-03-01-preview",
+        null,
+      ],
+      [
+        "tags",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "location",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "properties",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "properties.billingPlan",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "properties.version",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "properties.physicalCores",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "properties.activationState",
+        "2026-01-01",
+        null,
+      ],
+      [
+        "properties.scopeType",
+        "2026-01-01",
+        null,
+      ],
+    ],
+  },
+  read: OPS.get,
+};
+
+const SqlServerEsuLicensePropertiesInput = z.object({
+  "billingPlan": z.string().describe(
+    "SQL Server ESU license type. Known values: PAYG, Paid.",
+  ),
+  "version": z.string().describe(
+    "The SQL Server version the license covers. Known values: SQL Server 2012, SQL Server 2014, SQL Server 2016.",
+  ),
+  "physicalCores": z.number().int().describe(
+    "The number of total cores of the license covers.",
+  ),
+  "activationState": z.string().describe(
+    "The activation state of the license. Known values: Inactive, Active, Terminated, Enabled, Disabled, Deleted, Completed, Faulted, Suspended.",
+  ),
+  "scopeType": z.string().describe(
+    "The Azure scope to which the license will apply. Known values: Tenant, Subscription, ResourceGroup.",
+  ),
+});
+
+const SqlServerEsuLicensePropertiesCreate: z.ZodType = z.object({
+  "billingPlan": z.string().nullish(),
+  "version": z.string().nullish(),
+  "physicalCores": z.number().int().nullish(),
+  "activationState": z.string().nullish(),
+  "scopeType": z.string().nullish(),
+});
+
+const SqlServerEsuLicenseUpdatePropertiesUpdate: z.ZodType = z.object({
+  "billingPlan": z.string().nullish(),
+  "version": z.string().nullish(),
+  "physicalCores": z.number().int().nullish(),
+  "activationState": z.string().nullish(),
+  "scopeType": z.string().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const SqlServerEsuLicenseProperties = z.looseObject({
+  "billingPlan": z.string().describe("SQL Server ESU license type.").nullish(),
+  "version": z.string().describe("The SQL Server version the license covers.")
+    .nullish(),
+  "uniqueId": z.string().describe(
+    "The unique ID of this license. This is a GUID-formatted string (e.g. 00000000-0000-0000-0000-000000000000).",
+  ).nullish(),
+  "physicalCores": z.number().int().describe(
+    "The number of total cores of the license covers.",
+  ).nullish(),
+  "activationState": z.string().describe("The activation state of the license.")
+    .nullish(),
+  "scopeType": z.string().describe(
+    "The Azure scope to which the license will apply.",
+  ).nullish(),
+  "activatedAt": z.string().describe(
+    "The timestamp of the activation of the SqlServerEsuLicense in ISO 8601 date-time format.",
+  ).nullish(),
+  "terminatedAt": z.string().describe(
+    "The timestamp of the termination of the SqlServerEsuLicense in ISO 8601 date-time format.",
+  ).nullish(),
+  "tenantId": z.string().describe(
+    "The tenantId the SQL Server ESU license resource subscription resides in.",
+  ).nullish(),
+});
+
+const SqlServerEsuLicense = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("Name of SQL Server ESU License").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe("The geo-location where the resource lives")
+    .nullish(),
+  "properties": SqlServerEsuLicenseProperties.describe(
+    "SQL Server ESU license properties",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "location": z.string().nullish(),
+  "properties": SqlServerEsuLicensePropertiesCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "properties": SqlServerEsuLicenseUpdatePropertiesUpdate.nullish(),
+});
+
+const REQUIRED: string[] = ["location", "properties"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the sql-server-esu-license (path parameter sqlServerEsuLicenseName).",
+  ).optional(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe(
+    "The geo-location where the resource lives Set at create; cannot change.",
+  ).nullish(),
+  "properties": z.object({
+    "billingPlan": z.string().describe(
+      "SQL Server ESU license type. Known values: PAYG, Paid.",
+    ).nullish(),
+    "version": z.string().describe(
+      "The SQL Server version the license covers. Known values: SQL Server 2012, SQL Server 2014, SQL Server 2016.",
+    ).nullish(),
+    "physicalCores": z.number().int().describe(
+      "The number of total cores of the license covers.",
+    ).nullish(),
+    "activationState": z.string().describe(
+      "The activation state of the license. Known values: Inactive, Active, Terminated, Enabled, Disabled, Deleted, Completed, Faulted, Suspended.",
+    ).nullish(),
+    "scopeType": z.string().describe(
+      "The Azure scope to which the license will apply. Known values: Tenant, Subscription, ResourceGroup.",
+    ).nullish(),
+  }).describe("SQL Server ESU license properties").nullish(),
+});
+
+/** Swamp extension model for Microsoft.AzureArcData/sqlServerEsuLicenses. Registered at `@swamp/azure/azurearcdata/sql-server-esu-license`. */
+export const model = {
+  type: "@swamp/azure/azurearcdata/sql-server-esu-license",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.AzureArcData/sqlServerEsuLicenses as last read from Azure",
+      schema: SqlServerEsuLicense,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A sql-server-esu-license found by list, named from its ARM ID",
+      schema: SqlServerEsuLicense,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the sql-server-esu-license, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Retrieves a SQL Server ESU license resource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the sql-server-esu-license is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates a SQL Server ESU license resource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description: "Deletes a SQL Server ESU license resource",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List sql-server-esu-license resources; each is stored as an item named from its ARM ID. Operations: listByResourceGroup, list.",
+      arguments: z.object({
+        listOperation: z.enum(["listByResourceGroup", "list"]).default(
+          "listByResourceGroup",
+        )
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

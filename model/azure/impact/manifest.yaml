@@ -1,0 +1,24 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/impact"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Impact infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - impact
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: connector, impact_category, workload_impact_insight, workload_impact
+models:
+  - connector.ts
+  - impact_category.ts
+  - workload_impact.ts
+  - workload_impact_insight.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

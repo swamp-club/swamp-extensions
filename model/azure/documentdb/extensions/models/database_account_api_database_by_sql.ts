@@ -1,0 +1,306 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/documentdb/database-account-api-database-by-sql
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.DocumentDB/databaseAccounts/apis/databases.
+ *
+ * Gets the SQL database under an existing Azure Cosmos DB database account with the provided name.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/databaseAccounts/{accountName}/apis/sql/databases/{databaseName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-03-31",
+      "2016-03-19",
+      "2015-11-06",
+      "2015-04-08",
+      "2014-04-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/databaseAccounts/{accountName}/apis/sql/databases/{databaseName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-03-31",
+      "2016-03-19",
+      "2015-11-06",
+      "2015-04-08",
+      "2014-04-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/databaseAccounts/{accountName}/apis/sql/databases/{databaseName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2016-03-31",
+      "2016-03-19",
+      "2015-11-06",
+      "2015-04-08",
+      "2014-04-01",
+    ],
+  },
+  "list:listSqlDatabases": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/databaseAccounts/{accountName}/apis/sql/databases",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2016-03-31",
+      "2016-03-19",
+      "2015-11-06",
+      "2015-04-08",
+      "2014-04-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.DocumentDB",
+    "resourceType": "databaseAccounts/apis/databases",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.DocumentDB/databaseAccounts/{accountName}/apis/sql/databases/{databaseName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "accountName": "accountName",
+      "databaseName": "name",
+    },
+    "knownApiVersions": [
+      "2016-03-31",
+      "2016-03-19",
+      "2015-11-06",
+      "2015-04-08",
+      "2014-04-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SqlDatabaseResourceInput = z.object({
+  "id": z.string().describe("Name of the Cosmos DB SQL database"),
+});
+
+const SqlDatabaseCreateUpdatePropertiesInput = z.object({
+  "resource": SqlDatabaseResourceInput.describe(
+    "The standard JSON format of a SQL database",
+  ),
+  "options": z.record(z.string(), z.string().nullable()).describe(
+    "A key-value pair of options to be applied for the request. This corresponds to the headers sent with the request.",
+  ),
+});
+
+const SqlDatabaseResourceCreate: z.ZodType = z.object({
+  "id": z.string().nullish(),
+});
+
+const SqlDatabaseCreateUpdatePropertiesCreate: z.ZodType = z.object({
+  "resource": SqlDatabaseResourceCreate.nullish(),
+  "options": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
+const SqlDatabaseProperties = z.looseObject({
+  "id": z.string().describe("Name of the Cosmos DB SQL database").nullish(),
+  "_rid": z.string().describe(
+    "A system generated property. A unique identifier.",
+  ).nullish(),
+  "_ts": z.unknown().describe(
+    "A system generated property that denotes the last updated timestamp of the resource.",
+  ).nullish(),
+  "_etag": z.string().describe(
+    "A system generated property representing the resource etag required for optimistic concurrency control.",
+  ).nullish(),
+  "_colls": z.string().describe(
+    "A system generated property that specified the addressable path of the collections resource.",
+  ).nullish(),
+  "_users": z.string().describe(
+    "A system generated property that specifies the addressable path of the users resource.",
+  ).nullish(),
+});
+
+const SqlDatabase = z.looseObject({
+  "id": z.string().describe(
+    "The unique resource identifier of the database account.",
+  ).nullish(),
+  "name": z.string().describe("The name of the database account.").nullish(),
+  "type": z.string().describe("The type of Azure resource.").nullish(),
+  "location": z.string().describe(
+    "The location of the resource group to which the resource belongs.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe(
+    'Tags are a list of key-value pairs that describe the resource. These tags can be used in viewing and grouping this resource (across resource groups). A maximum of 15 tags can be provided for a resource. Each tag must have a key no greater than 128 characters and value no greater than 256 characters. For example, the default experience for a template type is set with "defaultExperience": "Cassandra". Current "defaultExperience" values also include "Table", "Graph", "DocumentDB", and "MongoDB".',
+  ).nullish(),
+  "properties": SqlDatabaseProperties.describe(
+    "The properties of an Azure Cosmos DB SQL database",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "properties": SqlDatabaseCreateUpdatePropertiesCreate.nullish(),
+});
+
+const REQUIRED: string[] = ["properties"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "accountName": z.string().describe("Path parameter accountName.").optional(),
+  "name": z.string().describe(
+    "Name of the database-account-api-database-by-sql (path parameter databaseName).",
+  ).optional(),
+  "properties": SqlDatabaseCreateUpdatePropertiesInput.describe(
+    "Properties to create and update Azure Cosmos DB SQL database.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.DocumentDB/databaseAccounts/apis/databases. Registered at `@swamp/azure/documentdb/database-account-api-database-by-sql`. */
+export const model = {
+  type: "@swamp/azure/documentdb/database-account-api-database-by-sql",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.DocumentDB/databaseAccounts/apis/databases as last read from Azure",
+      schema: SqlDatabase,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A database-account-api-database-by-sql found by list, named from its ARM ID",
+      schema: SqlDatabase,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the database-account-api-database-by-sql, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "Gets the SQL database under an existing Azure Cosmos DB database account with the provided name.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the database-account-api-database-by-sql is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    delete: {
+      description: "Deletes an existing Azure Cosmos DB SQL database.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List database-account-api-database-by-sql resources; each is stored as an item named from its ARM ID. Operations: listSqlDatabases.",
+      arguments: z.object({
+        listOperation: z.enum(["listSqlDatabases"]).default("listSqlDatabases")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

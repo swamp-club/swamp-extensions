@@ -1,0 +1,404 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/batch/batch-account-private-endpoint-connection
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Batch/batchAccounts/privateEndpointConnections.
+ *
+ * Contains information about a private link resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Batch/batchAccounts/{accountName}/privateEndpointConnections/{privateEndpointConnectionName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01",
+      "2025-06-01",
+      "2024-07-01",
+      "2024-02-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2022-10-01",
+      "2022-06-01",
+      "2022-01-01",
+      "2021-06-01",
+      "2021-01-01",
+      "2020-09-01",
+      "2020-05-01",
+      "2020-03-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Batch/batchAccounts/{accountName}/privateEndpointConnections/{privateEndpointConnectionName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01",
+      "2025-06-01",
+      "2024-07-01",
+      "2024-02-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2022-10-01",
+      "2022-06-01",
+      "2022-01-01",
+      "2021-06-01",
+      "2021-01-01",
+      "2020-09-01",
+      "2020-05-01",
+      "2020-03-01",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Batch/batchAccounts/{accountName}/privateEndpointConnections/{privateEndpointConnectionName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-10-01",
+      "2025-06-01",
+      "2024-07-01",
+      "2024-02-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2022-10-01",
+      "2022-06-01",
+    ],
+  },
+  "list:listByBatchAccount": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Batch/batchAccounts/{accountName}/privateEndpointConnections",
+    "lro": false,
+    "query": [
+      {
+        "arg": "maxresults",
+        "wire": "maxresults",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01",
+      "2025-06-01",
+      "2024-07-01",
+      "2024-02-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2022-10-01",
+      "2022-06-01",
+      "2022-01-01",
+      "2021-06-01",
+      "2021-01-01",
+      "2020-09-01",
+      "2020-05-01",
+      "2020-03-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Batch",
+    "resourceType": "batchAccounts/privateEndpointConnections",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Batch/batchAccounts/{accountName}/privateEndpointConnections/{privateEndpointConnectionName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "accountName": "accountName",
+      "privateEndpointConnectionName": "name",
+    },
+    "knownApiVersions": [
+      "2026-10-01",
+      "2025-06-01",
+      "2024-07-01",
+      "2024-02-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2022-10-01",
+      "2022-06-01",
+      "2022-01-01",
+      "2021-06-01",
+      "2021-01-01",
+      "2020-09-01",
+      "2020-05-01",
+      "2020-03-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const PrivateLinkServiceConnectionStateInput = z.object({
+  "status": z.enum(["Approved", "Pending", "Rejected", "Disconnected"])
+    .describe("The status of the Batch private endpoint connection"),
+  "description": z.string().describe(
+    "Description of the private Connection state",
+  ).nullish(),
+});
+
+const PrivateEndpointConnectionPropertiesInput = z.object({
+  "privateLinkServiceConnectionState": PrivateLinkServiceConnectionStateInput
+    .describe(
+      "The private link service connection state of the private endpoint connection.",
+    ).nullish(),
+});
+
+const PrivateLinkServiceConnectionStateUpdate: z.ZodType = z.object({
+  "status": z.string().nullish(),
+  "description": z.string().nullish(),
+});
+
+const PrivateEndpointConnectionPropertiesUpdate: z.ZodType = z.object({
+  "privateLinkServiceConnectionState": PrivateLinkServiceConnectionStateUpdate
+    .nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const PrivateEndpoint = z.looseObject({
+  "id": z.string().describe(
+    "The ARM resource identifier of the private endpoint. This is of the form /subscriptions/{subscription}/resourceGroups/{group}/providers/Microsoft.Network/privateEndpoints/{privateEndpoint}.",
+  ).nullish(),
+});
+
+const PrivateLinkServiceConnectionState = z.looseObject({
+  "status": z.string().describe(
+    "The status of the Batch private endpoint connection",
+  ).nullish(),
+  "description": z.string().describe(
+    "Description of the private Connection state",
+  ).nullish(),
+  "actionsRequired": z.string().describe(
+    "Action required on the private connection state",
+  ).nullish(),
+});
+
+const PrivateEndpointConnectionProperties = z.looseObject({
+  "provisioningState": z.string().describe(
+    "The provisioning state of the private endpoint connection.",
+  ).nullish(),
+  "privateEndpoint": PrivateEndpoint.describe(
+    "The private endpoint of the private endpoint connection.",
+  ).nullish(),
+  "groupIds": z.array(z.string()).describe(
+    "The value has one and only one group id.",
+  ).nullish(),
+  "privateLinkServiceConnectionState": PrivateLinkServiceConnectionState
+    .describe(
+      "The private link service connection state of the private endpoint connection.",
+    ).nullish(),
+});
+
+const PrivateEndpointConnection = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe(
+    "The private endpoint connection name. This must be unique within the account.",
+  ).nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": PrivateEndpointConnectionProperties.describe(
+    "The properties associated with the private endpoint connection.",
+  ).nullish(),
+  "etag": z.string().describe(
+    "The ETag of the resource, used for concurrency statements.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe(
+    "The tags of the resource.",
+  ).nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "properties": PrivateEndpointConnectionPropertiesUpdate.nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "accountName": z.string().describe("Path parameter accountName.").optional(),
+  "name": z.string().describe(
+    "Name of the batch-account-private-endpoint-connection (path parameter privateEndpointConnectionName).",
+  ).optional(),
+  "properties": PrivateEndpointConnectionPropertiesInput.describe(
+    "The properties associated with the private endpoint connection.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe(
+    "The tags of the resource.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.Batch/batchAccounts/privateEndpointConnections. Registered at `@swamp/azure/batch/batch-account-private-endpoint-connection`. */
+export const model = {
+  type: "@swamp/azure/batch/batch-account-private-endpoint-connection",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Batch/batchAccounts/privateEndpointConnections as last read from Azure",
+      schema: PrivateEndpointConnection,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A batch-account-private-endpoint-connection found by list, named from its ARM ID",
+      schema: PrivateEndpointConnection,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Gets information about the specified private endpoint connection.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the batch-account-private-endpoint-connection is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates the properties of an existing private endpoint connection.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The state (ETag) version of the private endpoint connection to update. This value can be omitted or set to "*" to apply the operation unconditionally.',
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description: "Deletes the specified private endpoint connection.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List batch-account-private-endpoint-connection resources; each is stored as an item named from its ARM ID. Operations: listByBatchAccount.",
+      arguments: z.object({
+        listOperation: z.enum(["listByBatchAccount"]).default(
+          "listByBatchAccount",
+        )
+          .describe("Which list operation to call"),
+        "maxresults": z.number().int().describe(
+          "The maximum number of items to return in the response.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

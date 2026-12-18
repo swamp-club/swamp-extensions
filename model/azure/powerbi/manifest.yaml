@@ -1,0 +1,25 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/powerbi"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.PowerBI infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - powerbi
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: operation_result, private_link_services_for_power_bi_private_endpoint_connection, private_link_services_for_power_bi_resource, private_link_services_for_power_bi, workspace_collection
+models:
+  - operation_result.ts
+  - private_link_services_for_power_bi.ts
+  - private_link_services_for_power_bi_private_endpoint_connection.ts
+  - private_link_services_for_power_bi_resource.ts
+  - workspace_collection.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

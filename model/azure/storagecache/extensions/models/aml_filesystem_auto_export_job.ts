@@ -1,0 +1,414 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/storagecache/aml-filesystem-auto-export-job
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.StorageCache/amlFilesystems/autoExportJobs.
+ *
+ * An auto export job instance. Follows Azure Resource Manager standards: https://github.com/Azure/azure-resource-manager-rpc/blob/master/v1.0/resource-api-reference.md
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StorageCache/amlFilesystems/{amlFilesystemName}/autoExportJobs/{autoExportJobName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-08-01",
+      "2026-01-01",
+      "2025-07-01",
+      "2024-07-01",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StorageCache/amlFilesystems/{amlFilesystemName}/autoExportJobs/{autoExportJobName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-08-01",
+      "2026-01-01",
+      "2025-07-01",
+      "2024-07-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StorageCache/amlFilesystems/{amlFilesystemName}/autoExportJobs/{autoExportJobName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-08-01",
+      "2026-01-01",
+      "2025-07-01",
+      "2024-07-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StorageCache/amlFilesystems/{amlFilesystemName}/autoExportJobs/{autoExportJobName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-08-01",
+      "2026-01-01",
+      "2025-07-01",
+      "2024-07-01",
+    ],
+  },
+  "list:listByAmlFilesystem": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StorageCache/amlFilesystems/{amlFilesystemName}/autoExportJobs",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-08-01",
+      "2026-01-01",
+      "2025-07-01",
+      "2024-07-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.StorageCache",
+    "resourceType": "amlFilesystems/autoExportJobs",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.StorageCache/amlFilesystems/{amlFilesystemName}/autoExportJobs/{autoExportJobName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "amlFilesystemName": "amlFilesystemName",
+      "autoExportJobName": "name",
+    },
+    "knownApiVersions": [
+      "2026-08-01",
+      "2026-01-01",
+      "2025-07-01",
+      "2024-07-01",
+    ],
+    "fieldVersions": [
+      [
+        "name",
+        "2026-01-01",
+        null,
+      ],
+    ],
+  },
+  read: OPS.get,
+};
+
+const AutoExportJobPropertiesInput = z.object({
+  "adminStatus": z.string().describe(
+    "The administrative status of the auto export job. Possible values: 'Enable', 'Disable'. Passing in a value of 'Disable' will disable the current active auto export job. By default it is set to 'Enable'. Known values: Enable, Disable. Set at create; cannot change.",
+  ).nullish(),
+  "autoExportPrefixes": z.array(z.string()).describe(
+    "An array of blob paths/prefixes that get auto exported to the cluster namespace. It has '/' as the default value. Number of maximum allowed paths for now is 1. Set at create; cannot change.",
+  ).nullish(),
+});
+
+const AutoExportJobPropertiesCreate: z.ZodType = z.object({
+  "adminStatus": z.string().nullish(),
+  "autoExportPrefixes": z.array(z.string()).nullish(),
+});
+
+const AutoExportJobUpdatePropertiesUpdate: z.ZodType = z.object({
+  "adminStatus": z.string().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const AutoExportJobPropertiesStatus = z.looseObject({
+  "state": z.string().describe(
+    "The operational state of auto export. InProgress indicates the export is running.  Disabling indicates the user has requested to disable the export but the disabling is still in progress. Disabled indicates auto export has been disabled.  DisableFailed indicates the disabling has failed.  Failed means the export was unable to continue, due to a fatal error.",
+  ).nullish(),
+  "statusCode": z.string().describe(
+    "Server-defined status code for auto export job.",
+  ).nullish(),
+  "statusMessage": z.string().describe(
+    "Server-defined status message for auto export job.",
+  ).nullish(),
+  "totalFilesExported": z.number().int().describe(
+    "Total files exported since the start of the export. This is accumulative, some files may be counted repeatedly.",
+  ).nullish(),
+  "totalMiBExported": z.number().int().describe(
+    "Total data (in MiB) exported since the start of the export. This is accumulative, some files may be counted repeatedly.",
+  ).nullish(),
+  "totalFilesFailed": z.number().int().describe(
+    "Total files failed to be export since the last successfully completed iteration. This is accumulative, some files may be counted repeatedly.",
+  ).nullish(),
+  "exportIterationCount": z.number().int().describe(
+    "Number of iterations completed since the start of the export.",
+  ).nullish(),
+  "lastSuccessfulIterationCompletionTimeUTC": z.string().describe(
+    "Time (in UTC) of the last successfully completed export iteration. Look at logging container for details.",
+  ).nullish(),
+  "currentIterationFilesDiscovered": z.number().int().describe(
+    "Files discovered for export in current iteration. It may increase while more export items are found.",
+  ).nullish(),
+  "currentIterationMiBDiscovered": z.number().int().describe(
+    "Data (in MiB) discovered for export in current iteration. It may increase while more export items are found.",
+  ).nullish(),
+  "currentIterationFilesExported": z.number().int().describe(
+    "Files that have been exported in current iteration.",
+  ).nullish(),
+  "currentIterationMiBExported": z.number().int().describe(
+    "Data (in MiB) that have been exported in current iteration.",
+  ).nullish(),
+  "currentIterationFilesFailed": z.number().int().describe(
+    "Files failed to export in current iteration.",
+  ).nullish(),
+  "lastStartedTimeUTC": z.string().describe(
+    "The time (in UTC) the latest auto export job started.",
+  ).nullish(),
+  "lastCompletionTimeUTC": z.string().describe(
+    "The time (in UTC) of the last completed auto export job.",
+  ).nullish(),
+});
+
+const AutoExportJobProperties = z.looseObject({
+  "provisioningState": z.string().describe("ARM provisioning state.").nullish(),
+  "adminStatus": z.string().describe(
+    "The administrative status of the auto export job. Possible values: 'Enable', 'Disable'. Passing in a value of 'Disable' will disable the current active auto export job. By default it is set to 'Enable'.",
+  ).nullish(),
+  "autoExportPrefixes": z.array(z.string()).describe(
+    "An array of blob paths/prefixes that get auto exported to the cluster namespace. It has '/' as the default value. Number of maximum allowed paths for now is 1.",
+  ).nullish(),
+  "status": AutoExportJobPropertiesStatus.describe(
+    "The status of the auto export",
+  ).nullish(),
+});
+
+const AutoExportJob = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe(
+    "Name for the auto export job. Allows alphanumerics, underscores, and hyphens. Start and end with alphanumeric.",
+  ).nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe("The geo-location where the resource lives")
+    .nullish(),
+  "properties": AutoExportJobProperties.describe(
+    "Properties of the auto export job.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "location": z.string().nullish(),
+  "properties": AutoExportJobPropertiesCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "properties": AutoExportJobUpdatePropertiesUpdate.nullish(),
+});
+
+const REQUIRED: string[] = ["location"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "amlFilesystemName": z.string().describe("Path parameter amlFilesystemName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the aml-filesystem-auto-export-job (path parameter autoExportJobName).",
+  ).optional(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe(
+    "The geo-location where the resource lives Set at create; cannot change.",
+  ).nullish(),
+  "properties": z.object({
+    "adminStatus": z.string().describe(
+      "The administrative status of the auto export job. Possible values: 'Enable', 'Disable'. Passing in a value of 'Disable' will disable the current active auto export job. By default it is set to 'Enable'. Known values: Enable, Disable. Set at create; cannot change.",
+    ).nullish(),
+    "autoExportPrefixes": z.array(z.string()).describe(
+      "An array of blob paths/prefixes that get auto exported to the cluster namespace. It has '/' as the default value. Number of maximum allowed paths for now is 1. Set at create; cannot change.",
+    ).nullish(),
+  }).describe("Properties of the auto export job.").nullish(),
+});
+
+/** Swamp extension model for Microsoft.StorageCache/amlFilesystems/autoExportJobs. Registered at `@swamp/azure/storagecache/aml-filesystem-auto-export-job`. */
+export const model = {
+  type: "@swamp/azure/storagecache/aml-filesystem-auto-export-job",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.StorageCache/amlFilesystems/autoExportJobs as last read from Azure",
+      schema: AutoExportJob,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A aml-filesystem-auto-export-job found by list, named from its ARM ID",
+      schema: AutoExportJob,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the aml-filesystem-auto-export-job, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Returns an auto export job.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the aml-filesystem-auto-export-job is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Update an auto export job instance.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description: "Schedules an auto export job for deletion.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List aml-filesystem-auto-export-job resources; each is stored as an item named from its ARM ID. Operations: listByAmlFilesystem.",
+      arguments: z.object({
+        listOperation: z.enum(["listByAmlFilesystem"]).default(
+          "listByAmlFilesystem",
+        )
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

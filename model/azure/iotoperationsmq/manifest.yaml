@@ -1,0 +1,32 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/iotoperationsmq"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.IoTOperationsMQ infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - iotoperationsmq
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: mq_broker_authentication, mq_broker_authorization, mq_broker_listener, mq_broker, mq_data_lake_connector_topic_map, mq_data_lake_connector, mq_diagnostic_service, mq_kafka_connector_topic_map, mq_kafka_connector, mq_mqtt_bridge_connector_topic_map, mq_mqtt_bridge_connector, mq
+models:
+  - mq.ts
+  - mq_broker.ts
+  - mq_broker_authentication.ts
+  - mq_broker_authorization.ts
+  - mq_broker_listener.ts
+  - mq_data_lake_connector.ts
+  - mq_data_lake_connector_topic_map.ts
+  - mq_diagnostic_service.ts
+  - mq_kafka_connector.ts
+  - mq_kafka_connector_topic_map.ts
+  - mq_mqtt_bridge_connector.ts
+  - mq_mqtt_bridge_connector_topic_map.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

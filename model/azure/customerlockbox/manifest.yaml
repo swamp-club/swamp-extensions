@@ -1,0 +1,22 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/customerlockbox"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.CustomerLockbox infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - customerlockbox
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: request, tenant_opted_in
+models:
+  - request.ts
+  - tenant_opted_in.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

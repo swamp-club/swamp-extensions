@@ -30,6 +30,7 @@ import { namespaceSlug } from "./naming.ts";
 import { SwaggerHistory } from "./swagger.ts";
 import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
+import { assignVariants } from "./variants.ts";
 
 export const AZURE_SPECS_REPO =
   "https://github.com/Azure/azure-rest-api-specs.git";
@@ -85,7 +86,8 @@ async function exists(path: string): Promise<boolean> {
 async function linkTypespecLibraries(specsRoot: string): Promise<void> {
   // Every run: cheap when up to date, and picks up a version bump in
   // package.json / deno.lock for an existing checkout.
-  await run(Deno.execPath(), ["install", "--frozen"], TYPESPEC_DIR);
+  // By name, like the rest of codegen: the tasks grant --allow-run=deno.
+  await run("deno", ["install", "--frozen"], TYPESPEC_DIR);
   const link = join(specsRoot, "node_modules");
   if (await exists(link)) await Deno.remove(link);
   await Deno.symlink(join(TYPESPEC_DIR, "node_modules"), link);
@@ -230,7 +232,7 @@ async function versionDirs(namespaceRoot: string): Promise<string[]> {
 }
 
 async function extract(project: Project, outFile: string): Promise<IrProject> {
-  await run(Deno.execPath(), [
+  await run("deno", [
     "run",
     "--allow-read",
     "--allow-write",
@@ -357,12 +359,28 @@ export async function generateAzureModels(options: {
   // Build every model, grouped by namespace. TypeSpec first; then Swagger,
   // which only adds resource types TypeSpec doesn't declare.
   const merger = new ModelMerger(filter, failedNamespaces);
+  // Every candidate first: which name each instance path gets depends on
+  // all of its type's paths, from every project and Swagger folder.
+  interface Candidate {
+    resource: IrProject["resources"][number];
+    ir: IrProject;
+    history: SwaggerHistory;
+    source: "typespec" | "swagger";
+    folderSlug: string;
+  }
+  const candidates: Candidate[] = [];
   const build = (
     resource: IrProject["resources"][number],
     ir: IrProject,
     history: SwaggerHistory,
     source: "typespec" | "swagger",
     folderSlug: string,
+  ) => {
+    candidates.push({ resource, ir, history, source, folderSlug });
+  };
+  const buildNow = (
+    { resource, ir, history, source, folderSlug }: Candidate,
+    variantSuffix: string,
   ) => {
     let built;
     try {
@@ -371,6 +389,7 @@ export async function generateAzureModels(options: {
         types: ir.types,
         namespaceVersions: ir.namespaceVersions,
         history,
+        variantSuffix,
       });
     } catch (e) {
       errors.push(`${resource.provider}/${resource.types.join("/")}: ${e}`);
@@ -442,6 +461,26 @@ export async function generateAzureModels(options: {
       );
     }
   }
+  const suffixes = assignVariants(
+    candidates.map((c) => ({
+      key: `${c.resource.provider}/${c.resource.types.join("/")}`,
+      instancePath: c.resource.instancePath,
+      versions: c.resource.versions.length,
+    })),
+  );
+  candidates.forEach((c, i) => {
+    const suffix = suffixes[i];
+    if (suffix === null) {
+      skipped.push({
+        resource: `${c.resource.provider}/${
+          c.resource.types.join("/")
+        } at ${c.resource.instancePath}`,
+        reason: "covered by its extension-scoped model (scope argument)",
+      });
+      return;
+    }
+    buildNow(c, suffix);
+  });
   skipped.push(...merger.skipped);
   errors.push(...merger.errors);
   const byNamespace = merger.byNamespace;

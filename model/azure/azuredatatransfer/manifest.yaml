@@ -1,0 +1,26 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/azuredatatransfer"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AzureDataTransfer infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - azuredatatransfer
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: connection_flow, connection, messaging_transfer_flow, pipeline_flow_profile, pipeline, storage_transfer_flow
+models:
+  - connection.ts
+  - connection_flow.ts
+  - messaging_transfer_flow.ts
+  - pipeline.ts
+  - pipeline_flow_profile.ts
+  - storage_transfer_flow.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

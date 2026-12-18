@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/containerinstance"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ContainerInstance infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - containerinstance
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: ai_agents_group, container_group_profile_revision, container_group_profile, container_group, managed_virtual_node_pool, ngroup, sandbox_group
+models:
+  - ai_agents_group.ts
+  - container_group.ts
+  - container_group_profile.ts
+  - container_group_profile_revision.ts
+  - managed_virtual_node_pool.ts
+  - ngroup.ts
+  - sandbox_group.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -1,0 +1,23 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/scom"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Scom infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - scom
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: managed_instance_managed_gateway, managed_instance_monitored_resource, managed_instance
+models:
+  - managed_instance.ts
+  - managed_instance_managed_gateway.ts
+  - managed_instance_monitored_resource.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

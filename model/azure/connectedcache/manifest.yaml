@@ -1,0 +1,26 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/connectedcache"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ConnectedCache infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - connectedcache
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cache_node, enterprise_customer, enterprise_mcc_customer_cache_node, enterprise_mcc_customer, isp_customer_isp_cache_node, isp_customer
+models:
+  - cache_node.ts
+  - enterprise_customer.ts
+  - enterprise_mcc_customer.ts
+  - enterprise_mcc_customer_cache_node.ts
+  - isp_customer.ts
+  - isp_customer_isp_cache_node.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

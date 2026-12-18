@@ -1,0 +1,23 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/managedidentity"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ManagedIdentity infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - managedidentity
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: identity, user_assigned_identity_federated_identity_credential, user_assigned_identity
+models:
+  - identity.ts
+  - user_assigned_identity.ts
+  - user_assigned_identity_federated_identity_credential.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

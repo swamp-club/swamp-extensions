@@ -1,0 +1,125 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/migrate"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Migrate infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - migrate
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: assessment_project_aks_assessment_assessed_web_app, assessment_project_aks_assessment_cluster, assessment_project_aks_assessment_option, assessment_project_aks_assessment_summary, assessment_project_aks_assessment, assessment_project_assessment_assessed_machine, assessment_project_assessment_option, assessment_project_assessment_summary, assessment_project_assessment, assessment_project_avs_assessment_avs_assessed_machine, assessment_project_avs_assessment_option, assessment_project_avs_assessment_summary, assessment_project_avs_assessment, assessment_project_business_case_avs_summary, assessment_project_business_case_evaluated_avs_machine, assessment_project_business_case_evaluated_machine, assessment_project_business_case_evaluated_sql_entity, assessment_project_business_case_evaluated_web_app, assessment_project_business_case_iaas_summary, assessment_project_business_case_overview_summary, assessment_project_business_case_paas_summary, assessment_project_business_case, assessment_project_container_apps_assessment_assessed_web_app, assessment_project_container_apps_assessment_managed_environment, assessment_project_container_apps_assessment_option, assessment_project_container_apps_assessment_summary, assessment_project_container_apps_assessment, assessment_project_group_assessment_assessed_machine, assessment_project_group_assessment, assessment_project_group_avs_assessment_avs_assessed_machine, assessment_project_group_avs_assessment, assessment_project_group_sql_assessment_assessed_sql_database, assessment_project_group_sql_assessment_assessed_sql_instance, assessment_project_group_sql_assessment_assessed_sql_machine, assessment_project_group_sql_assessment_recommended_assessed_entity, assessment_project_group_sql_assessment_summary, assessment_project_group_sql_assessment, assessment_project_group_web_app_assessment_assessed_web_app, assessment_project_group_web_app_assessment_service_plan, assessment_project_group_web_app_assessment_summary, assessment_project_group_web_app_assessment, assessment_project_group, assessment_project_heterogeneous_assessment_summary, assessment_project_heterogeneous_assessment, assessment_project_hypervcollector, assessment_project_import_sql_collector, assessment_project_importcollector, assessment_project_machine, assessment_project_private_endpoint_connection, assessment_project_private_link_resource, assessment_project_project_summary, assessment_project_servercollector, assessment_project_sql_assessment_assessed_sql_database, assessment_project_sql_assessment_assessed_sql_instance, assessment_project_sql_assessment_assessed_sql_machine, assessment_project_sql_assessment_option, assessment_project_sql_assessment_summary, assessment_project_sql_assessment, assessment_project_sqlcollector, assessment_project_vmwarecollector, assessment_project_web_app_assessment_assessed_web_app, assessment_project_web_app_assessment_option, assessment_project_web_app_assessment_service_plan, assessment_project_web_app_assessment_summary, assessment_project_web_app_assessment, assessment_project_web_app_collector, assessment_project_web_app_compound_assessment_summary, assessment_project_web_app_compound_assessment, assessment_project, migrate_project_database_instance, migrate_project_database, migrate_project_machine, migrate_project_migrate_event, migrate_project_migration_entity_group, migrate_project_migration_entity, migrate_project_private_endpoint_connection_proxy, migrate_project_private_endpoint_connection, migrate_project_private_link_resource, migrate_project_runbook_execution, migrate_project_runbook, migrate_project_solution, migrate_project_task, migrate_project_virtual_desktop_user, migrate_project_wave, migrate_project_web_server, migrate_project_web_site, migrate_project, modernize_project_deployed_resource, modernize_project_job_operation, modernize_project_job, modernize_project_migrate_agent_operation, modernize_project_migrate_agent, modernize_project_operation, modernize_project_workload_deployment_operation, modernize_project_workload_deployment, modernize_project_workload_instance_operation, modernize_project_workload_instance, modernize_project, move_collection_move_resource, move_collection, project_group_assessment_assessed_machine, project_group_assessment, project_group, project_machine, project
+models:
+  - assessment_project.ts
+  - assessment_project_aks_assessment.ts
+  - assessment_project_aks_assessment_assessed_web_app.ts
+  - assessment_project_aks_assessment_cluster.ts
+  - assessment_project_aks_assessment_option.ts
+  - assessment_project_aks_assessment_summary.ts
+  - assessment_project_assessment.ts
+  - assessment_project_assessment_assessed_machine.ts
+  - assessment_project_assessment_option.ts
+  - assessment_project_assessment_summary.ts
+  - assessment_project_avs_assessment.ts
+  - assessment_project_avs_assessment_avs_assessed_machine.ts
+  - assessment_project_avs_assessment_option.ts
+  - assessment_project_avs_assessment_summary.ts
+  - assessment_project_business_case.ts
+  - assessment_project_business_case_avs_summary.ts
+  - assessment_project_business_case_evaluated_avs_machine.ts
+  - assessment_project_business_case_evaluated_machine.ts
+  - assessment_project_business_case_evaluated_sql_entity.ts
+  - assessment_project_business_case_evaluated_web_app.ts
+  - assessment_project_business_case_iaas_summary.ts
+  - assessment_project_business_case_overview_summary.ts
+  - assessment_project_business_case_paas_summary.ts
+  - assessment_project_container_apps_assessment.ts
+  - assessment_project_container_apps_assessment_assessed_web_app.ts
+  - assessment_project_container_apps_assessment_managed_environment.ts
+  - assessment_project_container_apps_assessment_option.ts
+  - assessment_project_container_apps_assessment_summary.ts
+  - assessment_project_group.ts
+  - assessment_project_group_assessment.ts
+  - assessment_project_group_assessment_assessed_machine.ts
+  - assessment_project_group_avs_assessment.ts
+  - assessment_project_group_avs_assessment_avs_assessed_machine.ts
+  - assessment_project_group_sql_assessment.ts
+  - assessment_project_group_sql_assessment_assessed_sql_database.ts
+  - assessment_project_group_sql_assessment_assessed_sql_instance.ts
+  - assessment_project_group_sql_assessment_assessed_sql_machine.ts
+  - assessment_project_group_sql_assessment_recommended_assessed_entity.ts
+  - assessment_project_group_sql_assessment_summary.ts
+  - assessment_project_group_web_app_assessment.ts
+  - assessment_project_group_web_app_assessment_assessed_web_app.ts
+  - assessment_project_group_web_app_assessment_service_plan.ts
+  - assessment_project_group_web_app_assessment_summary.ts
+  - assessment_project_heterogeneous_assessment.ts
+  - assessment_project_heterogeneous_assessment_summary.ts
+  - assessment_project_hypervcollector.ts
+  - assessment_project_import_sql_collector.ts
+  - assessment_project_importcollector.ts
+  - assessment_project_machine.ts
+  - assessment_project_private_endpoint_connection.ts
+  - assessment_project_private_link_resource.ts
+  - assessment_project_project_summary.ts
+  - assessment_project_servercollector.ts
+  - assessment_project_sql_assessment.ts
+  - assessment_project_sql_assessment_assessed_sql_database.ts
+  - assessment_project_sql_assessment_assessed_sql_instance.ts
+  - assessment_project_sql_assessment_assessed_sql_machine.ts
+  - assessment_project_sql_assessment_option.ts
+  - assessment_project_sql_assessment_summary.ts
+  - assessment_project_sqlcollector.ts
+  - assessment_project_vmwarecollector.ts
+  - assessment_project_web_app_assessment.ts
+  - assessment_project_web_app_assessment_assessed_web_app.ts
+  - assessment_project_web_app_assessment_option.ts
+  - assessment_project_web_app_assessment_service_plan.ts
+  - assessment_project_web_app_assessment_summary.ts
+  - assessment_project_web_app_collector.ts
+  - assessment_project_web_app_compound_assessment.ts
+  - assessment_project_web_app_compound_assessment_summary.ts
+  - migrate_project.ts
+  - migrate_project_database.ts
+  - migrate_project_database_instance.ts
+  - migrate_project_machine.ts
+  - migrate_project_migrate_event.ts
+  - migrate_project_migration_entity.ts
+  - migrate_project_migration_entity_group.ts
+  - migrate_project_private_endpoint_connection.ts
+  - migrate_project_private_endpoint_connection_proxy.ts
+  - migrate_project_private_link_resource.ts
+  - migrate_project_runbook.ts
+  - migrate_project_runbook_execution.ts
+  - migrate_project_solution.ts
+  - migrate_project_task.ts
+  - migrate_project_virtual_desktop_user.ts
+  - migrate_project_wave.ts
+  - migrate_project_web_server.ts
+  - migrate_project_web_site.ts
+  - modernize_project.ts
+  - modernize_project_deployed_resource.ts
+  - modernize_project_job.ts
+  - modernize_project_job_operation.ts
+  - modernize_project_migrate_agent.ts
+  - modernize_project_migrate_agent_operation.ts
+  - modernize_project_operation.ts
+  - modernize_project_workload_deployment.ts
+  - modernize_project_workload_deployment_operation.ts
+  - modernize_project_workload_instance.ts
+  - modernize_project_workload_instance_operation.ts
+  - move_collection.ts
+  - move_collection_move_resource.ts
+  - project.ts
+  - project_group.ts
+  - project_group_assessment.ts
+  - project_group_assessment_assessed_machine.ts
+  - project_machine.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

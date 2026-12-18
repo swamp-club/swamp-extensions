@@ -1,0 +1,23 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/iotcentral"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.IoTCentral infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - iotcentral
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: iot_app_private_endpoint_connection, iot_app_private_link_resource, iot_app
+models:
+  - iot_app.ts
+  - iot_app_private_endpoint_connection.ts
+  - iot_app_private_link_resource.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

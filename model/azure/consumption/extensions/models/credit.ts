@@ -1,0 +1,225 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/consumption/credit
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Consumption/credits.
+ *
+ * A credit summary resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/billingProfiles/{billingProfileId}/providers/Microsoft.Consumption/credits/balanceSummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-06-01",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2023-03-01",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-05-01",
+      "2019-11-01",
+      "2018-11-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Consumption",
+    "resourceType": "credits",
+    "instancePath":
+      "/providers/Microsoft.Billing/billingAccounts/{billingAccountId}/billingProfiles/{billingProfileId}/providers/Microsoft.Consumption/credits/balanceSummary",
+    "pathParams": {
+      "billingAccountId": "billingAccountId",
+      "billingProfileId": "billingProfileId",
+    },
+    "knownApiVersions": [
+      "2026-06-01",
+      "2024-08-01",
+      "2023-11-01",
+      "2023-05-01",
+      "2023-03-01",
+      "2022-09-01",
+      "2021-10-01",
+      "2021-05-01",
+      "2019-11-01",
+      "2018-11-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const Amount = z.looseObject({
+  "currency": z.string().describe("Amount currency.").nullish(),
+  "value": z.number().describe("Amount.").nullish(),
+});
+
+const AmountWithExchangeRate = z.looseObject({
+  "currency": z.string().describe("Amount currency.").nullish(),
+  "value": z.number().describe("Amount.").nullish(),
+  "exchangeRate": z.number().describe("The exchange rate.").nullish(),
+  "exchangeRateMonth": z.number().int().describe("The exchange rate month.")
+    .nullish(),
+});
+
+const CreditBalanceSummary = z.looseObject({
+  "estimatedBalance": Amount.describe("Estimated balance.").nullish(),
+  "currentBalance": Amount.describe("Current balance.").nullish(),
+  "estimatedBalanceInBillingCurrency": AmountWithExchangeRate.describe(
+    "Estimated balance in billing currency.",
+  ).nullish(),
+});
+
+const Reseller = z.looseObject({
+  "resellerId": z.string().describe("The reseller property ID.").nullish(),
+  "resellerDescription": z.string().describe(
+    "The reseller property description.",
+  ).nullish(),
+});
+
+const CreditSummaryProperties = z.looseObject({
+  "balanceSummary": CreditBalanceSummary.describe(
+    "Summary of balances associated with this credit summary.",
+  ).nullish(),
+  "pendingCreditAdjustments": Amount.describe("Pending credit adjustments.")
+    .nullish(),
+  "expiredCredit": Amount.describe("Expired credit.").nullish(),
+  "pendingEligibleCharges": Amount.describe("Pending eligible charges.")
+    .nullish(),
+  "creditCurrency": z.string().describe("The credit currency.").nullish(),
+  "billingCurrency": z.string().describe("The billing currency.").nullish(),
+  "reseller": Reseller.describe("Credit's reseller.").nullish(),
+  "isEstimatedBalance": z.boolean().describe(
+    "If true, the listed details are based on an estimation and it will be subjected to change.",
+  ).nullish(),
+  "eTag": z.string().describe("The eTag for the resource.").nullish(),
+});
+
+const CreditSummary = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": CreditSummaryProperties.describe(
+    "The properties of the credit summary.",
+  ).nullish(),
+  "eTag": z.string().describe(
+    "eTag of the resource. To handle concurrent update scenario, this field will be used to determine whether the user is updating the latest version or not.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("A list of Tag.")
+    .nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "billingAccountId": z.string().describe("Path parameter billingAccountId.")
+    .optional(),
+  "billingProfileId": z.string().describe("Path parameter billingProfileId.")
+    .optional(),
+});
+
+/** Swamp extension model for Microsoft.Consumption/credits. Registered at `@swamp/azure/consumption/credit`. */
+export const model = {
+  type: "@swamp/azure/consumption/credit",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description: "Microsoft.Consumption/credits as last read from Azure",
+      schema: CreditSummary,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "The credit summary by billingAccountId and billingProfileId.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the credit is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+  },
+};

@@ -1,0 +1,25 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/azurestack"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AzureStack infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - azurestack
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: cloud_manifest_file, linked_subscription, registration_customer_subscription, registration_product, registration
+models:
+  - cloud_manifest_file.ts
+  - linked_subscription.ts
+  - registration.ts
+  - registration_customer_subscription.ts
+  - registration_product.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

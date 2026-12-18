@@ -1,0 +1,275 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/horizondb/location-capability
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.HorizonDb/locations/capabilities.
+ *
+ * The singleton HorizonDB capability catalog entry available to a subscription in a location.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HorizonDb/locations/{location}/capabilities/default",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HorizonDb/locations/{location}/capabilities",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-10-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.HorizonDb",
+    "resourceType": "locations/capabilities",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HorizonDb/locations/{location}/capabilities/default",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "location": "location",
+    },
+    "knownApiVersions": [
+      "2026-10-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const PostgreSqlVersionCapability = z.looseObject({
+  "name": z.string().describe("The PostgreSQL major version.").nullish(),
+  "supportedVersionsToUpgrade": z.array(z.string()).describe(
+    "The PostgreSQL major versions to which this version can be upgraded in place. API version 2026-10-01-preview does not support in-place PostgreSQL major-version upgrades, so this array is always empty.",
+  ).nullish(),
+});
+
+const ClusterFeatureCapability = z.looseObject({
+  "name": z.string().describe("The name of the Cluster feature.").nullish(),
+});
+
+const ClusterCapability = z.looseObject({
+  "recommendedPostgreSqlVersion": z.string().describe(
+    "The PostgreSQL major version recommended for clients to select for HorizonDB Clusters in the region. This recommendation does not describe backend behavior when the PostgreSQL version is omitted from a request.",
+  ).nullish(),
+  "supportedPostgreSqlVersions": z.array(PostgreSqlVersionCapability).describe(
+    "The PostgreSQL major versions supported by Clusters in the region.",
+  ).nullish(),
+  "supportedFeatures": z.array(ClusterFeatureCapability).describe(
+    "Additional Cluster features supported in the region.",
+  ).nullish(),
+});
+
+const ComputeModelCapability = z.looseObject({
+  "type": z.string().describe(
+    "The compute model represented by these capabilities.",
+  ).nullish(),
+});
+
+const ComputeGenerationCapability = z.looseObject({
+  "computeGeneration": z.number().int().describe(
+    "The numeric compute generation used when configuring a HorizonDB pool.",
+  ).nullish(),
+  "recommendedComputeModelType": z.string().describe(
+    "The compute model type recommended for clients to select for this compute generation. This recommendation does not describe backend behavior when the compute model type is omitted from a request.",
+  ).nullish(),
+  "supportedComputeModels": z.array(ComputeModelCapability).describe(
+    "The compute models supported by the compute generation.",
+  ).nullish(),
+});
+
+const ComputeProcessorCapability = z.looseObject({
+  "name": z.string().describe("The name of the processor family.").nullish(),
+  "supportedGenerations": z.array(ComputeGenerationCapability).describe(
+    "The compute generations supported by the processor family.",
+  ).nullish(),
+});
+
+const PoolFeatureCapability = z.looseObject({
+  "name": z.string().describe("The name of the Pool feature.").nullish(),
+});
+
+const PoolCapability = z.looseObject({
+  "recommendedComputeProcessor": z.string().describe(
+    "The compute processor recommended for clients to select for HorizonDB Pools in the region. This recommendation does not describe backend behavior when the compute processor is omitted from a request.",
+  ).nullish(),
+  "supportedProcessors": z.array(ComputeProcessorCapability).describe(
+    "The processor families and their compute capabilities supported by Pools in the region.",
+  ).nullish(),
+  "supportedFeatures": z.array(PoolFeatureCapability).describe(
+    "Additional Pool features supported in the region independently of a processor, generation, or compute model.",
+  ).nullish(),
+});
+
+const CapabilityProperties = z.looseObject({
+  "provisioningState": z.union([
+    z.string(),
+    z.literal("InProgress"),
+    z.literal("Provisioning"),
+    z.literal("Updating"),
+  ]).describe("The provisioning state of the capability catalog entry.")
+    .nullish(),
+  "clusterCapabilities": ClusterCapability.describe(
+    "The Cluster capabilities available in the region.",
+  ).nullish(),
+  "poolCapabilities": PoolCapability.describe(
+    "The Pool capabilities available in the region, including processor, generation, and compute-model details.",
+  ).nullish(),
+});
+
+const Capability = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the Capability").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": CapabilityProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "location": z.string().describe("Path parameter location.").optional(),
+});
+
+/** Swamp extension model for Microsoft.HorizonDb/locations/capabilities. Registered at `@swamp/azure/horizondb/location-capability`. */
+export const model = {
+  type: "@swamp/azure/horizondb/location-capability",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.HorizonDb/locations/capabilities as last read from Azure",
+      schema: Capability,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A location-capability found by list, named from its ARM ID",
+      schema: Capability,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Gets the singleton HorizonDB capability catalog entry available to a subscription in a specific region.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the location-capability is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List location-capability resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

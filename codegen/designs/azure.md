@@ -5,10 +5,10 @@ Status: **pipeline implemented for every ARM namespace.** At
 generate:azure`
 produces 294 extensions and 3,824 models (2,644 from TypeSpec, 1,180 from
 Swagger), stable and preview API versions alike (§15). The generated
-`model/azure/` output lands in a follow-up change, together with its
-verification targets and the Azure entries in `regenerate-models.yml` and
-`full-model-check.yml`. Research counts in §13–§14 were taken at `375dc925d`
-(2026-12-16). Open questions are in §12.
+`model/azure/` output is committed, with sample verification targets in
+`verification/checks.yaml`; the Azure entries in the nightly
+`regenerate-models.yml` and `full-model-check.yml` come later. Research counts
+in §13–§14 were taken at `375dc925d` (2026-12-16). Open questions are in §12.
 
 ## 1. Purpose
 
@@ -313,6 +313,41 @@ names).
 
 The model file is the snake_case form of `<resource-type>`
 (`virtual_machine.ts`), as AWS does.
+
+**Variants.** One ARM type can have several instance paths: at several scopes
+(deployments in a resource group, a subscription, a management group, the
+tenant), under several fixed names at one scope (`sites/config/web`,
+`sites/config/egress`), or under several parents (billing role assignments on an
+account or a profile). Each path is its own model; generating one per type
+silently dropped 130 of them, among them resource-group locks, custom policy set
+definitions and subscription deployments. `variants.ts` names them, close to
+Pulumi Azure Native (`DeploymentAtSubscriptionScope`,
+`BillingRoleAssignmentByBillingAccount`):
+
+- **An extension-scoped path** (`/{scope}/...`) covers every scope through its
+  `scope` argument (a resource ID): it is the type's one model, and the
+  scope-specific paths are left out. Locks, budgets and diagnostic settings are
+  one model each.
+- **Otherwise one model per scope.** The resource-group variant (else the
+  subscription, management-group, tenant, resource one) keeps the plain name;
+  the others add `-at-subscription`, `-at-management-group`, `-at-tenant`,
+  `-at-resource`: `deployment`, `deployment-at-subscription`;
+  `policy-set-definition`, `policy-set-definition-at-management-group`.
+- **Fixed names** at one scope add their name: `site-config-web`,
+  `site-config-egress`, `service-portalsetting-signin`. A parameterised path, or
+  one named `default`, keeps the plain name when there is one.
+- **Different parents** at one scope: the shortest path keeps the plain name;
+  the others add `-by-<the first parent type that differs>`:
+  `billing-role-assignment-by-billing-profile`,
+  `guest-configuration-assignment-by-machine`.
+- **Duplicates are left out:** a path that only swaps a literal parent for a
+  parameter (Security Insights' `{operationalInsightsResourceProvider}`), and a
+  fixed `default` beside the same path with a parameterised name
+  (`blobServices/default` beside `blobServices/{name}`). They are reported as
+  skipped.
+
+Precedence between TypeSpec and Swagger (§2a) applies per variant, so TypeSpec
+at one scope doesn't hide Swagger at another.
 
 ## 5. API Version Selection
 
@@ -757,9 +792,31 @@ the mismatches showed these extraction rules, all now applied:
 - **Typeless Swagger schemas** (`{}`, a bare `type: object`) are free-form JSON,
   not a map: services put strings there (cloud service extension settings).
 
+The replay then ran over every namespace and every stable API version, and over
+POST actions too: 57,017 example requests, of which 53,450 map to a generated
+model and method. 91.7% produce the example's body exactly (newest versions: PUT
+93.2%, PATCH 91.5%, POST 94.9%; older versions 89-95%). It found:
+
+- **Types at several scopes or names** were generated once (§4, Variants).
+- **Discriminators that are union members** (`kind: RoleTypes.IOT`, Data Box
+  Edge roles) recorded no subtypes.
+- **Empty models** (`labels?: {}`) stripped every key: they are free-form JSON.
+- **Merged discriminators** accepted only the first subtype's literal
+  (`kind: "GitHub"` but not `"AzureDevOps"`); they accept every subtype's.
+- **Polymorphic action bodies** (Data Protection's restore request) offered only
+  the base model's fields as arguments; they offer every subtype's.
+
 What still differs is the examples' own: fields the service ignores (read-only
-`instanceView`, `location` in a PATCH), bodies shaped against the spec, and
-types skipped by design (§14).
+`provisioningState`, `instanceView`, identity `principalId`; create-only
+`location` or `keyType` in a PATCH), bodies or values that contradict the spec
+(a required field missing, a number for a string), and, for older versions,
+fields Azure has since removed (AKS `enablePodSecurityPolicy`): a model is built
+from the newest schema, so a field only older versions have is not offered.
+
+Not modelled: 3,538 examples have no model. Most are operations that address no
+single resource, such as provider-level `checkNameAvailability`, cost and policy
+`queryResults`, and `whatIf` (a model manages one resource; these would need
+operation-only models); the rest are types skipped by design (§14).
 
 ## 13. Prototype Findings
 

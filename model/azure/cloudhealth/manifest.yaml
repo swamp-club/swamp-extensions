@@ -1,0 +1,26 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/cloudhealth"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.CloudHealth infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - cloudhealth
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: healthmodel_authenticationsetting, healthmodel_discoveryrule, healthmodel_entity, healthmodel_relationship, healthmodel_signaldefinition, healthmodel
+models:
+  - healthmodel.ts
+  - healthmodel_authenticationsetting.ts
+  - healthmodel_discoveryrule.ts
+  - healthmodel_entity.ts
+  - healthmodel_relationship.ts
+  - healthmodel_signaldefinition.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

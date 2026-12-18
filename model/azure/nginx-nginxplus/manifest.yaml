@@ -1,0 +1,25 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/nginx-nginxplus"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Nginx.NginxPlus infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - nginx-nginxplus
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: nginx_deployment_api_key, nginx_deployment_certificate, nginx_deployment_configuration, nginx_deployment_waf_policy, nginx_deployment
+models:
+  - nginx_deployment.ts
+  - nginx_deployment_api_key.ts
+  - nginx_deployment_certificate.ts
+  - nginx_deployment_configuration.ts
+  - nginx_deployment_waf_policy.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

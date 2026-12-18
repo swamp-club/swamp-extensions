@@ -108,11 +108,16 @@ Deno.test("extract: polymorphic subtypes by discriminator value, and void bodies
   ] as IrModel;
   assertEquals(trigger.polymorphic, true);
   assertEquals(trigger.discriminator?.property, "kind");
-  // Event and Schedule; DailyTrigger inherits Schedule's value, so it adds none.
+  // Event, Schedule and Webhook (a union member); DailyTrigger inherits
+  // Schedule's value, so it adds none.
   assertEquals(Object.keys(trigger.discriminator!.subtypes).sort(), [
     "Event",
     "Schedule",
+    "Webhook",
   ]);
+  const event = ir.types[trigger.discriminator!.subtypes.Event] as IrModel;
+  const labels = event.props.find((p) => p.name === "labels")!;
+  assertEquals(ir.types[labels.type], { kind: "scalar", scalar: "unknown" });
   const schedule = ir.types[
     trigger.discriminator!.subtypes.Schedule
   ] as IrModel;

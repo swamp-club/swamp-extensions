@@ -1,0 +1,212 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/network/express-route-lag-link-member
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Network/expressRouteLags/links/members.
+ *
+ * Retrieves the specified ExpressRouteLagMember resource.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/expressRouteLags/{expressRouteLagName}/links/{linkName}/members/{memberName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+  },
+  "list:membersList": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/expressRouteLags/{expressRouteLagName}/links/{linkName}/members",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Network",
+    "resourceType": "expressRouteLags/links/members",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/expressRouteLags/{expressRouteLagName}/links/{linkName}/members/{memberName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "expressRouteLagName": "expressRouteLagName",
+      "linkName": "linkName",
+      "memberName": "name",
+    },
+    "knownApiVersions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const ExpressRouteLagMemberPropertiesFormat = z.looseObject({
+  "interfaceName": z.string().describe("Name of Azure router interface.")
+    .nullish(),
+  "patchPanelId": z.string().describe(
+    "Mapping between physical port to patch panel port.",
+  ).nullish(),
+  "rackId": z.string().describe("Mapping of physical patch panel to rack.")
+    .nullish(),
+  "coloLocation": z.string().describe("Cololocation for ExpressRoute member.")
+    .nullish(),
+  "connectorType": z.string().describe("Physical fiber port type.").nullish(),
+  "adminState": z.string().describe("Administrative state of the member port.")
+    .nullish(),
+  "provisioningState": z.string().describe(
+    "The provisioning state of the express route LAG member resource.",
+  ).nullish(),
+});
+
+const ExpressRouteLagMember = z.looseObject({
+  "id": z.string().describe("The unique identifier of the resource.").nullish(),
+  "properties": ExpressRouteLagMemberPropertiesFormat.describe(
+    "ExpressRouteLagMember properties.",
+  ).nullish(),
+  "type": z.string().describe("The type of the resource.").nullish(),
+  "name": z.string().describe(
+    "Name of child member resource that is unique among child member resources of the parent.",
+  ).nullish(),
+  "etag": z.string().describe(
+    "A unique read-only string that changes whenever the resource is updated.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "expressRouteLagName": z.string().describe(
+    "Path parameter expressRouteLagName.",
+  ).optional(),
+  "linkName": z.string().describe("Path parameter linkName.").optional(),
+  "name": z.string().describe(
+    "Name of the express-route-lag-link-member (path parameter memberName).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Network/expressRouteLags/links/members. Registered at `@swamp/azure/network/express-route-lag-link-member`. */
+export const model = {
+  type: "@swamp/azure/network/express-route-lag-link-member",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Network/expressRouteLags/links/members as last read from Azure",
+      schema: ExpressRouteLagMember,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A express-route-lag-link-member found by list, named from its ARM ID",
+      schema: ExpressRouteLagMember,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Retrieves the specified ExpressRouteLagMember resource.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the express-route-lag-link-member is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List express-route-lag-link-member resources; each is stored as an item named from its ARM ID. Operations: membersList.",
+      arguments: z.object({
+        listOperation: z.enum(["membersList"]).default("membersList")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

@@ -1,0 +1,22 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/attestation"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Attestation infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - attestation
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: attestation_provider_private_endpoint_connection, attestation_provider
+models:
+  - attestation_provider.ts
+  - attestation_provider_private_endpoint_connection.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

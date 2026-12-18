@@ -1,0 +1,28 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/advisor"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Advisor infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - advisor
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: advisor_score, assessment, metadata, recommendation_suppression, recommendation, resiliency_review, triage_recommendation, triage_resource
+models:
+  - advisor_score.ts
+  - assessment.ts
+  - metadata.ts
+  - recommendation.ts
+  - recommendation_suppression.ts
+  - resiliency_review.ts
+  - triage_recommendation.ts
+  - triage_resource.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

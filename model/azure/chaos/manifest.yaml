@@ -1,0 +1,44 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/chaos"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Chaos infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - chaos
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: experiment_execution_detail, experiment_execution, experiment_status, experiment, location_action_version, location_action, location_operation_status, location_operations_status, location_target_type_capability_type, location_target_type, private_access_private_endpoint_connection, private_access, scenario_template_version, scenario_template, target_capability, target, workspace_connection, workspace_discovered_resource, workspace_discovery, workspace_evaluation, workspace_scenario_configuration, workspace_scenario_run, workspace_scenario, workspace
+models:
+  - experiment.ts
+  - experiment_execution.ts
+  - experiment_execution_detail.ts
+  - experiment_status.ts
+  - location_action.ts
+  - location_action_version.ts
+  - location_operation_status.ts
+  - location_operations_status.ts
+  - location_target_type.ts
+  - location_target_type_capability_type.ts
+  - private_access.ts
+  - private_access_private_endpoint_connection.ts
+  - scenario_template.ts
+  - scenario_template_version.ts
+  - target.ts
+  - target_capability.ts
+  - workspace.ts
+  - workspace_connection.ts
+  - workspace_discovered_resource.ts
+  - workspace_discovery.ts
+  - workspace_evaluation.ts
+  - workspace_scenario.ts
+  - workspace_scenario_configuration.ts
+  - workspace_scenario_run.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

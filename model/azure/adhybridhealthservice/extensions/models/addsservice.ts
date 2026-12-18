@@ -1,0 +1,941 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/adhybridhealthservice/addsservice
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.ADHybridHealthService/addsservices.
+ *
+ * Gets the details of an Active Directory Domain Service for a tenant having Azure AD Premium license and is onboarded to Azure Active Directory Connect Health.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+  runAction,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}",
+    "lro": false,
+    "query": [
+      {
+        "arg": "confirm",
+        "wire": "confirm",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path": "/providers/Microsoft.ADHybridHealthService/addsservices",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "serviceType",
+        "wire": "serviceType",
+      },
+      {
+        "arg": "skipCount",
+        "wire": "skipCount",
+      },
+      {
+        "arg": "takeCount",
+        "wire": "takeCount",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "adDomainServiceMembersList": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/addomainservicemembers",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "isGroupbySite",
+        "wire": "isGroupbySite",
+      },
+      {
+        "arg": "query",
+        "wire": "query",
+      },
+      {
+        "arg": "nextPartitionKey",
+        "wire": "nextPartitionKey",
+      },
+      {
+        "arg": "nextRowKey",
+        "wire": "nextRowKey",
+      },
+      {
+        "arg": "takeCount",
+        "wire": "takeCount",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "addsServiceMembersList": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/addsservicemembers",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listAddsAlerts": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/alerts",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "state",
+        "wire": "state",
+      },
+      {
+        "arg": "from",
+        "wire": "from",
+      },
+      {
+        "arg": "to",
+        "wire": "to",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listAddsConfigurations": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/configuration",
+    "lro": false,
+    "query": [
+      {
+        "arg": "grouping",
+        "wire": "grouping",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "getForestSummary": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/forestsummary",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listReplicationDetails": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/replicationdetails",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "withDetails",
+        "wire": "withDetails",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "addsServicesReplicationStatusGet": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/replicationstatus",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "listReplicationSummary": {
+    "verb": "GET",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/replicationsummary",
+    "lro": false,
+    "query": [
+      {
+        "arg": "$filter",
+        "wire": "$filter",
+      },
+      {
+        "arg": "isGroupbySite",
+        "wire": "isGroupbySite",
+      },
+      {
+        "arg": "query",
+        "wire": "query",
+      },
+      {
+        "arg": "nextPartitionKey",
+        "wire": "nextPartitionKey",
+      },
+      {
+        "arg": "nextRowKey",
+        "wire": "nextRowKey",
+      },
+      {
+        "arg": "takeCount",
+        "wire": "takeCount",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+  "add": {
+    "verb": "POST",
+    "path":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}/servicemembers",
+    "lro": false,
+    "query": [],
+    "bodyFields": [
+      {
+        "arg": "serviceMemberId",
+        "wire": "serviceMemberId",
+      },
+      {
+        "arg": "serviceIdArg",
+        "wire": "serviceId",
+      },
+      {
+        "arg": "tenantIdArg",
+        "wire": "tenantId",
+      },
+      {
+        "arg": "activeAlertsArg",
+        "wire": "activeAlerts",
+      },
+      {
+        "arg": "additionalInformationArg",
+        "wire": "additionalInformation",
+      },
+      {
+        "arg": "createdDateArg",
+        "wire": "createdDate",
+      },
+      {
+        "arg": "dimensions",
+        "wire": "dimensions",
+      },
+      {
+        "arg": "disabledArg",
+        "wire": "disabled",
+      },
+      {
+        "arg": "disabledReason",
+        "wire": "disabledReason",
+      },
+      {
+        "arg": "installedQfes",
+        "wire": "installedQfes",
+      },
+      {
+        "arg": "lastDisabledArg",
+        "wire": "lastDisabled",
+      },
+      {
+        "arg": "lastReboot",
+        "wire": "lastReboot",
+      },
+      {
+        "arg": "lastServerReportedMonitoringLevelChange",
+        "wire": "lastServerReportedMonitoringLevelChange",
+      },
+      {
+        "arg": "lastUpdatedArg",
+        "wire": "lastUpdated",
+      },
+      {
+        "arg": "machineId",
+        "wire": "machineId",
+      },
+      {
+        "arg": "machineName",
+        "wire": "machineName",
+      },
+      {
+        "arg": "monitoringConfigurationsComputedArg",
+        "wire": "monitoringConfigurationsComputed",
+      },
+      {
+        "arg": "monitoringConfigurationsCustomizedArg",
+        "wire": "monitoringConfigurationsCustomized",
+      },
+      {
+        "arg": "osName",
+        "wire": "osName",
+      },
+      {
+        "arg": "osVersion",
+        "wire": "osVersion",
+      },
+      {
+        "arg": "properties",
+        "wire": "properties",
+      },
+      {
+        "arg": "recommendedQfes",
+        "wire": "recommendedQfes",
+      },
+      {
+        "arg": "resolvedAlertsArg",
+        "wire": "resolvedAlerts",
+      },
+      {
+        "arg": "role",
+        "wire": "role",
+      },
+      {
+        "arg": "serverReportedMonitoringLevel",
+        "wire": "serverReportedMonitoringLevel",
+      },
+      {
+        "arg": "status",
+        "wire": "status",
+      },
+    ],
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2014-01-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.ADHybridHealthService",
+    "resourceType": "addsservices",
+    "instancePath":
+      "/providers/Microsoft.ADHybridHealthService/addsservices/{serviceName}",
+    "pathParams": {
+      "serviceName": "name",
+    },
+    "knownApiVersions": [
+      "2014-01-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const ServiceProperties = z.looseObject({
+  "id": z.string().describe("The id of the service.").nullish(),
+  "activeAlerts": z.number().int().describe(
+    "The count of alerts that are currently active for the service.",
+  ).nullish(),
+  "additionalInformation": z.string().describe(
+    "The additional information related to the service.",
+  ).nullish(),
+  "createdDate": z.string().describe(
+    "The date and time, in UTC, when the service was onboarded to Azure Active Directory Connect Health.",
+  ).nullish(),
+  "customNotificationEmails": z.array(z.string()).describe(
+    "The list of additional emails that are configured to receive notifications about the service.",
+  ).nullish(),
+  "disabled": z.boolean().describe(
+    "Indicates if the service is disabled or not.",
+  ).nullish(),
+  "displayName": z.string().describe("The display name of the service.")
+    .nullish(),
+  "health": z.string().describe("The health of the service.").nullish(),
+  "lastDisabled": z.string().describe(
+    "The date and time, in UTC, when the service was last disabled.",
+  ).nullish(),
+  "lastUpdated": z.string().describe(
+    "The date or time , in UTC, when the service properties were last updated.",
+  ).nullish(),
+  "monitoringConfigurationsComputed": z.unknown().describe(
+    "The monitoring configuration of the service which determines what activities are monitored by Azure Active Directory Connect Health.",
+  ).nullish(),
+  "monitoringConfigurationsCustomized": z.unknown().describe(
+    "The customized monitoring configuration of the service which determines what activities are monitored by Azure Active Directory Connect Health.",
+  ).nullish(),
+  "notificationEmailEnabled": z.boolean().describe(
+    "Indicates if email notification is enabled or not.",
+  ).nullish(),
+  "notificationEmailEnabledForGlobalAdmins": z.boolean().describe(
+    "Indicates if email notification is enabled for global administrators of the tenant.",
+  ).nullish(),
+  "notificationEmailsEnabledForGlobalAdmins": z.boolean().describe(
+    "Indicates if email notification is enabled for global administrators of the tenant.",
+  ).nullish(),
+  "notificationEmails": z.array(z.string()).describe(
+    "The list of emails to whom service notifications will be sent.",
+  ).nullish(),
+  "originalDisabledState": z.boolean().describe(
+    "Gets the original disable state.",
+  ).nullish(),
+  "resolvedAlerts": z.number().int().describe(
+    "The total count of alerts that has been resolved for the service.",
+  ).nullish(),
+  "serviceId": z.string().describe("The id of the service.").nullish(),
+  "serviceName": z.string().describe("The name of the service.").nullish(),
+  "signature": z.string().describe("The signature of the service.").nullish(),
+  "simpleProperties": z.unknown().describe(
+    "List of service specific configuration properties.",
+  ).nullish(),
+  "tenantId": z.string().describe(
+    "The id of the tenant to which the service is registered to.",
+  ).nullish(),
+  "type": z.string().describe(
+    "The service type for the services onboarded to Azure Active Directory Connect Health. Depending on whether the service is monitoring, ADFS, Sync or ADDS roles, the service type can either be AdFederationService or AadSyncService or AdDomainService.",
+  ).nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "id": z.string().nullish(),
+  "activeAlerts": z.number().int().nullish(),
+  "additionalInformation": z.string().nullish(),
+  "createdDate": z.string().nullish(),
+  "customNotificationEmails": z.array(z.string()).nullish(),
+  "disabled": z.boolean().nullish(),
+  "displayName": z.string().nullish(),
+  "health": z.string().nullish(),
+  "lastDisabled": z.string().nullish(),
+  "lastUpdated": z.string().nullish(),
+  "monitoringConfigurationsComputed": z.unknown().nullish(),
+  "monitoringConfigurationsCustomized": z.unknown().nullish(),
+  "notificationEmailEnabled": z.boolean().nullish(),
+  "notificationEmailEnabledForGlobalAdmins": z.boolean().nullish(),
+  "notificationEmailsEnabledForGlobalAdmins": z.boolean().nullish(),
+  "notificationEmails": z.array(z.string()).nullish(),
+  "originalDisabledState": z.boolean().nullish(),
+  "resolvedAlerts": z.number().int().nullish(),
+  "serviceId": z.string().nullish(),
+  "serviceName": z.string().nullish(),
+  "signature": z.string().nullish(),
+  "simpleProperties": z.unknown().nullish(),
+  "tenantId": z.string().nullish(),
+  "type": z.string().nullish(),
+});
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the addsservice (path parameter serviceName).",
+  ).optional(),
+  "id": z.string().describe("The id of the service.").nullish(),
+  "activeAlerts": z.number().int().describe(
+    "The count of alerts that are currently active for the service.",
+  ).nullish(),
+  "additionalInformation": z.string().describe(
+    "The additional information related to the service.",
+  ).nullish(),
+  "createdDate": z.string().describe(
+    "The date and time, in UTC, when the service was onboarded to Azure Active Directory Connect Health.",
+  ).nullish(),
+  "customNotificationEmails": z.array(z.string()).describe(
+    "The list of additional emails that are configured to receive notifications about the service.",
+  ).nullish(),
+  "disabled": z.boolean().describe(
+    "Indicates if the service is disabled or not.",
+  ).nullish(),
+  "displayName": z.string().describe("The display name of the service.")
+    .nullish(),
+  "health": z.string().describe("The health of the service.").nullish(),
+  "lastDisabled": z.string().describe(
+    "The date and time, in UTC, when the service was last disabled.",
+  ).nullish(),
+  "lastUpdated": z.string().describe(
+    "The date or time , in UTC, when the service properties were last updated.",
+  ).nullish(),
+  "monitoringConfigurationsComputed": z.unknown().describe(
+    "The monitoring configuration of the service which determines what activities are monitored by Azure Active Directory Connect Health.",
+  ).nullish(),
+  "monitoringConfigurationsCustomized": z.unknown().describe(
+    "The customized monitoring configuration of the service which determines what activities are monitored by Azure Active Directory Connect Health.",
+  ).nullish(),
+  "notificationEmailEnabled": z.boolean().describe(
+    "Indicates if email notification is enabled or not.",
+  ).nullish(),
+  "notificationEmailEnabledForGlobalAdmins": z.boolean().describe(
+    "Indicates if email notification is enabled for global administrators of the tenant.",
+  ).nullish(),
+  "notificationEmailsEnabledForGlobalAdmins": z.boolean().describe(
+    "Indicates if email notification is enabled for global administrators of the tenant.",
+  ).nullish(),
+  "notificationEmails": z.array(z.string()).describe(
+    "The list of emails to whom service notifications will be sent.",
+  ).nullish(),
+  "originalDisabledState": z.boolean().describe(
+    "Gets the original disable state.",
+  ).nullish(),
+  "resolvedAlerts": z.number().int().describe(
+    "The total count of alerts that has been resolved for the service.",
+  ).nullish(),
+  "serviceId": z.string().describe("The id of the service.").nullish(),
+  "serviceName": z.string().describe("The name of the service.").nullish(),
+  "signature": z.string().describe("The signature of the service.").nullish(),
+  "simpleProperties": z.unknown().describe(
+    "List of service specific configuration properties.",
+  ).nullish(),
+  "tenantId": z.string().describe(
+    "The id of the tenant to which the service is registered to.",
+  ).nullish(),
+  "type": z.string().describe(
+    "The service type for the services onboarded to Azure Active Directory Connect Health. Depending on whether the service is monitoring, ADFS, Sync or ADDS roles, the service type can either be AdFederationService or AadSyncService or AdDomainService.",
+  ).nullish(),
+});
+
+/** Swamp extension model for Microsoft.ADHybridHealthService/addsservices. Registered at `@swamp/azure/adhybridhealthservice/addsservice`. */
+export const model = {
+  type: "@swamp/azure/adhybridhealthservice/addsservice",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.ADHybridHealthService/addsservices as last read from Azure",
+      schema: ServiceProperties,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A addsservice found by list, named from its ARM ID",
+      schema: ServiceProperties,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description:
+        "Gets the details of an Active Directory Domain Service for a tenant having Azure AD Premium license and is onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the addsservice is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "Updates an Active Directory Domain Service properties of an onboarded service.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description:
+        "Deletes an Active Directory Domain Service which is onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({
+        "confirm": z.boolean().describe(
+          "Indicates if the service will be permanently deleted or disabled. True indicates that the service will be permanently deleted and False indicates that the service will be marked disabled and then deleted after 30 days, if it is not re-registered.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List addsservice resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "$filter": z.string().describe("The service property filter to apply.")
+          .optional(),
+        "serviceType": z.string().describe(
+          "The service type for the services onboarded to Azure Active Directory Connect Health. Depending on whether the service is monitoring, ADFS, Sync or ADDS roles, the service type can either be AdFederationService or AadSyncService or AdDomainService.",
+        ).optional(),
+        "skipCount": z.number().int().describe(
+          "The skip count, which specifies the number of elements that can be bypassed from a sequence and then return the remaining elements.",
+        ).optional(),
+        "takeCount": z.number().int().describe(
+          "The take count , which specifies the number of elements that can be returned from a sequence.",
+        ).optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+    "adDomainServiceMembersList": {
+      description:
+        "Gets the details of the servers, for a given Active Directory Domain Service, that are onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({
+        "$filter": z.string().describe("The server property filter to apply.")
+          .optional(),
+        "isGroupbySite": z.boolean().describe(
+          "Indicates if the result should be grouped by site or not.",
+        ),
+        "query": z.string().describe("The custom query.").optional(),
+        "nextPartitionKey": z.string().describe(
+          "The next partition key to query for. Known values:  .",
+        ),
+        "nextRowKey": z.string().describe(
+          "The next row key to query for. Known values:  .",
+        ),
+        "takeCount": z.number().int().describe(
+          "The take count , which specifies the number of elements that can be returned from a sequence.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["adDomainServiceMembersList"],
+          "adDomainServiceMembersList",
+          args,
+          false,
+        ),
+    },
+    "addsServiceMembersList": {
+      description:
+        "Gets the details of the Active Directory Domain servers, for a given Active Directory Domain Service, that are onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({
+        "$filter": z.string().describe("The server property filter to apply.")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addsServiceMembersList"],
+          "addsServiceMembersList",
+          args,
+          false,
+        ),
+    },
+    "listAddsAlerts": {
+      description:
+        "Gets the alerts for a given Active Directory Domain Service.",
+      arguments: z.object({
+        "$filter": z.string().describe("The alert property filter to apply.")
+          .optional(),
+        "state": z.string().describe("The alert state to query for.")
+          .optional(),
+        "from": z.string().describe("The start date to query for.").optional(),
+        "to": z.string().describe("The end date till when to query for.")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listAddsAlerts"],
+          "listAddsAlerts",
+          args,
+          false,
+        ),
+    },
+    "listAddsConfigurations": {
+      description: "Gets the service configurations.",
+      arguments: z.object({
+        "grouping": z.string().describe("The grouping for configurations.")
+          .optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listAddsConfigurations"],
+          "listAddsConfigurations",
+          args,
+          false,
+        ),
+    },
+    "getForestSummary": {
+      description:
+        "Gets the forest summary for a given Active Directory Domain Service, that is onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["getForestSummary"],
+          "getForestSummary",
+          args,
+          false,
+        ),
+    },
+    "listReplicationDetails": {
+      description:
+        "Gets complete domain controller list along with replication details for a given Active Directory Domain Service, that is onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({
+        "$filter": z.string().describe("The server property filter to apply.")
+          .optional(),
+        "withDetails": z.boolean().describe(
+          "Indicates if InboundReplicationNeighbor details are required or not.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listReplicationDetails"],
+          "listReplicationDetails",
+          args,
+          false,
+        ),
+    },
+    "addsServicesReplicationStatusGet": {
+      description:
+        "Gets Replication status for a given Active Directory Domain Service, that is onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["addsServicesReplicationStatusGet"],
+          "addsServicesReplicationStatusGet",
+          args,
+          false,
+        ),
+    },
+    "listReplicationSummary": {
+      description:
+        "Gets complete domain controller list along with replication details for a given Active Directory Domain Service, that is onboarded to Azure Active Directory Connect Health.",
+      arguments: z.object({
+        "$filter": z.string().describe("The server property filter to apply.")
+          .optional(),
+        "isGroupbySite": z.boolean().describe(
+          "Indicates if the result should be grouped by site or not.",
+        ),
+        "query": z.string().describe("The custom query."),
+        "nextPartitionKey": z.string().describe(
+          "The next partition key to query for. Known values:  .",
+        ),
+        "nextRowKey": z.string().describe(
+          "The next row key to query for. Known values:  .",
+        ),
+        "takeCount": z.number().int().describe(
+          "The take count , which specifies the number of elements that can be returned from a sequence.",
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(
+          context,
+          RESOURCE,
+          OPS["listReplicationSummary"],
+          "listReplicationSummary",
+          args,
+          false,
+        ),
+    },
+    "add": {
+      description:
+        "Onboards  a server, for a given Active Directory Domain Controller service, to Azure Active Directory Connect Health Service.",
+      arguments: z.object({
+        "serviceMemberId": z.string().describe("The id of the server.")
+          .nullish(),
+        "serviceIdArg": z.string().describe(
+          "The service id to whom this server belongs.",
+        ).nullish(),
+        "tenantIdArg": z.string().describe(
+          "The tenant id to whom this server belongs.",
+        ).nullish(),
+        "activeAlertsArg": z.number().int().describe(
+          "The total number of alerts that are currently active for the server.",
+        ).nullish(),
+        "additionalInformationArg": z.string().describe(
+          "The additional information, if any, for the server.",
+        ).nullish(),
+        "createdDateArg": z.string().describe(
+          "The date time , in UTC, when the server was onboarded to Azure Active Directory Connect Health.",
+        ).nullish(),
+        "dimensions": z.unknown().describe(
+          "The server specific configuration related dimensions.",
+        ).nullish(),
+        "disabledArg": z.boolean().describe(
+          "Indicates if the server is disabled or not. ",
+        ).nullish(),
+        "disabledReason": z.number().int().describe(
+          "The reason for disabling the server.",
+        ).nullish(),
+        "installedQfes": z.unknown().describe(
+          "The list of installed QFEs for the server.",
+        ).nullish(),
+        "lastDisabledArg": z.string().describe(
+          "The date and time , in UTC, when the server was last disabled.",
+        ).nullish(),
+        "lastReboot": z.string().describe(
+          "The date and time, in UTC, when the server was last rebooted.",
+        ).nullish(),
+        "lastServerReportedMonitoringLevelChange": z.string().describe(
+          "The date and time, in UTC, when the server's data monitoring configuration was last changed.",
+        ).nullish(),
+        "lastUpdatedArg": z.string().describe(
+          "The date and time, in UTC, when the server properties were last updated.",
+        ).nullish(),
+        "machineId": z.string().describe("The id of the machine.").nullish(),
+        "machineName": z.string().describe("The name of the server.").nullish(),
+        "monitoringConfigurationsComputedArg": z.unknown().describe(
+          "The monitoring configuration of the server which determines what activities are monitored by Azure Active Directory Connect Health.",
+        ).nullish(),
+        "monitoringConfigurationsCustomizedArg": z.unknown().describe(
+          "The customized monitoring configuration of the server which determines what activities are monitored by Azure Active Directory Connect Health.",
+        ).nullish(),
+        "osName": z.string().describe(
+          "The name of the operating system installed in the machine.",
+        ).nullish(),
+        "osVersion": z.string().describe(
+          "The version of the operating system installed in the machine.",
+        ).nullish(),
+        "properties": z.unknown().describe("Server specific properties.")
+          .nullish(),
+        "recommendedQfes": z.unknown().describe(
+          "The list of recommended hotfixes for the server.",
+        ).nullish(),
+        "resolvedAlertsArg": z.number().int().describe(
+          "The total count of alerts that are resolved for this server.",
+        ).nullish(),
+        "role": z.string().describe(
+          "The service role that is being monitored in the server.",
+        ).nullish(),
+        "serverReportedMonitoringLevel": z.enum(["Partial", "Full", "Off"])
+          .describe("The monitoring level reported by the server.").nullish(),
+        "status": z.string().describe("The health status of the server.")
+          .nullish(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        runAction(context, RESOURCE, OPS["add"], "add", args, true),
+    },
+  },
+};

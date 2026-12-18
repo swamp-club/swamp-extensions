@@ -1,0 +1,231 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/migrate/assessment-project-container-apps-assessment-option
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Migrate/assessmentProjects/containerAppsAssessmentOptions.
+ *
+ * ARM model of Azure Container Apps Assessment Options.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/containerAppsAssessmentOptions/{assessmentOptionsName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-09-preview",
+    ],
+  },
+  "list:listByParent": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/containerAppsAssessmentOptions",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2025-09-09-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Migrate",
+    "resourceType": "assessmentProjects/containerAppsAssessmentOptions",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Migrate/assessmentProjects/{projectName}/containerAppsAssessmentOptions/{assessmentOptionsName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "projectName": "projectName",
+      "assessmentOptionsName": "name",
+    },
+    "knownApiVersions": [
+      "2025-09-09-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const ContainerAppsAssessmentOptionsOutboundEdgeGroup = z.looseObject({
+  "sku": z.array(z.string()).describe("Gets or sets the Workload Profile SKUs.")
+    .nullish(),
+  "workloadProfileTypes": z.array(z.string()).describe(
+    "Gets or sets the Workload Profile Types.",
+  ).nullish(),
+  "targetLocations": z.array(z.string()).describe(
+    "Gets or sets the Azure Locations.",
+  ).nullish(),
+  "currencies": z.array(z.string()).describe("Gets or sets the Azure Currency.")
+    .nullish(),
+  "savingsOptions": z.array(z.string()).describe(
+    "Gets or sets the Assessment Savings Options.",
+  ).nullish(),
+  "licensingProgram": z.array(z.string()).describe(
+    "Gets or sets the Licensing Program.",
+  ).nullish(),
+});
+
+const ContainerAppsAssessmentOptionsProperties = z.looseObject({
+  "edges": z.record(
+    z.string(),
+    ContainerAppsAssessmentOptionsOutboundEdgeGroup.nullable(),
+  ).describe("Gets the mapping of Assessment Options in graph representation.")
+    .nullish(),
+});
+
+const ContainerAppsAssessmentOptions = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("Azure Container Apps Assessment Options Name.")
+    .nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "properties": ContainerAppsAssessmentOptionsProperties.describe(
+    "The resource-specific properties for this resource.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "projectName": z.string().describe("Path parameter projectName.").optional(),
+  "name": z.string().describe(
+    "Name of the assessment-project-container-apps-assessment-option (path parameter assessmentOptionsName).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Migrate/assessmentProjects/containerAppsAssessmentOptions. Registered at `@swamp/azure/migrate/assessment-project-container-apps-assessment-option`. */
+export const model = {
+  type:
+    "@swamp/azure/migrate/assessment-project-container-apps-assessment-option",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Migrate/assessmentProjects/containerAppsAssessmentOptions as last read from Azure",
+      schema: ContainerAppsAssessmentOptions,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A assessment-project-container-apps-assessment-option found by list, named from its ARM ID",
+      schema: ContainerAppsAssessmentOptions,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Get a ContainerAppsAssessmentOptions",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the assessment-project-container-apps-assessment-option is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List assessment-project-container-apps-assessment-option resources; each is stored as an item named from its ARM ID. Operations: listByParent.",
+      arguments: z.object({
+        listOperation: z.enum(["listByParent"]).default("listByParent")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

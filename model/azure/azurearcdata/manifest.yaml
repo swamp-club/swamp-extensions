@@ -1,0 +1,30 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/azurearcdata"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AzureArcData infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - azurearcdata
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: data_controller_active_directory_connector, data_controller, postgres_instance, sql_managed_instance_failover_group, sql_managed_instance, sql_server_esu_license, sql_server_instance_availability_group, sql_server_instance_database, sql_server_instance, sql_server_license
+models:
+  - data_controller.ts
+  - data_controller_active_directory_connector.ts
+  - postgres_instance.ts
+  - sql_managed_instance.ts
+  - sql_managed_instance_failover_group.ts
+  - sql_server_esu_license.ts
+  - sql_server_instance.ts
+  - sql_server_instance_availability_group.ts
+  - sql_server_instance_database.ts
+  - sql_server_license.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

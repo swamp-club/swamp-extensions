@@ -1,0 +1,184 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/servicefabric/location-managed-cluster-operation
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.ServiceFabric/locations/managedClusterOperations.
+ *
+ * Get long running operation status.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ServiceFabric/locations/{location}/managedClusterOperations/{operationId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-09-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01",
+      "2025-10-01-preview",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-11-01-preview",
+      "2024-09-01-preview",
+      "2024-06-01-preview",
+      "2024-04-01",
+      "2024-02-01-preview",
+      "2023-12-01-preview",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-03-01-preview",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-08-01-preview",
+      "2022-06-01-preview",
+      "2022-02-01-preview",
+      "2022-01-01",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.ServiceFabric",
+    "resourceType": "locations/managedClusterOperations",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.ServiceFabric/locations/{location}/managedClusterOperations/{operationId}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "location": "location",
+      "operationId": "name",
+    },
+    "knownApiVersions": [
+      "2026-09-01-preview",
+      "2026-05-01-preview",
+      "2026-02-01",
+      "2025-10-01-preview",
+      "2025-06-01-preview",
+      "2025-03-01-preview",
+      "2024-11-01-preview",
+      "2024-09-01-preview",
+      "2024-06-01-preview",
+      "2024-04-01",
+      "2024-02-01-preview",
+      "2023-12-01-preview",
+      "2023-11-01-preview",
+      "2023-09-01-preview",
+      "2023-07-01-preview",
+      "2023-03-01-preview",
+      "2023-02-01-preview",
+      "2022-10-01-preview",
+      "2022-08-01-preview",
+      "2022-06-01-preview",
+      "2022-02-01-preview",
+      "2022-01-01",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const ErrorModelError = z.looseObject({
+  "code": z.string().describe("The error code.").nullish(),
+  "message": z.string().describe("The error message.").nullish(),
+});
+
+const LongRunningOperationResult = z.looseObject({
+  "name": z.string().describe("The name of the operation.").nullish(),
+  "startTime": z.string().describe("The start time of the operation.")
+    .nullish(),
+  "endTime": z.string().describe("The end time of the operation.").nullish(),
+  "percentComplete": z.number().describe(
+    "The completion percentage of the operation.",
+  ).nullish(),
+  "status": z.string().describe("The status of the operation.").nullish(),
+  "error": ErrorModelError.describe("The operation error.").nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "location": z.string().describe("Path parameter location.").optional(),
+  "name": z.string().describe(
+    "Name of the location-managed-cluster-operation (path parameter operationId).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.ServiceFabric/locations/managedClusterOperations. Registered at `@swamp/azure/servicefabric/location-managed-cluster-operation`. */
+export const model = {
+  type: "@swamp/azure/servicefabric/location-managed-cluster-operation",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.ServiceFabric/locations/managedClusterOperations as last read from Azure",
+      schema: LongRunningOperationResult,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Get long running operation status.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the location-managed-cluster-operation is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+  },
+};

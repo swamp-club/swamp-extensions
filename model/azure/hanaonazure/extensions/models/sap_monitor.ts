@@ -1,0 +1,352 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/hanaonazure/sap-monitor
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.HanaOnAzure/sapMonitors.
+ *
+ * SAP monitor info on Azure (ARM properties and SAP monitor properties)
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HanaOnAzure/sapMonitors/{sapMonitorName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-02-07-preview",
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HanaOnAzure/sapMonitors/{sapMonitorName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-02-07-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HanaOnAzure/sapMonitors/{sapMonitorName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-02-07-preview",
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HanaOnAzure/sapMonitors/{sapMonitorName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2020-02-07-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/providers/Microsoft.HanaOnAzure/sapMonitors",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2020-02-07-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.HanaOnAzure",
+    "resourceType": "sapMonitors",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.HanaOnAzure/sapMonitors/{sapMonitorName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "sapMonitorName": "name",
+    },
+    "knownApiVersions": [
+      "2020-02-07-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const SapMonitorPropertiesInput = z.object({
+  "logAnalyticsWorkspaceArmId": z.string().describe(
+    "The ARM ID of the Log Analytics Workspace that is used for monitoring",
+  ).nullish(),
+  "enableCustomerAnalytics": z.boolean().describe(
+    "The value indicating whether to send analytics to Microsoft",
+  ).nullish(),
+  "logAnalyticsWorkspaceId": z.string().describe(
+    "The workspace ID of the log analytics workspace to be used for monitoring",
+  ).nullish(),
+  "logAnalyticsWorkspaceSharedKey": z.string().meta({ sensitive: true })
+    .describe(
+      "The shared key of the log analytics workspace that is used for monitoring",
+    ).nullish(),
+  "monitorSubnet": z.string().describe(
+    "The subnet which the SAP monitor will be deployed in",
+  ).nullish(),
+});
+
+const SapMonitorPropertiesCreate: z.ZodType = z.object({
+  "logAnalyticsWorkspaceArmId": z.string().nullish(),
+  "enableCustomerAnalytics": z.boolean().nullish(),
+  "logAnalyticsWorkspaceId": z.string().nullish(),
+  "logAnalyticsWorkspaceSharedKey": z.string().nullish(),
+  "monitorSubnet": z.string().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const SapMonitorProperties = z.looseObject({
+  "provisioningState": z.string().describe(
+    "State of provisioning of the HanaInstance",
+  ).nullish(),
+  "managedResourceGroupName": z.string().describe(
+    "The name of the resource group the SAP Monitor resources get deployed into.",
+  ).nullish(),
+  "logAnalyticsWorkspaceArmId": z.string().describe(
+    "The ARM ID of the Log Analytics Workspace that is used for monitoring",
+  ).nullish(),
+  "enableCustomerAnalytics": z.boolean().describe(
+    "The value indicating whether to send analytics to Microsoft",
+  ).nullish(),
+  "logAnalyticsWorkspaceId": z.string().describe(
+    "The workspace ID of the log analytics workspace to be used for monitoring",
+  ).nullish(),
+  "logAnalyticsWorkspaceSharedKey": z.string().meta({ sensitive: true })
+    .describe(
+      "The shared key of the log analytics workspace that is used for monitoring",
+    ).nullish(),
+  "sapMonitorCollectorVersion": z.string().describe(
+    "The version of the payload running in the Collector VM",
+  ).nullish(),
+  "monitorSubnet": z.string().describe(
+    "The subnet which the SAP monitor will be deployed in",
+  ).nullish(),
+});
+
+const SapMonitor = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("Name of the SAP monitor resource.").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "Azure Resource Manager metadata containing createdBy and modifiedBy information.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe("The geo-location where the resource lives")
+    .nullish(),
+  "properties": SapMonitorProperties.describe("SAP monitor properties")
+    .nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "location": z.string().nullish(),
+  "properties": SapMonitorPropertiesCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+});
+
+const REQUIRED: string[] = ["location"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "name": z.string().describe(
+    "Name of the sap-monitor (path parameter sapMonitorName).",
+  ).optional(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe(
+    "The geo-location where the resource lives Set at create; cannot change.",
+  ).nullish(),
+  "properties": SapMonitorPropertiesInput.describe("SAP monitor properties")
+    .nullish(),
+});
+
+/** Swamp extension model for Microsoft.HanaOnAzure/sapMonitors. Registered at `@swamp/azure/hanaonazure/sap-monitor`. */
+export const model = {
+  type: "@swamp/azure/hanaonazure/sap-monitor",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description: "Microsoft.HanaOnAzure/sapMonitors as last read from Azure",
+      schema: SapMonitor,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description: "A sap-monitor found by list, named from its ARM ID",
+      schema: SapMonitor,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the sap-monitor, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description:
+        "The product Microsoft.Workloads/sapMonitors (AMS Classic) is officially retired as of May 31, 2023.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the sap-monitor is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description:
+        "The product Microsoft.Workloads/sapMonitors (AMS Classic) is officially retired as of May 31, 2023.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description:
+        "The product Microsoft.Workloads/sapMonitors (AMS Classic) is officially retired as of May 31, 2023.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List sap-monitor resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

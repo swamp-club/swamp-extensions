@@ -1,0 +1,36 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/quota"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Quota infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - quota
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: group_quota_quota_allocation_request, group_quota_quota_allocation, group_quota_request, group_quota_resource_provider_group_quota_limit, group_quota_resource_provider_location_setting, group_quota_resource_provider_location_usage, group_quota_resource_provider_quota_allocation_request, group_quota_resource_provider_quota_allocation, group_quota_subscription_request, group_quota_subscription, group_quota, incoming_quota_transfer, quota_request, quota_transfer, quota, usage
+models:
+  - group_quota.ts
+  - group_quota_quota_allocation.ts
+  - group_quota_quota_allocation_request.ts
+  - group_quota_request.ts
+  - group_quota_resource_provider_group_quota_limit.ts
+  - group_quota_resource_provider_location_setting.ts
+  - group_quota_resource_provider_location_usage.ts
+  - group_quota_resource_provider_quota_allocation.ts
+  - group_quota_resource_provider_quota_allocation_request.ts
+  - group_quota_subscription.ts
+  - group_quota_subscription_request.ts
+  - incoming_quota_transfer.ts
+  - quota.ts
+  - quota_request.ts
+  - quota_transfer.ts
+  - usage.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -1,0 +1,29 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/orbital"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Orbital infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - orbital
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: available_ground_station, contact_profile, edge_site, geo_catalog, ground_station, l2_connection, location_operation_result, spacecraft_contact, spacecraft
+models:
+  - available_ground_station.ts
+  - contact_profile.ts
+  - edge_site.ts
+  - geo_catalog.ts
+  - ground_station.ts
+  - l2_connection.ts
+  - location_operation_result.ts
+  - spacecraft.ts
+  - spacecraft_contact.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

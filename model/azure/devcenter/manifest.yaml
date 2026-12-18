@@ -1,0 +1,54 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/devcenter"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.DevCenter infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - devcenter
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: devcenter_attachednetwork, devcenter_catalog_devboxdefinition, devcenter_catalog_environment_definition, devcenter_catalog_image_definition_build, devcenter_catalog_image_definition, devcenter_catalog_task, devcenter_catalog, devcenter_curation_profile, devcenter_devboxdefinition, devcenter_encryption_set, devcenter_environment_type, devcenter_gallery_image_version, devcenter_gallery_image, devcenter_gallery, devcenter_project_policy, devcenter, location_operation_status, network_connection_health_check, network_connection, plan_member, plan, project_allowed_environment_type, project_attachednetwork, project_catalog_environment_definition, project_catalog_image_definition_build, project_catalog_image_definition, project_catalog, project_devboxdefinition, project_environment_type, project_image_version, project_image, project_pool_schedule, project_pool, project
+models:
+  - devcenter.ts
+  - devcenter_attachednetwork.ts
+  - devcenter_catalog.ts
+  - devcenter_catalog_devboxdefinition.ts
+  - devcenter_catalog_environment_definition.ts
+  - devcenter_catalog_image_definition.ts
+  - devcenter_catalog_image_definition_build.ts
+  - devcenter_catalog_task.ts
+  - devcenter_curation_profile.ts
+  - devcenter_devboxdefinition.ts
+  - devcenter_encryption_set.ts
+  - devcenter_environment_type.ts
+  - devcenter_gallery.ts
+  - devcenter_gallery_image.ts
+  - devcenter_gallery_image_version.ts
+  - devcenter_project_policy.ts
+  - location_operation_status.ts
+  - network_connection.ts
+  - network_connection_health_check.ts
+  - plan.ts
+  - plan_member.ts
+  - project.ts
+  - project_allowed_environment_type.ts
+  - project_attachednetwork.ts
+  - project_catalog.ts
+  - project_catalog_environment_definition.ts
+  - project_catalog_image_definition.ts
+  - project_catalog_image_definition_build.ts
+  - project_devboxdefinition.ts
+  - project_environment_type.ts
+  - project_image.ts
+  - project_image_version.ts
+  - project_pool.ts
+  - project_pool_schedule.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

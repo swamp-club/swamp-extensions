@@ -1,0 +1,28 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/servicefabricmesh"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ServiceFabricMesh infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - servicefabricmesh
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: application_service_replica, application_service, application, gateway, network, secret_value, secret, volume
+models:
+  - application.ts
+  - application_service.ts
+  - application_service_replica.ts
+  - gateway.ts
+  - network.ts
+  - secret.ts
+  - secret_value.ts
+  - volume.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

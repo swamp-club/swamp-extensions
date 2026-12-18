@@ -1,0 +1,49 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/managednetworkfabric"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.ManagedNetworkFabric infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - managednetworkfabric
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: access_control_list, edge_connector, fabric, internet_gateway_rule, internet_gateway, ip_community, ip_extended_community, ip_prefix, l2_isolation_domain, l3_isolation_domain_external_network, l3_isolation_domain_internal_network, l3_isolation_domain, neighbor_group, network_bootstrap_device_interface, network_bootstrap_device, network_device_network_interface, network_device_sku, network_device, network_fabric_controller, network_fabric_network_to_network_interconnect, network_fabric_sku, network_fabric, network_monitor, network_packet_broker, network_rack_sku, network_rack, network_tap_rule, network_tap, route_policy
+models:
+  - access_control_list.ts
+  - edge_connector.ts
+  - fabric.ts
+  - internet_gateway.ts
+  - internet_gateway_rule.ts
+  - ip_community.ts
+  - ip_extended_community.ts
+  - ip_prefix.ts
+  - l2_isolation_domain.ts
+  - l3_isolation_domain.ts
+  - l3_isolation_domain_external_network.ts
+  - l3_isolation_domain_internal_network.ts
+  - neighbor_group.ts
+  - network_bootstrap_device.ts
+  - network_bootstrap_device_interface.ts
+  - network_device.ts
+  - network_device_network_interface.ts
+  - network_device_sku.ts
+  - network_fabric.ts
+  - network_fabric_controller.ts
+  - network_fabric_network_to_network_interconnect.ts
+  - network_fabric_sku.ts
+  - network_monitor.ts
+  - network_packet_broker.ts
+  - network_rack.ts
+  - network_rack_sku.ts
+  - network_tap.ts
+  - network_tap_rule.ts
+  - route_policy.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

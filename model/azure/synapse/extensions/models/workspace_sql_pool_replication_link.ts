@@ -1,0 +1,233 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/synapse/workspace-sql-pool-replication-link
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Synapse/workspaces/sqlPools/replicationLinks.
+ *
+ * Get SQL pool replication link by name.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/replicationLinks/{linkId}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+      "2021-06-01",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2021-03-01",
+      "2020-12-01",
+      "2019-06-01-preview",
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/replicationLinks",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2021-06-01-preview",
+      "2021-06-01",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2021-03-01",
+      "2020-12-01",
+      "2019-06-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Synapse",
+    "resourceType": "workspaces/sqlPools/replicationLinks",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Synapse/workspaces/{workspaceName}/sqlPools/{sqlPoolName}/replicationLinks/{linkId}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "workspaceName": "workspaceName",
+      "sqlPoolName": "sqlPoolName",
+      "linkId": "name",
+    },
+    "knownApiVersions": [
+      "2021-06-01-preview",
+      "2021-06-01",
+      "2021-05-01",
+      "2021-04-01-preview",
+      "2021-03-01",
+      "2020-12-01",
+      "2019-06-01-preview",
+    ],
+    "fieldVersions": [],
+  },
+  read: OPS.get,
+};
+
+const ReplicationLinkProperties = z.looseObject({
+  "isTerminationAllowed": z.boolean().describe(
+    "Legacy value indicating whether termination is allowed.  Currently always returns true.",
+  ).nullish(),
+  "replicationMode": z.string().describe(
+    "Replication mode of this replication link.",
+  ).nullish(),
+  "partnerServer": z.string().describe(
+    "The name of the workspace hosting the partner Sql pool.",
+  ).nullish(),
+  "partnerDatabase": z.string().describe("The name of the partner Sql pool.")
+    .nullish(),
+  "partnerLocation": z.string().describe(
+    "The Azure Region of the partner Sql pool.",
+  ).nullish(),
+  "role": z.string().describe(
+    "The role of the Sql pool in the replication link.",
+  ).nullish(),
+  "partnerRole": z.string().describe(
+    "The role of the partner Sql pool in the replication link.",
+  ).nullish(),
+  "startTime": z.string().describe("The start time for the replication link.")
+    .nullish(),
+  "percentComplete": z.number().int().describe(
+    "The percentage of seeding complete for the replication link.",
+  ).nullish(),
+  "replicationState": z.string().describe(
+    "The replication state for the replication link.",
+  ).nullish(),
+});
+
+const ReplicationLink = z.looseObject({
+  "id": z.string().describe(
+    "Fully qualified resource ID for the resource. Ex - /subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}",
+  ).nullish(),
+  "name": z.string().describe("The name of the resource").nullish(),
+  "type": z.string().describe("Type of resource this is.").nullish(),
+  "location": z.string().describe(
+    "Location of the workspace that contains this firewall rule.",
+  ).nullish(),
+  "properties": ReplicationLinkProperties.describe(
+    "The properties representing the resource.",
+  ).nullish(),
+});
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "workspaceName": z.string().describe("Path parameter workspaceName.")
+    .optional(),
+  "sqlPoolName": z.string().describe("Path parameter sqlPoolName.").optional(),
+  "name": z.string().describe(
+    "Name of the workspace-sql-pool-replication-link (path parameter linkId).",
+  ).optional(),
+});
+
+/** Swamp extension model for Microsoft.Synapse/workspaces/sqlPools/replicationLinks. Registered at `@swamp/azure/synapse/workspace-sql-pool-replication-link`. */
+export const model = {
+  type: "@swamp/azure/synapse/workspace-sql-pool-replication-link",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Synapse/workspaces/sqlPools/replicationLinks as last read from Azure",
+      schema: ReplicationLink,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A workspace-sql-pool-replication-link found by list, named from its ARM ID",
+      schema: ReplicationLink,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    get: {
+      description: "Get SQL pool replication link by name.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the workspace-sql-pool-replication-link is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    list: {
+      description:
+        "List workspace-sql-pool-replication-link resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

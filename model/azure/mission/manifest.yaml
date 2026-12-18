@@ -1,0 +1,29 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/mission"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Mission infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - mission
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: approval, community_community_endpoint, community_dedicated_hub, community_transit_hub, community, enclave_connection, virtual_enclave_enclave_endpoint, virtual_enclave_workload, virtual_enclave
+models:
+  - approval.ts
+  - community.ts
+  - community_community_endpoint.ts
+  - community_dedicated_hub.ts
+  - community_transit_hub.ts
+  - enclave_connection.ts
+  - virtual_enclave.ts
+  - virtual_enclave_enclave_endpoint.ts
+  - virtual_enclave_workload.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

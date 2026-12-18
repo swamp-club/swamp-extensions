@@ -1,0 +1,44 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/guestconfiguration"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.GuestConfiguration infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - guestconfiguration
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: application_by_machine, application, certificate_by_machine, certificate, device_info_by_machine, device_info, firmware_resource_by_machine, firmware_resource, group_by_machine, group, guest_configuration_assignment_by_machine, guest_configuration_assignment_by_virtual_machine_scale_set, guest_configuration_assignment_by_virtualmachine, guest_configuration_assignment_report_by_guest_configuration_assignment, guest_configuration_assignment_report_by_machine, guest_configuration_assignment_report_by_virtual_machine_scale_set, guest_configuration_assignment_report, guest_configuration_assignment, service_by_machine, service, user_by_machine, user, windows_role_by_machine, windows_role
+models:
+  - application.ts
+  - application_by_machine.ts
+  - certificate.ts
+  - certificate_by_machine.ts
+  - device_info.ts
+  - device_info_by_machine.ts
+  - firmware_resource.ts
+  - firmware_resource_by_machine.ts
+  - group.ts
+  - group_by_machine.ts
+  - guest_configuration_assignment.ts
+  - guest_configuration_assignment_by_machine.ts
+  - guest_configuration_assignment_by_virtual_machine_scale_set.ts
+  - guest_configuration_assignment_by_virtualmachine.ts
+  - guest_configuration_assignment_report.ts
+  - guest_configuration_assignment_report_by_guest_configuration_assignment.ts
+  - guest_configuration_assignment_report_by_machine.ts
+  - guest_configuration_assignment_report_by_virtual_machine_scale_set.ts
+  - service.ts
+  - service_by_machine.ts
+  - user.ts
+  - user_by_machine.ts
+  - windows_role.ts
+  - windows_role_by_machine.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -1,0 +1,46 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/deviceregistry"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.DeviceRegistry infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - deviceregistry
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: asset_endpoint_profile, asset, billing_container, discovered_asset_endpoint_profile, discovered_asset, location_async_operation_status, location_operation_status, namespace_asset, namespace_certificate_authority_certificate_policy, namespace_certificate_authority, namespace_credential_policy, namespace_credential, namespace_device, namespace_discovered_asset, namespace_discovered_device, namespace_group, namespace_job_run, namespace_job, namespace_registry_device_attribute, namespace_registry_device_authentication_profile, namespace_registry_device_capability, namespace_registry_device, namespace, schema_registry_schema_schema_version, schema_registry_schema, schema_registry
+models:
+  - asset.ts
+  - asset_endpoint_profile.ts
+  - billing_container.ts
+  - discovered_asset.ts
+  - discovered_asset_endpoint_profile.ts
+  - location_async_operation_status.ts
+  - location_operation_status.ts
+  - namespace.ts
+  - namespace_asset.ts
+  - namespace_certificate_authority.ts
+  - namespace_certificate_authority_certificate_policy.ts
+  - namespace_credential.ts
+  - namespace_credential_policy.ts
+  - namespace_device.ts
+  - namespace_discovered_asset.ts
+  - namespace_discovered_device.ts
+  - namespace_group.ts
+  - namespace_job.ts
+  - namespace_job_run.ts
+  - namespace_registry_device.ts
+  - namespace_registry_device_attribute.ts
+  - namespace_registry_device_authentication_profile.ts
+  - namespace_registry_device_capability.ts
+  - schema_registry.ts
+  - schema_registry_schema.ts
+  - schema_registry_schema_schema_version.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

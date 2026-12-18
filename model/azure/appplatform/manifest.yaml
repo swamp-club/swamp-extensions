@@ -1,0 +1,54 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/appplatform"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.AppPlatform infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - appplatform
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: spring_api_portal_domain, spring_api_portal, spring_apm, spring_app_binding, spring_app_deployment, spring_app_domain, spring_app, spring_application_accelerator_customized_accelerator, spring_application_accelerator_predefined_accelerator, spring_application_accelerator, spring_application_live_view, spring_build_service_agent_pool, spring_build_service_build_result, spring_build_service_build, spring_build_service_builder_buildpack_binding, spring_build_service_builder, spring_build_service_supported_buildpack, spring_build_service_supported_stack, spring_build_service, spring_certificate, spring_config_server, spring_configuration_service, spring_container_registry, spring_dev_tool_portal, spring_eureka_server, spring_gateway_domain, spring_gateway_route_config, spring_gateway, spring_job_execution, spring_job, spring_monitoring_setting, spring_service_registry, spring_storage, spring
+models:
+  - spring.ts
+  - spring_api_portal.ts
+  - spring_api_portal_domain.ts
+  - spring_apm.ts
+  - spring_app.ts
+  - spring_app_binding.ts
+  - spring_app_deployment.ts
+  - spring_app_domain.ts
+  - spring_application_accelerator.ts
+  - spring_application_accelerator_customized_accelerator.ts
+  - spring_application_accelerator_predefined_accelerator.ts
+  - spring_application_live_view.ts
+  - spring_build_service.ts
+  - spring_build_service_agent_pool.ts
+  - spring_build_service_build.ts
+  - spring_build_service_build_result.ts
+  - spring_build_service_builder.ts
+  - spring_build_service_builder_buildpack_binding.ts
+  - spring_build_service_supported_buildpack.ts
+  - spring_build_service_supported_stack.ts
+  - spring_certificate.ts
+  - spring_config_server.ts
+  - spring_configuration_service.ts
+  - spring_container_registry.ts
+  - spring_dev_tool_portal.ts
+  - spring_eureka_server.ts
+  - spring_gateway.ts
+  - spring_gateway_domain.ts
+  - spring_gateway_route_config.ts
+  - spring_job.ts
+  - spring_job_execution.ts
+  - spring_monitoring_setting.ts
+  - spring_service_registry.ts
+  - spring_storage.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

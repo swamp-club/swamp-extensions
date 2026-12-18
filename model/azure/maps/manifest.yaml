@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/maps"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Maps infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - maps
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: account_creator, account_private_atlase, account_private_endpoint_connection, account_private_link_resource, account, location_operation_status, operation_status
+models:
+  - account.ts
+  - account_creator.ts
+  - account_private_atlase.ts
+  - account_private_endpoint_connection.ts
+  - account_private_link_resource.ts
+  - location_operation_status.ts
+  - operation_status.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

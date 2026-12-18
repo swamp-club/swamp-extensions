@@ -1,0 +1,27 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/compute-admin"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.Compute.Admin infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - compute-admin
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: location_artifact_type_publisher_offer_sku_version, location_artifact_type_publisher_type_version, location_compute_scale_unit, location_disk, location_diskmigrationjob, location_feature, location_quota
+models:
+  - location_artifact_type_publisher_offer_sku_version.ts
+  - location_artifact_type_publisher_type_version.ts
+  - location_compute_scale_unit.ts
+  - location_disk.ts
+  - location_diskmigrationjob.ts
+  - location_feature.ts
+  - location_quota.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

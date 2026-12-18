@@ -1,0 +1,36 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/signalrservice"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.SignalRService infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - signalrservice
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: signal_r_custom_certificate, signal_r_custom_domain, signal_r_private_endpoint_connection, signal_r_replica_shared_private_link_resource, signal_r_replica, signal_r_shared_private_link_resource, signal_r, web_pub_sub_custom_certificate, web_pub_sub_custom_domain, web_pub_sub_hub, web_pub_sub_persistent_storage, web_pub_sub_private_endpoint_connection, web_pub_sub_replica_shared_private_link_resource, web_pub_sub_replica, web_pub_sub_shared_private_link_resource, web_pub_sub
+models:
+  - signal_r.ts
+  - signal_r_custom_certificate.ts
+  - signal_r_custom_domain.ts
+  - signal_r_private_endpoint_connection.ts
+  - signal_r_replica.ts
+  - signal_r_replica_shared_private_link_resource.ts
+  - signal_r_shared_private_link_resource.ts
+  - web_pub_sub.ts
+  - web_pub_sub_custom_certificate.ts
+  - web_pub_sub_custom_domain.ts
+  - web_pub_sub_hub.ts
+  - web_pub_sub_persistent_storage.ts
+  - web_pub_sub_private_endpoint_connection.ts
+  - web_pub_sub_replica.ts
+  - web_pub_sub_replica_shared_private_link_resource.ts
+  - web_pub_sub_shared_private_link_resource.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

@@ -64,7 +64,7 @@ model WidgetProperties {
 
 @discriminator("kind")
 model Trigger {
-  kind: string;
+  kind: TriggerKinds;
 }
 
 model ScheduleTrigger extends Trigger {
@@ -79,6 +79,19 @@ model DailyTrigger extends ScheduleTrigger {
 model EventTrigger extends Trigger {
   kind: "Event";
   source?: string;
+  // Free-form JSON (`{}`), not an empty object.
+  labels?: {};
+}
+
+union TriggerKinds {
+  string,
+  Webhook: "Webhook",
+}
+
+// A subtype whose discriminator is a member of an extensible union.
+model WebhookTrigger extends Trigger {
+  kind: TriggerKinds.Webhook;
+  url?: string;
 }
 
 model StartParameters {

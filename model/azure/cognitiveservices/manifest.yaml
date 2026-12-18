@@ -1,0 +1,59 @@
+# Auto-generated manifest. Re-generate with the appropriate deno task.
+manifestVersion: 1
+name: "@swamp/azure/cognitiveservices"
+version: "2026.12.17.1"
+license: "AGPL-3.0-or-later"
+description: "Azure Microsoft.CognitiveServices infrastructure models"
+repository: "https://github.com/swamp-club/swamp-extensions"
+labels:
+  - azure
+  - microsoft-azure
+  - cognitiveservices
+  - cloud
+  - infrastructure
+releaseNotes: |
+  - Added: account_adapter_deployment, account_arc_deployment, account_attached_aks_cluster, account_capability_host, account_commitment_plan, account_compute, account_connection, account_cost_control, account_defender_for_ai_setting, account_deployment, account_encryption_scope, account_managed_compute_deployment, account_managed_network_outbound_rule, account_managed_network, account_network_security_perimeter_configuration, account_private_endpoint_connection, account_project_application_agent_deployment, account_project_application, account_project_capability_host, account_project_connection, account_project_cost_control, account_project_workbench, account_project, account_rai_binding, account_rai_blocklist_item, account_rai_blocklist, account_rai_policy, account_rai_rego, account_rai_tool_label, account_raitopic, account, commitment_plan_account_association, commitment_plan, location_compute_operation, location_rai_content_filter, location_resource_group_deleted_account, quota_tier, rai_external_safety_provider, rai_policy
+models:
+  - account.ts
+  - account_adapter_deployment.ts
+  - account_arc_deployment.ts
+  - account_attached_aks_cluster.ts
+  - account_capability_host.ts
+  - account_commitment_plan.ts
+  - account_compute.ts
+  - account_connection.ts
+  - account_cost_control.ts
+  - account_defender_for_ai_setting.ts
+  - account_deployment.ts
+  - account_encryption_scope.ts
+  - account_managed_compute_deployment.ts
+  - account_managed_network.ts
+  - account_managed_network_outbound_rule.ts
+  - account_network_security_perimeter_configuration.ts
+  - account_private_endpoint_connection.ts
+  - account_project.ts
+  - account_project_application.ts
+  - account_project_application_agent_deployment.ts
+  - account_project_capability_host.ts
+  - account_project_connection.ts
+  - account_project_cost_control.ts
+  - account_project_workbench.ts
+  - account_rai_binding.ts
+  - account_rai_blocklist.ts
+  - account_rai_blocklist_item.ts
+  - account_rai_policy.ts
+  - account_rai_rego.ts
+  - account_rai_tool_label.ts
+  - account_raitopic.ts
+  - commitment_plan.ts
+  - commitment_plan_account_association.ts
+  - location_compute_operation.ts
+  - location_rai_content_filter.ts
+  - location_resource_group_deleted_account.ts
+  - quota_tier.ts
+  - rai_external_safety_provider.ts
+  - rai_policy.ts
+additionalFiles:
+  - LICENSE.txt
+  - README.md
+platforms: []

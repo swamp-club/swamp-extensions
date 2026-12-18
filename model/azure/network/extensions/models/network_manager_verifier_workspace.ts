@@ -1,0 +1,476 @@
+// Copyright (C) 2026 Elder Swamp Club, Inc.
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU Affero General Public License as published by
+// the Free Software Foundation, either version 3 of the License, or
+// (at your option) any later version.
+//
+// This program is distributed in the hope that it will be useful,
+// but WITHOUT ANY WARRANTY; without even the implied warranty of
+// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+// GNU Affero General Public License for more details.
+//
+// You should have received a copy of the GNU Affero General Public License
+// along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+// Auto-generated extension model for @swamp/azure/network/network-manager-verifier-workspace
+// Do not edit manually. Re-generate with: deno task generate:azure
+
+/**
+ * Swamp extension model for Microsoft.Network/networkManagers/verifierWorkspaces.
+ *
+ * Instance of Verifier Workspace.
+ *
+ * One definition manages one resource; identity and desired state are global
+ * arguments. The API version is chosen at run time from the target cloud.
+ *
+ * @module
+ */
+
+import { z } from "npm:zod@4.6.7";
+import {
+  type BodySpec,
+  createOrReplace,
+  deleteResource,
+  listResources,
+  type ModelContext,
+  type OpDescriptor,
+  patchResource,
+  readState,
+  type ResourceDescriptor,
+} from "./_lib/azure.ts";
+
+const OPS: Record<string, OpDescriptor> = {
+  "create": {
+    "verb": "PUT",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/verifierWorkspaces/{workspaceName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-01-01-preview",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "get": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/verifierWorkspaces/{workspaceName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-01-01-preview",
+    ],
+  },
+  "update": {
+    "verb": "PATCH",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/verifierWorkspaces/{workspaceName}",
+    "lro": false,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-01-01-preview",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "delete": {
+    "verb": "DELETE",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/verifierWorkspaces/{workspaceName}",
+    "lro": true,
+    "query": [],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": false,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-01-01-preview",
+    ],
+    "headers": [
+      {
+        "arg": "If-Match",
+        "wire": "If-Match",
+      },
+    ],
+  },
+  "list:list": {
+    "verb": "GET",
+    "path":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/verifierWorkspaces",
+    "lro": false,
+    "query": [
+      {
+        "arg": "skipToken",
+        "wire": "skipToken",
+      },
+      {
+        "arg": "skip",
+        "wire": "skip",
+      },
+      {
+        "arg": "top",
+        "wire": "top",
+      },
+      {
+        "arg": "sortKey",
+        "wire": "sortKey",
+      },
+      {
+        "arg": "sortValue",
+        "wire": "sortValue",
+      },
+    ],
+    "bodyFields": null,
+    "bodyArg": null,
+    "returnsBody": true,
+    "versions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-01-01-preview",
+    ],
+  },
+};
+
+const RESOURCE: ResourceDescriptor = {
+  ...{
+    "provider": "Microsoft.Network",
+    "resourceType": "networkManagers/verifierWorkspaces",
+    "instancePath":
+      "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Network/networkManagers/{networkManagerName}/verifierWorkspaces/{workspaceName}",
+    "pathParams": {
+      "subscriptionId": "subscriptionId",
+      "resourceGroupName": "resourceGroupName",
+      "networkManagerName": "networkManagerName",
+      "workspaceName": "name",
+    },
+    "knownApiVersions": [
+      "2026-05-01",
+      "2026-03-01",
+      "2026-01-01",
+      "2025-09-01",
+      "2025-07-01",
+      "2025-05-01",
+      "2025-03-01",
+      "2025-01-01",
+      "2024-10-01",
+      "2024-07-01",
+      "2024-05-01",
+      "2024-01-01-preview",
+    ],
+    "fieldVersions": [
+      [
+        "name",
+        "2025-05-01",
+        null,
+      ],
+      [
+        "tags",
+        "2024-05-01",
+        null,
+      ],
+      [
+        "location",
+        "2024-05-01",
+        null,
+      ],
+      [
+        "properties",
+        "2024-05-01",
+        null,
+      ],
+      [
+        "properties.description",
+        "2024-05-01",
+        null,
+      ],
+    ],
+  },
+  read: OPS.get,
+};
+
+const VerifierWorkspacePropertiesInput = z.object({
+  "description": z.string().nullish(),
+});
+
+const VerifierWorkspacePropertiesCreate: z.ZodType = z.object({
+  "description": z.string().nullish(),
+});
+
+const VerifierWorkspaceUpdatePropertiesUpdate: z.ZodType = z.object({
+  "description": z.string().nullish(),
+});
+
+const SystemData = z.looseObject({
+  "createdBy": z.string().describe("The identity that created the resource.")
+    .nullish(),
+  "createdByType": z.string().describe(
+    "The type of identity that created the resource.",
+  ).nullish(),
+  "createdAt": z.string().describe("The timestamp of resource creation (UTC).")
+    .nullish(),
+  "lastModifiedBy": z.string().describe(
+    "The identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedByType": z.string().describe(
+    "The type of identity that last modified the resource.",
+  ).nullish(),
+  "lastModifiedAt": z.string().describe(
+    "The timestamp of resource last modification (UTC)",
+  ).nullish(),
+});
+
+const VerifierWorkspaceProperties = z.looseObject({
+  "description": z.string().nullish(),
+  "provisioningState": z.string().describe("Provisioning states of a resource.")
+    .nullish(),
+});
+
+const VerifierWorkspace = z.looseObject({
+  "id": z.string().describe(
+    'Fully qualified resource ID for the resource. E.g. "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/{resourceProviderNamespace}/{resourceType}/{resourceName}"',
+  ).nullish(),
+  "name": z.string().describe("The name of the resource").nullish(),
+  "type": z.string().describe(
+    'The type of the resource. E.g. "Microsoft.Compute/virtualMachines" or "Microsoft.Storage/storageAccounts"',
+  ).nullish(),
+  "systemData": SystemData.describe(
+    "The system metadata related to this resource.",
+  ).nullish(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe("The geo-location where the resource lives")
+    .nullish(),
+  "properties": VerifierWorkspaceProperties.describe(
+    "Properties of Verifier Workspace resource.",
+  ).nullish(),
+  "etag": z.string().describe(
+    "String representing unique etag for the resource document.",
+  ).nullish(),
+});
+
+const CreateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "location": z.string().nullish(),
+  "properties": VerifierWorkspacePropertiesCreate.nullish(),
+});
+
+const UpdateBodySchema: z.ZodType = z.object({
+  "tags": z.record(z.string(), z.string().nullable()).nullish(),
+  "properties": VerifierWorkspaceUpdatePropertiesUpdate.nullish(),
+});
+
+const REQUIRED: string[] = ["location"];
+
+/** The PUT body: the Create-visible fields of the global arguments. */
+const CREATE_BODY: BodySpec = { schema: CreateBodySchema };
+
+/** The PATCH body: the Update-visible fields of the global arguments. */
+const UPDATE_BODY: BodySpec = { schema: UpdateBodySchema };
+
+const GlobalArgsSchema = z.object({
+  accessToken: z.string().meta({ sensitive: true }).describe(
+    "ARM bearer token; overrides AZURE_ACCESS_TOKEN. Wire with a vault.get(...) expression.",
+  ).optional(),
+  endpoint: z.string().describe(
+    "ARM endpoint; selects the cloud and so the API version. Defaults to AZURE_ARM_ENDPOINT, AZURE_RESOURCE_MANAGER_ENDPOINT, then https://management.azure.com.",
+  ).optional(),
+  "subscriptionId": z.string().describe(
+    "Subscription ID; defaults to AZURE_SUBSCRIPTION_ID.",
+  ).optional(),
+  "resourceGroupName": z.string().describe("Path parameter resourceGroupName.")
+    .optional(),
+  "networkManagerName": z.string().describe(
+    "Path parameter networkManagerName.",
+  ).optional(),
+  "name": z.string().describe(
+    "Name of the network-manager-verifier-workspace (path parameter workspaceName).",
+  ).optional(),
+  "tags": z.record(z.string(), z.string().nullable()).describe("Resource tags.")
+    .nullish(),
+  "location": z.string().describe(
+    "The geo-location where the resource lives Set at create; cannot change.",
+  ).nullish(),
+  "properties": z.object({
+    "description": z.string().nullish(),
+  }).describe("Properties of Verifier Workspace resource.").nullish(),
+});
+
+/** Swamp extension model for Microsoft.Network/networkManagers/verifierWorkspaces. Registered at `@swamp/azure/network/network-manager-verifier-workspace`. */
+export const model = {
+  type: "@swamp/azure/network/network-manager-verifier-workspace",
+  version: "2026.12.17.1",
+  globalArguments: GlobalArgsSchema,
+  resources: {
+    state: {
+      description:
+        "Microsoft.Network/networkManagers/verifierWorkspaces as last read from Azure",
+      schema: VerifierWorkspace,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    result: {
+      description: "Response body of an action",
+      schema: z.looseObject({}),
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+    item: {
+      description:
+        "A network-manager-verifier-workspace found by list, named from its ARM ID",
+      schema: VerifierWorkspace,
+      lifetime: "infinite" as const,
+      garbageCollection: 10,
+    },
+  },
+  methods: {
+    create: {
+      description:
+        "Create the network-manager-verifier-workspace, or converge it to the definition (PUT is idempotent).",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (ETag) version of the pool to update. This value can be omitted or set to "*" to apply the operation unconditionally.',
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        createOrReplace(
+          context,
+          RESOURCE,
+          OPS.create,
+          CREATE_BODY,
+          REQUIRED,
+          args,
+        ),
+    },
+    get: {
+      description: "Gets Verifier Workspace.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, false, args),
+    },
+    sync: {
+      description:
+        "Refresh stored state from Azure; records notFound when the network-manager-verifier-workspace is gone.",
+      arguments: z.object({}),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        readState(context, RESOURCE, OPS.get, true, args),
+    },
+    update: {
+      description: "Updates Verifier Workspace.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (ETag) version of the pool to update. This value can be omitted or set to "*" to apply the operation unconditionally.',
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        patchResource(context, RESOURCE, OPS.update, UPDATE_BODY, args),
+    },
+    delete: {
+      description: "Deletes Verifier Workspace.",
+      arguments: z.object({
+        "If-Match": z.string().describe(
+          'The entity state (ETag) version of the pool to update. This value can be omitted or set to "*" to apply the operation unconditionally.',
+        ).optional(),
+      }),
+      execute: (args: Record<string, unknown>, context: ModelContext) =>
+        deleteResource(context, RESOURCE, OPS.delete, args),
+    },
+    list: {
+      description:
+        "List network-manager-verifier-workspace resources; each is stored as an item named from its ARM ID. Operations: list.",
+      arguments: z.object({
+        listOperation: z.enum(["list"]).default("list")
+          .describe("Which list operation to call"),
+        "skipToken": z.string().describe("Optional skip token.").optional(),
+        "skip": z.number().int().describe("Optional num entries to skip.")
+          .optional(),
+        "top": z.number().int().describe("Optional num entries to show.")
+          .optional(),
+        "sortKey": z.string().describe("Optional key by which to sort.")
+          .optional(),
+        "sortValue": z.string().describe("Optional sort value for pagination.")
+          .optional(),
+      }),
+      execute: (
+        args: Record<string, unknown> & { listOperation: string },
+        context: ModelContext,
+      ) =>
+        listResources(
+          context,
+          RESOURCE,
+          OPS["list:" + args.listOperation],
+          args,
+        ),
+    },
+  },
+};

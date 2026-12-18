@@ -1460,3 +1460,92 @@ Deno.test("buildBody works when global arguments hold values structuredClone ref
   body.a.b = 2;
   assertEquals(g.a.b, 1);
 });
+
+Deno.test("a throttled read of a finished operation's result is retried", async () => {
+  let reads = 0;
+  const arm = fakeArm(["2026-01-01"], {
+    extra: (req, url) => {
+      if (req.method === "POST") {
+        return json(202, null, {
+          "azure-asyncoperation": `${arm.base}/ops/done`,
+          location: `${arm.base}/results/r1`,
+          "retry-after": "0",
+        });
+      }
+      if (url.pathname === "/results/r1") {
+        return ++reads === 1
+          ? json(429, { error: { code: "TooManyRequests" } }, {
+            "retry-after": "0",
+          })
+          : json(200, { value: "ready" });
+      }
+      return null;
+    },
+  });
+  try {
+    await withEnv({ AZURE_POLL_SECONDS: "0" }, async () => {
+      const { ctx, writes } = context(arm.base);
+      await runAction(
+        ctx,
+        RES,
+        op({ verb: "POST", path: `${RES.instancePath}/export`, lro: true }),
+        "export",
+        {},
+        false,
+      );
+      assertEquals(writes[0].data, { value: "ready" });
+      assertEquals(reads, 2);
+    });
+  } finally {
+    await arm.server.shutdown();
+  }
+});
+
+Deno.test("API versions match the registration case-insensitively", async () => {
+  const arm = fakeArm(["2026-01-01-preview"], {
+    registered: { widgets: ["2026-01-01-Preview"] },
+  });
+  try {
+    const { ctx } = context(arm.base);
+    assertEquals(
+      await resolveApiVersion(ctx, {
+        ...RES,
+        knownApiVersions: ["2026-01-01-preview"],
+      }),
+      "2026-01-01-preview",
+    );
+  } finally {
+    await arm.server.shutdown();
+  }
+});
+
+Deno.test("a settled state that ends in 'ing' (Warning) is not waited on", async () => {
+  let gets = 0;
+  const arm = fakeArm(["2026-01-01"], {
+    extra: (req, url) => {
+      if (req.method === "GET" && url.pathname.endsWith("/w1")) {
+        gets++;
+        return json(200, {
+          id: url.pathname,
+          name: "w1",
+          properties: { provisioningState: "Warning" },
+        });
+      }
+      return null;
+    },
+  });
+  try {
+    await withEnv({ AZURE_POLL_SECONDS: "0" }, async () => {
+      const { ctx, writes } = context(arm.base);
+      await createOrReplace(ctx, RES, op({ verb: "PUT" }), pickBody([]), []);
+      assertEquals(gets, 1);
+      assertEquals(
+        (writes.at(-1)!.data.properties as { provisioningState: string })
+          .provisioningState,
+        "Warning",
+      );
+    });
+  } finally {
+    await arm.server.shutdown();
+  }
+});
