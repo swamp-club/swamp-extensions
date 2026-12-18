@@ -13,7 +13,7 @@ import {
   importSessions,
 } from "./_lib/importer.ts";
 import { rescrubSessions } from "./_lib/rescrub.ts";
-import { swampWhoami } from "./_lib/whoami.ts";
+import { swampWhoami, type WhoamiResult } from "./_lib/whoami.ts";
 import { installId, machineKey } from "./_lib/machine.ts";
 import { assessSessions } from "./_lib/assess/assess.ts";
 import { RegistryIndexSchema } from "./_lib/assess/registry.ts";
@@ -32,6 +32,7 @@ import {
 import {
   type CompareArgs,
   CompareArgsSchema,
+  type CompareImporter,
   compareOption,
 } from "./_lib/swampify/compare.ts";
 import {
@@ -73,7 +74,7 @@ import {
  * `model.version` repeats it as a literal so the registry can catalog the
  * behavior type; a test keeps the two equal.
  */
-export const VERSION = "2026.11.25.2";
+export const VERSION = "2026.12.18.1";
 
 /** Arguments of the import method. */
 export const ImportArgsSchema = z.object({
@@ -168,10 +169,76 @@ interface MethodContext extends ImportContext {
   queryData?(predicate: string, select?: string): Promise<unknown[]>;
 }
 
+/**
+ * Where import reads transcripts and this machine's key for them, as import
+ * and compare both resolve them: the arguments, else the defaults.
+ */
+async function importRoots(
+  args: { projectsDir?: string; codexDir?: string },
+): Promise<{
+  home: string | undefined;
+  projectsDir: string;
+  codexDir: string | undefined;
+  machine: string;
+}> {
+  const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
+  const projectsDir = args.projectsDir ?? defaultProjectsDir(Deno.env, home);
+  if (!projectsDir) {
+    throw new Error(
+      "Cannot find Claude Code's transcripts: no HOME or CLAUDE_CONFIG_DIR. Pass projectsDir.",
+    );
+  }
+  const codexDir = args.codexDir ?? defaultCodexDir(Deno.env, home);
+  // Machines sharing a datastore each keep their own index.
+  const machine = await machineKey(
+    await installId(Deno.env),
+    projectsDir,
+    codexDir,
+  );
+  return { home, projectsDir, codexDir, machine };
+}
+
+/**
+ * The import compare runs when no record holds the build yet
+ * (swamp-club#6086): the same importer as import, from the transcript roots
+ * and worktree globs compare was given (else import's defaults), in the scope
+ * compare gives.
+ */
+export function compareImporter(
+  ctx: ImportContext & { readonly repoDir: string },
+  roots: {
+    projectsDir?: string;
+    codexDir?: string;
+    worktreeGlobs?: readonly string[];
+  } = {},
+  whoami: () => Promise<WhoamiResult> = () => swampWhoami(),
+): CompareImporter {
+  return async (scope, since) => {
+    const { home, projectsDir, codexDir, machine } = await importRoots(roots);
+    const { dataHandles } = await importSessions(ctx, {
+      repoDir: ctx.repoDir,
+      projectsDir,
+      ...(codexDir ? { codexDir } : {}),
+      repos: scope.repos,
+      all: scope.all,
+      exclude: scope.exclude,
+      worktreeGlobs: (roots.worktreeGlobs ?? []).map((g) =>
+        expandHome(g, home)
+      ),
+      since,
+      ...(home ? { home } : {}),
+      machine,
+      importerVersion: VERSION,
+      whoami,
+    });
+    return dataHandles;
+  };
+}
+
 /** Agent sessions model: imports coding-agent sessions as repo data. */
 export const model = {
   type: "@swamp/agent-sessions",
-  version: "2026.11.25.2",
+  version: "2026.12.18.1",
   upgrades: [
     {
       toVersion: "2026.10.31.1",
@@ -243,6 +310,12 @@ export const model = {
       toVersion: "2026.11.25.2",
       description:
         "Import also applies the current redaction to stored session records it cannot import again, such as those whose transcripts are gone, once per redaction change; every session is imported again once (no arguments to change)",
+      upgradeAttributes: (old: Record<string, unknown>) => old,
+    },
+    {
+      toVersion: "2026.12.18.1",
+      description:
+        "compare imports the sessions since the pick when no record holds the build yet, so it works right after built; every session is imported again once (no arguments to change)",
       upgradeAttributes: (old: Record<string, unknown>) => old,
     },
   ],
@@ -318,20 +391,8 @@ export const model = {
         "Import this repo's Claude Code and Codex sessions, its worktrees' and their subagents' as agent session records, and those of other repos named in repos, or every repo with all. Must run on the machine that holds the transcripts.",
       arguments: ImportArgsSchema,
       execute: async (args: ImportArgs, ctx: MethodContext) => {
-        const home = Deno.env.get("HOME") ?? Deno.env.get("USERPROFILE");
-        const projectsDir = args.projectsDir ??
-          defaultProjectsDir(Deno.env, home);
-        if (!projectsDir) {
-          throw new Error(
-            "Cannot find Claude Code's transcripts: no HOME or CLAUDE_CONFIG_DIR. Pass projectsDir.",
-          );
-        }
-        const codexDir = args.codexDir ?? defaultCodexDir(Deno.env, home);
-        // Machines sharing a datastore each keep their own index.
-        const machine = await machineKey(
-          await installId(Deno.env),
-          projectsDir,
-          codexDir,
+        const { home, projectsDir, codexDir, machine } = await importRoots(
+          args,
         );
         // With no transcript root at all the stored records are still
         // redacted: a machine whose transcripts are all gone is the case
@@ -501,7 +562,7 @@ export const model = {
     },
     compare: {
       description:
-        "Measure a built Swampify option, raw against swamp, and write swampify-comparison-<option id>: the build cost (the build session and later sessions that fixed the target), past occurrences as ranges, the first swamp run and the latest successful one with their agent-runner steps' model tokens, occurrences by hand and through swamp since the build, and the break-even. Reads records only. Run import and assess first so the figures are current; must run where swamp's run records are.",
+        "Measure a built Swampify option, raw against swamp, and write swampify-comparison-<option id>: the build cost (the build session and later sessions that fixed the target), past occurrences as ranges, the first swamp run and the latest successful one with their agent-runner steps' model tokens, occurrences by hand and through swamp since the build, and the break-even. Reads records; when none holds the build yet, it first imports the sessions since the pick in the candidate set's scope. Run import and assess first so the forward figures are current; must run where the transcripts and swamp's run records are.",
       arguments: CompareArgsSchema,
       execute: async (args: CompareArgs, ctx: MethodContext) => {
         const queryData = ctx.queryData;
@@ -525,6 +586,15 @@ export const model = {
           {
             now: new Date(),
             writerVersion: VERSION,
+            // compare run before the build session is imported
+            // (swamp-club#6086)
+            importSessions: compareImporter(ctx, {
+              ...(args.projectsDir ? { projectsDir: args.projectsDir } : {}),
+              ...(args.codexDir ? { codexDir: args.codexDir } : {}),
+              ...(args.worktreeGlobs
+                ? { worktreeGlobs: args.worktreeGlobs }
+                : {}),
+            }),
             runs: async (target, since) => {
               const chosen = chooseRuns(
                 await swampRuns(target, ctx.repoDir, swamp, since),

@@ -199,7 +199,8 @@ has unit tests for the runner's reply checks.
 ## How `compare` measures
 
 `compare` reads the offer, `swampify-occurrences`, session records and swamp's
-run records. It calls no model and re-reads no transcripts.
+run records. It calls no model. It reads transcripts only through the importer,
+when no record holds the build yet (see Build cost).
 
 - **Per-occurrence figures.** A candidate set holds one cost range per candidate
   and no occurrence times, so `assess` also writes `swampify-occurrences` (this
@@ -230,8 +231,18 @@ run records. It calls no model and re-reads no transcripts.
   hold the whole build and much else. Each turn it touches counts at its share
   of the calls inside the span (the turn's tokens over its calls), plus the
   subagents those calls started, however deep (their time runs inside the
-  parent's); active time is the span's time inside its turns. No such record:
-  `compare` refuses and says to run `import`.
+  parent's); active time is the span's time inside its turns. No such record,
+  and no earlier comparison to carry the build from (swamp-club#6086): the
+  skill runs `compare` right after `built`, before that session is imported,
+  so `compare` imports the sessions changed since the earlier of the pick and
+  the candidate set, with the importer `import` uses, in the scope the offer's
+  candidate set records (else the newest set's, else this repo's), from the
+  transcript roots and worktree globs `compare` is given (`projectsDir`,
+  `codexDir`, `worktreeGlobs`, as `import` takes them; else `import`'s
+  defaults). It reads the records it wrote back by
+  name, not through a query, and looks again. Still none: `built` ran outside
+  an agent session, and `compare` refuses. A failed import is a warning naming
+  the error, then the same refusal.
 - **Fixes** (swamp-club#4755, `fixes.ts`). A call fixes the target when it
   edits or writes its definition file (`workflows/workflow-<name>.yaml`, or
   `models/<type>/<name>.yaml`, matched on whole path segments), runs

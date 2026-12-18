@@ -6,6 +6,7 @@ import {
 } from "jsr:@std/assert@1.0.19";
 import {
   readSwampifyComparison,
+  SWAMPIFY_CANDIDATES_DATA_NAME,
   SWAMPIFY_OFFER_DATA_NAME,
   swampifyComparisonDataName,
 } from "../contract/swampify.ts";
@@ -18,6 +19,7 @@ import {
 import {
   breakEven,
   type CompareContext,
+  type CompareImportScope,
   type CompareInputs,
   compareOption,
   CompareRefusal,
@@ -409,7 +411,8 @@ Deno.test("compare: no build session found refuses, saying to import first", () 
     () => computeComparison(inputs({ records: [laterSession()] })),
     CompareRefusal,
   );
-  assert(e.message.includes("Run import"));
+  assert(e.message.includes("even after importing"));
+  assert(e.message.includes("outside an agent session"));
 });
 
 // --- history -----------------------------------------------------------------
@@ -603,6 +606,7 @@ function harness(
   opts: {
     records?: AgentSessionRecord[];
     stringContent?: boolean;
+    candidateSets?: { version: number; content: unknown }[];
   } = {},
 ) {
   const store = new Map<string, unknown>(Object.entries(initial));
@@ -613,6 +617,7 @@ function harness(
     sessions.set(`agent-session-claude-code_${r.id}`, r);
   }
   const warnings: string[] = [];
+  const queries: string[] = [];
   const ctx: CompareContext = {
     behaviorName: BEHAVIOR,
     logger: { info: () => {}, warn: (m) => warnings.push(m) },
@@ -627,6 +632,10 @@ function harness(
           | null,
       ),
     queryData: (predicate, select) => {
+      queries.push(predicate);
+      if (predicate.includes(`"${SWAMPIFY_CANDIDATES_DATA_NAME}"`)) {
+        return Promise.resolve(opts.candidateSets ?? []);
+      }
       if (predicate.includes("agent-session")) {
         return Promise.resolve([...sessions].map(([name, r]) => ({
           name,
@@ -644,7 +653,7 @@ function harness(
       ));
     },
   };
-  return { ctx, store, warnings };
+  return { ctx, store, sessions, warnings, queries };
 }
 
 const firstRunSince: (string | undefined)[] = [];
@@ -1083,5 +1092,242 @@ Deno.test("compare method: a fix after the last comparison raises the build cost
   assertEquals(second.breakEven, { low: 3, high: 5 });
   assert(
     h2.warnings.some((w) => w.includes("estimated from history's medians")),
+  );
+});
+
+// --- importing on a miss (swamp-club#6086) -----------------------------------
+
+function candidateSetAt(
+  generatedAt: string,
+  scope: { all: boolean; include: string[]; exclude: string[] },
+) {
+  return {
+    schemaVersion: 2,
+    generatedAt,
+    importerVersion: "test",
+    window: { since: "2026-10-01T00:00:00.000Z", until: generatedAt },
+    scope: { harnesses: ["claude-code"], ...scope },
+    candidates: [],
+  };
+}
+
+const SCOPED = candidateSetAt(SET_AT, {
+  all: false,
+  include: ["~/work/swampify", "~/work/app"],
+  exclude: ["~/work/old"],
+});
+
+/**
+ * An importer that writes the given records into the harness's sessions,
+ * as import writes session records, and remembers how it was called.
+ */
+function importer(
+  h: ReturnType<typeof harness>,
+  records: AgentSessionRecord[],
+  fail?: Error,
+) {
+  const calls: { scope: CompareImportScope; since: string }[] = [];
+  const run = (scope: CompareImportScope, since: Date) => {
+    calls.push({ scope, since: since.toISOString() });
+    if (fail) return Promise.reject(fail);
+    const handles: DataHandle[] = [{ name: "import-index-test" } as DataHandle];
+    for (const r of records) {
+      const name = `agent-session-claude-code_${r.id}`;
+      h.sessions.set(name, r);
+      handles.push({ name } as DataHandle);
+    }
+    return Promise.resolve(handles);
+  };
+  return { calls, run };
+}
+
+function missing(
+  candidateSets: { version: number; content: unknown }[] = [{
+    version: 1,
+    content: SCOPED,
+  }],
+) {
+  return harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    },
+    [{ version: 1, content: historyItem() }],
+    { records: [laterSession()], candidateSets },
+  );
+}
+
+Deno.test("compare method: with the build session not imported yet, it imports in the candidate set's scope since the pick, then compares", async () => {
+  const h = missing();
+  const imp = importer(h, [buildSession(), childSession()]);
+  const { comparison, dataHandles } = await compareOption(h.ctx, {}, {
+    ...settings(),
+    importSessions: imp.run,
+  });
+  assertEquals(imp.calls, [{
+    // the first included path is the repo assess ran in, imported anyway
+    scope: { all: false, repos: ["~/work/app"], exclude: ["~/work/old"] },
+    // the earlier of the candidate set and the pick
+    since: SET_AT,
+  }]);
+  assertEquals(comparison.build.sessions, 1);
+  assertEquals(
+    dataHandles.map((d) => d.name),
+    [
+      "import-index-test",
+      `agent-session-claude-code_${buildSession().id}`,
+      `agent-session-claude-code_${childSession().id}`,
+      swampifyComparisonDataName(OPTION_ID),
+    ],
+  );
+  assertEquals(h.warnings, []);
+});
+
+Deno.test("compare method: imported records are read by name, not queried again, beside a stale stored version of the session", async () => {
+  // stored: the build session as an earlier import left it, before built
+  const stale = { ...buildSession(), turns: buildSession().turns.slice(0, 1) };
+  const h = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    },
+    [{ version: 1, content: historyItem() }],
+    { records: [stale, childSession()], candidateSets: [] },
+  );
+  const fresh = buildSession();
+  let imports = 0;
+  let sessionQueries = 0;
+  const query = h.ctx.queryData;
+  h.ctx.queryData = (predicate, select) => {
+    if (predicate.includes("agent-session")) sessionQueries++;
+    return query(predicate, select);
+  };
+  const { comparison } = await compareOption(h.ctx, {}, {
+    ...settings(),
+    importSessions: () => {
+      imports++;
+      // written, but a query would not show it yet
+      h.store.set(`agent-session-claude-code_${fresh.id}`, fresh);
+      return Promise.resolve([
+        { name: `agent-session-claude-code_${fresh.id}` } as DataHandle,
+      ]);
+    },
+  });
+  assertEquals(imports, 1);
+  assertEquals(sessionQueries, 1);
+  assertEquals(comparison.build.sessions, 1);
+  assert(comparison.build.tokens.input > 0);
+});
+
+Deno.test("compare method: when the import finds no build either, it refuses and writes no comparison", async () => {
+  const h = missing();
+  const imp = importer(h, []);
+  await assertRejects(
+    () => compareOption(h.ctx, {}, { ...settings(), importSessions: imp.run }),
+    CompareRefusal,
+    "even after importing the sessions since it was picked",
+  );
+  assertEquals(imp.calls.length, 1);
+  assertEquals(h.store.has(swampifyComparisonDataName(OPTION_ID)), false);
+});
+
+Deno.test("compare method: with the offer's candidate set gone, it imports in the newest set's scope, else this repo only, and says so", async () => {
+  const newer = candidateSetAt("2026-11-20T00:00:00.000Z", {
+    all: true,
+    include: [],
+    exclude: [],
+  });
+  const h = missing([{ version: 3, content: newer }]);
+  const imp = importer(h, [buildSession(), childSession()]);
+  await compareOption(h.ctx, {}, { ...settings(), importSessions: imp.run });
+  assertEquals(imp.calls[0].scope, { all: true, repos: [], exclude: [] });
+  assert(h.warnings.some((w) => w.includes("newest candidate set")));
+
+  const none = missing([]);
+  const imp2 = importer(none, [buildSession(), childSession()]);
+  await compareOption(none.ctx, {}, {
+    ...settings(),
+    importSessions: imp2.run,
+  });
+  assertEquals(imp2.calls[0].scope, { all: false, repos: [], exclude: [] });
+  assert(none.warnings.some((w) => w.includes("only this repo")));
+});
+
+Deno.test("compare method: the offer's own candidate set wins over a newer one", async () => {
+  const newer = candidateSetAt("2026-11-20T00:00:00.000Z", {
+    all: true,
+    include: [],
+    exclude: [],
+  });
+  const h = missing([{ version: 1, content: SCOPED }, {
+    version: 2,
+    content: newer,
+  }]);
+  const imp = importer(h, [buildSession(), childSession()]);
+  await compareOption(h.ctx, {}, { ...settings(), importSessions: imp.run });
+  assertEquals(imp.calls[0].scope.repos, ["~/work/app"]);
+  assertEquals(h.warnings, []);
+});
+
+Deno.test("compare method: a failed import is a warning naming the error, then the refusal", async () => {
+  const h = missing();
+  const imp = importer(h, [], new Error("No transcripts on this host"));
+  await assertRejects(
+    () => compareOption(h.ctx, {}, { ...settings(), importSessions: imp.run }),
+    CompareRefusal,
+    "outside an agent session",
+  );
+  assert(
+    h.warnings.some((w) =>
+      w.includes("importing the sessions since it was picked failed") &&
+      w.includes("No transcripts on this host")
+    ),
+  );
+});
+
+Deno.test("compare method: no import when the build session is stored, an earlier comparison carries it, or no importer is given", async () => {
+  // stored already
+  const stored = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+    },
+    [{ version: 1, content: historyItem() }],
+  );
+  const imp = importer(stored, []);
+  const first = (await compareOption(stored.ctx, {}, {
+    ...settings(),
+    importSessions: imp.run,
+  })).comparison;
+  assertEquals(imp.calls.length, 0);
+
+  // carried: the records are gone, the earlier comparison holds the build
+  const carried = harness(
+    {
+      [SWAMPIFY_OFFER_DATA_NAME]: builtOffer(),
+      [SWAMPIFY_OCCURRENCES_DATA_NAME]: newestItem(),
+      [swampifyComparisonDataName(OPTION_ID)]: first,
+    },
+    [],
+    { records: [laterSession()] },
+  );
+  const imp2 = importer(carried, []);
+  const again = (await compareOption(carried.ctx, {}, {
+    ...settings(),
+    importSessions: imp2.run,
+  })).comparison;
+  assertEquals(imp2.calls.length, 0);
+  assertEquals(again.build, first.build);
+
+  // no importer: refuses as before
+  const bare = missing();
+  await assertRejects(
+    () => compareOption(bare.ctx, {}, settings()),
+    CompareRefusal,
+    "outside an agent session",
+  );
+  assertEquals(
+    bare.queries.some((q) => q.includes("swampify-candidates")),
+    false,
   );
 });

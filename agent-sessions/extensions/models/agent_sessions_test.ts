@@ -5,7 +5,13 @@ import {
   assertRejects,
   assertStringIncludes,
 } from "jsr:@std/assert@1.0.19";
-import { model, probeIdentity, sinceDate, VERSION } from "./agent_sessions.ts";
+import {
+  compareImporter,
+  model,
+  probeIdentity,
+  sinceDate,
+  VERSION,
+} from "./agent_sessions.ts";
 import { readSwampifyCandidateSet } from "./_lib/contract/swampify.ts";
 import {
   fakeRegistry,
@@ -1590,3 +1596,104 @@ Deno.test("model: import with no transcript root and nothing to redact fails as 
   const { error } = await importWithStoredRecord(false, true);
   assert(error instanceof NoTranscriptsError);
 });
+
+gitTest(
+  "compareImporter: imports this repo's sessions from the default transcript root, as compare does on a miss",
+  async () => {
+    const f = await writeFixture();
+    const saved = {
+      HOME: Deno.env.get("HOME"),
+      CLAUDE_CONFIG_DIR: Deno.env.get("CLAUDE_CONFIG_DIR"),
+      CODEX_HOME: Deno.env.get("CODEX_HOME"),
+      XDG_CONFIG_HOME: Deno.env.get("XDG_CONFIG_HOME"),
+    };
+    try {
+      // HOME is the fixture's, so its ~/.claude/projects is the default root
+      Deno.env.set("HOME", f.home);
+      for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"]) {
+        Deno.env.delete(k);
+      }
+      const h = harness();
+      const run = compareImporter(
+        { ...h.ctx, repoDir: f.repoDir },
+        {},
+        () => Promise.resolve({ kind: "none" as const }),
+      );
+      const handles = await run(
+        { all: false, repos: [], exclude: [] },
+        new Date("2000-01-01T00:00:00.000Z"),
+      );
+      const names = handles.map((d) => d.name);
+      assert(names.some((n) => n.endsWith(SESSION_ID)));
+      // what it returns, compare reads back by name
+      for (const name of names.filter((n) => n.startsWith("agent-session"))) {
+        assertEquals(
+          readAgentSessionRecord(await h.ctx.readResource(name)).kind,
+          "record",
+        );
+      }
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+      }
+      await Deno.remove(f.root, { recursive: true });
+    }
+  },
+);
+
+gitTest(
+  "compareImporter: reads the transcript root and worktree globs compare was given, as import takes them",
+  async () => {
+    const f = await writeFixture();
+    const saved = {
+      HOME: Deno.env.get("HOME"),
+      CLAUDE_CONFIG_DIR: Deno.env.get("CLAUDE_CONFIG_DIR"),
+      CODEX_HOME: Deno.env.get("CODEX_HOME"),
+      XDG_CONFIG_HOME: Deno.env.get("XDG_CONFIG_HOME"),
+    };
+    const elsewhere = await Deno.makeTempDir();
+    try {
+      // the default root is empty: only the given one holds the session
+      Deno.env.set("HOME", elsewhere);
+      for (const k of ["CLAUDE_CONFIG_DIR", "CODEX_HOME", "XDG_CONFIG_HOME"]) {
+        Deno.env.delete(k);
+      }
+      const h = harness();
+      const run = compareImporter(
+        { ...h.ctx, repoDir: f.repoDir },
+        { projectsDir: f.projectsDir },
+        () => Promise.resolve({ kind: "none" as const }),
+      );
+      const handles = await run(
+        { all: false, repos: [], exclude: [] },
+        new Date("2000-01-01T00:00:00.000Z"),
+      );
+      assert(handles.some((d) => d.name.endsWith(SESSION_ID)));
+      // a removed worktree's session is placed only by a glob, as in import
+      assertFalse(handles.some((d) => d.name.endsWith(WORKTREE_ID)));
+      const withGlobs = await compareImporter(
+        { ...harness().ctx, repoDir: f.repoDir },
+        { projectsDir: f.projectsDir, worktreeGlobs: [f.worktreeGlob] },
+        () => Promise.resolve({ kind: "none" as const }),
+      )(
+        { all: false, repos: [], exclude: [] },
+        new Date("2000-01-01T00:00:00.000Z"),
+      );
+      assert(withGlobs.some((d) => d.name.endsWith(WORKTREE_ID)));
+      const parsed = model.methods.compare.arguments.parse({
+        projectsDir: f.projectsDir,
+        worktreeGlobs: [f.worktreeGlob],
+      });
+      assertEquals(parsed.projectsDir, f.projectsDir);
+      assertEquals(parsed.worktreeGlobs, [f.worktreeGlob]);
+    } finally {
+      for (const [k, v] of Object.entries(saved)) {
+        if (v === undefined) Deno.env.delete(k);
+        else Deno.env.set(k, v);
+      }
+      await Deno.remove(elsewhere, { recursive: true });
+      await Deno.remove(f.root, { recursive: true });
+    }
+  },
+);

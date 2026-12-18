@@ -3,7 +3,10 @@
  * what it costs through swamp, written as core's comparison v2,
  * `swampify-comparison-<option id>`.
  *
- * It reads records only, never transcripts, and calls no model:
+ * It reads records, not transcripts, and calls no model. When no record holds
+ * the build yet and no earlier comparison carries it (compare run in the same
+ * session as `built`, before any import), it first imports the sessions
+ * changed since the pick in the candidate set's scope (swamp-club#6086).
  *
  * - **Build cost**: the session record holding the `built` call for this
  *   target, from the `pick` call (else the session's start) to the `built`
@@ -26,8 +29,10 @@
 
 import { z } from "npm:zod@4.6.7";
 import {
+  readSwampifyCandidateSet,
   readSwampifyComparison,
   readSwampifyOffer,
+  SWAMPIFY_CANDIDATES_DATA_NAME,
   SWAMPIFY_COMPARISON_TYPE_TAG,
   SWAMPIFY_OFFER_DATA_NAME,
   type SwampifyComparison,
@@ -98,6 +103,15 @@ export const CompareArgsSchema = z.object({
   }).optional().describe(
     "A price table in US dollars per million tokens of each kind. With it the comparison adds a dollar estimate; without it, tokens only.",
   ),
+  projectsDir: z.string().min(1).optional().describe(
+    "Claude Code's transcript root, as import takes it, for when no record holds the build yet and compare imports. Defaults to CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects.",
+  ),
+  codexDir: z.string().min(1).optional().describe(
+    "Codex's rollout root, as import takes it, for when compare imports. Defaults to CODEX_HOME/sessions, else ~/.codex/sessions.",
+  ),
+  worktreeGlobs: z.array(z.string().min(1)).optional().describe(
+    "Where your worktrees live, as import takes them, for when compare imports: a build session in a removed worktree is placed by these globs. Empty by default.",
+  ),
 });
 
 export type CompareArgs = z.infer<typeof CompareArgsSchema>;
@@ -124,7 +138,28 @@ export interface CompareSettings {
     target: SwampifyTarget,
     since?: string,
   ) => Promise<MeasuredRuns | undefined>;
+  /**
+   * imports the sessions changed since a time in a scope and returns what it
+   * wrote; without it, compare reads only the records already stored
+   */
+  readonly importSessions?: CompareImporter;
 }
+
+/**
+ * Which sessions an import on a miss reads: the candidate set's scope, paths
+ * as the set stores them (home as `~`). This repo is always imported.
+ */
+export interface CompareImportScope {
+  readonly all: boolean;
+  readonly repos: readonly string[];
+  readonly exclude: readonly string[];
+}
+
+/** Imports the sessions changed since a time in a scope. */
+export type CompareImporter = (
+  scope: CompareImportScope,
+  since: Date,
+) => Promise<DataHandle[]>;
 
 /** A refusal: nothing was written, and the message says what to do. */
 export class CompareRefusal extends Error {}
@@ -548,7 +583,7 @@ export function computeComparison(inputs: CompareInputs): SwampifyComparison {
     );
   } else {
     throw new CompareRefusal(
-      `No session record holds the call that recorded ${target.name} as built. Run import, then compare again. If built ran outside an agent session, there is no build session to measure.`,
+      `No session record holds the call that recorded ${target.name} as built, even after importing the sessions since it was picked. If built ran outside an agent session, there is no build session to measure.`,
     );
   }
 
@@ -797,6 +832,105 @@ async function readOccurrencesFor(
 }
 
 /**
+ * The scope of the candidate set the offer was made from, else of the newest
+ * set, else this repo only. `all`, the repos it named besides this one, and
+ * `exclude`; which transcript roots exist is left to the importer.
+ */
+async function readImportScope(
+  ctx: CompareContext,
+  candidateSetGeneratedAt: string,
+): Promise<CompareImportScope> {
+  // naming version opts into every stored version, not just the latest
+  const rows = await ctx.queryData(
+    `modelName == ${
+      JSON.stringify(ctx.behaviorName)
+    } && name == "${SWAMPIFY_CANDIDATES_DATA_NAME}" && version > 0`,
+    `{"version": version, "content": content}`,
+  );
+  let matched: { version: number; scope: CompareImportScope } | undefined;
+  let newest: { version: number; scope: CompareImportScope } | undefined;
+  for (const row of rows) {
+    if (typeof row !== "object" || row === null) continue;
+    const r = row as { version?: unknown; content?: unknown };
+    const read = readSwampifyCandidateSet(parsedContent(r.content));
+    if (read.kind !== "record") continue;
+    const set = read.record;
+    const version = typeof r.version === "number" ? r.version : 0;
+    const scope: CompareImportScope = {
+      all: set.scope.all,
+      // the first path is the repo assess ran in: this one
+      repos: set.scope.include.slice(1),
+      exclude: set.scope.exclude,
+    };
+    if (
+      set.generatedAt === candidateSetGeneratedAt &&
+      (matched === undefined || version > matched.version)
+    ) matched = { version, scope };
+    if (newest === undefined || version > newest.version) {
+      newest = { version, scope };
+    }
+  }
+  if (matched !== undefined) return matched.scope;
+  if (newest !== undefined) {
+    ctx.logger.warn(
+      "The offer's candidate set is gone; the sessions are imported in the newest candidate set's scope instead.",
+    );
+    return newest.scope;
+  }
+  ctx.logger.warn(
+    "There is no readable candidate set on this behavior; only this repo's sessions are imported.",
+  );
+  return { all: false, repos: [], exclude: [] };
+}
+
+/**
+ * Imports the sessions that could hold the build, and reads back the session
+ * records it wrote. They are read by name rather than queried again, so a
+ * write a query does not show yet is still found. A failed import is a
+ * warning naming the error: the caller goes on to refuse.
+ */
+async function importForBuild(
+  ctx: CompareContext,
+  importer: CompareImporter,
+  candidateSetGeneratedAt: string,
+  since: Date,
+): Promise<{ handles: DataHandle[]; records: AgentSessionRecord[] }> {
+  const scope = await readImportScope(ctx, candidateSetGeneratedAt);
+  let handles: DataHandle[];
+  try {
+    handles = await importer(scope, since);
+  } catch (error) {
+    ctx.logger.warn(
+      `No session record holds the build yet, and importing the sessions since it was picked failed: ${
+        error instanceof Error ? error.message : String(error)
+      }`,
+    );
+    return { handles: [], records: [] };
+  }
+  const records: AgentSessionRecord[] = [];
+  for (const name of new Set(handles.map((h) => h.name))) {
+    const read = readAgentSessionRecord(await ctx.readResource(name));
+    if (read.kind === "record") records.push(read.record);
+  }
+  ctx.logger.info(
+    `No session record held the build yet, so the sessions since it was picked were imported: ${records.length} session record${
+      records.length === 1 ? "" : "s"
+    } written.`,
+  );
+  return { handles, records };
+}
+
+/** Stored records with imported ones in place of the same session's. */
+function mergeRecords(
+  stored: readonly AgentSessionRecord[],
+  imported: readonly AgentSessionRecord[],
+): AgentSessionRecord[] {
+  const key = (r: AgentSessionRecord) => `${r.harness}:${r.id}`;
+  const fresh = new Set(imported.map(key));
+  return [...stored.filter((r) => !fresh.has(key(r))), ...imported];
+}
+
+/**
  * Reads what the comparison needs, computes it and writes it, or refuses
  * without writing.
  */
@@ -878,10 +1012,32 @@ export async function compareOption(
     );
   }
 
-  const records = await readSessions(
+  let records = await readSessions(
     ctx,
     Date.parse(earliest) - SESSION_LOOKBACK_MS,
   );
+  // compare run in the build session itself, before any import
+  // (swamp-club#6086): import what could hold the build, then look again
+  const imported: DataHandle[] = [];
+  if (
+    carried === undefined && settings.importSessions !== undefined &&
+    findBuildSpan(records, {
+        behavior: ctx.behaviorName,
+        optionId: option.id,
+        target,
+        builtAt,
+        ...(pickedAt ? { pickedAt } : {}),
+      }) === undefined
+  ) {
+    const found = await importForBuild(
+      ctx,
+      settings.importSessions,
+      offer.candidateSet.generatedAt,
+      new Date(Date.parse(earliest)),
+    );
+    imported.push(...found.handles);
+    records = mergeRecords(records, found.records);
+  }
   const runs = await settings.runs(target, pickedAt);
 
   const comparison = computeComparison({
@@ -928,5 +1084,5 @@ export async function compareOption(
         }`
     } occurrences`,
   );
-  return { dataHandles: [handle], comparison };
+  return { dataHandles: [...imported, handle], comparison };
 }

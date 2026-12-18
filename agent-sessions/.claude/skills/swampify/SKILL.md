@@ -264,9 +264,12 @@ swamp data query 'modelName == "<b>" && tags.type == "swampify-comparison"' \
 ```
 
 `compare` takes the option the offer last recorded as built; pass
-`--input optionId=<id>` for an earlier one. If it refuses, do what it says: run
-`import` and compare again when the build session is not imported yet, or run
-the target once when it has no finished run. Show the comparison as
+`--input optionId=<id>` for an earlier one. Run it right after `built`, with no
+separate `import`: when the build session is not imported yet, `compare` imports
+it itself. If it refuses, do what it says: run the target once when it has no
+finished run. When it finds no build session even after importing, `built` ran
+outside an agent session and there is no build cost to measure; say so and go on
+to `adopted`. Show the comparison as
 [references/compare.md](references/compare.md) says: raw against swamp as
 ranges, never as one number, with the build cost and the break-even always
 shown. After a kick-off or a build brief, go straight on to `adopted` in the
