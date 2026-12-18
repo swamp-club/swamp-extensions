@@ -21,6 +21,7 @@ import {
   upperFirst,
 } from "./naming.ts";
 import type { SwaggerHistory } from "./swagger.ts";
+import { DEFAULT_LIST, identity, operationKeys } from "./modelNames.ts";
 import { isWritable, writableFieldPaths, ZodEmitter } from "./zodEmitter.ts";
 
 /** Lifecycle method names; an action with one of these names is renamed. */
@@ -46,6 +47,10 @@ export interface AzureModelInput {
   variantSuffix?: string;
   /** Spec folder the type comes from (splits Microsoft.Network). */
   folder?: string;
+  /** Its published name, which overrides the naming rules (modelNames.ts). */
+  name?: { extension: string; slug: string; fileName: string };
+  /** Its published method names by operation (modelNames.ts operationKey). */
+  publishedMethods?: Record<string, string>;
 }
 
 /** A method argument and the name it has on the wire. */
@@ -85,6 +90,10 @@ export interface AzureModelReport {
 export interface AzureModel {
   /** ARM resource type, e.g. Microsoft.Compute/virtualMachines */
   key: string;
+  /** Its identity in the published-name record (modelNames.ts). */
+  identity: string;
+  /** Its method names by operation, for the published-name record. */
+  methodNames: Record<string, string>;
   namespace: string;
   slug: string;
   modelType: string;
@@ -135,10 +144,14 @@ function newestFirst(versions: Iterable<string>): string[] {
 export function buildAzureModel(input: AzureModelInput): BuildResult {
   const { resource: r, types, history } = input;
   const key = `${r.provider}/${r.types.join("/")}`;
-  const ns = extensionSlug(r.provider, r.types, input.folder);
-  // A type at several scopes or fixed names is one model per instance path
-  // (variants.ts): deployment, deployment-at-subscription, site-config-egress.
-  const slug = resourceSlug(r.types) + (input.variantSuffix ?? "");
+  // The pipeline names each model from the published-name record
+  // (modelNames.ts); without one, the naming rules apply directly: a type at
+  // several scopes or fixed names is one model per instance path (variants.ts).
+  const ns = input.name?.extension ??
+    extensionSlug(r.provider, r.types, input.folder);
+  const slug = input.name?.slug ??
+    resourceSlug(r.types) + (input.variantSuffix ?? "");
+  const fileName = input.name?.fileName ?? modelFileName(slug);
   const modelType = `@swamp/azure/${ns}/${slug}`;
   const em = new ZodEmitter(types);
   const tsVersions = new Set(input.namespaceVersions);
@@ -610,21 +623,39 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
         deleteResource(context, RESOURCE, OPS.delete, args),
     },`);
   }
+  // Published method names win (modelNames.ts): an operation keeps the name
+  // it was published under, and a new operation is named by the rules below
+  // without taking any published name, even one whose operation is gone.
+  const published = input.publishedMethods ?? {};
+  const methodNames: Record<string, string> = {};
+  const publishedNames = (kind: "action" | "list") =>
+    new Set(
+      Object.entries(published).filter(([k]) =>
+        k !== DEFAULT_LIST && (k.startsWith("list ") === (kind === "list"))
+      ).map(([, v]) => v),
+    );
   if (lists.length) {
     // One list method; its query arguments are the union across operations.
     const taken = new Set(["listOperation"]);
+    const reserved = publishedNames("list");
+    const listKeys = operationKeys(
+      lists.map((o) => ({ kind: "list" as const, verb: o.verb, path: o.path })),
+    );
+    const fixed = new Map(lists.map((o, i) => [o, published[listKeys[i]]]));
     const names: string[] = [];
     const fields: string[] = [];
     const seenArgs = new Set<string>();
+    const clashes = (n: string) => names.includes(n) || reserved.has(n);
     for (const o of lists) {
-      let name = o.name;
-      if (names.includes(name)) {
-        name = `${lowerFirst(o.group)}${upperFirst(name)}`;
-      }
-      for (let i = 2; names.includes(name); i++) {
-        name = `${name.replace(/\d+$/, "")}${i}`;
+      let name = fixed.get(o) ?? o.name;
+      if (!fixed.get(o)) {
+        if (clashes(name)) name = `${lowerFirst(o.group)}${upperFirst(name)}`;
+        for (let i = 2; clashes(name); i++) {
+          name = `${name.replace(/\d+$/, "")}${i}`;
+        }
       }
       names.push(name);
+      methodNames[listKeys[lists.indexOf(o)]] = name;
       const d = describe(o, false, new Set(taken));
       ops[`list:${name}`] = d.desc;
       for (const f of d.fields) {
@@ -640,6 +671,12 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
         );
       }
     }
+    // The default list operation is public behaviour too: the published
+    // default while it exists, else the first.
+    const defaultList = names.includes(published[DEFAULT_LIST] ?? "")
+      ? published[DEFAULT_LIST]
+      : names[0];
+    methodNames[DEFAULT_LIST] = defaultList;
     used.add("listResources");
     methods.push(`    list: {
       description: ${
@@ -648,7 +685,9 @@ export function buildAzureModel(input: AzureModelInput): BuildResult {
       }.`)
     },
       arguments: z.object({
-        listOperation: z.enum(${JSON.stringify(names)}).default(${q(names[0])})
+        listOperation: z.enum(${JSON.stringify(names)}).default(${
+      q(defaultList)
+    })
           .describe("Which list operation to call"),
 ${fields.join("\n")}
       }),
@@ -658,14 +697,33 @@ ${fields.join("\n")}
   }
 
   const secretResultActions: string[] = [];
+  const reservedActions = publishedNames("action");
+  const actionClashes = (n: string) =>
+    RESERVED.has(n) || !!ops[n] || reservedActions.has(n);
+  // Published names first, so a rule-named operation never takes one.
+  const actionKeys = operationKeys(
+    actions.map((op) => ({
+      kind: "action" as const,
+      verb: op.verb,
+      path: op.path,
+    })),
+  );
+  const fixedAction = new Map(
+    actions.map((op, i) => [op, published[actionKeys[i]]]),
+  );
   for (const op of actions) {
     // Reserved names, and names another operation group already used on this
     // resource, get their operation group as a prefix.
-    let name = op.name;
-    if (RESERVED.has(name) || ops[name]) {
-      name = `${lowerFirst(op.group)}${upperFirst(name)}`;
+    let name = fixedAction.get(op) ?? op.name;
+    if (!fixedAction.get(op)) {
+      if (actionClashes(name)) {
+        name = `${lowerFirst(op.group)}${upperFirst(name)}`;
+      }
+      for (let i = 2; actionClashes(name); i++) {
+        name = `${name.replace(/\d+$/, "")}${i}`;
+      }
     }
-    for (let i = 2; ops[name]; i++) name = `${name.replace(/\d+$/, "")}${i}`;
+    methodNames[actionKeys[actions.indexOf(op)]] = name;
     const described = describe(op, true);
     const { desc } = described;
     const fields = withReadArgs(described);
@@ -832,7 +890,9 @@ ${methods.join("\n")}
     namespace: ns,
     slug,
     modelType,
-    fileName: modelFileName(slug),
+    fileName,
+    identity: identity(key, r.instancePath),
+    methodNames,
     globalArgNames,
     knownVersions: known.length,
     hasStable: known.some(isStable),

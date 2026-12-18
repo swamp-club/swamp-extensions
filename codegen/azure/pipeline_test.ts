@@ -2,7 +2,12 @@
 // full generateAzureModels run over a Swagger-only fixture checkout (no
 // TypeSpec compiler needed).
 
-import { assert, assertEquals, assertRejects } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { join } from "@std/path";
 import type { AzureModel } from "./extensionModelGenerator.ts";
 import { ModelMerger } from "./merge.ts";
@@ -242,7 +247,11 @@ Deno.test("generateAzureModels builds Swagger-only namespaces and is stable on a
       await findProjects(join(schemaPath, "azure-rest-api-specs")),
       [],
     );
-    const first = await generateAzureModels({ outputDir, schemaPath });
+    const first = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath: join(outputDir, "names.json"),
+    });
     assertEquals(first.errors, []);
     const ns = first.namespaces.get("gadget")!;
     assertEquals(ns.models.map((m) => m.filePath), [
@@ -275,7 +284,11 @@ Deno.test("generateAzureModels builds Swagger-only namespaces and is stable on a
       args: ["fmt", "--no-config", out],
     }).output();
     assert(fmt.success, new TextDecoder().decode(fmt.stderr));
-    const second = await generateAzureModels({ outputDir, schemaPath });
+    const second = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath: join(outputDir, "names.json"),
+    });
     const again = second.namespaces.get("gadget")!;
     assertEquals(again.modelChanges.map((c) => c.status), ["unchanged"]);
     assertEquals(again.models[0].sourceCode, ns.models[0].sourceCode);
@@ -291,16 +304,142 @@ Deno.test("a namespace filter that matches nothing is an error, not an empty run
   const outputDir = await Deno.makeTempDir();
   try {
     await assertRejects(
-      () => generateAzureModels({ outputDir, schemaPath, services: ["gadgt"] }),
+      () =>
+        generateAzureModels({
+          outputDir,
+          schemaPath,
+          services: ["gadgt"],
+          namesPath: join(outputDir, "names.json"),
+        }),
       Error,
       "No Azure namespace named gadgt",
     );
     const ok = await generateAzureModels({
       outputDir,
       schemaPath,
+      namesPath: join(outputDir, "names.json"),
       services: ["gadget"],
     });
     assertEquals([...ok.namespaces.keys()], ["gadget"]);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("a published name is kept even when the naming rules would now say otherwise", async () => {
+  const schemaPath = await fixtureSpecs();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    const first = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(first.errors, []);
+    const record = JSON.parse(first.names.sourceCode) as Record<
+      string,
+      { type: string; file: string }
+    >;
+    const [id] = Object.keys(record).filter((k) =>
+      record[k].type === "@swamp/azure/gadget/gadget"
+    );
+    assert(id, "the gadget model is recorded");
+    // Pretend it was published under an older name.
+    record[id] = {
+      type: "@swamp/azure/gadget/legacy-gadget",
+      file: "legacy_gadget.ts",
+    };
+    await Deno.writeTextFile(namesPath, JSON.stringify(record));
+    const second = await generateAzureModels({
+      outputDir,
+      schemaPath,
+      namesPath,
+    });
+    assertEquals(second.errors, []);
+    const files = second.namespaces.get("gadget")!.models.map((m) =>
+      m.filePath
+    );
+    assertEquals(files, ["extensions/models/legacy_gadget.ts"]);
+    assert(
+      second.namespaces.get("gadget")!.models[0].sourceCode.includes(
+        `type: "@swamp/azure/gadget/legacy-gadget"`,
+      ),
+    );
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("a published model gone from the specs is kept and reported, not deleted", async () => {
+  const schemaPath = await fixtureSpecs();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    await Deno.writeTextFile(
+      namesPath,
+      JSON.stringify({
+        "Microsoft.Gadget/widgets /subscriptions/{}/resourcegroups/{}/providers/microsoft.gadget/widgets/{}":
+          { type: "@swamp/azure/gadget/widget", file: "widget.ts" },
+      }),
+    );
+    // As published: the retired model's file is on disk.
+    const models = join(outputDir, "azure", "gadget", "extensions", "models");
+    await Deno.mkdir(models, { recursive: true });
+    await Deno.writeTextFile(join(models, "widget.ts"), "// published\n");
+    const run = await generateAzureModels({ outputDir, schemaPath, namesPath });
+    assertEquals(run.retired.map((e) => e.type), [
+      "@swamp/azure/gadget/widget",
+    ]);
+    assertEquals(run.namespaces.get("gadget")!.keptModelFileNames, [
+      "widget.ts",
+    ]);
+    // The record keeps it, and adds the model this run generated.
+    const record = JSON.parse(run.names.sourceCode) as Record<string, unknown>;
+    assertEquals(Object.keys(record).length, 2);
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("a new model whose name is published for another model fails generation", async () => {
+  const schemaPath = await fixtureSpecs();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    await Deno.writeTextFile(
+      namesPath,
+      JSON.stringify({
+        "Microsoft.Other/things /subscriptions/{}/providers/microsoft.other/things/{}":
+          { type: "@swamp/azure/gadget/gadget", file: "gadget.ts" },
+      }),
+    );
+    const run = await generateAzureModels({ outputDir, schemaPath, namesPath });
+    assertEquals(run.errors.length, 1);
+    assertStringIncludes(
+      run.errors[0],
+      "which is published for Microsoft.Other/things",
+    );
+  } finally {
+    await Deno.remove(schemaPath, { recursive: true });
+    await Deno.remove(outputDir, { recursive: true });
+  }
+});
+
+Deno.test("a record that is not valid JSON stops generation instead of being re-seeded", async () => {
+  const schemaPath = await fixtureSpecs();
+  const outputDir = await Deno.makeTempDir();
+  const namesPath = join(outputDir, "names.json");
+  try {
+    await Deno.writeTextFile(namesPath, "{ not json");
+    await assertRejects(
+      () => generateAzureModels({ outputDir, schemaPath, namesPath }),
+      Error,
+      "is not valid JSON",
+    );
   } finally {
     await Deno.remove(schemaPath, { recursive: true });
     await Deno.remove(outputDir, { recursive: true });

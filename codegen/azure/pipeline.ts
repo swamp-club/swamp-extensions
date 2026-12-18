@@ -26,11 +26,25 @@ import {
 } from "./extensionModelGenerator.ts";
 import type { IrProject } from "./ir.ts";
 import { AZURE_LIB_PATH, generateAzureLibFile } from "./libGenerator.ts";
-import { namespaceSlug } from "./naming.ts";
+import {
+  extensionSlug,
+  modelFileName,
+  namespaceSlug,
+  resourceSlug,
+} from "./naming.ts";
 import { SwaggerHistory } from "./swagger.ts";
 import { swaggerToIr } from "./swaggerIr.ts";
 import { ModelMerger } from "./merge.ts";
 import { assignVariants } from "./variants.ts";
+import {
+  extensionOf,
+  identity,
+  type NameEntry,
+  type NameRecord,
+  planNames,
+  renderNames,
+  seedNames,
+} from "./modelNames.ts";
 
 export const AZURE_SPECS_REPO =
   "https://github.com/Azure/azure-rest-api-specs.git";
@@ -40,6 +54,8 @@ const DEFAULT_SCHEMA_PATH =
 const TYPESPEC_DIR = new URL("./typespec", import.meta.url).pathname;
 const EXTRACT_CONCURRENCY = 6;
 const REGISTRY_MAX_FILES = 150;
+const DEFAULT_NAMES_PATH =
+  new URL("./model-names.json", import.meta.url).pathname;
 
 /** Paths checked out of the specs repo: ARM TypeSpec, ARM Swagger, common types. */
 const SPARSE_PATTERNS = [
@@ -299,12 +315,18 @@ export interface AzureGenerationResult {
   skipped: { resource: string; reason: string }[];
   errors: string[];
   reports: AzureModelReport[];
+  /** The published-name record after this run (modelNames.ts). */
+  names: { path: string; sourceCode: string; changed: boolean };
+  /** Published models no longer in the specs, kept as they are. */
+  retired: NameEntry[];
 }
 
 export async function generateAzureModels(options: {
   services?: string[];
   outputDir: string;
   schemaPath?: string;
+  /** The published-name record; seeded from the output when missing. */
+  namesPath?: string;
 }): Promise<AzureGenerationResult> {
   const root = options.schemaPath ?? DEFAULT_SCHEMA_PATH;
   const specsRoot = join(root, SPECS_DIR);
@@ -381,7 +403,7 @@ export async function generateAzureModels(options: {
   };
   const buildNow = (
     { resource, ir, history, source, folderSlug }: Candidate,
-    variantSuffix: string,
+    name: NameEntry,
   ) => {
     let built;
     try {
@@ -390,10 +412,12 @@ export async function generateAzureModels(options: {
         types: ir.types,
         namespaceVersions: ir.namespaceVersions,
         history,
-        variantSuffix,
-        // The service's spec folder (dns, frontdoor), not the namespace
-        // folder under resource-manager/ (Microsoft.Network for all of them).
-        folder: (ir.project ?? "").split("/")[0].toLowerCase(),
+        name: {
+          extension: extensionOf(name.type),
+          slug: name.type.split("/")[3],
+          fileName: name.file,
+        },
+        publishedMethods: name.methods,
       });
     } catch (e) {
       errors.push(`${resource.provider}/${resource.types.join("/")}: ${e}`);
@@ -472,22 +496,120 @@ export async function generateAzureModels(options: {
       versions: c.resource.versions.length,
     })),
   );
+  // Names: the record of published names wins over the naming rules, so a
+  // published model keeps its type whatever the specs now say.
+  const namesPath = options.namesPath ?? DEFAULT_NAMES_PATH;
+  // Seeded only when there is no record: a record that can't be read or
+  // parsed stops generation, since re-seeding could drop names it held.
+  let record: NameRecord;
+  let recordText: string | null = null;
+  try {
+    recordText = await Deno.readTextFile(namesPath);
+  } catch (e) {
+    if (!(e instanceof Deno.errors.NotFound)) throw e;
+  }
+  if (recordText === null) {
+    record = await seedNames(join(options.outputDir, "azure"));
+  } else {
+    try {
+      record = JSON.parse(recordText) as NameRecord;
+    } catch (e) {
+      throw new Error(`${namesPath} is not valid JSON: ${e}`);
+    }
+  }
+  const keyOf = (c: Candidate) =>
+    `${c.resource.provider}/${c.resource.types.join("/")}`;
+  const plan = planNames(
+    candidates.map((c, i) => {
+      const suffix = suffixes[i];
+      if (suffix === null) {
+        return {
+          identity: identity(keyOf(c), c.resource.instancePath),
+          proposed: null,
+        };
+      }
+      const slug = resourceSlug(c.resource.types) + suffix;
+      // The service's spec folder (dns, frontdoor), not the namespace folder
+      // under resource-manager/ (Microsoft.Network for all of them).
+      const folder = (c.ir.project ?? "").split("/")[0].toLowerCase();
+      const ext = extensionSlug(c.resource.provider, c.resource.types, folder);
+      return {
+        identity: identity(keyOf(c), c.resource.instancePath),
+        proposed: {
+          type: `@swamp/azure/${ext}/${slug}`,
+          file: modelFileName(slug),
+        },
+      };
+    }),
+    record,
+  );
+  errors.push(...plan.errors);
   candidates.forEach((c, i) => {
-    const suffix = suffixes[i];
-    if (suffix === null) {
+    const name = plan.names[i];
+    if (name === null) {
       skipped.push({
-        resource: `${c.resource.provider}/${
-          c.resource.types.join("/")
-        } at ${c.resource.instancePath}`,
-        reason: "covered by its extension-scoped model (scope argument)",
+        resource: `${keyOf(c)} at ${c.resource.instancePath}`,
+        reason: suffixes[i] === null
+          ? "covered by another variant (an extension scope, a parameterised name or a generic parent)"
+          : "its name is published for another model (see errors)",
       });
       return;
     }
-    buildNow(c, suffix);
+    buildNow(c, name);
   });
   skipped.push(...merger.skipped);
   errors.push(...merger.errors);
   const byNamespace = merger.byNamespace;
+  // The record after this run: every published name, plus the models this
+  // run generates for the first time (not every candidate: some are skipped).
+  const nextRecord: NameRecord = { ...record };
+  const idOfType = new Map(
+    Object.entries(record).map(([id, e]) => [e.type, id]),
+  );
+  for (const models of byNamespace.values()) {
+    for (const m of models.values()) {
+      // One identity per name: when another spelling of a published resource
+      // won this run's merge, it takes over the entry.
+      const owner = idOfType.get(m.modelType);
+      const prior = record[m.identity]?.methods ??
+        (owner !== undefined ? record[owner]?.methods : undefined);
+      if (owner !== undefined && owner !== m.identity) delete nextRecord[owner];
+      // Method names stay recorded after their operation is gone, so a new
+      // operation never takes a removed one's name.
+      const methods = { ...prior, ...m.methodNames };
+      nextRecord[m.identity] = {
+        type: m.modelType,
+        file: m.fileName,
+        ...(Object.keys(methods).length ? { methods } : {}),
+      };
+      idOfType.set(m.modelType, m.identity);
+    }
+  }
+  // A model is retired only when its namespace's specs were read in full: a
+  // project that failed to compile hides its models without removing them
+  // (those files are kept anyway). Only files on disk are kept.
+  const retired: NameEntry[] = [];
+  const retiredFiles = new Map<string, string[]>();
+  for (const id of plan.retired) {
+    const e = record[id];
+    const ext = extensionOf(e.type);
+    const base = namespaceSlug(id.split("/")[0]);
+    if (
+      anyCompileFailure || failedNamespaces.has(base) ||
+      failedNamespaces.has(ext)
+    ) {
+      continue;
+    }
+    if (
+      !(await exists(
+        join(options.outputDir, "azure", ext, "extensions/models", e.file),
+      ))
+    ) {
+      continue;
+    }
+    retired.push(e);
+    retiredFiles.set(ext, [...(retiredFiles.get(ext) ?? []), e.file]);
+  }
   // A filter naming no namespace that exists is a typo, not an empty run.
   const unknown = [...filter ?? []].filter((ns) => !merger.seen.has(ns));
   if (unknown.length) {
@@ -580,7 +702,8 @@ export async function generateAzureModels(options: {
     }
 
     // A namespace whose project failed keeps the models it can't regenerate.
-    const keptModelFileNames: string[] = [];
+    // ...and so does one whose published models are gone from the specs.
+    const keptModelFileNames: string[] = [...(retiredFiles.get(ns) ?? [])];
     // An extension split out of a namespace (network-dns) is protected when
     // its namespace failed.
     const baseFailed = sorted.some((m) =>
@@ -590,7 +713,10 @@ export async function generateAzureModels(options: {
       const generated = new Set(sorted.map((m) => m.fileName));
       try {
         for await (const e of Deno.readDir(join(outDir, "extensions/models"))) {
-          if (e.isFile && e.name.endsWith(".ts") && !generated.has(e.name)) {
+          if (
+            e.isFile && e.name.endsWith(".ts") && !generated.has(e.name) &&
+            !keptModelFileNames.includes(e.name)
+          ) {
             keptModelFileNames.push(e.name);
           }
         }
@@ -686,5 +812,21 @@ export async function generateAzureModels(options: {
     });
   }
 
-  return { datePrefix, specsCommit, namespaces, skipped, errors, reports };
+  const namesSource = renderNames(nextRecord);
+  let namesChanged = true;
+  try {
+    namesChanged = (await Deno.readTextFile(namesPath)) !== namesSource;
+  } catch {
+    // No record yet.
+  }
+  return {
+    datePrefix,
+    specsCommit,
+    namespaces,
+    skipped,
+    errors,
+    reports,
+    names: { path: namesPath, sourceCode: namesSource, changed: namesChanged },
+    retired,
+  };
 }

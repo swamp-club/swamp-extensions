@@ -1188,12 +1188,20 @@ async function generateAzureProvider(options: {
     console.log(`Namespace filter: ${options.services.join(", ")}`);
   }
 
-  const { datePrefix, specsCommit, namespaces, skipped, errors, reports } =
-    await generateAzureModels({
-      services: options.services,
-      outputDir: options.outputDir,
-      schemaPath: options.schemaPath,
-    });
+  const {
+    datePrefix,
+    specsCommit,
+    namespaces,
+    skipped,
+    errors,
+    reports,
+    names,
+    retired,
+  } = await generateAzureModels({
+    services: options.services,
+    outputDir: options.outputDir,
+    schemaPath: options.schemaPath,
+  });
 
   let totalModelsChanged = 0;
   let totalModelsUnchanged = 0;
@@ -1286,6 +1294,18 @@ async function generateAzureProvider(options: {
   );
   console.log(`\nGeneration complete!`);
   console.log(`  azure-rest-api-specs: ${specsCommit ?? "(unknown commit)"}`);
+  // The published-name record (codegen/azure/model-names.json): every model
+  // name given out so far, so later runs keep them.
+  if (names.changed) {
+    await Deno.writeTextFile(names.path, names.sourceCode);
+    console.log(`  Updated the published-name record: ${names.path}`);
+  }
+  if (retired.length) {
+    console.log(
+      `  Published models no longer in the specs, kept as they are: ${retired.length}`,
+    );
+    for (const e of retired) console.log(`    ${e.type}`);
+  }
   console.log(`  Namespaces: ${namespaces.size}`);
   console.log(
     `  Models: ${totalModelsChanged} changed, ${totalModelsUnchanged} unchanged`,

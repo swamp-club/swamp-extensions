@@ -367,6 +367,43 @@ hash of the whole slug; the model type is unchanged. A schema named like a
 JavaScript global (Stream Analytics' `Function`) gets a `Schema` suffix, so it
 neither shadows the global nor trips the registry's safety scan.
 
+**Published names.** A model type and its method names are a public contract,
+but the rules above derive them from the whole of a namespace's specs: a new
+scope, a covering `/{scope}` path, a namespace growing past the file limit, or a
+second operation called `start` would rename or drop something users already
+call. So every name, once generated, is recorded in
+`codegen/azure/model-names.json` and generation reuses it (`modelNames.ts`):
+
+- **Models** are keyed by identity: the ARM type as the specs spell it and the
+  instance path with parameter names collapsed and case ignored. A recorded
+  identity keeps its type and file, whatever the rules now say, and is generated
+  even where the rules would leave it out.
+- **Methods** are recorded per model, keyed by operation (an action's verb and
+  path; a list operation's path; repeats of one route numbered): action names,
+  list-operation names and the default list operation. A published operation
+  keeps its name; a new one is named by the rules without taking any recorded
+  name, even one whose operation Azure has removed.
+- **Spellings** of one resource (`iotHubs`/`IotHubs`, `labelHistory`/
+  `labelHistories`, `apiVersionSets`/`api-version-sets`, in path and type) keep
+  the published name whichever a run sees.
+- **New names** come from the rules and are added to the record. One that would
+  take a recorded name for another resource fails generation, asking for a name
+  to be chosen in the record, rather than publish one nobody chose.
+- **Removed models** (a published identity no longer in the specs) are retired:
+  their files are kept as published and listed in the run's output.
+
+With no record, generation seeds it from the committed `model/azure` output
+(each model carries its type, ARM type, instance path and operations), which is
+exactly what is published. Replaying three months of upstream changes
+(2026-09-15 to 2026-12-16, 1,325 commits) through it: no name collisions; 6
+preview models retired; every one of the 3,727 surviving models keeps its type,
+and no method is renamed by the naming rules (without the method record, a new
+`start` operation renamed PostgreSQL flexible server's published `start` to
+`serversStart`). What still changes is the API itself: 31 models lose methods
+because Azure removed or reshaped those operations (machine learning and
+HorizonDB previews, storage list operations), and 20 lose or rename global
+arguments. The record does not hide those; reporting them is a separate concern.
+
 ## 5. API Version Selection
 
 ### Where defaults come from

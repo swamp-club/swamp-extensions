@@ -8,6 +8,7 @@ import { join } from "@std/path";
 import { buildAzureModel } from "./extensionModelGenerator.ts";
 import type { IrModel, IrOperation, IrProp, IrType } from "./ir.ts";
 import { generateAzureLibFile } from "./libGenerator.ts";
+import { DEFAULT_LIST, operationKey, seedMethods } from "./modelNames.ts";
 
 const PATH =
   "/subscriptions/{subscriptionId}/resourceGroups/{resourceGroupName}/providers/Microsoft.Widget/widgets/{widgetName}";
@@ -633,5 +634,124 @@ Deno.test("a global merged from PUT and PATCH models leaves no orphaned schema",
       op("update", "PATCH", "model:WidgetPatch"),
     ]),
     "",
+  );
+});
+
+/** Renders a model with the given operations and published method names. */
+function renderWith(
+  operations: IrOperation[],
+  publishedMethods?: Record<string, string>,
+) {
+  const built = buildAzureModel({
+    resource: {
+      provider: "Microsoft.Widget",
+      types: ["widgets"],
+      kind: "Tracked",
+      singleton: false,
+      instancePath: PATH,
+      model: "model:State",
+      versions: V,
+      operations,
+    },
+    types: { ...BASE, "model:State": model("State", []) },
+    namespaceVersions: V,
+    history: null,
+    publishedMethods,
+  });
+  if ("skipped" in built) throw new Error(built.skipped);
+  return built;
+}
+
+const action = (name: string, group: string, path: string): IrOperation => ({
+  ...op("action", "POST"),
+  name,
+  group,
+  path,
+});
+
+Deno.test("a published action keeps its name when a new operation of the same name appears", () => {
+  const old = action("start", "Widgets", `${PATH}/start`);
+  // Upstream adds another `start`, earlier in operation order.
+  const added = action("start", "Servers", `${PATH}/servers/start`);
+  // Without a record, the new one would take `start`.
+  const plain = renderWith([op("read", "GET"), added, old]);
+  assertEquals(
+    plain.methodNames[operationKey("action", "POST", added.path)],
+    "start",
+  );
+  const kept = renderWith([op("read", "GET"), added, old], {
+    [operationKey("action", "POST", old.path)]: "start",
+  });
+  assertEquals(
+    kept.methodNames[operationKey("action", "POST", old.path)],
+    "start",
+  );
+  assertEquals(
+    kept.methodNames[operationKey("action", "POST", added.path)],
+    "serversStart",
+  );
+});
+
+Deno.test("a removed operation's name is never given to a new one", () => {
+  const added = action("stop", "Widgets", `${PATH}/halt`);
+  const built = renderWith([op("read", "GET"), added], {
+    [operationKey("action", "POST", `${PATH}/stop`)]: "stop",
+  });
+  assertEquals(
+    built.methodNames[operationKey("action", "POST", added.path)],
+    "widgetsStop",
+  );
+});
+
+Deno.test("list operation names and the default list operation stay as published", () => {
+  const list = (name: string, path: string): IrOperation => ({
+    ...op("list", "GET"),
+    name,
+    path,
+  });
+  const byGroup = list("list", PATH.replace("/{widgetName}", ""));
+  const bySub = list(
+    "listAll",
+    "/subscriptions/{subscriptionId}/providers/Microsoft.Widget/widgets",
+  );
+  // Upstream reorders them; the published default is still listAll.
+  const built = renderWith([op("read", "GET"), byGroup, bySub], {
+    [operationKey("list", "GET", bySub.path)]: "listAll",
+    [operationKey("list", "GET", byGroup.path)]: "list",
+    [DEFAULT_LIST]: "listAll",
+  });
+  assertEquals(built.methodNames[DEFAULT_LIST], "listAll");
+  assert(
+    /listOperation: z\.enum\(\["list", ?"listAll"\]\)\s*\.default\("listAll"\)/
+      .test(
+        built.render("2026.01.01.1"),
+      ),
+  );
+});
+
+Deno.test("method names seeded from a rendered model match what generation records", () => {
+  const built = renderWith([
+    op("read", "GET"),
+    action("start", "Widgets", `${PATH}/start`),
+    action("start", "Servers", `${PATH}/servers/start`),
+  ]);
+  assertEquals(seedMethods(built.render("2026.01.01.1")), built.methodNames);
+});
+
+Deno.test("two operations on one route keep both their names", () => {
+  // One TypeSpec route declared twice (listWithSecretsByAgent and ...V1).
+  const a = action("listWithSecrets", "Agents", `${PATH}/listWithSecrets`);
+  const b = action("listWithSecretsV1", "Agents", `${PATH}/listWithSecrets`);
+  const first = renderWith([op("read", "GET"), a, b]);
+  assertEquals(Object.values(first.methodNames).sort(), [
+    "listWithSecrets",
+    "listWithSecretsV1",
+  ]);
+  // Seeded from the rendered file and fed back: unchanged.
+  const seeded = seedMethods(first.render("2026.01.01.1"));
+  assertEquals(seeded, first.methodNames);
+  assertEquals(
+    renderWith([op("read", "GET"), a, b], seeded).methodNames,
+    seeded,
   );
 });
